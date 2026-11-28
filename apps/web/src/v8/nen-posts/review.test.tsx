@@ -486,3 +486,25 @@ it('個別見送りの窓を閉じた後は古い確定口から通知しない'
   await act(async () => { await oldClick({defaultPrevented:false,preventDefault(){},stopPropagation(){},currentTarget:button,target:button}) })
   expect(writes).toEqual([])
 })
+
+it('公式サイト掲載の写真を読み込めない時は、壊れた絵を出さず「写真を読み込めません」の印に替える', async () => {
+  const item = { id: 'publication-a', version: 3, pet_name: 'こむぎ', hide_owner_name: 1, image_url: 'https://worker.test/images/broken.jpg', placements: [], view_count_30_days: null }
+  const originalFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://worker.test')
+    if (url.pathname === '/api/nen-members/photos/publications') return json({ success: true, data: { summary: { publishedCount: 1 }, items: [item], pendingWithdrawals: [], withdrawnItems: [] } })
+    return originalFetch(input, init)
+  })
+  await render()
+  await click(buttons('公式サイト掲載')[0])
+  const frame = document.querySelector('[data-pub-photo]')!
+  const image = frame.querySelector('img')!
+  expect(image.getAttribute('src')).toBe('https://worker.test/images/broken.jpg')
+  await act(async () => { image.dispatchEvent(new Event('error')) })
+  expect(frame.querySelector('img')).toBeNull()
+  const fallback = frame.querySelector('[role="img"]')!
+  expect(fallback.getAttribute('aria-label')).toBe('こむぎの写真を読み込めません')
+  expect(fallback.getAttribute('title')).toBe('こむぎの写真を読み込めません')
+  /* 代わりの印は元の写真と同じ枠の中に収まる。 */
+  expect(fallback.parentElement).toBe(frame)
+})
