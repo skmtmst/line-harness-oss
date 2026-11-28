@@ -114,4 +114,3 @@ describe('RichMenuSampleV8 同じ機能のボタンが複数あるとき', () =>
     expect(marked).toEqual(['予約の確認と変更'])
   })
 })
-
