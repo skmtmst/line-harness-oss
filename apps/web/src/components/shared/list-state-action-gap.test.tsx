@@ -33,3 +33,37 @@ test.each([
     await window.happyDOM.close()
   }
 })
+
+/*
+ * ボタンが1つの案内（大半の画面）は、今までどおり段の真ん中に1つだけ置く。間の 8 は2つ目が無いので効かない。
+ * error は TargetMissing の段で描くので、この変更の対象外。
+ */
+test.each([
+  ['forbidden', <ListState key="f" kind="forbidden" />],
+  ['empty', <ListState key="e" kind="empty" title="まだありません" action={<Button href="/new">作る</Button>} />],
+])('実際のCSSで %s のボタンが1つのときは真ん中に1つだけ置き、伸ばさない', async (_kind, element) => {
+  const window = new Window()
+  try {
+    const style = document.querySelector('style[data-vite-dev-id$="/list-state.module.css"]')
+    const css = postcss.parse(style!.textContent!)
+    css.walkAtRules('layer', rule => { if (rule.nodes) rule.replaceWith(...rule.nodes); else rule.remove() })
+    const sheet = window.document.createElement('style')
+    sheet.textContent = css.toString()
+    window.document.head.append(sheet)
+    window.document.documentElement.style.setProperty('--space-8', '8px')
+    window.document.body.innerHTML = renderToStaticMarkup(element)
+    const buttons = [...window.document.querySelectorAll('a, button')]
+    expect(buttons).toHaveLength(1)
+    const row = buttons[0].parentElement!
+    expect(row.children).toHaveLength(1)
+    const rowStyle = window.getComputedStyle(row)
+    /* 以前は段の文字の中央寄せ（text-align: center）で真ん中に置いていた。横並びにしても中央のまま。 */
+    expect(rowStyle.justifyContent).toBe('center')
+    expect(window.getComputedStyle(row.parentElement!).textAlign).toBe('center')
+    const buttonStyle = window.getComputedStyle(buttons[0])
+    expect(['', '0']).toContain(buttonStyle.flexGrow)
+    expect(buttonStyle.width === '' || buttonStyle.width === 'auto').toBe(true)
+  } finally {
+    await window.happyDOM.close()
+  }
+})
