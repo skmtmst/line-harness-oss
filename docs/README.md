@@ -503,6 +503,8 @@
 
 - [統括の接続に問題の札を数の右へ置いた反映履歴](release-log/unreleased/279-kenta-hq-connection-badge-1129.md)
 
+- [ウェビナーのアーカイブの修正履歴](release-log/unreleased/283-kenta-qa-fix-06-1129.md)
+
 - [バナーの即時生成の反映履歴](release-log/unreleased/276-masato-immediate-banner-generation.md)（説明・2026-11-28確認）
 - [検証環境のバナー生成の反映履歴](release-log/unreleased/275-masato-staging-banner-generation.md)（説明・2026-11-28確認）
 - [統括課金の決済通知を修正](release-log/unreleased/272-masato-stripe-webhook.md)
