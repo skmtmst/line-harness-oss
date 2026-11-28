@@ -8,7 +8,7 @@ import { PAGE_SIZES, pageSizeOptions } from '@/components/shared/page-size-optio
  * したこと・期間・件数。表：日時・接続・したこと（読んだ／下書きを作った／送る依頼〔承認待ち〕／断った）・対象。
  * 送る依頼の行は「…」に［承認へ進む］、下書きの行は［下書きを開く］。範囲外の依頼は「断った」で残る。
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import Button from '@/components/shared/button'
 import LogEntryDetails, { type LogEntryFacts } from '@/components/shared/log-entry-details'
@@ -63,7 +63,7 @@ export default function McpLogV8() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [entryRequest, setEntry] = useState<ForAccount<{ facts: LogEntryFacts }> | null>(null)
-  const load: Load = loaded.accountId === selectedAccountId ? loaded : { kind: 'loading' }
+  const load = useMemo<Load>(() => (loaded.accountId === selectedAccountId ? loaded : { kind: 'loading' }), [loaded, selectedAccountId])
   const stopTarget = stopRequest && stopRequest.accountId === selectedAccountId ? stopRequest : null
   const entry = entryRequest && entryRequest.accountId === selectedAccountId ? entryRequest.facts : null
   const loadSequence = useRef(0)
