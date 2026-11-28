@@ -125,3 +125,24 @@ describe('全文を別に渡す（fullText）', () => {
     expect(plain.getAttribute('aria-label')).toBeNull()
   })
 })
+
+describe('全文を別に渡す（fullText）のキーボード操作', () => {
+  it('省略していなくても、fullText があればキーボードで焦点を当てて吹き出しを開ける', () => {
+    render(<TruncatedText value="そのほかの操作" fullText="そのほかの操作（future.unknown_action）" />)
+    const text = screen.getByText('そのほかの操作')
+    expect(text.getAttribute('tabindex')).toBe('0')
+    act(() => { text.focus() })
+    expect(document.activeElement).toBe(text)
+    expect(screen.getByRole('tooltip').textContent).toBe('そのほかの操作（future.unknown_action）')
+    act(() => { text.blur() })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('fullText を渡さず省略もしていないときは、今までどおり焦点を当てず吹き出しも開かない', () => {
+    render(<TruncatedText value="個人情報の表示" />)
+    const text = screen.getByText('個人情報の表示')
+    expect(text.getAttribute('tabindex')).toBeNull()
+    act(() => { fireEvent.focus(text) })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+})

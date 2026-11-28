@@ -37,12 +37,14 @@ export default function TruncatedText({ value, fullText, url = false, className,
   const [nested, setNested] = useState(false)
   const [position, setPosition] = useState<{ left: number; top: number; below: boolean } | null>(null)
   const shown = url ? compactUrl(value) : value
+  /* 表示と違う全文（fullText）があるときは、省略していなくても吹き出しで見せる。渡さないときは今までどおり省略したときだけ。 */
+  const hasExtra = fullText !== undefined && fullText !== value
   const clear = useCallback(() => { if (timer.current) clearTimeout(timer.current) }, [])
   const close = useCallback(() => { clear(); setPosition(null) }, [clear])
   const open = useCallback(() => {
     clear()
     const node = ref.current
-    if (!node || (shown === value && node.scrollWidth <= node.clientWidth)) return
+    if (!node || (!hasExtra && shown === value && node.scrollWidth <= node.clientWidth)) return
     const rect = node.getBoundingClientRect()
     const css = getComputedStyle(document.documentElement)
     const edge = Number.parseFloat(css.getPropertyValue('--polish-space-row')) || 8
@@ -50,7 +52,7 @@ export default function TruncatedText({ value, fullText, url = false, className,
     const gap = Number.parseFloat(css.getPropertyValue('--polish-tooltip-gap')) || 8
     const below = rect.top < width / 2
     setPosition({ left: Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)), top: below ? rect.bottom + gap : rect.top - gap, below })
-  }, [clear, shown, value])
+  }, [clear, shown, value, hasExtra])
   const leave = () => { clear(); timer.current = setTimeout(close, 120) }
   useEffect(() => {
     const node = ref.current
@@ -82,7 +84,7 @@ export default function TruncatedText({ value, fullText, url = false, className,
     return () => { document.removeEventListener('keydown', escape, true); window.removeEventListener?.('scroll', close, true); window.removeEventListener?.('resize', close) }
   }, [position, close])
   return <>
-    <span {...props} ref={ref} title={fullText ?? value} className={[styles.text, className].filter(Boolean).join(' ')} data-text-tone={tone} data-truncated-text="" tabIndex={nested || !independentFocus ? undefined : clipped ? 0 : undefined} aria-describedby={position ? id : undefined} aria-label={props['aria-label'] ?? (fullText && fullText !== value ? fullText : shown !== value || clipped ? value : undefined)} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close}>{shown}</span>
+    <span {...props} ref={ref} title={fullText ?? value} className={[styles.text, className].filter(Boolean).join(' ')} data-text-tone={tone} data-truncated-text="" tabIndex={nested || !independentFocus ? undefined : clipped || hasExtra ? 0 : undefined} aria-describedby={position ? id : undefined} aria-label={props['aria-label'] ?? (fullText && fullText !== value ? fullText : shown !== value || clipped ? value : undefined)} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close}>{shown}</span>
     {position ? <TooltipBubble id={id} text={fullText ?? value} left={position.left} top={position.top} below={position.below} onMouseEnter={clear} onMouseLeave={leave} /> : null}
   </>
 }
