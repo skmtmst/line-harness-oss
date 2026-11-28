@@ -2,6 +2,7 @@
 
 import { useStaffIdentity } from '@/lib/staff-role'
 import { useAccount } from '@/contexts/account-context'
+import AccountRequiredState from '@/components/shared/account-required-state'
 import { useListUrlParam, useListUrlValue } from '@/components/shared/list-url-state'
 import Link from '@/components/shared/list-navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -52,9 +53,10 @@ function elapsed(iso: string): string {
 }
 
 export function InboxSection({ onSummaryChange }: {
-  onSummaryChange: (summary: PendingInboxSummary | null, ok?: boolean) => void
+  /** 集計と、それがどの店の集計か（accountId）。親は選んでいる店と違う集計を出さない。 */
+  onSummaryChange: (summary: PendingInboxSummary | null, ok?: boolean, accountId?: string | null) => void
 }) {
-  const { selectedAccountId } = useAccount()
+  const { selectedAccountId, accounts } = useAccount()
   const [loaded, setLoaded] = useState<{ accountId: string; summary: PendingInboxSummary; items: InboxItem[] } | null>(null)
   const summary = loaded && loaded.accountId === selectedAccountId ? loaded.summary : null
   const items = loaded && loaded.accountId === selectedAccountId ? loaded.items : []
@@ -92,17 +94,17 @@ export function InboxSection({ onSummaryChange }: {
       if (response.success) {
         if (!response.data?.summary || !Number.isInteger(response.data.summary.total) || response.data.summary.total < 0 || !Array.isArray(response.data.items) || response.data.items.some((item) => !item || typeof item.id !== 'string' || !['line', 'email'].includes(item.channel) || typeof item.customerName !== 'string' || typeof item.preview !== 'string' || typeof item.lastIncomingAt !== 'string')) throw new Error('invalid_inbox_result')
         setLoaded({ accountId, summary: response.data.summary, items: response.data.items })
-        onSummaryChange(response.data.summary, true)
+        onSummaryChange(response.data.summary, true, accountId)
         setLoadFailure(null)
         setLastSuccessAt(new Date())
       } else {
         setLoadFailure('error')
-        onSummaryChange(null, false)
+        onSummaryChange(null, false, accountId)
       }
     } catch (caught) {
       if (seq !== loadSeq.current) return
       setLoadFailure(caught instanceof ApiError && caught.status === 403 ? 'forbidden' : 'error')
-      onSummaryChange(null, false)
+      onSummaryChange(null, false, accountId)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
@@ -134,13 +136,16 @@ export function InboxSection({ onSummaryChange }: {
   return (
     <>
       <SectionHeader title="対応が必要な受信" href="/chats" linkLabel="受信箱へ" />
-      {loadFailure && summary ? (
+      {/* 店を選んでいないときは「問い合わせはありません」と言わず、店を選ぶよう案内する。 */}
+      {!selectedAccountId ? (
+        <AccountRequiredState hasAccounts={(accounts?.length ?? 0) > 0} />
+      ) : loadFailure && summary ? (
         <p role="status" className={styles.stale}>
           {`最新の状態に更新できませんでした。${lastSuccessAt ? `最終更新 ${formatTime(lastSuccessAt)} の内容を表示しています。` : ''}`}
           <button type="button" className={styles.inlineButton} onClick={() => void load()}><RetryLabel /></button>
         </p>
       ) : null}
-      {loadFailure === 'forbidden' && !summary ? (
+      {!selectedAccountId ? null : loadFailure === 'forbidden' && !summary ? (
         <p className={styles.empty}>{`${STATE_TEXT.forbiddenView}。`}</p>
       ) : loadFailure && !summary ? (
         <p className={styles.empty}>
