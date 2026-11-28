@@ -18,7 +18,7 @@ mcpConnections.get('/api/mcp-connections/logs',async c=>{
  const { offset, limit } = parseOffsetPaging({ offset: c.req.query('offset'), page: c.req.query('page'), limit: c.req.query('limit') }, { defaultLimit: 20, offsetPolicy: {} });
  if(!Number.isSafeInteger(offset)||offset<0)throw new GapError('invalid_pagination');
  const connection=id?(await visible(c,a,id))[0]:null;if(id&&!connection)throw new GapError('not_found',404);
- const where="FROM mcp_call_logs l JOIN mcp_connections c ON c.id=l.connection_id WHERE c.organization_id=(SELECT tenant_id FROM line_accounts WHERE id=?) AND EXISTS(SELECT 1 FROM json_each(c.account_ids_json) WHERE value=?) AND l.account_id=? AND (? IS NULL OR c.id=?) AND (?='' OR l.kind=?) AND (?='' OR l.result=?)";
+ const where="FROM mcp_call_logs l JOIN mcp_connections c ON c.id=l.connection_id WHERE c.organization_id=(SELECT tenant_id FROM line_accounts WHERE id=?) AND EXISTS(SELECT 1 FROM json_each(c.account_ids_json) WHERE value=?) AND (l.account_id=? OR (l.account_id IS NULL AND (SELECT count(*) FROM json_each(c.account_ids_json))=1)) AND (? IS NULL OR c.id=?) AND (?='' OR l.kind=?) AND (?='' OR l.result=?)";
  const bindings=[a,a,a,id,id,kind,kind,result,result];
  const total=await c.env.DB.prepare(`SELECT count(*) n ${where}`).bind(...bindings).first<{n:number}>();
  const rows=(await c.env.DB.prepare(`SELECT l.*,c.name connection_name ${where} ORDER BY l.at DESC,l.id LIMIT ? OFFSET ?`).bind(...bindings,limit,offset).all<Record<string,unknown>>()).results;

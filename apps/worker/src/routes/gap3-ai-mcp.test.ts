@@ -32,7 +32,7 @@ test('MCP-01/02/03/06/07: 再確認・鍵は一度だけ表示、ハッシュ保
  response=await rpc(key,'get_account_summary',{accountId:'b'});expect((await response.json() as any).result.isError).toBe(true);
  response=await rpc(key,'send_message',{accountId:'a',text:'個人情報の文章'});expect((await response.json() as any).result.isError).toBe(true);expect(JSON.stringify(d.raw.prepare('SELECT * FROM mcp_call_logs').all())).not.toContain('個人情報');
  const deniedLogs=await gapCall(app(),'/api/mcp-connections/logs?account_id=a&result=refused');
- expect(await deniedLogs.json()).toMatchObject({data:{total:1,items:[{result:'refused'}]}});
+ expect(await deniedLogs.json()).toMatchObject({data:{total:2,items:[{result:'refused'},{result:'refused'}]}});
  expect((await gapCall(app({...gapOwner,readOnly:true}),`/api/mcp-connections/${connection.id}/stop?account_id=a`,'POST',{expectedVersion:1})).status).toBe(403);
  expect((await gapCall(app(gapOwner,true),'/api/mcp-connections?account_id=a','POST',{name:'禁止',level:'read'})).status).toBe(403);expect(fetch).not.toHaveBeenCalled();
 });
@@ -73,6 +73,17 @@ test('MCP 操作記録はページと件数を指定して続きから読める'
  const legacy = await read('offset=20');
  expect(legacy).toMatchObject({ total: 61, limit: 20, offset: 20 });
  expect(legacy.items).toHaveLength(20);
+});
+
+test('1店舗だけの接続では所属が未記録の過去の操作も表示し件数に含める', async () => {
+ const { connection } = await create();
+ const insert = d.raw.prepare("INSERT INTO mcp_call_logs(id,connection_id,account_id,tool,kind,result,summary,at) VALUES(?,?,?,'stop','manage','ok','記録',?)");
+ insert.run('legacy', connection.id, null, '2026-11-28T03:00:00Z');
+ insert.run('own', connection.id, 'a', '2026-11-28T02:00:00Z');
+ insert.run('other', connection.id, 'b', '2026-11-28T01:00:00Z');
+ const response = await gapCall(app(), `/api/mcp-connections/logs?account_id=a&connectionId=${connection.id}`);
+ expect(response.status).toBe(200);
+ expect(await response.json()).toMatchObject({ data: { total: 2, items: [{ id: 'legacy' }, { id: 'own' }] } });
 });
 
 test('複数アカウントの接続でも選択したアカウントの記録と件数だけ返す', async () => {
