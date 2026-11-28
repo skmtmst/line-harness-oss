@@ -1,12 +1,16 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import type { AccountStyle } from '@line-crm/shared'
+import AccountRequiredState from './account-required-state'
 import Button from './button'
 import ListState from './list-state'
+import Notice from './notice'
 import { useAccount } from '@/contexts/account-context'
 import { useAccountStyle } from '@/hooks/use-account-style'
+import { restaurantTestApi } from '@/lib/restaurant-test-api'
+import { useStaffIdentityLoad } from '@/lib/staff-role'
 import { styleTerm } from '@/lib/terms'
 
 export type StyleRoute = {
@@ -16,10 +20,14 @@ export type StyleRoute = {
   feature: string
   /** スタイルを選び終えていること（「あとで選ぶ」の店では開かない）も求める。 */
   requireSelected?: boolean
+  /**
+   * 飲食店から別のスタイルへ変えた店（そのLINEアカウントに飲食の店舗が残っている店）でも、前の予約を確かめるために開く。
+   * 要件 styles.md §3「スタイル変更後も過去の予約等を…従来のURLから確認できる」。
+   */
+  pastRestaurantReadable?: boolean
 }
 
 const RESTAURANT_FEATURES: Record<string, string> = {
-  dashboard: '飲食店のダッシュボード',
   reservations: '予約台帳',
   tables: '座席・卓管理',
   inventory: '予約枠・在庫',
@@ -31,8 +39,15 @@ const RESTAURANT_FEATURES: Record<string, string> = {
   'close-tasks': '他のサイトの枠を閉じる知らせ',
 }
 
-/** 統括から使う画面（店舗を足す・規約・組織）と古い入口の転送は、選んでいる店のスタイルで止めない。 */
-const RESTAURANT_ORG_SEGMENTS = new Set(['stores', 'terms', 'organization'])
+/**
+ * パスだけでは決めない画面。
+ * - 統括から使う画面（店舗を足す・規約・組織）は、選んでいる店のスタイルで止めない。
+ * - ダッシュボードは `?view=stores`（全店の一覧）と店ごとの画面で条件が違うので、入口（entry.tsx）が決める。
+ */
+const RESTAURANT_SKIP_SEGMENTS = new Set(['stores', 'terms', 'organization', 'dashboard'])
+
+/** 飲食の店ごとのダッシュボード（`/restaurant-test/dashboard`、`?view=stores` 以外）。 */
+export const RESTAURANT_DASHBOARD_ROUTE: StyleRoute = { styles: ['restaurant'], feature: '飲食店のダッシュボード' }
 
 /**
  * URL ごとの「開けるスタイル」。ここに無い画面はスタイルで止めない（機能のオン・オフは別の門）。
@@ -43,8 +58,12 @@ export function styleRouteForPath(path: string): StyleRoute | null {
   if (path === '/settings/delivery') return { styles: ['restaurant'], feature: 'デリバリー連携' }
   if (path === '/ec-commerce' || path.startsWith('/ec-commerce/')) return { styles: ['ec'], feature: 'EC連携', requireSelected: true }
   const restaurant = /^\/restaurant-test\/([^/]+)/.exec(path)
-  if (restaurant && !RESTAURANT_ORG_SEGMENTS.has(restaurant[1])) {
-    return { styles: ['restaurant'], feature: RESTAURANT_FEATURES[restaurant[1]] ?? '飲食店向けの画面' }
+  if (restaurant && !RESTAURANT_SKIP_SEGMENTS.has(restaurant[1])) {
+    return {
+      styles: ['restaurant'],
+      feature: RESTAURANT_FEATURES[restaurant[1]] ?? '飲食店向けの画面',
+      ...(restaurant[1] === 'reservations' ? { pastRestaurantReadable: true } : {}),
+    }
   }
   return null
 }
@@ -52,6 +71,8 @@ export function styleRouteForPath(path: string): StyleRoute | null {
 function styleNames(styles: readonly AccountStyle[]): string {
   return styles.map(style => styleTerm(style, 'V01')).join('・')
 }
+
+const BACK = <Button href="/" variant="secondary">ダッシュボードへ戻る</Button>
 
 /** スタイルに合わない画面を URL で直接開いた時の案内。機能オフの案内（FeatureDisabledScreen）と同じ枠。 */
 export function StyleUnavailableScreen({ route, current }: { route: StyleRoute; current: AccountStyle | null }) {
@@ -62,28 +83,80 @@ export function StyleUnavailableScreen({ route, current }: { route: StyleRoute; 
         kind="forbidden"
         title="このスタイルでは使えません"
         description={`${route.feature}は${styleNames(route.styles)}の店で使う画面です。${now}では使えません。`}
-        action={<Button href="/" variant="secondary">ダッシュボードへ戻る</Button>}
+        action={BACK}
       />
     </section>
   )
 }
 
+type PastStore = { accountId: string; status: 'ready' | 'error'; has: boolean }
+
+/** そのLINEアカウントに飲食の店舗が結び付いているか（＝前に飲食店だったか）。null を渡すと読まない。 */
+function usePastRestaurantStore(accountId: string | null) {
+  const [state, setState] = useState<PastStore | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!accountId) return
+    let active = true
+    restaurantTestApi.listStores(accountId).then(result => {
+      if (active) setState({ accountId, status: 'ready', has: result.data.stores.some(store => store.line_account_id === accountId) })
+    }, () => { if (active) setState({ accountId, status: 'error', has: false }) })
+    return () => { active = false }
+  }, [accountId, attempt])
+  const current = accountId && state?.accountId === accountId ? state : null
+  return { status: !accountId ? 'idle' as const : current?.status ?? 'loading' as const, has: current?.has === true, retry: () => setAttempt(n => n + 1) }
+}
+
 /**
  * 店のスタイルに合わない画面を URL で直接開いた時、中身を読み込まずに共通の案内を出す。
- * スタイルを確かめられない間（読み込み中・失敗・前に読めた値だけ）は中身を出さない。
+ * 店を選んでいない時は店を選ぶ案内、スタイルを確かめられない間（読み込み中・失敗・前に読めた値だけ）は中身を出さない。
+ * `route` を渡すとパスの判定の代わりに使う（null ならスタイルで止めない）。
  */
-export default function StyleGate({ children }: { children: ReactNode }) {
+export default function StyleGate({ children, route: given }: { children: ReactNode; route?: StyleRoute | null }) {
   const pathname = usePathname() ?? ''
-  const route = styleRouteForPath(pathname)
-  const { selectedAccountId } = useAccount()
-  const profile = useAccountStyle(route ? selectedAccountId : null)
+  const route = given !== undefined ? given : styleRouteForPath(pathname)
+  const { selectedAccountId, accounts, loading } = useAccount()
+  const accountId = route ? selectedAccountId : null
+  const profile = useAccountStyle(accountId)
+  const style = profile.status === 'ready' && !profile.stale ? profile.data?.style ?? null : null
+  const allowed = route !== null && style !== null && route.styles.includes(style)
+    && (!route.requireSelected || profile.data?.styleSelected === true)
+  const past = usePastRestaurantStore(route?.pastRestaurantReadable && style !== null && !allowed ? accountId : null)
+
   if (!route) return <>{children}</>
+  if (!selectedAccountId) return loading ? <ListState kind="loading" /> : <AccountRequiredState hasAccounts={accounts.length > 0} />
   if (profile.status === 'idle' || profile.status === 'loading') return <ListState kind="loading" />
-  if (profile.status === 'error' || profile.stale) {
+  if (profile.status === 'error' || profile.stale || style === null) {
     return <ListState kind="error" title="使い方のスタイルを確認できませんでした" onRetry={profile.reload} />
   }
-  const style = profile.data?.style ?? null
-  const allowed = style !== null && route.styles.includes(style) && (!route.requireSelected || profile.data?.styleSelected === true)
   if (allowed) return <>{children}</>
+  if (route.pastRestaurantReadable) {
+    if (past.status === 'loading' || past.status === 'idle') return <ListState kind="loading" />
+    if (past.status === 'error') return <ListState kind="error" title="飲食店だったころの予約があるか確認できませんでした" onRetry={past.retry} />
+    if (past.has) {
+      return (
+        <>
+          <div data-past-restaurant-notice="">
+            <Notice tone="info" density="compact" role="status">
+              {`いまのスタイルは${styleTerm(style, 'V01')}です。飲食店だったころの予約を確かめるために開いています。新しい予約はこの画面では入れられません。`}
+            </Notice>
+          </div>
+          {children}
+        </>
+      )
+    }
+  }
   return <StyleUnavailableScreen route={route} current={style} />
+}
+
+/** 全店の一覧（`/restaurant-test/dashboard?view=stores`）。選んでいる店のスタイルではなく、全アカウントを見られる人か（統括と同じ条件）で決める。 */
+export function AllStoresGate({ children }: { children: ReactNode }) {
+  const { identity, failed, retry } = useStaffIdentityLoad()
+  if (!identity) return failed ? <ListState kind="error" title="あなたの権限を確認できませんでした" onRetry={retry} /> : <ListState kind="loading" />
+  if (identity.accountScope === 'all') return <>{children}</>
+  return (
+    <section className="rounded-card border border-hairline bg-canvas p-6 shadow-card-surface" data-all-stores-unavailable="">
+      <ListState kind="forbidden" title="全店の一覧は使えません" description="全店の一覧は、すべてのアカウントを見られる人（統括）が使う画面です。" action={BACK} />
+    </section>
+  )
 }
