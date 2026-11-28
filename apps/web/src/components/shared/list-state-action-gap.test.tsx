@@ -57,7 +57,7 @@ test.each([
     const row = buttons[0].parentElement!
     expect(row.children).toHaveLength(1)
     const rowStyle = window.getComputedStyle(row)
-    /* 以前は段の文字の中央寄せ（text-align: center）で真ん中に置いていた。横並びにしても中央のまま。 */
+    /* ボタンが1つでも複数でも、段の真ん中に置く。 */
     expect(rowStyle.justifyContent).toBe('center')
     expect(window.getComputedStyle(row.parentElement!).textAlign).toBe('center')
     const buttonStyle = window.getComputedStyle(buttons[0])
