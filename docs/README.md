@@ -1455,3 +1455,4 @@
 - [作り方のメモが見えていた文言の直し](release-log/unreleased/PR-kenta-qa-fix-11-1129.md) — 反映履歴、確認 2026-11-29。
 - [文字が途中で切れる表示の直し（マイル・テンプレート）](release-log/unreleased/PR-kenta-qa-fix-12-1129.md) — 反映履歴、確認 2026-11-29。
 - [案内のボタンがくっついて並ぶのを直す](release-log/unreleased/PR-kenta-qa-fix-13-1129.md) — 反映履歴、確認 2026-11-29。
+- [リッチメニューの見本の注意書きと表をそろえる](release-log/unreleased/PR-kenta-qa-fix-15-1129.md) — 反映履歴、確認 2026-11-29。
