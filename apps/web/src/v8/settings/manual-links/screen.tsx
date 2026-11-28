@@ -52,7 +52,7 @@ export default function ManualLinksScreen() {
     canView,
     staff,
     permissionReason,
-    loadInitial,
+    reloadTable,
     checkAll,
     startEdit,
     cancelEdit,
@@ -85,8 +85,8 @@ export default function ManualLinksScreen() {
       <ListState
         kind="forbidden"
         title="この表は運営だけが見られます"
-        description="画面のトップバーにある「マニュアル」の行き先を決める表です。変えたいときは運営に頼んでください。"
-        onRetry={() => void loadInitial(() => true)}
+        permissionScope="ops"
+        onRetry={() => void reloadTable()}
       />,
     )
   }
@@ -97,7 +97,7 @@ export default function ManualLinksScreen() {
         kind={status === 'error' ? 'error' : 'loading'}
         title={status === 'error' ? '対応表を読み込めませんでした' : undefined}
         description={status === 'error' ? '通信状態を確認して、もう一度読み込んでください。' : undefined}
-        onRetry={status === 'error' ? () => void loadInitial(() => true) : undefined}
+        onRetry={status === 'error' ? () => void reloadTable() : undefined}
       />,
     )
   }

@@ -50,14 +50,17 @@ export function useManualLinks() {
    * #975 U071: 初回の読み込み失敗にも再試行を付ける。
    * useEffect からもエラー状態のボタンからも同じ入口で読み直す。
    */
-  const loadInitial = useCallback(async (alive: () => boolean) => {
+  const staffLoadedRef = useRef(false)
+  const loadTable = useCallback(async (alive: () => boolean, withStaff: boolean) => {
     const gen = ++loadGenRef.current
     const isCurrent = () => mountedRef.current && loadGenRef.current === gen && alive()
     setStatus('loading')
     try {
-      const [staffResponse, manualLinks] = await Promise.all([loadStaffIdentity(), api.manualLinks.list()])
+      /* 表が 403 で断られても、担当者の情報を読めたことは覚えておく（読み直しで取り直さないため）。 */
+      const staffRequest = withStaff ? loadStaffIdentity().then((response) => { if (response.success) staffLoadedRef.current = true; return response }) : null
+      const [staffResponse, manualLinks] = await Promise.all([staffRequest, api.manualLinks.list()])
       if (!isCurrent()) return
-      if (!staffResponse.success || !manualLinks.success) {
+      if ((staffResponse && !staffResponse.success) || !manualLinks.success) {
         setStatus('error')
         return
       }
@@ -68,6 +71,10 @@ export function useManualLinks() {
       if (isCurrent()) setStatus(classifyApiFailure(error) === 'forbidden' ? 'forbidden' : 'error')
     }
   }, [])
+  /** 最初の読み込み：担当者の情報と表を一緒に取る。 */
+  const loadInitial = useCallback((alive: () => boolean) => loadTable(alive, true), [loadTable])
+  /** 「もう一度読み込む」：表だけを取り直す。担当者の情報をまだ読めていない時だけ一緒に取る。 */
+  const reloadTable = useCallback(() => loadTable(() => true, !staffLoadedRef.current), [loadTable])
 
   useEffect(() => {
     mountedRef.current = true
@@ -208,6 +215,7 @@ export function useManualLinks() {
     canEdit: canEditTable(staff) && !permissionReason,
     canView: canViewManualLinks(staff),
     loadInitial,
+    reloadTable,
     checkAll,
     startEdit,
     cancelEdit: () => guard.guarded(() => setEditingKey(null)),
