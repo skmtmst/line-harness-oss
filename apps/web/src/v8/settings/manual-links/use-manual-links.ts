@@ -2,7 +2,7 @@
 
 /* app/settings/manual-links/use-manual-links.ts から写した（src/v8 は @/app を読めない）。動きは同じ。 */
 
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { classifyApiFailure, describeApiFailure } from '@/components/shared/api-error-message'
 import { loadStaffIdentity, useStaffIdentity } from '@/lib/staff-role'
 import { canViewManualLinks } from '@/lib/manual-link-access'
 import { lockReason } from '@/components/shared/permission-lock'
@@ -31,7 +31,8 @@ export function useManualLinks() {
   const permissionReason = usePermissionLockReason(canEditTable(staff), 'ops')
   const [links, setLinks] = useState<ManualLink[]>([])
   const [total, setTotal] = useState(0)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  /** forbidden … サーバーが 403 で断った（運営の権限が無い）。通信の失敗とは分けて案内する。 */
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'forbidden'>('loading')
   const [checking, setChecking] = useState(false)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editingUrl, setEditingUrl] = useState('')
@@ -63,8 +64,8 @@ export function useManualLinks() {
       setLinks(manualLinks.data.items)
       setTotal(manualLinks.data.total)
       setStatus('ready')
-    } catch {
-      if (isCurrent()) setStatus('error')
+    } catch (error) {
+      if (isCurrent()) setStatus(classifyApiFailure(error) === 'forbidden' ? 'forbidden' : 'error')
     }
   }, [])
 

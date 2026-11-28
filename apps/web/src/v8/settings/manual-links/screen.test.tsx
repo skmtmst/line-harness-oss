@@ -241,3 +241,19 @@ it.each(['constructor', 'toString', '__proto__', 'future'])('知らないマニ�
   render(<ManualLinksScreen />)
   expect(await screen.findByText('状態を確認できません')).toBeTruthy()
 })
+it('サーバーが運営の権限が無いと 403 で断ったら、通信の失敗と言わず見られない理由と頼む先を出す', async () => {
+  mocks.list.mockRejectedValue(new ApiError(403, 'FORBIDDEN'))
+  render(<ManualLinksScreen />)
+  expect(await screen.findByText('この表は運営だけが見られます')).toBeTruthy()
+  expect(screen.getByText(/運営に頼んでください/)).toBeTruthy()
+  expect(screen.queryByText(/通信状態を確認/)).toBeNull()
+  /* 権限をもらった後の読み直しは、共通の「もう一度読み込む」で表だけ読み直す。 */
+  fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2))
+})
+it('通信やサーバーの失敗は今までどおり読み直しを案内する', async () => {
+  mocks.list.mockRejectedValue(new ApiError(503, 'unavailable'))
+  render(<ManualLinksScreen />)
+  expect(await screen.findByText('通信状態を確認して、もう一度読み込んでください。')).toBeTruthy()
+  expect(screen.queryByText('この表は運営だけが見られます')).toBeNull()
+})
