@@ -103,6 +103,11 @@ export function auditActionLabel(action: string): string {
   return Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? AUDIT_ACTION_LABEL[action]!.label : UNKNOWN_AUDIT_ACTION_LABEL
 }
 
+/** 吹き出しの文。対応表に無い操作だけ、運営が調べられるよう内部の名前を添える（一覧と契約先の詳細で同じ）。 */
+export function auditActionTitle(action: string, label = auditActionLabel(action)): string {
+  return Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? label : `${label}（${action}）`
+}
+
 export function auditActionChip(action: string): ReactNode {
   const meta = Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? AUDIT_ACTION_LABEL[action] : undefined
   if (!meta) return <span title={action}><Chip tone="neutral">{UNKNOWN_AUDIT_ACTION_LABEL}</Chip></span>

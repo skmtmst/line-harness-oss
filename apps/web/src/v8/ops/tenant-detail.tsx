@@ -7,7 +7,7 @@ import KpiCard from '@/components/shared/kpi-card'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type OpsTenantDetail } from '@/lib/api'
-import { auditActionLabel, PLAN_STATUS_LABEL, ROLE_LABEL, formatDate, formatDateTime, planLabel, opsCall } from '@/components/ops/ops-ui'
+import { auditActionLabel, auditActionTitle, PLAN_STATUS_LABEL, ROLE_LABEL, formatDate, formatDateTime, planLabel, opsCall } from '@/components/ops/ops-ui'
 import Button from '@/components/shared/button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
@@ -259,7 +259,7 @@ function DetailContent() {
                   <GridRow key={row.id}>
                     <GridCell><span className={styles.shortText} title={formatDateTime(row.created_at)}>{shortDateTime(row.created_at)}</span></GridCell>
                     <GridCell><TruncatedText value={String(row.staff_name ?? '')} /></GridCell>
-                    <GridCell><TruncatedText value={auditWord(row.action)} /></GridCell>
+                    <GridCell title={auditActionTitle(row.action, auditWord(row.action))} data-audit-action={row.action}><TruncatedText value={auditWord(row.action)} /></GridCell>
                     <GridCell><TruncatedText value={row.reason ?? emptyValue('unknown')} /></GridCell>
                   </GridRow>
                 ))}

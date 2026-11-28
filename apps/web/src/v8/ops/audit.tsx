@@ -5,7 +5,7 @@ import { Download } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type OpsAuditRow } from '@/lib/api'
 import { formatNumber, formatDate as polishFormatDate } from '@/lib/format'
-import { AUDIT_ACTION_LABEL, auditActionLabel, formatDateTime, opsCall } from '@/components/ops/ops-ui'
+import { AUDIT_ACTION_LABEL, auditActionLabel, auditActionTitle, formatDateTime, opsCall } from '@/components/ops/ops-ui'
 import Button from '@/components/shared/button'
 import DateField from '@/components/shared/date-field'
 import { Tabs } from '@/components/shared/tabs'
@@ -63,7 +63,7 @@ function actionWord(action: string): string {
 
 /** 吹き出し。対応表に無い操作だけ、運営が調べられるよう内部の名前を添える。 */
 function actionTitle(action: string): string {
-  return Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) || Object.prototype.hasOwnProperty.call(ACTION_WORD, action) ? actionWord(action) : `${actionWord(action)}（${action}）`
+  return auditActionTitle(action, actionWord(action))
 }
 
 /** 短い日時（10/1 15:20 の形）。 */
