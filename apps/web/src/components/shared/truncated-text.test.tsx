@@ -112,3 +112,16 @@ it('全文を開く操作が別にある群は重複するTab停止を作らず�
   rerender(<TruncatedTextFocus.Provider value={true}><TruncatedText value={value} /></TruncatedTextFocus.Provider>)
   expect(screen.getByText(value).tabIndex).toBe(0)
 })
+
+describe('全文を別に渡す（fullText）', () => {
+  it('表示は value のまま、文字そのものの吹き出しと読み上げに fullText を出す。渡さなければ今までどおり value', () => {
+    const { rerender } = render(<TruncatedText value="そのほかの操作" fullText="そのほかの操作（future.unknown_action）" />)
+    const text = screen.getByText('そのほかの操作')
+    expect(text.getAttribute('title')).toBe('そのほかの操作（future.unknown_action）')
+    expect(text.getAttribute('aria-label')).toBe('そのほかの操作（future.unknown_action）')
+    rerender(<TruncatedText value="個人情報の表示" />)
+    const plain = screen.getByText('個人情報の表示')
+    expect(plain.getAttribute('title')).toBe('個人情報の表示')
+    expect(plain.getAttribute('aria-label')).toBeNull()
+  })
+})

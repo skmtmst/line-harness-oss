@@ -259,7 +259,7 @@ function DetailContent() {
                   <GridRow key={row.id}>
                     <GridCell><span className={styles.shortText} title={formatDateTime(row.created_at)}>{shortDateTime(row.created_at)}</span></GridCell>
                     <GridCell><TruncatedText value={String(row.staff_name ?? '')} /></GridCell>
-                    <GridCell title={auditActionTitle(row.action, auditWord(row.action))} data-audit-action={row.action}><TruncatedText value={auditWord(row.action)} /></GridCell>
+                    <GridCell data-audit-action={row.action}><TruncatedText value={auditWord(row.action)} fullText={auditActionTitle(row.action, auditWord(row.action))} /></GridCell>
                     <GridCell><TruncatedText value={row.reason ?? emptyValue('unknown')} /></GridCell>
                   </GridRow>
                 ))}

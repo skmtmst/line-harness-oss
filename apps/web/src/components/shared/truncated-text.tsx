@@ -22,7 +22,13 @@ export function compactUrl(value: string): string {
 }
 
 /** 一行の省略と全文の吹き出し。短い文字には余分なTab停止を作らない。 */
-export default function TruncatedText({ value, url = false, className, tone, ...props }: Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'title'> & { value: string; url?: boolean; tone?: 'warning' }) {
+export default function TruncatedText({ value, fullText, url = false, className, tone, ...props }: Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'title'> & {
+  value: string
+  /** 吹き出し（title・読み上げ）に出す全文。表示する文字と違う補足を見せたいときだけ渡す（既定は value）。 */
+  fullText?: string
+  url?: boolean
+  tone?: 'warning'
+}) {
   const independentFocus = useContext(TruncatedTextFocus)
   const id = useId()
   const ref = useRef<HTMLSpanElement>(null)
@@ -76,7 +82,7 @@ export default function TruncatedText({ value, url = false, className, tone, ...
     return () => { document.removeEventListener('keydown', escape, true); window.removeEventListener?.('scroll', close, true); window.removeEventListener?.('resize', close) }
   }, [position, close])
   return <>
-    <span {...props} ref={ref} title={value} className={[styles.text, className].filter(Boolean).join(' ')} data-text-tone={tone} data-truncated-text="" tabIndex={nested || !independentFocus ? undefined : clipped ? 0 : undefined} aria-describedby={position ? id : undefined} aria-label={props['aria-label'] ?? (shown !== value || clipped ? value : undefined)} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close}>{shown}</span>
-    {position ? <TooltipBubble id={id} text={value} left={position.left} top={position.top} below={position.below} onMouseEnter={clear} onMouseLeave={leave} /> : null}
+    <span {...props} ref={ref} title={fullText ?? value} className={[styles.text, className].filter(Boolean).join(' ')} data-text-tone={tone} data-truncated-text="" tabIndex={nested || !independentFocus ? undefined : clipped ? 0 : undefined} aria-describedby={position ? id : undefined} aria-label={props['aria-label'] ?? (fullText && fullText !== value ? fullText : shown !== value || clipped ? value : undefined)} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close}>{shown}</span>
+    {position ? <TooltipBubble id={id} text={fullText ?? value} left={position.left} top={position.top} below={position.below} onMouseEnter={clear} onMouseLeave={leave} /> : null}
   </>
 }

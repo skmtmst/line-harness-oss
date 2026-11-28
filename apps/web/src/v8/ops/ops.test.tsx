@@ -396,8 +396,11 @@ describe('契約先の詳細の操作履歴', () => {
       await settle()
       const unknown = document.querySelector('[data-audit-action="future.unknown_action"]')!
       expect(unknown.textContent).toBe('そのほかの操作')
-      expect(unknown.getAttribute('title')).toBe('そのほかの操作（future.unknown_action）')
-      const known = document.querySelector('[data-audit-action="pii.reveal"]')!
+      /* マウスを乗せる文字そのもの（内側の span）の吹き出しに、内部の名前を出す。 */
+      const unknownText = unknown.querySelector('[data-truncated-text]')!
+      expect(unknownText.getAttribute('title')).toBe('そのほかの操作（future.unknown_action）')
+      expect([...unknown.querySelectorAll('[title]')].map((el) => el.getAttribute('title'))).not.toContain('そのほかの操作')
+      const known = document.querySelector('[data-audit-action="pii.reveal"] [data-truncated-text]')!
       expect(known.getAttribute('title')).toBe('個人情報の表示')
       expect(text()).not.toContain('future.unknown_action')
     } finally {
