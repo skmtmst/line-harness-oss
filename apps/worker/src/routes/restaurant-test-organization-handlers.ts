@@ -22,7 +22,7 @@ import { fetchBotProfile } from '../lib/bot-profile.js';
 import { applyDueRestaurantMenuPrices, expireRestaurantHolds } from '../services/restaurant-booking.js';
 import { restaurantChannelState, restaurantDayBounds } from '../services/restaurant-channels.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenant.js';
-import { restaurantAccessMode } from '../services/tenant-features.js';
+import { restaurantAccessMode, hasPastRestaurantAccess, isPastRestaurantReservationRoute } from '../services/tenant-features.js';
 import { organizationFor, tenantId, accountId, hasOrganizationSelector, requiredAccount, storeBelongsTo, publicOrganization, selectedRestaurantStore, organizationByTenantId, authenticatedTenantId, RESTAURANT_TERMS_DOCUMENT_KEY, RESTAURANT_TERMS_DOCUMENT_VERSION, ensureOrganizationForAuthenticatedTenant, updateSelectedRestaurantStore, lineConnectionMessage, validateStoreLineAccount } from './restaurant-test-definition.js';
 import type { Context, Next } from 'hono';
 
@@ -52,7 +52,8 @@ export const use__api_restaurant_test__4 = async (c: Context<Env, "/api/restaura
   if (c.req.path.startsWith('/api/restaurant-test/google/')) return next();
   const selectedAccount = accountId(c);
   const mode = await restaurantAccessMode(c, selectedAccount);
-  if (!mode) {
+  const past = !mode && selectedAccount ? await hasPastRestaurantAccess(c, selectedAccount) : false;
+  if ((!mode && !past) || (past && !isPastRestaurantReservationRoute(c.req.path, c.req.method))) {
     return c.json({ success: false, error: 'Not found' }, 404);
   }
 
@@ -67,7 +68,7 @@ export const use__api_restaurant_test__4 = async (c: Context<Env, "/api/restaura
   if (!scope.ids.includes(selectedAccount)) {
     return c.json({ success: false, error: 'このLINEアカウントを操作する権限がありません' }, 403);
   }
-  if (mode === 'account') c.set('restaurantScopedAccountId', selectedAccount);
+  if (mode === 'account' || past) c.set('restaurantScopedAccountId', selectedAccount);
   return next();
 };
 
