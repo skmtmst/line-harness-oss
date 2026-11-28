@@ -5,6 +5,7 @@
 
 - [外部連携の送り先検索の反映履歴](release-log/unreleased/PR-kenta-later2-cx3-01-1128.md)（説明・2026-11-28確認）
 - [QRの経路の読み直しの反映履歴](release-log/unreleased/PR-kenta-later2-cx3-02-1128.md)（説明・2026-11-28確認）
+- [機能設定の並び順の反映履歴](release-log/unreleased/PR-kenta-later2-cx3-03-1128.md)（説明・2026-11-28確認）
 
 # 文書の入口
 
