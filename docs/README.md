@@ -503,6 +503,8 @@
 
 - [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/285-kenta-train-f-1129.md)（説明・2026-11-29確認）
 
+- [ウェビナーのアーカイブの修正履歴](release-log/unreleased/283-kenta-qa-fix-06-1129.md)
+
 - [バナーの即時生成の反映履歴](release-log/unreleased/276-masato-immediate-banner-generation.md)（説明・2026-11-28確認）
 - [検証環境のバナー生成の反映履歴](release-log/unreleased/275-masato-staging-banner-generation.md)（説明・2026-11-28確認）
 - [統括課金の決済通知を修正](release-log/unreleased/272-masato-stripe-webhook.md)
