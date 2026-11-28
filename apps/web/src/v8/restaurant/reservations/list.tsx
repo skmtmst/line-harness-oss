@@ -38,6 +38,7 @@ import styles from './reservations.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 import { formatNumber } from '@/lib/format'
+import { useNewBookingLockReason } from '@/components/shared/style-gate'
 
 
 /*
@@ -112,8 +113,10 @@ export default function ListView({ accountStyle = 'standard', view, rows, total,
     if (!canImport || busy) return
     return onImport()
   }
+  /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（既存の予約の変更・取消は止めない）。 */
+  const newLock = useNewBookingLockReason()
   const handleCreate = () => {
-    if (!canWrite || busy) return
+    if (!canWrite || busy || newLock) return
     return onCreate()
   }
   const handleEdit = (id: string) => {
@@ -163,7 +166,7 @@ export default function ListView({ accountStyle = 'standard', view, rows, total,
 </>} trailingToolbar={<>        <span className={styles.dateSpacer} />
         {view === 'list' && onPageSize ? <Select aria-label="1ページに出す件数" size="page-size" value={String(pageSize)} onChange={(value) => onPageSize(Number(value))} options={PAGE_SIZE_SELECT_OPTIONS} /> : null}
         {<PermissionGatedButton allowed={canImport} presentation="restaurant" disabled={busy} onClick={handleImport}><Inbox size={16} aria-hidden="true" />受信データを試す</PermissionGatedButton>}
-        {<PermissionGatedButton allowed={canWrite} presentation="restaurant" aria-label="手動で予約を作る" disabled={busy} onClick={handleCreate}><Plus size={16} aria-hidden="true" />手動予約</PermissionGatedButton>}
+        {<PermissionGatedButton allowed={canWrite && !newLock} deniedReason={newLock ?? undefined} presentation="restaurant" aria-label="手動で予約を作る" disabled={busy} onClick={handleCreate}><Plus size={16} aria-hidden="true" />手動予約</PermissionGatedButton>}
       </>} renderBody={body=><DetailColumns asideLayout="detail" variant="restaurant-ledger" asideLabel="予約の詳細を見る" expanded={detailExpanded} onExpandedChange={setDetailExpanded} aside={detail}>
         {tables.length===0 ? <LedgerEmpty noTables canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : rows.length===0 ? <LedgerEmpty noTables={false} filtered={status!=='all'||view==='list'&&period!=='all'} canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : null}
         {(rows.length===0 && axis!=='month') || axis==='floor' && floorError ? null : body}

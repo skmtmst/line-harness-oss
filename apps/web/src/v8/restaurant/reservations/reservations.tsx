@@ -18,6 +18,7 @@ import Notice from '@/components/shared/notice'
 import { notifyToast } from '@/components/shared/toast'
 import { describeApiFailure, isSaveConflict } from '@/components/shared/api-error-message'
 import { RowActions } from '@/components/shared/row-actions'
+import { useNewBookingLockReason } from '@/components/shared/style-gate'
 import TextLink from '@/components/shared/text-link'
 import { useAccount } from '@/contexts/account-context'
 import { restaurantTestApi,type ReservationQuery,type RestaurantClosure,type RestaurantReservation } from '@/lib/restaurant-test-api'
@@ -54,6 +55,8 @@ function HeadControls({ storePicker, view, day, storeId, busy, canWrite, onView,
   onPhone: (preset: PhonePreset) => void
 }) {
   const {selectedAccountId}=useAccount()
+  /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（スタイルの門が渡す）。 */
+  const newLock = useNewBookingLockReason()
   const [waitOpen,setWaitOpen]=useState(false)
   useEffect(()=>setWaitOpen(false),[storeId,selectedAccountId])
   return (
@@ -64,8 +67,8 @@ function HeadControls({ storePicker, view, day, storeId, busy, canWrite, onView,
       {canWrite ? (
         <span className={styles.headButtons}>
           <RowActions subjectName="予約台帳" menuItems={[{id:"waitlist",label:"キャンセル待ちを見る",disabled:busy||!storeId,onSelect:()=>setWaitOpen(true)}]}/>
-          <Button presentation="restaurant" disabled={busy} onClick={() => onPhone({ date: day, hold: true })}><Lock size={16} aria-hidden="true" />枠を押さえる</Button>
-          <Button presentation="restaurant" variant="primary" disabled={busy} onClick={() => onPhone({ date: day })}><Phone size={16} aria-hidden="true" />電話の予約を入れる</Button>
+          <Button presentation="restaurant" disabled={busy} lockedReason={newLock} onClick={() => onPhone({ date: day, hold: true })}><Lock size={16} aria-hidden="true" />枠を押さえる</Button>
+          <Button presentation="restaurant" variant="primary" disabled={busy} lockedReason={newLock} onClick={() => onPhone({ date: day })}><Phone size={16} aria-hidden="true" />電話の予約を入れる</Button>
         </span>
       ) : null}
       {waitOpen&&selectedAccountId&&canWrite?<SeatWaitlistDialog accountId={selectedAccountId} storeId={storeId} onClose={()=>setWaitOpen(false)}/>:null}

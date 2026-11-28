@@ -17,6 +17,7 @@ const fixture = vi.hoisted(() => ({
   accountsLoading: false,
   stores: [] as Array<{ id: string; line_account_id: string | null }>,
   storesFail: false,
+  storesNotFound: false,
   storeCalls: [] as string[],
   scope: 'all' as 'all' | 'accounts' | null,
 }))
@@ -31,6 +32,7 @@ vi.mock('@/lib/restaurant-test-api', () => ({
   restaurantTestApi: {
     listStores: (accountId: string) => {
       fixture.storeCalls.push(accountId)
+      if (fixture.storesNotFound) return import('@/lib/api').then(({ ApiError }) => Promise.reject(new ApiError(404, 'Not found')))
       return fixture.storesFail ? Promise.reject(new Error('x')) : Promise.resolve({ success: true, data: { organization: null, stores: fixture.stores } })
     },
   },
@@ -94,6 +96,7 @@ beforeEach(() => {
   fixture.accountsLoading = false
   fixture.stores = []
   fixture.storesFail = false
+  fixture.storesNotFound = false
   fixture.storeCalls = []
   fixture.scope = 'all'
 })
@@ -228,6 +231,14 @@ describe('飲食店から別のスタイルに変えた店の予約台帳', () =
     renderRoute('/restaurant-test/reservations')
     await waitFor(() => expect(screen.getByText('このスタイルでは使えません')).toBeTruthy())
     expect(screen.queryByText('機能の中身')).toBeNull()
+  })
+
+  it('飲食の口が「店舗なし」（404）を返した店は、確かめた結果として閉じる（読み直しを出し続けない）', async () => {
+    fixture.style = 'standard'
+    fixture.storesNotFound = true
+    renderRoute('/restaurant-test/reservations')
+    await waitFor(() => expect(screen.getByText('このスタイルでは使えません')).toBeTruthy())
+    expect(screen.queryByText('飲食店だったころの予約があるか確認できませんでした')).toBeNull()
   })
 
   it('店舗を確かめられない時は開かず、読み直す口を出す', async () => {

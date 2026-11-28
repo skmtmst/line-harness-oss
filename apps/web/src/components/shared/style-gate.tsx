@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import type { AccountStyle } from '@line-crm/shared'
 import AccountRequiredState from './account-required-state'
@@ -9,6 +9,7 @@ import ListState from './list-state'
 import Notice from './notice'
 import { useAccount } from '@/contexts/account-context'
 import { useAccountStyle } from '@/hooks/use-account-style'
+import { ApiError } from '@/lib/api'
 import { restaurantTestApi } from '@/lib/restaurant-test-api'
 import { useStaffIdentityLoad } from '@/lib/staff-role'
 import { styleTerm } from '@/lib/terms'
@@ -89,6 +90,15 @@ export function StyleUnavailableScreen({ route, current }: { route: StyleRoute; 
   )
 }
 
+/** 前に飲食店だった店として予約台帳を開いている時、新しい予約を作る入口に出す理由。既存の予約の変更・取消は止めない。 */
+export const PAST_RESTAURANT_NEW_BOOKING_LOCK = '飲食店だったころの予約を確かめる画面です。新しい予約は入れられません。'
+const NewBookingLock = createContext<string | null>(null)
+
+/** 新しい予約を作る入口（ボタン・空き枠）を止める理由。止めない時は null。 */
+export function useNewBookingLockReason(): string | null {
+  return useContext(NewBookingLock)
+}
+
 type PastStore = { accountId: string; status: 'ready' | 'error'; has: boolean }
 
 /** そのLINEアカウントに飲食の店舗が結び付いているか（＝前に飲食店だったか）。null を渡すと読まない。 */
@@ -100,7 +110,10 @@ function usePastRestaurantStore(accountId: string | null) {
     let active = true
     restaurantTestApi.listStores(accountId).then(result => {
       if (active) setState({ accountId, status: 'ready', has: result.data.stores.some(store => store.line_account_id === accountId) })
-    }, () => { if (active) setState({ accountId, status: 'error', has: false }) })
+    }, error => {
+      // 飲食の口は飲食の店舗が無い店に 404 を返す。確かめた結果の「無い」として閉じる。
+      if (active) setState(error instanceof ApiError && error.status === 404 ? { accountId, status: 'ready', has: false } : { accountId, status: 'error', has: false })
+    })
     return () => { active = false }
   }, [accountId, attempt])
   const current = accountId && state?.accountId === accountId ? state : null
@@ -141,7 +154,7 @@ export default function StyleGate({ children, route: given }: { children: ReactN
               {`いまのスタイルは${styleTerm(style, 'V01')}です。飲食店だったころの予約を確かめるために開いています。新しい予約はこの画面では入れられません。`}
             </Notice>
           </div>
-          {children}
+          <NewBookingLock.Provider value={PAST_RESTAURANT_NEW_BOOKING_LOCK}>{children}</NewBookingLock.Provider>
         </>
       )
     }
