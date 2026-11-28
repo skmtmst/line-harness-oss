@@ -28,7 +28,7 @@ describe('下見の差し込みは見本の値で出す', () => {
   })
 })
 
-it('下見の見本の名前は、番号付きではなく見本だと分かる自然な名前にする（「見本 143さん」をやめる）', () => {
+it('下見の見本の名前に、番号付きではなく見本だと分かる自然な名前を使う（「見本 143さん」を使わない）', () => {
   expect(PREVIEW_SAMPLE.name).toBe('見本 花子')
   expect(PREVIEW_SAMPLE.name).not.toMatch(/\d/)
   const html = renderToStaticMarkup(<LinePreviewMessage accountName="然" avatar="然" time="9:00">{'{{name}}さん、こんにちは'}</LinePreviewMessage>)

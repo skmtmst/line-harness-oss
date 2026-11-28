@@ -95,7 +95,7 @@ export const AUDIT_ACTION_LABEL: Record<string, { label: string; tone: ChipTone 
 
 /**
  * 対応表に無い操作（Worker に新しい操作が増えたのに画面が追いついていない時）。
- * 内部の名前を言葉の代わりに出さず「そのほかの操作」と出し、内部の名前は吹き出し（title）と CSV にだけ残す。
+ * 内部の名前を言葉の代わりに出さず「そのほかの操作」と出す。内部の名前を見せる場所は、吹き出し（title）と CSV だけにする。
  */
 export const UNKNOWN_AUDIT_ACTION_LABEL = 'そのほかの操作'
 
