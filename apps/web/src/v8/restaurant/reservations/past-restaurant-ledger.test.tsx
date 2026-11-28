@@ -119,12 +119,12 @@ it('飲食店→標準の店：既存の予約の取消は押せて、取消が�
   await waitFor(() => expect(fixture.updateReservation).toHaveBeenCalledWith('account-1', 'r1', { status: 'cancelled', expectedVersion: 1 }))
 })
 
-it('飲食店→標準の店：取り消した予約の復活は押せて、復活が送られる', async () => {
+it('飲食店→標準の店：取消済みの予約の復活は押せて、復活が送られる', async () => {
   const cancelled = rows().map(row => ({ ...row, status: 'cancelled' as const }))
   fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: cancelled, reservationTotal: 1 }) })
   fixture.reservationsDay.mockResolvedValue({ data: { date: '', reservations: cancelled } })
   page()
-  // 取り消した予約は「今日」の表に出ないので、一覧へ切り替えてから探す。
+  // 取消済みの予約は「今日」の表に出ないので、一覧へ切り替えてから探す。
   fireEvent.click(await screen.findByRole('button', { name: '一覧' }))
   const row = (await screen.findByRole('button', { name: '見本 114' })).closest('tr')!
   fireEvent.click(within(row).getByRole('button', { name: '見本 114のその他操作' }))
