@@ -1455,3 +1455,4 @@
 - [運営の画面の表示と文言の直し](release-log/unreleased/PR-kenta-qa-fix-14-1129.md) — 反映履歴、確認 2026-11-29。
 - [LINE通知の機能オフを権限なしと出さない](release-log/unreleased/PR-kenta-qa-fix-18-1129.md) — 反映履歴、確認 2026-11-29。
 - [ダッシュボードの次の配信の説明が切れるのを直す](release-log/unreleased/PR-kenta-qa-fix-19-1129.md) — 反映履歴、確認 2026-11-29。
+- [店を選ぶ案内の説明を直す](release-log/unreleased/PR-kenta-qa-fix-21-1129.md) — 反映履歴、確認 2026-11-29。
