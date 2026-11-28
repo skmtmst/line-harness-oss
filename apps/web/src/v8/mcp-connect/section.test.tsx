@@ -15,7 +15,8 @@ const apiMock = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), stop: vi.fn(
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/mcp-connect/log', useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/components/shell/page-chrome', () => ({ usePageTitle: () => {}, usePageCrumbs: () => {} }))
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }))
-vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'acc-1', selectedAccount: { id: 'acc-1', name: '渋谷店' }, accounts: [{ id: 'acc-1', name: '渋谷店' }] }) }))
+const accountState = vi.hoisted(() => ({ selectedAccountId: 'acc-1' as string | null }))
+vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: accountState.selectedAccountId, selectedAccount: accountState.selectedAccountId ? { id: 'acc-1', name: '渋谷店' } : null, accounts: [{ id: 'acc-1', name: '渋谷店' }] }) }))
 vi.mock('@/lib/staff-role', () => ({ useStaffIdentity: () => null, useStaffRole: () => role.value }))
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>()
@@ -29,6 +30,7 @@ const MANY_ACCOUNTS = [{ id: 'acc-1', name: '渋谷店' }, { id: 'acc-2', name: 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  accountState.selectedAccountId = 'acc-1'
   role.value = verifiedStaffRole('owner')
   apiMock.list.mockResolvedValue({ success: true, data: [CONNECTION] })
   apiMock.logs.mockResolvedValue({ success: true, data: { items: [], total: 0, connection: { ...CONNECTION, accounts: MANY_ACCOUNTS } } })
@@ -67,7 +69,7 @@ it('操作記録から止める前に全アカウントと環境を示す', asyn
 })
 
 it('操作記録で確認中に接続が切り替わったら古い確認では止めない', async () => {
-  apiMock.logs.mockImplementation(async ({ connectionId }: { connectionId?: string }) => ({
+  apiMock.logs.mockImplementation(async (_accountId: string, { connectionId }: { connectionId?: string }) => ({
     success: true,
     data: { items: [], total: 0, connection: connectionId === 'mcp-2' ? { ...CONNECTION, id: 'mcp-2', name: '別の接続' } : CONNECTION },
   }))
@@ -90,7 +92,7 @@ it('操作記録で確認中に接続が切り替わったら古い確認では�
 it('接続切替前の読込が遅れて戻っても、別の接続に表示が戻らない', async () => {
   let finishFirst!: (value: unknown) => void
   const first = new Promise(resolve => { finishFirst = resolve })
-  apiMock.logs.mockImplementation(({ connectionId }: { connectionId?: string }) => connectionId === 'mcp-2'
+  apiMock.logs.mockImplementation((_accountId: string, { connectionId }: { connectionId?: string }) => connectionId === 'mcp-2'
     ? Promise.resolve({ success: true, data: { items: [], total: 0, connection: { ...CONNECTION, id: 'mcp-2', name: '別の接続' } } })
     : first)
   render(<McpLogV8 />)
@@ -186,4 +188,18 @@ it('閲覧のみは見るだけ（作る・止める・作り直すを出さな�
   await open()
   expect(screen.queryByText('AI とつなぐ（MCP）')).toBeNull()
   expect(apiMock.list).toHaveBeenCalledTimes(1)
+})
+
+it('操作記録は選んでいるアカウントを付けて読む', async () => {
+  render(<McpLogV8 />)
+  await waitFor(() => expect(apiMock.logs).toHaveBeenCalled())
+  for (const [accountId] of apiMock.logs.mock.calls) expect(accountId).toBe('acc-1')
+})
+
+it('アカウントを選んでいない時は操作記録を読まず、上のバーで選ぶよう案内する', async () => {
+  accountState.selectedAccountId = null
+  render(<McpLogV8 />)
+  await act(async () => {})
+  expect(screen.getByText('上のバーでLINE公式アカウントを選んでください')).toBeTruthy()
+  expect(apiMock.logs).not.toHaveBeenCalled()
 })

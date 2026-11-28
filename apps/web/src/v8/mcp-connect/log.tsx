@@ -30,6 +30,8 @@ import { notifyToast } from '@/components/shared/toast'
 import { ListPage } from '@/components/templates'
 import { formatDate } from '@/lib/format'
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
+import AccountRequiredState from '@/components/shared/account-required-state'
+import { useAccount } from '@/contexts/account-context'
 import { mcpApi, type McpCallLog, type McpConnection } from './api'
 import { useMcpPermissions } from './section'
 import { CALL_FILTER_OPTIONS, mcpLevelLabel, callLabel } from './words'
@@ -46,6 +48,7 @@ const at = (value: string) => formatDate(value, { style: 'list', fallback: '—'
 
 export default function McpLogV8() {
   const permissions = useMcpPermissions()
+  const { selectedAccountId, accounts } = useAccount()
   usePageTitle('AI の操作の記録')
   usePageCrumbs([{ label: '外部連携', href: '/webhooks?tab=api-tokens' }])
   const [url, setUrl] = useListUrlState({ connection: '', what: '', days: '7', page: '1', size: '20' })
@@ -63,18 +66,19 @@ export default function McpLogV8() {
   const fetchLogs = useCallback(async () => {
     const sequence = ++loadSequence.current
     setEntry(null)
+    if (!selectedAccountId) return
     setLoad({ kind: 'loading' })
     const resultFilter = url.what === 'refused' || url.what === 'error' ? url.what : ''
     const kindFilter = resultFilter ? '' : url.what
     try {
-      const res = await mcpApi.logs({ connectionId: url.connection || undefined, result: resultFilter, kind: kindFilter, days, page, limit: size })
+      const res = await mcpApi.logs(selectedAccountId, { connectionId: url.connection || undefined, result: resultFilter, kind: kindFilter, days, page, limit: size })
       if (sequence !== loadSequence.current) return
       setLoad({ kind: 'ready', ...res.data })
     } catch (caught) {
       if (sequence !== loadSequence.current) return
       setLoad({ kind: 'error', error: caught })
     }
-  }, [url.connection, url.what, days, page, size])
+  }, [selectedAccountId, url.connection, url.what, days, page, size])
   useEffect(() => { if (permissions.see) void fetchLogs(); return () => { loadSequence.current += 1 } }, [fetchLogs, permissions.see])
   useEffect(() => { setStopTarget(null) }, [url.connection])
   useEffect(() => {
@@ -106,6 +110,14 @@ export default function McpLogV8() {
     return (
       <ListPage boardId="hqhj5" headingSize="regular" title="AI の操作の記録">
         <ListState kind="forbidden" title="この画面を開く権限がありません" description="AI の操作の記録は、オーナー・管理者・閲覧のみの人が見られます。" />
+      </ListPage>
+    )
+  }
+
+  if (!selectedAccountId) {
+    return (
+      <ListPage boardId="hqhj5" headingSize="regular" title="AI の操作の記録">
+        <AccountRequiredState hasAccounts={accounts.length > 0} icon={<History aria-hidden="true" />} />
       </ListPage>
     )
   }
