@@ -45,3 +45,29 @@ test('MCP-08/09/12/16: 鍵の入替24時間・停止即時・他店の記録を�
 test('GAP3-AUTH-01: 新しい読取口を権限へ接続し、previewを閲覧と分けて扱う',()=>{
  expect(permissionForApiPath('/api/line-accounts/a/sender-icons')).toBe('/chats');expect(permissionForApiPath('/api/analytics/customer-segments')).toBe('/analytics');expect(permissionForApiPath('/api/friends/f/member-rank')).toBe('/mileage');expect(gap2ReadOperation('POST','/api/member-ranks/preview')).toBe(true);
 });
+
+test('MCP 操作記録はページと件数を指定して続きから読める', async () => {
+ const { connection } = await create();
+ const insert = d.raw.prepare("INSERT INTO mcp_call_logs(id,connection_id,tool,kind,result,summary,at) VALUES(?,?,'fixture','read','ok','記録',?)");
+ for (let i = 0; i < 61; i++) insert.run(`log-${String(i).padStart(3,'0')}`, connection.id, `2026-11-28T00:${String(i).padStart(2,'0')}:00Z`);
+ const read = async (query: string) => {
+  const response = await gapCall(app(), `/api/mcp-connections/logs?account_id=a&${query}`);
+  expect(response.status).toBe(200);
+  return (await response.json() as { data: { items: Array<{id:string}>, total:number, limit:number, offset:number } }).data;
+ };
+ const first = await read('page=1&limit=50');
+ const second = await read('page=2&limit=50');
+ expect(second.offset).toBe(50);
+ expect(first).toMatchObject({ total: 61, limit: 50, offset: 0 });
+ expect(first.items).toHaveLength(50);
+ expect(second).toMatchObject({ total: 61, limit: 50, offset: 50 });
+ expect(second.items).toHaveLength(11);
+ expect(first.items.some(a => second.items.some(b => a.id === b.id))).toBe(false);
+ const smallerPage = await read('page=2&limit=20');
+ expect(smallerPage).toMatchObject({ total: 61, limit: 20, offset: 20 });
+ expect(smallerPage.items).toHaveLength(20);
+ expect((await read('limit=500')).limit).toBe(200);
+ const legacy = await read('offset=20');
+ expect(legacy).toMatchObject({ total: 61, limit: 20, offset: 20 });
+ expect(legacy.items).toHaveLength(20);
+});
