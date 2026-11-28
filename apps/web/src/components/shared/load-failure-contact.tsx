@@ -1,6 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
 import { CONFIGURED_CONTACT_URL } from '@/lib/auth-email'
 import { readStaffIdentity, subscribeStaffIdentity } from '@/lib/staff-identity-state'
 import { loadFailureCopy, loadFailureNotice } from './api-error-message'
@@ -19,6 +20,9 @@ const serverIdentity = () => null
 function ContactInstruction({ prefix }: { prefix: string }) {
   // 本人の読取を増やさず、認証側が確かめた情報だけを購読する。
   const identity = useSyncExternalStore(subscribeStaffIdentity, readStaffIdentity, serverIdentity)
+  const pathname = usePathname()
+  /* 運営の画面は、契約者向けのお問い合わせ（/hq/support）へ送らない。運営の中で直す人へ知らせる。 */
+  if (pathname === '/ops' || pathname?.startsWith('/ops/')) return <>{prefix}直らない時は運営の管理者に知らせてください。</>
   const internal = identity?.accountScope === 'all'
   const href = internal ? '/hq/support' : CONFIGURED_CONTACT_URL
   return <>{prefix}{href ? <>直らない時は<TextLink href={href} inline external={!internal}>お問い合わせ</TextLink>から知らせてください。</> : '管理者にお問い合わせください。'}</>
