@@ -1452,7 +1452,4 @@
 - [列車12の画面と試験の修正](release-log/unreleased/274-kenta-train-d-1128.md) — 反映履歴、確認 2026-11-28。
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
-- [作り方のメモが見えていた文言の直し](release-log/unreleased/PR-kenta-qa-fix-11-1129.md) — 反映履歴、確認 2026-11-29。
-- [文字が途中で切れる表示の直し（マイル・テンプレート）](release-log/unreleased/PR-kenta-qa-fix-12-1129.md) — 反映履歴、確認 2026-11-29。
-- [案内のボタンがくっついて並ぶのを直す](release-log/unreleased/PR-kenta-qa-fix-13-1129.md) — 反映履歴、確認 2026-11-29。
-- [リッチメニューの見本の注意書きと表をそろえる](release-log/unreleased/PR-kenta-qa-fix-15-1129.md) — 反映履歴、確認 2026-11-29。
+- [見回りの画面の直し2（作り方のメモ・切れる文字・ボタンのすき間・リッチメニューの見本）の反映履歴](release-log/unreleased/PR-kenta-qa-fix-screens2-1129.md)
