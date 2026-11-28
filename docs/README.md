@@ -1,20 +1,10 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
+- [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/PR-kenta-train-f-1129.md)（説明・2026-11-29確認）
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
-- [重複候補の読み込み失敗の修正](release-log/unreleased/PR-kenta-later2-cx6-01-1128.md)
-- [共通情報の削除時の確認の修正](release-log/unreleased/PR-kenta-later2-cx6-02-1128.md)
-- [統合ユーザーの候補情報の確認の修正](release-log/unreleased/PR-kenta-later2-cx6-03-1128.md)
-- [友だちの引き継ぎ状態の確認の修正](release-log/unreleased/PR-kenta-later2-cx6-06-1128.md)
 - [LINEアカウント登録のスタイル選択の反映履歴](release-log/unreleased/234-kenta-style-dialog.md)（説明・2026-11-25確認）
 
 
-- [外部連携の送り先検索の反映履歴](release-log/unreleased/PR-kenta-later2-cx3-01-1128.md)（説明・2026-11-28確認）
-- [QRの経路の読み直しの反映履歴](release-log/unreleased/PR-kenta-later2-cx3-02-1128.md)（説明・2026-11-28確認）
-- [機能設定の並び順の反映履歴](release-log/unreleased/PR-kenta-later2-cx3-03-1128.md)（説明・2026-11-28確認）
-
 # 文書の入口
-
-- [ファイル切り替え時の表示の修正](release-log/unreleased/PR-kenta-later2-cx5-01-1128.md)
-- [来店スタンプの残高確認の修正](release-log/unreleased/PR-kenta-later2-cx5-02-1128.md)
 
 
 目的を選び、文書を開いてください。動きの正本は要件の索引と追加要件、見た目はV8の決まりと画面ごとのPencilです。未実装・未検証・未配備を、要件に書かれていることだけで完了にしません。
