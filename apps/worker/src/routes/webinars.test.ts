@@ -1881,6 +1881,25 @@ describe('admin CRUD', () => {
     await expect(res.json()).resolves.toMatchObject({ data: { status: 'archived' } });
   });
 
+  test('空のJSON本文でも下書きをアーカイブできる', async () => {
+    dbMocks.getWebinarById.mockResolvedValue(makeWebinar({ status: 'draft' }));
+    dbMocks.archiveWebinar.mockResolvedValue(makeWebinar({ status: 'archived' }));
+    const res = await adminReq('/api/webinars/w1/archive', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '',
+    });
+    expect(res.status).toBe(200);
+    expect(dbMocks.archiveWebinar).toHaveBeenCalledWith(expect.anything(), 'w1');
+  });
+
+  test('壊れたJSON本文ではアーカイブしない', async () => {
+    dbMocks.getWebinarById.mockResolvedValue(makeWebinar({ status: 'draft' }));
+    const res = await adminReq('/api/webinars/w1/archive', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{',
+    });
+    expect(res.status).toBe(400);
+    expect(dbMocks.archiveWebinar).not.toHaveBeenCalled();
+  });
+
   test('公開中は停止前にアーカイブできない', async () => {
     dbMocks.getWebinarById.mockResolvedValue(makeWebinar({ status: 'active' }));
     const res = await adminReq('/api/webinars/w1/archive', { method: 'POST' });
