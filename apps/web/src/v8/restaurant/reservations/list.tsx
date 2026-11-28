@@ -109,12 +109,12 @@ export default function ListView({ accountStyle = 'standard', view, rows, total,
   const tableById = new Map(tables.map((table) => [table.id, table]))
   const writeLockReason = usePermissionLockReason(canWrite, 'feature')
   const writeDisabled = busy || (!canWrite && !writeLockReason)
+  /* 前に飲食店だった店として開いた時は、新しい予約を作る・取り込む入口を灰色＋理由にする（既存の予約の変更・取消は止めない）。 */
+  const newLock = useNewBookingLockReason()
   const handleImport = () => {
-    if (!canImport || busy) return
+    if (!canImport || busy || newLock) return
     return onImport()
   }
-  /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（既存の予約の変更・取消は止めない）。 */
-  const newLock = useNewBookingLockReason()
   const handleCreate = () => {
     if (!canWrite || busy || newLock) return
     return onCreate()
@@ -165,7 +165,7 @@ export default function ListView({ accountStyle = 'standard', view, rows, total,
         ) : null}
 </>} trailingToolbar={<>        <span className={styles.dateSpacer} />
         {view === 'list' && onPageSize ? <Select aria-label="1ページに出す件数" size="page-size" value={String(pageSize)} onChange={(value) => onPageSize(Number(value))} options={PAGE_SIZE_SELECT_OPTIONS} /> : null}
-        {<PermissionGatedButton allowed={canImport} presentation="restaurant" disabled={busy} onClick={handleImport}><Inbox size={16} aria-hidden="true" />受信データを試す</PermissionGatedButton>}
+        {<PermissionGatedButton allowed={canImport && !newLock} deniedReason={newLock ?? undefined} presentation="restaurant" disabled={busy} onClick={handleImport}><Inbox size={16} aria-hidden="true" />受信データを試す</PermissionGatedButton>}
         {<PermissionGatedButton allowed={canWrite && !newLock} deniedReason={newLock ?? undefined} presentation="restaurant" aria-label="手動で予約を作る" disabled={busy} onClick={handleCreate}><Plus size={16} aria-hidden="true" />手動予約</PermissionGatedButton>}
       </>} renderBody={body=><DetailColumns asideLayout="detail" variant="restaurant-ledger" asideLabel="予約の詳細を見る" expanded={detailExpanded} onExpandedChange={setDetailExpanded} aside={detail}>
         {tables.length===0 ? <LedgerEmpty noTables canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : rows.length===0 ? <LedgerEmpty noTables={false} filtered={status!=='all'||view==='list'&&period!=='all'} canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : null}

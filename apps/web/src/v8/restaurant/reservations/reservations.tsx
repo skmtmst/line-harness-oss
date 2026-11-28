@@ -101,6 +101,8 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
   /* 予約の口は owner・admin・staff に開いている（閲覧のみは 403）。受信データの試し（媒体の受信口）は owner・admin だけ。 */
   const canWrite = canWriteRole(role)
   const canImport = canManageRole(role)
+  /* 前に飲食店だった店として開いた時は、新しい予約を作る・取り込む送信を処理の側でも止める（入口は灰色＋理由）。 */
+  const newLock = useNewBookingLockReason()
   const accountId = selectedAccountId || ''
   const accountStyle = useAccountStyle(selectedAccountId)
   const canUseAlternateBooking = usePermissionAccess('/booking/bookings')
@@ -268,7 +270,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
         busy={busy}
         preset={phone}
         onBack={() => onPhone(null)}
-        onSave={(body) => save(() => (body.kind === 'hold'
+        onSave={(body) => newLock ? Promise.resolve(false) : save(() => (body.kind === 'hold'
           ? restaurantTestApi.holdReservation(accountId, { storeId, startsAt: String(body.startsAt), endsAt: String(body.endsAt), guestCount: Number(body.guestCount), tableId: (body.tableId as string | null) ?? null, holdMinutes: Number(body.holdMinutes), note: String(body.allergyNote || '電話のお客さま用') })
           : restaurantTestApi.createReservation(accountId, body).then((res) => {
             if (body.notifyLine && !res.data.lineNotice.sent) setLineWarning('予約は保存しました。LINE の確認は送れていません。友だちの連携と送信の状態を確かめてください。')
@@ -387,11 +389,11 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
         }}
       />
       <InboundTrialDialog
-        open={showImport}
+        open={showImport && !newLock}
         busy={busy}
         onClose={() => setShowImport(false)}
         onSubmit={(body) => {
-          if (!store) return
+          if (!store || newLock) return
           void save(() => restaurantTestApi.importReservation(accountId, {
             storeId: store.id, provider: body.provider, eventId: `ui-${Date.now()}`,
             reservation: {

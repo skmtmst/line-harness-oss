@@ -93,3 +93,55 @@ it('いまの飲食店は、新しい予約の入口も空き枠もそのまま�
   fireEvent.click(screen.getByRole('button', { name: /電話の予約を入れる/ }))
   expect(await screen.findByText('何を入れますか', { selector: 'h2' })).toBeTruthy()
 })
+
+it('飲食店→標準の店：一覧の［受信データを試す］は灰色で押せず、取り込みの窓も開かず送られない', async () => {
+  page()
+  await screen.findByText('見本 114')
+  fireEvent.click(screen.getByRole('button', { name: '一覧' }))
+  await screen.findByRole('button', { name: '見本 114' })
+  const trial = screen.getByRole('button', { name: /受信データを試す/ })
+  expect(locked(trial)).toBe(true)
+  fireEvent.click(trial)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(fixture.importReservation).not.toHaveBeenCalled()
+})
+
+it('飲食店→標準の店：既存の予約の取消は押せて、取消が送られる', async () => {
+  page()
+  await screen.findByText('見本 114')
+  fireEvent.click(screen.getByRole('button', { name: '一覧' }))
+  const row = (await screen.findByRole('button', { name: '見本 114' })).closest('tr')!
+  fireEvent.click(within(row).getByRole('button', { name: '見本 114のその他操作' }))
+  const cancel = screen.getByRole('menuitem', { name: '取消' })
+  expect(cancel.getAttribute('aria-disabled')).not.toBe('true')
+  fireEvent.click(cancel)
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取り消す' }))
+  await waitFor(() => expect(fixture.updateReservation).toHaveBeenCalledWith('account-1', 'r1', { status: 'cancelled', expectedVersion: 1 }))
+})
+
+it('飲食店→標準の店：取り消した予約の復活は押せて、復活が送られる', async () => {
+  const cancelled = rows().map(row => ({ ...row, status: 'cancelled' as const }))
+  fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: cancelled, reservationTotal: 1 }) })
+  fixture.reservationsDay.mockResolvedValue({ data: { date: '', reservations: cancelled } })
+  page()
+  // 取り消した予約は「今日」の表に出ないので、一覧へ切り替えてから探す。
+  fireEvent.click(await screen.findByRole('button', { name: '一覧' }))
+  const row = (await screen.findByRole('button', { name: '見本 114' })).closest('tr')!
+  fireEvent.click(within(row).getByRole('button', { name: '見本 114のその他操作' }))
+  const restore = screen.getByRole('menuitem', { name: '予約を有効に戻す' })
+  expect(restore.getAttribute('aria-disabled')).not.toBe('true')
+  fireEvent.click(restore)
+  await waitFor(() => expect(fixture.updateReservation).toHaveBeenCalledWith('account-1', 'r1', { status: 'confirmed', expectedVersion: 1 }))
+})
+
+it('いまの飲食店は、［受信データを試す］から取り込みの窓を開ける（対照）', async () => {
+  style.value = 'restaurant'
+  page()
+  await screen.findByText('見本 114')
+  fireEvent.click(screen.getByRole('button', { name: '一覧' }))
+  await screen.findByRole('button', { name: '見本 114' })
+  const trial = screen.getByRole('button', { name: /受信データを試す/ })
+  expect(locked(trial)).toBe(false)
+  fireEvent.click(trial)
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
