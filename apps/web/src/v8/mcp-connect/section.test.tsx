@@ -221,3 +221,19 @@ it('アカウントを切り替えた直後は、読み直しが終わる前で�
   expect(screen.queryByText(/Claude（Kenta）・/)).toBeNull()
   await waitFor(() => expect(apiMock.logs).toHaveBeenCalledWith('acc-2', expect.anything()))
 })
+
+it('止める確認を開いたまま A→B→A と切り戻しても、古い確認の窓を開き直さない', async () => {
+  const view = render(<McpLogV8 />)
+  fireEvent.click(await screen.findByRole('button', { name: 'その他の操作' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'この接続を止める' }))
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  accountState.selectedAccountId = 'acc-2'
+  view.rerender(<McpLogV8 />)
+  await act(async () => {})
+  accountState.selectedAccountId = 'acc-1'
+  view.rerender(<McpLogV8 />)
+  await waitFor(() => expect(apiMock.logs).toHaveBeenLastCalledWith('acc-1', expect.anything()))
+  await screen.findByText(/Claude（Kenta）・/)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(apiMock.stop).not.toHaveBeenCalled()
+})

@@ -86,6 +86,8 @@ export default function McpLogV8() {
   }, [selectedAccountId, url.connection, url.what, days, page, size])
   useEffect(() => { if (permissions.see) void fetchLogs(); return () => { loadSequence.current += 1 } }, [fetchLogs, permissions.see])
   useEffect(() => { setStopTarget(null) }, [url.connection])
+  /* アカウントを切り替えたら、止める確認と記録の詳細は隠すだけでなく消す（A→B→A と戻ったときに古い確認を開き直さない）。 */
+  useEffect(() => { setStopTarget(null); setEntry(null) }, [selectedAccountId])
   useEffect(() => {
     if (stopTarget && load.kind === 'ready' && (load.connection?.id !== stopTarget.connection.id || load.connection.version !== stopTarget.connection.version || load.connection.status !== 'active')) setStopTarget(null)
   }, [load, stopTarget])
