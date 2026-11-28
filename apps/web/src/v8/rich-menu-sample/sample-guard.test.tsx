@@ -98,3 +98,20 @@ describe('RichMenuSampleV8 注意書きと表の状態・「…」の案内を�
     expect(screen.queryByText(/行の「…」から変えられます/)).toBeNull()
   })
 })
+
+describe('RichMenuSampleV8 同じ機能のボタンが複数あるとき', () => {
+  it('未設定のボタンだけを注意書きと見え方の印に出し、設定済みの同じ機能のボタンの名前を出さない', async () => {
+    fx.buttons = [
+      { label: '予約する', feature: 'booking', ready: true } as never,
+      { label: '予約の確認と変更', feature: 'booking', ready: false } as never,
+      { label: 'メニュー', feature: 'content', ready: true } as never,
+    ]
+    render(<RichMenuSampleV8 />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByText(/「予約の確認と変更」のボタンの中身が決まっていません/)).toBeTruthy()
+    expect(screen.queryByText(/「予約する」のボタンの中身が決まっていません/)).toBeNull()
+    const marked = [...document.querySelectorAll('[data-warned]')].map((tile) => tile.getAttribute('aria-label'))
+    expect(marked).toEqual(['予約の確認と変更'])
+  })
+})
+
