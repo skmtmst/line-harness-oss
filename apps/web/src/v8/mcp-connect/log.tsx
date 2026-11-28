@@ -44,6 +44,8 @@ const PERIOD_OPTIONS = [
 ]
 
 type Load = { kind: 'loading' } | { kind: 'ready'; items: McpCallLog[]; total: number; connection: McpConnection | null } | { kind: 'error'; error: unknown }
+/** 読んだ結果・止める確認・記録の詳細は、読んだときのアカウントに結び付ける。切り替えた直後に前のアカウントの物を出さない。 */
+type ForAccount<T> = T & { accountId: string | null }
 const at = (value: string) => formatDate(value, { style: 'list', fallback: '—' })
 
 export default function McpLogV8() {
@@ -55,28 +57,31 @@ export default function McpLogV8() {
   const page = Math.max(1, Number(url.page) || 1)
   const size = Number(url.size) || 20
   const days = Number(url.days) || 7
-  const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  const [loaded, setLoad] = useState<ForAccount<Load>>({ kind: 'loading', accountId: null })
   const [menuId, setMenuId] = useState<string | null>(null)
-  const [stopTarget, setStopTarget] = useState<{ connection: McpConnection; selectedConnection: string } | null>(null)
+  const [stopRequest, setStopTarget] = useState<ForAccount<{ connection: McpConnection; selectedConnection: string }> | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [entry, setEntry] = useState<LogEntryFacts | null>(null)
+  const [entryRequest, setEntry] = useState<ForAccount<{ facts: LogEntryFacts }> | null>(null)
+  const load: Load = loaded.accountId === selectedAccountId ? loaded : { kind: 'loading' }
+  const stopTarget = stopRequest && stopRequest.accountId === selectedAccountId ? stopRequest : null
+  const entry = entryRequest && entryRequest.accountId === selectedAccountId ? entryRequest.facts : null
   const loadSequence = useRef(0)
 
   const fetchLogs = useCallback(async () => {
     const sequence = ++loadSequence.current
     setEntry(null)
     if (!selectedAccountId) return
-    setLoad({ kind: 'loading' })
+    setLoad({ kind: 'loading', accountId: selectedAccountId })
     const resultFilter = url.what === 'refused' || url.what === 'error' ? url.what : ''
     const kindFilter = resultFilter ? '' : url.what
     try {
       const res = await mcpApi.logs(selectedAccountId, { connectionId: url.connection || undefined, result: resultFilter, kind: kindFilter, days, page, limit: size })
       if (sequence !== loadSequence.current) return
-      setLoad({ kind: 'ready', ...res.data })
+      setLoad({ kind: 'ready', ...res.data, accountId: selectedAccountId })
     } catch (caught) {
       if (sequence !== loadSequence.current) return
-      setLoad({ kind: 'error', error: caught })
+      setLoad({ kind: 'error', error: caught, accountId: selectedAccountId })
     }
   }, [selectedAccountId, url.connection, url.what, days, page, size])
   useEffect(() => { if (permissions.see) void fetchLogs(); return () => { loadSequence.current += 1 } }, [fetchLogs, permissions.see])
@@ -134,7 +139,7 @@ export default function McpLogV8() {
       help="AI との接続が読んだ・下書きを作った・送る依頼を出した・断ったことを、全部ここに残します。送る依頼は、人が承認するまで送りません。"
       subtitle={connection ? `${connection.name}・${mcpLevelLabel(connection.level)}` : undefined}
       actions={connection && connection.status === 'active' && permissions.stop
-        ? <Button variant="danger" onClick={() => { setError(''); setStopTarget({ connection, selectedConnection: url.connection }) }}>この接続を止める</Button>
+        ? <Button variant="danger" onClick={() => { setError(''); setStopTarget({ connection, selectedConnection: url.connection, accountId: selectedAccountId }) }}>この接続を止める</Button>
         : undefined}
       stats={permissions.viewer ? <ReadOnlyNotice role="status" /> : undefined}
       toolbar={<ListToolbarFrame><ListToolbarRow>
@@ -188,7 +193,7 @@ export default function McpLogV8() {
                 <Tr key={log.id} data-row-id={log.id}>
                   <Td>{at(log.at)}</Td>
                   <Td title={log.connectionName}><TruncatedText value={log.connectionName} /></Td>
-                  <Td><RowNameButton onClick={() => setEntry({ occurredAt: log.at, target: log.connectionName, status: state.label, reason: log.summary })}><StatusBadge tone={state.tone}>{state.label}</StatusBadge></RowNameButton></Td>
+                  <Td><RowNameButton onClick={() => setEntry({ facts: { occurredAt: log.at, target: log.connectionName, status: state.label, reason: log.summary }, accountId: selectedAccountId })}><StatusBadge tone={state.tone}>{state.label}</StatusBadge></RowNameButton></Td>
                   <Td grow title={log.summary}><TruncatedText value={log.summary} /></Td>
                   <ActionCell>
                     {items.length ? <RowMenu appearance="plain" label={`${at(log.at)} の記録の操作`} open={menuId === log.id} onOpenChange={(next) => setMenuId(next ? log.id : null)} items={items} /> : null}

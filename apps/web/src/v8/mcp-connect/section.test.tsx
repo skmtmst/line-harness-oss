@@ -203,3 +203,21 @@ it('アカウントを選んでいない時は操作記録を読まず、上の�
   expect(screen.getByText('上のバーでLINE公式アカウントを選んでください')).toBeTruthy()
   expect(apiMock.logs).not.toHaveBeenCalled()
 })
+
+it('アカウントを切り替えた直後は、読み直しが終わる前でも前のアカウントの記録と止める確認を出さない', async () => {
+  const oldRow = { id: 'log-1', at: '2026-11-28T10:00:00.000Z', connectionId: 'mcp-1', connectionName: 'Claude（Kenta）', kind: 'read', result: 'ok', summary: '渋谷店の友だちを読んだ', targetType: null, targetId: null }
+  apiMock.logs.mockImplementation(async (accountId: string) => accountId === 'acc-1'
+    ? { success: true, data: { items: [oldRow], total: 1, connection: CONNECTION } }
+    : new Promise(() => {}))
+  const view = render(<McpLogV8 />)
+  expect(await screen.findByText('渋谷店の友だちを読んだ')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'その他の操作' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'この接続を止める' }))
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  accountState.selectedAccountId = 'acc-2'
+  view.rerender(<McpLogV8 />)
+  expect(screen.queryByText('渋谷店の友だちを読んだ')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.queryByText(/Claude（Kenta）・/)).toBeNull()
+  await waitFor(() => expect(apiMock.logs).toHaveBeenCalledWith('acc-2', expect.anything()))
+})
