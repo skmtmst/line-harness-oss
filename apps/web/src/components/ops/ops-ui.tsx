@@ -82,11 +82,30 @@ export const AUDIT_ACTION_LABEL: Record<string, { label: string; tone: ChipTone 
   'member.invite': { label: '運営メンバーを追加', tone: 'info' },
   'member.deactivate': { label: '運営メンバーを停止', tone: 'warn' },
   'member.activate': { label: '運営メンバーを再開', tone: 'info' },
+  'ticket.create': { label: 'お問い合わせを作成', tone: 'info' },
+  'ticket.reply': { label: 'お問い合わせに返信', tone: 'info' },
+  'ticket.stage.change': { label: 'お問い合わせの段階を変更', tone: 'neutral' },
+  'pricing_condition.create': { label: '利用条件を作成', tone: 'info' },
+  'pricing_condition.revise': { label: '利用条件を改定', tone: 'warn' },
+  'individual_quote.create': { label: '個別見積もりを作成', tone: 'info' },
+  'individual_quote.update': { label: '個別見積もりを変更', tone: 'info' },
+  'individual_quote.send': { label: '個別見積もりを送信', tone: 'info' },
+  'individual_quote.resolve_send': { label: '見積もりの送信結果を確定', tone: 'warn' },
+}
+
+/**
+ * 対応表に無い操作（Worker に新しい操作が増えたのに画面が追いついていない時）。
+ * 内部の名前を言葉の代わりに出さず「そのほかの操作」と出し、内部の名前は吹き出し（title）と CSV にだけ残す。
+ */
+export const UNKNOWN_AUDIT_ACTION_LABEL = 'そのほかの操作'
+
+export function auditActionLabel(action: string): string {
+  return Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? AUDIT_ACTION_LABEL[action]!.label : UNKNOWN_AUDIT_ACTION_LABEL
 }
 
 export function auditActionChip(action: string): ReactNode {
-  const meta = AUDIT_ACTION_LABEL[action]
-  if (!meta) return <Chip tone="neutral">{action}</Chip>
+  const meta = Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? AUDIT_ACTION_LABEL[action] : undefined
+  if (!meta) return <span title={action}><Chip tone="neutral">{UNKNOWN_AUDIT_ACTION_LABEL}</Chip></span>
   return <Chip tone={meta.tone}>{meta.label}</Chip>
 }
 

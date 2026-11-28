@@ -7,7 +7,7 @@ import KpiCard from '@/components/shared/kpi-card'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type OpsTenantDetail } from '@/lib/api'
-import { AUDIT_ACTION_LABEL, PLAN_STATUS_LABEL, ROLE_LABEL, formatDate, formatDateTime, planLabel, opsCall } from '@/components/ops/ops-ui'
+import { auditActionLabel, PLAN_STATUS_LABEL, ROLE_LABEL, formatDate, formatDateTime, planLabel, opsCall } from '@/components/ops/ops-ui'
 import Button from '@/components/shared/button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
@@ -61,8 +61,7 @@ const AUDIT_WORD: Record<string, string> = {
 
 function auditWord(action: string): string {
   const word = Object.prototype.hasOwnProperty.call(AUDIT_WORD, action) ? AUDIT_WORD[action] : undefined
-  const fallback = Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABEL, action) ? AUDIT_ACTION_LABEL[action]?.label : undefined
-  return word ?? fallback ?? action
+  return word ?? auditActionLabel(action)
 }
 
 function shortDateTime(value: string | null | undefined): string {
