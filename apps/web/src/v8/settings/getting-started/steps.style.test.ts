@@ -81,3 +81,20 @@ describe('業種に合う初期設定の実測', () => {
     expect(stepsForStyle([], 'ec', { style: 'ec', steps: { attributes: { complete: true } } })).toEqual([])
   })
 })
+
+it('標準の止まっている理由は、段の番号を決め打ちせず、前の段を名前で指す', () => {
+  const input = {
+    accounts: [{ id: 'account-1', isActive: true, channelSecretConfigured: true, webhook: { status: 'ok' } } as LineAccount],
+    featureSet: null, tagCount: 1, friendFieldCount: 0, friendAdd: null,
+    friendAddDraft: null, scenarios: [{ id: 'scenario-1', isActive: true }] as never, role: 'owner' as const,
+  }
+  const steps = stepsForStyle(buildSteps(input), 'standard')
+  const friendAdd = steps.find(step => step.key === 'friendAdd')!
+  const scenario = steps.find(step => step.key === 'scenario')!
+  // 標準は営業時間の段が前に入るので、友だち追加時の配信は3段目ではない。
+  expect(friendAdd.ordinal).not.toBe('3')
+  expect(scenario.state).toBe('stalled')
+  const [line] = stoppedReasons(steps)
+  expect(line).toBe(`段${scenario.ordinal}で止まっています。シナリオはありますが、${friendAdd.title.replace(/を作る$/, '')}のルールから始まるものがまだありません。`)
+  expect(scenario.condition).not.toMatch(/段\d/)
+})
