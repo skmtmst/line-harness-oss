@@ -1,6 +1,7 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [ダッシュボードの店舗別受信の修正履歴](release-log/unreleased/PR-kenta-qa-fix-17-1129.md)
 - [飲食店の分析の読み込み改善の反映履歴](release-log/unreleased/PR-kenta-qa-fix-19-analytics-1129.md)
+- [スタイル変更後の飲食予約の修正履歴](release-log/unreleased/PR-kenta-qa-wk-01-1129.md)
 - [紹介案件の公開停止の修正履歴](release-log/unreleased/281-kenta-qa-fix-01-1129.md)
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
 - [LINEアカウント登録のスタイル選択の反映履歴](release-log/unreleased/234-kenta-style-dialog.md)（説明・2026-11-25確認）
