@@ -1,7 +1,5 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [ダッシュボードの店舗別受信の修正履歴](release-log/unreleased/PR-kenta-qa-fix-17-1129.md)
-- [飲食店の分析の読み込み改善の反映履歴](release-log/unreleased/PR-kenta-qa-fix-19-analytics-1129.md)
-- [スタイル変更後の飲食予約の修正履歴](release-log/unreleased/PR-kenta-qa-wk-01-1129.md)
+- [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/PR-kenta-qa-worker-1129.md)
 - [紹介案件の公開停止の修正履歴](release-log/unreleased/281-kenta-qa-fix-01-1129.md)
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
 - [LINEアカウント登録のスタイル選択の反映履歴](release-log/unreleased/234-kenta-style-dialog.md)（説明・2026-11-25確認）
@@ -1456,4 +1454,3 @@
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
-- [ダッシュボードの受信を選んでいる店だけにする](release-log/unreleased/PR-kenta-qa-fix-16-1129.md) — 反映履歴、確認 2026-11-29。
