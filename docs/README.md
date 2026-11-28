@@ -1,5 +1,5 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/PR-kenta-train-f-1129.md)（説明・2026-11-29確認）
+- [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/285-kenta-train-f-1129.md)（説明・2026-11-29確認）
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
 - [LINEアカウント登録のスタイル選択の反映履歴](release-log/unreleased/234-kenta-style-dialog.md)（説明・2026-11-25確認）
 
