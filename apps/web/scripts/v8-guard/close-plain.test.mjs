@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { connectGuardBrowser } from './browser-session.mjs'
+import { prepareGuardStoreStyle } from './store-style.mjs'
 import scan from './close-plain-browser.mjs'
 
 test('閉じるボタンの通常時の枠・地・影を検出する', async () => {
@@ -21,6 +22,7 @@ test('共通の窓と右欄の閉じる操作は枠なしで、枠を付ける�
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.addInitScript(() => { localStorage.setItem('lh_selected_account', 'visual-qa-account'); sessionStorage.setItem('lh_auth_selection_cleared', '1'); localStorage.setItem('lh:v8:first-run-popup-dismissed:visual-qa-account', '1') })
+    await prepareGuardStoreStyle(page)
     await page.goto(`${process.env.V8_GUARD_URL}/restaurant-test/dashboard`)
     const later = page.getByRole('button', { name: 'あとで' })
     if (await later.isVisible().catch(() => false)) await later.click()
