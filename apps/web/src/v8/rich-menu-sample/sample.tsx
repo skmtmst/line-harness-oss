@@ -67,6 +67,8 @@ export default function RichMenuSampleV8() {
   const warned = useMemo(() => new Set(warnings.map((warning) => warning.feature)), [warnings])
   const notReady=(tile:typeof menu.tiles[number])=>tile.ready===undefined?warned.has(tile.feature):!tile.ready
   const firstWarned = menu.tiles.findIndex(notReady)
+  /* 上の注意書き・見え方の印は、表の「状態」と同じ判定（notReady）から作る。別の口から作ると食い違う。 */
+  const openFeatures = [...new Set(menu.tiles.filter(notReady).map((tile) => tile.feature))]
   const validSelected = selected !== null && selected >= 0 && selected < menu.tiles.length ? selected : null
   const shown = validSelected ?? (firstWarned >= 0 ? firstWarned : 0)
   const shownTile = menu.tiles[shown]
@@ -80,12 +82,14 @@ export default function RichMenuSampleV8() {
   }
   const currentMenu = savedMenu?.accountId === selectedAccountId && savedMenu.style === style ? savedMenu : null
   const editHref = currentMenu?.targetId ? `/rich-menus/edit?id=${encodeURIComponent(currentMenu.targetId)}` : null
+  /* 行の「…」は、変更先か未設定の行があるときだけ出る。出ないときは「…」の案内も出さない。 */
+  const rowMenus = canEdit && (Boolean(editHref) || openFeatures.length > 0)
   const title = currentMenu?.name ?? (style ? `${styleLabel(style)}の見本` : 'リッチメニューの見本')
 
   const aside = (
     <div className={styles.aside}>
       <div className={styles.asideHead}><h3 className={styles.asideTitle}>お客さまの見え方</h3><StatusBadge tone="neutral" dot>見本</StatusBadge></div>
-      {profile.error ? <ListState kind="error" title="使い方を読み込めませんでした" error={profile.error} onRetry={profile.reload} /> : resolvedMenu.error ? <ListState kind="error" title="見本を読み込めませんでした" error={resolvedMenu.error} onRetry={resolvedMenu.reload} /> : style ? <SampleMenuTiles style={style} buttons={resolvedMenu.buttons} imageUrl={resolvedMenu.imageUrl} imageHeight={resolvedMenu.imageHeight} size="preview" selected={shown} warned={[...warned]} onSelect={setSelected} label="お客さまの見え方（押すと、押したときの見え方を出します）" /> : <ListState kind="loading" title="使い方を確認しています" />}
+      {profile.error ? <ListState kind="error" title="使い方を読み込めませんでした" error={profile.error} onRetry={profile.reload} /> : resolvedMenu.error ? <ListState kind="error" title="見本を読み込めませんでした" error={resolvedMenu.error} onRetry={resolvedMenu.reload} /> : style ? <SampleMenuTiles style={style} buttons={resolvedMenu.buttons} imageUrl={resolvedMenu.imageUrl} imageHeight={resolvedMenu.imageHeight} size="preview" selected={shown} warned={openFeatures} onSelect={setSelected} label="お客さまの見え方（押すと、押したときの見え方を出します）" /> : <ListState kind="loading" title="使い方を確認しています" />}
       {shownTile ? (
         <section className={styles.tap} aria-live="polite">
           <p className={styles.tapLabel}>{`押したとき（${areaLabel(shown)} ${shownTile.label}）`}</p>
@@ -118,7 +122,7 @@ export default function RichMenuSampleV8() {
     >
       <DetailColumns presentation="card" aside={aside} asideLabel="お客さまの見え方" expanded={asideOpen} onExpandedChange={setAsideOpen}>
         {profile.stale ? <StaleStyleNotice onRetry={profile.reload} /> : null}
-        {[...warned].filter((feature) => menu.tiles.some((tile) => tile.feature === feature)).map((feature) => (
+        {openFeatures.map((feature) => (
           <Notice key={feature} tone="warn" appearance="soft" action={canEdit ? configure(feature) : undefined}>
             {`「${menu.tiles.find((tile) => tile.feature === feature)!.label}」のボタンの中身が決まっていません。お客さまが押すと「${PREPARING_WORD}です」と出ます。`}
           </Notice>
@@ -155,7 +159,7 @@ export default function RichMenuSampleV8() {
               )
             })}
           </GridTable>
-          <p className={styles.help}><Info aria-hidden="true" className={styles.helpIcon} />見本で入ったボタンです。押したときの動きは行の「…」から変えられます。</p>
+          <p className={styles.help}><Info aria-hidden="true" className={styles.helpIcon} />{rowMenus ? '見本で入ったボタンです。押したときの動きは行の「…」から変えられます。' : '見本で入ったボタンです。'}</p>
         </section>
       </DetailColumns>
       {preparing.dialog}

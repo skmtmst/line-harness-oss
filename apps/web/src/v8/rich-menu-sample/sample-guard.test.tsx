@@ -76,3 +76,25 @@ describe('RichMenuSampleV8 選択範囲外・面番号超過・プロトタイ�
     expect(screen.getByText('押したとき（A レッスン予約）')).toBeTruthy()
   })
 })
+
+describe('RichMenuSampleV8 注意書きと表の状態・「…」の案内をそろえる', () => {
+  it('警告の一覧が未設定と言っても、ボタンが使える（ready）なら注意書きを出さず、表の「使える」とそろえる', async () => {
+    const { styleApi } = await import('@/lib/api/helpers/styles')
+    vi.mocked(styleApi.warnings).mockResolvedValueOnce({ success: true, data: { items: [{ feature: 'booking', href: '/booking/menus' }] } } as never)
+    fx.buttons = [{ label: '予約する', feature: 'booking', ready: true, destination: '予約用の回答フォーム' } as never, { label: 'お知らせ', feature: 'broadcasts', ready: true } as never]
+    render(<RichMenuSampleV8 />)
+    await screen.findAllByText('予約用の回答フォーム')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByText(/「予約する」のボタンの中身が決まっていません/)).toBeNull()
+    expect(screen.getAllByText('使える').length).toBe(2)
+  })
+
+  it('行に「…」が無いときは、「…」から変えられるという案内を出さない', async () => {
+    fx.buttons = [{ label: '予約する', feature: 'booking', ready: true } as never, { label: 'お知らせ', feature: 'broadcasts', ready: true } as never]
+    render(<RichMenuSampleV8 />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByRole('button', { name: '予約するの操作' })).toBeNull()
+    expect(screen.getByText('見本で入ったボタンです。')).toBeTruthy()
+    expect(screen.queryByText(/行の「…」から変えられます/)).toBeNull()
+  })
+})
