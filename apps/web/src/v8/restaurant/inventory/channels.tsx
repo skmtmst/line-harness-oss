@@ -307,7 +307,7 @@ export default function ChannelsBoard({ accountId, storeId, storeName, date, can
       {canEdit ? (
         <Card layout="vertical" padding="default" gap="tight" surface="standard" className={styles.card} aria-labelledby="rs-unread-title">
           <CardHeader size="stacked" titleId="rs-unread-title" title="読めなかったもの" />
-          <p className={styles.cardText}>本文は出さない</p>
+          <p className={styles.cardText}>取り込めなかった予約メールです。個人情報を守るため、メールの本文は表示しません。</p>
           {emailsError ? (
             <ListState kind="error" title="読めなかったメールを読み込めませんでした" description={emailsError} onRetry={retryLoad} />
           ) : !emails ? (

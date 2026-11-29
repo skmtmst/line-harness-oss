@@ -511,6 +511,8 @@
 
 - [設定の3画面の見出しの位置をそろえた反映履歴](release-log/unreleased/295-kenta-settings-heading.md)
 
+- [見回りの残りの直しの反映履歴](release-log/unreleased/297-kenta-qa-fix-remaining.md)
+
 - [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
 
 - [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)

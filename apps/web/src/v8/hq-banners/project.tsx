@@ -668,7 +668,9 @@ function ProjectInner() {
               <span className="text-caption font-semibold text-ink">AI を使うアカウント</span>
               {aiAccountsStatus === 'ready' && aiAccounts.length === 1 ? <p className="truncate text-caption text-ink" title={aiAccounts[0].displayName ?? aiAccounts[0].name}>{aiAccounts[0].displayName ?? aiAccounts[0].name}</p> : aiAccountsStatus === 'ready' && aiAccounts.length > 1 ? <EntitySelect aria-label="AI を使うアカウント" noun="アカウント" placeholder="選んでください" size="full" value={aiAccountId} options={aiAccounts.map(account => ({ ...entityOptionMetadata(account), value: account.id, label: account.displayName ?? account.name }))} onChange={id => { setAiAccountId(id); try { localStorage.setItem('lh_hq_banner_ai_account', id) } catch { /* storage unavailable */ } }} disabled={busy} /> : aiAccountsStatus === 'ready' && aiAccounts.length === 0 ? <>
                 <Notice tone="danger" statusWord={false}>
-                AI を使えるアカウントがありません。店舗の 設定 › 機能設定 で「バナー生成」をオンにしてください。
+                {settingsAccounts.length > 0
+                  ? 'AI を使える店舗のアカウントがありません。店舗の 設定 › 機能設定 で、AI の機能の状態を確かめてください。'
+                  : 'AI を使える店舗のアカウントがありません。バナー生成に使えるのは、停止中でもアーカイブ済みでもない店舗のアカウントだけです（統括が止まっているときも使えません）。アカウント一覧で店舗の状態を確かめ、利用を再開するか、新しい店舗をつないでください。'}
                 </Notice>
                 <div className={styles.aiSettingsActions}>
                   {settingsAccounts.length > 1 ? <EntitySelect size="full" aria-label="設定する店舗" noun="店舗" placeholder="店舗を選んでください" value={settingsAccountId} options={settingsAccounts.map(account => ({ value: account.id, label: account.displayName ?? account.name }))} onChange={setSettingsAccountId} /> : null}

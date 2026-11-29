@@ -679,3 +679,24 @@ it('未知の出来事が継承名でも、未対応と正しい状態を一覧�
   expect(el.textContent).toContain('会員情報を更新')
   expect(el.textContent).toContain('更新完了')
 })
+
+it('知らない処理状態・知らない失敗の分類が届いても一覧は落ちず、中立の「状態不明」と「分類不明」を出す', async () => {
+  const { container: el, root: r } = mount()
+  await render(el, r)
+  await act(async () => { await drainMicrotasks() })
+  await act(async () => {
+    overviewFor('account-a').resolve(ok(overview(2)))
+    eventsDeferreds[0].resolve(ok(recordsList([
+      action('mystery', { eventLabel: '謎の状態', status: 'mystery_status', failureKind: 'mystery_kind' }),
+      action('known', { eventLabel: '既知の状態', status: 'permanent_failed', failureKind: 'permission' }),
+    ])))
+    await drainMicrotasks()
+  })
+  const row = Array.from(el.querySelectorAll('tr')).find((item) => item.textContent?.includes('謎の状態'))
+  expect(row?.textContent).toContain('状態不明')
+  expect(row?.textContent).toContain('分類不明')
+  expect(row?.textContent).not.toContain('undefined')
+  const known = Array.from(el.querySelectorAll('tr')).find((item) => item.textContent?.includes('既知の状態'))
+  expect(known?.textContent).toContain('失敗')
+  expect(known?.textContent).toContain('権限・認証')
+})
