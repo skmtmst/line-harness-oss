@@ -231,7 +231,7 @@
 }
 
 .allocationSeats {
-  min-inline-size: 3em;
+  min-inline-size: calc(var(--space-32) + var(--space-8));
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
