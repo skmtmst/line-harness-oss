@@ -85,6 +85,6 @@ test('飲食店の分析は既存の結果を保ち読み取りをまとめる',
  const body=await response.json() as any; expect(response.status).toBe(200); body.data.resultId='fixed';
  const expected = JSON.parse((await import('node:fs')).readFileSync(new URL('../test-utils/analytics-speed-expected.json', import.meta.url), 'utf8'));
  expect(body).toEqual(expected);
- expect(trace).toHaveLength(40);
+ expect(trace).toHaveLength(28);
  expect(trace.filter(x => x.startsWith('batch 5'))).toHaveLength(1);
 });
