@@ -190,7 +190,7 @@ export default function StyleDashboard({ style }: { style: IndustryStyle }) {
       </DetailColumns>
     )
   } else if (tab !== 'main') {
-    body = <ListState kind="empty" title={`${cfg.tabs[tab]}は今の画面で見られます`} action={<Button href={tab === 'bookings' ? cfg.links.bookings : cfg.links.people}>{`${cfg.tabs[tab]}を開く`}</Button>} />
+    body = <ListState kind="empty" title={`${cfg.tabs[tab]}の一覧は専用の画面にあります`} description={`確認と操作は［${cfg.tabs[tab]}を開く］から行えます。`} action={<Button href={tab === 'bookings' ? cfg.links.bookings : cfg.links.people}>{`${cfg.tabs[tab]}を開く`}</Button>} />
   } else {
     const rows = today.rows.filter((r) => !search || r.name.includes(search) || (r.sub ?? '').includes(search) || (r.course ?? '').includes(search))
     const emptyBookings = hasEmptyBookingAction ? <EmptyBookings style={style} day={date === jstToday() ? '今日' : 'この日'} today={today} canWrite={canWrite} role={role} onBook={() => addNew()} onCreateClass={() => router.push('/events/new')} /> : null
