@@ -69,6 +69,7 @@ export type EditForm = {
   targetUrl: string
   /** R40: 数えない条件とメモも版上げで直せる。 */
   exclusion: ExclusionCondition | null
+  unreadableExclusion?: boolean
   exclusionMemo: string
 }
 /** R40: 詳細の「数えない条件」行の1行。条件・メモ・壊れを言い分ける。 */
@@ -650,7 +651,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
               {invalidExclusion ? <Notice
                 tone="warn"
                 message="保存された数えない条件の形が読めません。外してから、もう一度作ってください。"
-                action={<Button type="button" variant="secondary" disabled={editSaving} lockedReason={canEdit ? undefined : 'この操作にはオーナーか管理者の権限が要ります'} onClick={() => { if (canEdit) setEditForm({ ...editForm, exclusion: null }) }}>この条件を外す</Button>}
+                action={<Button type="button" variant="secondary" disabled={editSaving} lockedReason={canEdit ? undefined : 'この操作にはオーナーか管理者の権限が要ります'} onClick={() => { if (canEdit) setEditForm({ ...editForm, exclusion: null, unreadableExclusion: false }) }}>この条件を外す</Button>}
               /> : <ConditionBuilder
                 value={editForm.exclusion}
                 onChange={(next) => setEditForm({ ...editForm, exclusion: next })}
