@@ -341,3 +341,29 @@ describe('初期セットの本文とメタ情報の境界', () => {
     expect(JSON.stringify(response.body)).toContain('機能本文の目印');
   });
 });
+
+test('見本のまとめ読みは通常の読み取りと同じ結果を返す', async () => {
+  const batch = await import('../services/style-starter-batch.js');
+  expect((await request(base + '?account_id=a', 'PUT', { expectedVersion: 0, style: 'restaurant', answers: { image: { mode: 'configured', value: 'simple' } } })).status).toBe(200);
+  let batches = 0, statements = 0;
+  const originalBatch = sql.db.batch.bind(sql.db);
+  const batchSpy = vi.spyOn(sql.db, 'batch').mockImplementation((queries) => {
+    batches++;
+    statements += queries.length;
+    return originalBatch(queries);
+  });
+  for (const readOnly of [false, true]) {
+    actor = { ...actor, readOnly };
+    const ordinary = vi.spyOn(batch, 'starterReadBatch').mockImplementation(db => db);
+    const expected = await request(base + '/starter-items?account_id=a');
+    ordinary.mockRestore();
+    batches = 0;
+    statements = 0;
+    const actual = await request(base + '/starter-items?account_id=a');
+    expect(actual).toEqual(expected);
+    expect(actual.body.data.items.length).toBeGreaterThan(1);
+    expect(batches).toBeGreaterThan(0);
+    expect(statements).toBeGreaterThan(batches);
+  }
+  batchSpy.mockRestore();
+});

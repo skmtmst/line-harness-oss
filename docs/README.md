@@ -507,6 +507,8 @@
 
 - [在庫の表を1行に・窓の入力欄の左右・アーカイブを赤にした反映履歴](release-log/unreleased/294-kenta-inventory-row.md)
 
+- [読み込みを速くした反映履歴](release-log/unreleased/298-kenta-speed.md)
+
 - [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
 
 - [設定の3画面の見出しの位置をそろえた反映履歴](release-log/unreleased/295-kenta-settings-heading.md)
