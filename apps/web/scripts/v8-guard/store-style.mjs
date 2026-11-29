@@ -1,7 +1,7 @@
 /*
  * 見張りが開く画面に合う「店のスタイル」を、そのページの中だけで用意する。
  * 管理画面はスタイルに合わない画面を開くと「このスタイルでは使えません」を出す（components/shared/style-gate.tsx）。
- * 偽APIの店は標準なので、飲食店の画面を開いているページでは `/api/dashboard/style` の読みだけを飲食店にして返す。
+ * 偽APIの店は標準なので、飲食店・EC の画面を開いているページでは `/api/dashboard/style` の読みだけをその画面のスタイルにして返す。
  * 偽APIの共有の状態は書き換えない（後に続く見張りの店は、それぞれの見張りが決めたスタイルのまま）。
  */
 
@@ -10,6 +10,7 @@ export function guardStoreStyleForRoute(route) {
   let path
   try { path = new URL(route, 'http://guard.invalid').pathname } catch { return null }
   if (path === '/settings/booking-media' || path === '/settings/delivery') return 'restaurant'
+  if (path === '/ec-commerce' || path.startsWith('/ec-commerce/')) return 'ec'
   const segment = /^\/restaurant-test\/([^/]+)/.exec(path)?.[1]
   return segment && !['stores', 'terms', 'organization'].includes(segment) ? 'restaurant' : null
 }
