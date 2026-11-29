@@ -91,3 +91,28 @@ it('飲食の項目の任意指定は右欄だけに作用し、既定の内容�
  expect(originalText).toContain('今回の注意')
  expect(screen.getByRole('region',{name:'飲食'})).toBeTruthy()
 })
+
+describe('操作が1行の台帳の［印の見方］',()=>{
+ const helpPlacement=(entries:ReservationBoardEntry[],notice?:React.ReactNode)=>{
+  const {container}=render(<ReservationBoard singleRowToolbar entries={entries} resources={resources} dates={['2027-02-01']} onOpen={()=>{}} notice={notice}/>)
+  const helps=screen.getAllByRole('button',{name:'予約の印の見方'})
+  const row=container.querySelector('[data-control-row]')!
+  return {helps,inRow:helps.every(help=>row.contains(help))}
+ }
+ it('予約が0件でも、印の見方は操作の行の中だけに出て、印の見方だけの行を作らない',()=>{
+  const {helps,inRow}=helpPlacement([])
+  expect(helps).toHaveLength(1)
+  expect(inRow).toBe(true)
+ })
+ it('予約があるときも印の見方は操作の行に1つだけ出し、状態の並びは下に残す',()=>{
+  const {helps,inRow}=helpPlacement([entry])
+  expect(helps).toHaveLength(1)
+  expect(inRow).toBe(true)
+  expect(screen.getByRole('list',{name:'予約の状態'})).toBeTruthy()
+ })
+ it('知らせがあるときも、印の見方は知らせの行に重ねず操作の行に置く',()=>{
+  const {helps,inRow}=helpPlacement([],<p>停止中の卓があります</p>)
+  expect(helps).toHaveLength(1)
+  expect(inRow).toBe(true)
+ })
+})
