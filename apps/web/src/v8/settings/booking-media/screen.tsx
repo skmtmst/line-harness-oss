@@ -164,7 +164,7 @@ function BookingMediaBody({ storeSelection }: { storeSelection: ReturnType<typeo
   const saveErrors = useSaveFormErrors()
   usePageTitle('予約サイト・グルメ媒体')
   usePageCrumbs([{ label: '設定', href: '/settings' }])
-  /* 絵（aSmph）には設定の中のメニューが無い。この画面だけ出さない（SNS 連携と同じ）。 */
+  /* 設定の中のメニューは型の SettingsPage が白い板の中に置く（ほかの設定の画面と同じ）。 */
   const { selectedAccountId } = useAccount()
   const role = useStaffRole()
   const canManage = canManageRole(role)
