@@ -9,8 +9,10 @@
 export function guardStoreStyleForRoute(route) {
   let path
   try { path = new URL(route, 'http://guard.invalid').pathname } catch { return null }
-  if (path === '/settings/booking-media' || path === '/settings/delivery') return 'restaurant'
-  if (path === '/ec-commerce' || path.startsWith('/ec-commerce/')) return 'ec'
+  // 末尾の「/」と下の階層も、管理画面の門と同じく同じ画面として扱う。
+  const under = base => path === base || path.startsWith(`${base}/`)
+  if (under('/settings/booking-media') || under('/settings/delivery')) return 'restaurant'
+  if (under('/ec-commerce')) return 'ec'
   const segment = /^\/restaurant-test\/([^/]+)/.exec(path)?.[1]
   return segment && !['stores', 'terms', 'organization'].includes(segment) ? 'restaurant' : null
 }

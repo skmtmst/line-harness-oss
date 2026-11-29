@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({
@@ -57,7 +57,7 @@ vi.mock('@/hooks/use-account-style', () => ({
 vi.mock('@/v8/settings/booking-media/screen', () => ({ default: () => <p>機能の中身</p> }))
 vi.mock('@/v8/settings/delivery/delivery', () => ({ default: () => <p>機能の中身</p> }))
 
-import StyleGate from './style-gate'
+import StyleGate, { usePastRestaurantStore } from './style-gate'
 import RestaurantTestLayout from '@/app/restaurant-test/layout'
 import EcCommerceLayout from '@/app/ec-commerce/layout'
 import BookingMediaPage from '@/app/settings/booking-media/page'
@@ -147,6 +147,43 @@ describe('6つのスタイルで、スタイル専用の画面を URL で直接�
     renderRoute('/ec-commerce')
     expect(screen.queryByText('機能の中身')).toBeNull()
     expect(screen.getByText('このスタイルでは使えません')).toBeTruthy()
+    expect(screen.getByText('EC連携はECの店で使う画面です。スタイルを選ぶ前では使えません。')).toBeTruthy()
+    expect(screen.queryByText(/いまのスタイル/)).toBeNull()
+  })
+
+  it.each(STYLES)('%s：末尾に「/」が付いた URL と下の階層も、同じ門を通す', async style => {
+    fixture.style = style
+    const paths = [
+      '/settings/booking-media/', '/settings/booking-media/sub', '/settings/delivery/', '/settings/delivery/sub',
+      '/restaurant-test/reservations/', '/restaurant-test/menu/edit/', '/ec-commerce/', '/ec-commerce/orders/',
+    ]
+    for (const path of paths) {
+      fixture.path = path
+      render(<StyleGate><Content /></StyleGate>)
+      const open = path.startsWith('/ec-commerce') ? style === 'ec' : style === 'restaurant'
+      if (open) {
+        expect(screen.getByText('機能の中身'), path).toBeTruthy()
+      } else {
+        expect(await screen.findByText('このスタイルでは使えません'), path).toBeTruthy()
+        expect(screen.queryByText('機能の中身'), path).toBeNull()
+      }
+      cleanup()
+    }
+  })
+
+  it('専用ページは URL に頼らず、その画面の門を掛ける', () => {
+    fixture.style = 'standard'
+    for (const [path, Page] of [['/settings/booking-media', BookingMediaPage], ['/settings/delivery', DeliveryPage]] as const) {
+      fixture.path = '/'
+      render(<Page />)
+      expect(screen.queryByText('機能の中身'), path).toBeNull()
+      expect(screen.getByText('このスタイルでは使えません'), path).toBeTruthy()
+      cleanup()
+    }
+    fixture.path = '/'
+    render(<EcCommerceLayout><Content /></EcCommerceLayout>)
+    expect(screen.queryByText('機能の中身')).toBeNull()
+    expect(screen.getByText(/EC連携はECの店で使う画面です/)).toBeTruthy()
   })
 
   it.each(STYLES)('%s：統括から使う店舗追加・規約・組織はスタイルで止めない', style => {
@@ -249,6 +286,60 @@ describe('飲食店から別のスタイルに変えた店の予約台帳', () =
     expect(screen.queryByText('機能の中身')).toBeNull()
   })
 
+  it('店舗を確かめられなかった後に読み直すと、読み込み中に戻り、続けて押しても1回だけ読み、確かめられたら開く', async () => {
+    fixture.style = 'standard'
+    fixture.storesFail = true
+    fixture.stores = [{ id: 'store-1', line_account_id: 'account-1' }]
+    renderRoute('/restaurant-test/reservations')
+    const button = await screen.findByRole('button', { name: /読み/ })
+    fixture.storesFail = false
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(screen.queryByText('飲食店だったころの予約があるか確認できませんでした')).toBeNull()
+    expect(screen.queryByText('機能の中身')).toBeNull()
+    await waitFor(() => expect(screen.getByText('機能の中身')).toBeTruthy())
+    expect(fixture.storeCalls).toEqual(['account-1', 'account-1'])
+  })
+
+  it('読み直しを同じ時に2回押しても読みに行くのは1回だけで、確かめられた後の読み直しは何もしない', async () => {
+    fixture.storesFail = true
+    const { result } = renderHook(() => usePastRestaurantStore('account-1', 'standard'))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    fixture.storesFail = false
+    const retry = result.current.retry
+    act(() => { retry(); retry() })
+    expect(result.current.status).toBe('loading')
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    act(() => { result.current.retry() })
+    expect(result.current.status).toBe('ready')
+    expect(fixture.storeCalls).toEqual(['account-1', 'account-1'])
+  })
+
+  it('アカウントを切り替えた時は、前のアカウントの結果を出さずに確かめ直す', async () => {
+    fixture.style = 'standard'
+    fixture.accounts = [{ id: 'account-1' }, { id: 'account-2' }]
+    fixture.stores = [{ id: 'store-1', line_account_id: 'account-1' }]
+    const view = renderRoute('/restaurant-test/reservations')
+    await waitFor(() => expect(screen.getByText('機能の中身')).toBeTruthy())
+    fixture.accountId = 'account-2'
+    view.rerender(<RestaurantTestLayout><Content /></RestaurantTestLayout>)
+    expect(screen.queryByText('機能の中身')).toBeNull()
+    expect(await screen.findByText('このスタイルでは使えません')).toBeTruthy()
+    expect(fixture.storeCalls).toEqual(['account-1', 'account-2'])
+  })
+
+  it('スタイルを切り替えた時も、前のスタイルの結果を出さずに確かめ直す', async () => {
+    fixture.style = 'standard'
+    fixture.storesFail = true
+    const view = renderRoute('/restaurant-test/reservations')
+    await screen.findByText('飲食店だったころの予約があるか確認できませんでした')
+    fixture.style = 'salon'
+    view.rerender(<RestaurantTestLayout><Content /></RestaurantTestLayout>)
+    expect(screen.queryByText('飲食店だったころの予約があるか確認できませんでした')).toBeNull()
+    await screen.findByText('飲食店だったころの予約があるか確認できませんでした')
+    expect(fixture.storeCalls).toEqual(['account-1', 'account-1'])
+  })
+
   it('いまの飲食店は店舗を読みに行かずにそのまま開く', () => {
     renderRoute('/restaurant-test/reservations')
     expect(screen.getByText('機能の中身')).toBeTruthy()
@@ -282,6 +373,21 @@ describe('飲食店のダッシュボードは、全店の一覧と店ごとの�
     renderRoute('/restaurant-test/dashboard')
     expect(screen.queryByText('機能の中身')).toBeNull()
     expect(screen.getByText('飲食店のダッシュボードは飲食店の店で使う画面です。いまのスタイル（標準）では使えません。')).toBeTruthy()
+  })
+})
+
+describe('環境で使えない飲食の画面', () => {
+  it('飲食店の機能が環境で閉じている時は、店のスタイルも店舗も読みに行かない', () => {
+    vi.stubEnv('NEXT_PUBLIC_RESTAURANT_TEST_ENABLED', 'false')
+    fixture.style = 'standard'
+    for (const path of ['/restaurant-test/reservations', '/restaurant-test/tables', '/settings/booking-media', '/settings/delivery']) {
+      renderRoute(path)
+      expect(screen.queryByText('機能の中身'), path).toBeNull()
+      expect(screen.queryByText('このスタイルでは使えません'), path).toBeNull()
+      cleanup()
+    }
+    expect(fixture.requestedAccount.filter(id => id !== null && id !== undefined)).toEqual([])
+    expect(fixture.storeCalls).toEqual([])
   })
 })
 

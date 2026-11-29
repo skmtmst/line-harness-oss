@@ -14,6 +14,9 @@ describe('見張りが開く画面に要る店のスタイル', () => {
     ['/restaurant-test/dashboard', 'restaurant'],
     ['/settings/booking-media', 'restaurant'],
     ['/settings/delivery', 'restaurant'],
+    ['/settings/booking-media/', 'restaurant'],
+    ['/settings/delivery/sub', 'restaurant'],
+    ['/ec-commerce/', 'ec'],
     ['/ec-commerce', 'ec'],
     ['/ec-commerce?tab=connector', 'ec'],
     ['/ec-commerce/identity-candidates?candidate=ec-identity-1', 'ec'],
@@ -22,7 +25,7 @@ describe('見張りが開く画面に要る店のスタイル', () => {
     expect(guardStoreStyleForRoute(route)).toBe(style)
   })
 
-  it.each(['/', '/friends', '/settings', '/restaurant-test/stores', '/restaurant-test/terms', '/restaurant-test/organization', '/ec-commerce-like'])('%s はスタイルを変えない', (route) => {
+  it.each(['/', '/friends', '/settings', '/restaurant-test/stores', '/restaurant-test/terms', '/restaurant-test/organization', '/ec-commerce-like', '/settings/delivery-other'])('%s はスタイルを変えない', (route) => {
     expect(guardStoreStyleForRoute(route)).toBeNull()
   })
 })
@@ -31,6 +34,14 @@ describe('店のスタイルの読みの答え', () => {
   it('EC の画面では EC を選び終えた店として返す', () => {
     const body = JSON.parse(answerWithGuardStoreStyle('http://127.0.0.1:4310/ec-commerce', 'GET', '/api/dashboard/style?accountId=a', STANDARD))
     expect(body.data).toEqual({ style: 'ec', styleSelected: true })
+  })
+
+  it('飲食店の画面では飲食店を選び終えた店として返し、ほかの欄は残す', () => {
+    const given = JSON.stringify({ success: true, data: { style: 'standard', styleSelected: false, accountId: 'a' } })
+    for (const page of ['http://127.0.0.1:4310/restaurant-test/reservations', 'http://127.0.0.1:4310/settings/delivery']) {
+      const body = JSON.parse(answerWithGuardStoreStyle(page, 'GET', '/api/dashboard/style?accountId=a', given))
+      expect(body).toEqual({ success: true, data: { style: 'restaurant', styleSelected: true, accountId: 'a' } })
+    }
   })
 
   it('対象外の画面・書き込み・別の口・失敗の答えはそのまま返す', () => {
@@ -72,6 +83,15 @@ describe('本物の偽APIサーバーへつなぐページ', () => {
     await handle(route)
     expect(seen.fallback).toBe(false)
     expect(JSON.parse(seen.fulfilled!.body).data.style).toBe('ec')
+  })
+
+  it('飲食店の画面では偽APIの答えを飲食店にして返す', async () => {
+    const { page, handle } = stubPage('http://127.0.0.1:4310/restaurant-test/tables')
+    await prepareGuardStoreStyle(page)
+    const { seen, route } = stubRoute('GET')
+    await handle(route)
+    expect(seen.fallback).toBe(false)
+    expect(JSON.parse(seen.fulfilled!.body).data).toEqual({ style: 'restaurant', styleSelected: true })
   })
 
   it('対象外の画面と書き込みは偽APIへそのまま通す', async () => {

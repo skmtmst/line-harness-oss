@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import type { AccountStyle } from '@line-crm/shared'
 import AccountRequiredState from './account-required-state'
@@ -50,14 +50,23 @@ const RESTAURANT_SKIP_SEGMENTS = new Set(['stores', 'terms', 'organization', 'da
 /** 飲食の店ごとのダッシュボード（`/restaurant-test/dashboard`、`?view=stores` 以外）。 */
 export const RESTAURANT_DASHBOARD_ROUTE: StyleRoute = { styles: ['restaurant'], feature: '飲食店のダッシュボード' }
 
+export const BOOKING_MEDIA_ROUTE: StyleRoute = { styles: ['restaurant'], feature: '予約サイト・グルメ媒体' }
+export const DELIVERY_SETTINGS_ROUTE: StyleRoute = { styles: ['restaurant'], feature: 'デリバリー連携' }
+export const EC_COMMERCE_ROUTE: StyleRoute = { styles: ['ec'], feature: 'EC連携', requireSelected: true }
+
+/** 末尾の「/」と下の階層も同じ画面の門に含める。 */
+function underPath(path: string, base: string): boolean {
+  return path === base || path.startsWith(`${base}/`)
+}
+
 /**
  * URL ごとの「開けるスタイル」。ここに無い画面はスタイルで止めない（機能のオン・オフは別の門）。
  * 判断の表：design/v8/review/style-gate-table-1129.md。正本は docs/v8-requirements/styles.md §3。
  */
 export function styleRouteForPath(path: string): StyleRoute | null {
-  if (path === '/settings/booking-media') return { styles: ['restaurant'], feature: '予約サイト・グルメ媒体' }
-  if (path === '/settings/delivery') return { styles: ['restaurant'], feature: 'デリバリー連携' }
-  if (path === '/ec-commerce' || path.startsWith('/ec-commerce/')) return { styles: ['ec'], feature: 'EC連携', requireSelected: true }
+  if (underPath(path, '/settings/booking-media')) return BOOKING_MEDIA_ROUTE
+  if (underPath(path, '/settings/delivery')) return DELIVERY_SETTINGS_ROUTE
+  if (underPath(path, '/ec-commerce')) return EC_COMMERCE_ROUTE
   const restaurant = /^\/restaurant-test\/([^/]+)/.exec(path)
   if (restaurant && !RESTAURANT_SKIP_SEGMENTS.has(restaurant[1])) {
     return {
@@ -99,25 +108,35 @@ export function useNewBookingLockReason(): string | null {
   return useContext(NewBookingLock)
 }
 
-type PastStore = { accountId: string; status: 'ready' | 'error'; has: boolean }
+type PastStore = { key: string; status: 'ready' | 'error'; has: boolean }
 
-/** そのLINEアカウントに飲食の店舗が結び付いているか（＝前に飲食店だったか）。null を渡すと読まない。 */
-function usePastRestaurantStore(accountId: string | null) {
+/**
+ * そのLINEアカウントに飲食の店舗が結び付いているか（＝前に飲食店だったか）。accountId に null を渡すと読まない。
+ * 結果はアカウント・スタイル・読み直しの回ごとに分けて持ち、別の組み合わせの結果は出さない。
+ */
+export function usePastRestaurantStore(accountId: string | null, style: AccountStyle | null = null) {
   const [state, setState] = useState<PastStore | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const key = accountId ? `${accountId}:${style ?? ''}:${attempt}` : null
   useEffect(() => {
-    if (!accountId) return
+    if (!accountId || !key) return
     let active = true
     restaurantTestApi.listStores(accountId).then(result => {
-      if (active) setState({ accountId, status: 'ready', has: result.data.stores.some(store => store.line_account_id === accountId) })
+      if (active) setState({ key, status: 'ready', has: result.data.stores.some(store => store.line_account_id === accountId) })
     }, error => {
       // 飲食の口は飲食の店舗が無い店に 404 を返す。確かめた結果の「無い」として閉じる。
-      if (active) setState(error instanceof ApiError && error.status === 404 ? { accountId, status: 'ready', has: false } : { accountId, status: 'error', has: false })
+      if (active) setState(error instanceof ApiError && error.status === 404 ? { key, status: 'ready', has: false } : { key, status: 'error', has: false })
     })
     return () => { active = false }
-  }, [accountId, attempt])
-  const current = accountId && state?.accountId === accountId ? state : null
-  return { status: !accountId ? 'idle' as const : current?.status ?? 'loading' as const, has: current?.has === true, retry: () => setAttempt(n => n + 1) }
+  }, [accountId, key])
+  const current = key && state?.key === key ? state : null
+  const status = !key ? 'idle' as const : current?.status ?? 'loading' as const
+  const retry = useCallback(() => {
+    // 失敗した時だけ読み直す。読み直している間は読み込み中に戻り、押す口も消える。
+    if (status !== 'error') return
+    setAttempt(n => n + 1)
+  }, [status])
+  return { status, has: current?.has === true, retry }
 }
 
 /**
@@ -134,7 +153,7 @@ export default function StyleGate({ children, route: given }: { children: ReactN
   const style = profile.status === 'ready' && !profile.stale ? profile.data?.style ?? null : null
   const allowed = route !== null && style !== null && route.styles.includes(style)
     && (!route.requireSelected || profile.data?.styleSelected === true)
-  const past = usePastRestaurantStore(route?.pastRestaurantReadable && style !== null && !allowed ? accountId : null)
+  const past = usePastRestaurantStore(route?.pastRestaurantReadable && style !== null && !allowed ? accountId : null, style)
 
   if (!route) return <>{children}</>
   if (!selectedAccountId) return loading ? <ListState kind="loading" /> : <AccountRequiredState hasAccounts={accounts.length > 0} />
@@ -159,7 +178,9 @@ export default function StyleGate({ children, route: given }: { children: ReactN
       )
     }
   }
-  return <StyleUnavailableScreen route={route} current={style} />
+  // スタイルを選び切っていない店に「いまのスタイル」は無い。
+  const current = route.requireSelected && profile.data?.styleSelected !== true ? null : style
+  return <StyleUnavailableScreen route={route} current={current} />
 }
 
 /** 全店の一覧（`/restaurant-test/dashboard?view=stores`）。選んでいる店のスタイルではなく、全アカウントを見られる人か（統括と同じ条件）で決める。 */
