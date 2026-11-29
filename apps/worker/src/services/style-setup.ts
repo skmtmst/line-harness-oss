@@ -1,7 +1,7 @@
 export { starter } from './style-starter-set.js';
 import { materializeInitialMenuAssets } from './style-initial-assets.js';
 import { starter } from './style-starter-set.js';
-import { restaurantDefaultFeatures, restaurantGuideMenu, type AccountStyle, type SetupAnswer } from '@line-crm/shared';
+import { AVAILABLE_ACCOUNT_STYLES, restaurantDefaultFeatures, restaurantGuideMenu, type AccountStyle, type SetupAnswer } from '@line-crm/shared';
 import { storeFeatureInitialization } from '@line-crm/db/src/store-feature-initialization.js';
 
 export * from './style-setup-core.js';
@@ -29,6 +29,7 @@ export async function saveProfile(
   input: Record<string, unknown>,
   options: {
     initialSelectionPending?: boolean;
+    initializingAccount?: boolean;
     images?: R2Bucket;
     catalogRuntime?: StarterCatalogRuntime;
     provisionRestaurantWorkspace?: boolean;
@@ -50,6 +51,8 @@ export async function saveProfile(
   const style = checkStyle(
     input.style ?? chosenStyle ?? current?.style ?? 'standard',
   );
+  if (!options.initializingAccount && style !== (current?.style ?? 'standard') && !AVAILABLE_ACCOUNT_STYLES.includes(style))
+    throw new StyleError('style_not_available', 422);
   if (submittedAnswers.restaurantMenuPreset && (
     !restaurantGuideMenu(style, submittedAnswers.restaurantMenuPreset)
     || submittedAnswers.image?.value !== 'simple'
@@ -260,7 +263,7 @@ export async function initializeAccountStyle(
   catalogRuntime?: StarterCatalogRuntime,
 ) {
   if (selectedStyle !== undefined) {
-    return saveProfile(db, account, tenant, actor, { expectedVersion: 0, style: checkStyle(selectedStyle) }, { catalogRuntime });
+    return saveProfile(db, account, tenant, actor, { expectedVersion: 0, style: checkStyle(selectedStyle) }, { catalogRuntime, initializingAccount: true });
   }
   return saveProfile(db, account, tenant, actor, {
     expectedVersion: 0,
