@@ -503,6 +503,8 @@
 
 - [#301 の反映履歴](release-log/unreleased/301-kenta-30days.md)
 
+- [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
+
 - [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
 
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
