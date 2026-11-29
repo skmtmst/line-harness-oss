@@ -269,3 +269,15 @@ it('飲食は全手順が完了していても設定の取得中と失敗時は�
   await waitFor(() => expect(screen.queryByRole('region', { name: 'はじめにやること', hidden: true })).toBeNull())
   expect(state.warnings).toHaveBeenCalledTimes(2)
 })
+
+it.each(['bookings', 'people'])('飲食の %s タブは開く先を示し、空の一覧の決まり文句を出さない', async (tab) => {
+  state.search = `tab=${tab}`
+  render(<StyleDashboard style="restaurant" />)
+  const label = tab === 'bookings' ? '予約' : 'お客さま'
+  const open = await screen.findByRole('link', { name: `${label}を開く` })
+  expect(open.getAttribute('href')).toBe(tab === 'bookings' ? '/restaurant-test/reservations' : '/friends')
+  expect(screen.getByText(`${label}の一覧は専用の画面にあります`)).toBeTruthy()
+  expect(screen.getByText(`確認と操作は［${label}を開く］から行えます。`)).toBeTruthy()
+  expect(document.body.textContent).not.toContain('条件を変えるか、新しく作成してください。')
+  expect(document.body.textContent).not.toContain('今の画面で見られます')
+})
