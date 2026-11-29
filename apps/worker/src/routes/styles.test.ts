@@ -135,14 +135,17 @@ describe('style setup', () => {
     expect((await write('', { expectedVersion: a.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' }, booking: { mode: 'later' } } })).status).toBe(200);
     let b = (await value(await get())).data;
     expect(b.cards).not.toEqual(a.cards);
+    expect(b.cards).not.toContainEqual({ id: 'inbox', visible: false });
     expect(b.answers.content).toBeUndefined();
     expect(b.answers.booking).toEqual({ mode: 'later' });
     expect(b.metricsCustomized).toBe(false);
     expect((await write('/cards', { expectedVersion: b.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['guests'] })).status).toBe(200);
     b = (await value(await get())).data;
     expect(b.cards).toContainEqual({ id: 'analytics', visible: false });
+    const starterTargets = () => raw.prepare("SELECT style,item_key,kind,target_id FROM style_starter_items WHERE line_account_id='a' ORDER BY style,item_key").all();
     const restaurantCount = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='restaurant'").get() as { n: number };
     expect(restaurantCount.n).toBeGreaterThan(0);
+    const targets = starterTargets();
     const resources = raw.prepare("SELECT (SELECT COUNT(*) FROM templates WHERE line_account_id='a') AS templates, (SELECT COUNT(*) FROM rich_menu_groups WHERE account_id='a') AS menus").get();
     expect((await write('', { expectedVersion: b.version, style: 'standard' })).status).toBe(200);
     const restored = (await value(await get())).data;
@@ -158,6 +161,21 @@ describe('style setup', () => {
     expect(restoredRestaurant.answers.booking).toEqual({ mode: 'later' });
     expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='restaurant'").get()).toEqual(restaurantCount);
     expect(raw.prepare("SELECT (SELECT COUNT(*) FROM templates WHERE line_account_id='a') AS templates, (SELECT COUNT(*) FROM rich_menu_groups WHERE account_id='a') AS menus").get()).toEqual(resources);
+    expect(starterTargets()).toEqual(targets);
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND item_key LIKE '%:previous:%'").get()).toEqual({ n: 0 });
+  });
+
+  test.fails('初期メニューを設定した標準スタイルは切り替え後も同じメニューを保つ', async () => {
+    const simple = { image: { mode: 'configured', value: 'simple' }, content: { mode: 'configured', value: true } };
+    expect((await write('', { expectedVersion: 1, style: 'standard', answers: simple })).status).toBe(200);
+    let state = (await value(await get())).data;
+    const targets = () => raw.prepare("SELECT item_key,target_id FROM style_starter_items WHERE line_account_id='a' AND style='standard' AND kind='rich_menu' ORDER BY item_key").all();
+    const initial = targets();
+    expect(initial.length).toBeGreaterThan(0);
+    expect((await write('', { expectedVersion: state.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' } } })).status).toBe(200);
+    state = (await value(await get())).data;
+    expect((await write('', { expectedVersion: state.version, style: 'standard' })).status).toBe(200);
+    expect(targets()).toEqual(initial);
   });
 
   test('既存のサロンで回答を保存してもカードと数字の選択を保持する', async () => {
