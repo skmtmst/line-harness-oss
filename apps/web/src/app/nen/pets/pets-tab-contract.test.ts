@@ -6,8 +6,6 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE = readFileSync(join(HERE,'../../../v8/nen-pets/list.tsx'),'utf8')
 const CSS = readFileSync(join(HERE,'../../../v8/nen-pets/pets.module.css'),'utf8')
 const PARTS = readFileSync(join(HERE,'../../../v8/nen-pets/parts.tsx'),'utf8')
-const GLOBALS = readFileSync(join(HERE,'../../globals.css'),'utf8')
-const px = (name: string) => Number(GLOBALS.match(new RegExp(`--${name}: (\\d+)px`))?.[1])
 describe('V8 ペット一覧の操作と狭幅', () => {
  it('操作列は共通のメニュー1つの幅を先に確保する', () => {
  expect(CSS).toMatch(/\.colMenu \{ width: var\(--tpl-nph-menu-size\); \}/)
@@ -38,11 +36,5 @@ describe('V8 ペット一覧の操作と狭幅', () => {
  expect(PAGE).toContain('title={NEUTERED_LABEL[pet.neutered]}')
  expect(PAGE).toContain('title={pet.activityLabel}')
  expect(PAGE).toContain("title={pet.productName ?? '（未設定）'}")
- })
- it('年齢の列は「12歳11か月」を1行で省略せずに収める', () => {
- // 全角の字は1文字、数字は半角幅として見積もる
- const font = px('polish-text-support')
- const longest = 3 * font + 4 * font * 0.6
- expect(px('tpl-nph-col-age')).toBeGreaterThanOrEqual(Math.ceil(longest))
  })
 })

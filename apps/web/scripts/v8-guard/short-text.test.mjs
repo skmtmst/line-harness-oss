@@ -261,3 +261,19 @@ test('short labels remain measurable when a badge shrinks its inner text to zero
     assert.ok(await page.locator('.label').evaluate(el => el.clientWidth >= el.scrollWidth && el.clientWidth > 0))
   } finally { await browser.close() }
 })
+
+test('pet age column shows a year-and-month age on one line without clipping', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { connectGuardBrowser } = await import('./browser-session.mjs')
+  const { collectShortText } = await import('./short-text-browser.mjs')
+  const css = ['../../src/app/globals.css', '../../src/v8/nen-pets/pets.module.css'].map(path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/:global\(([^)]+)\)/g, '$1')).join('\n')
+  const browser = await connectGuardBrowser()
+  try {
+    const page = await browser.newPage()
+    await page.setContent(`<style>${css}</style><main><div class="colAge" style="display:block"><span class="cell" title="12歳11か月">12歳11か月</span></div></main>`)
+    const age = async () => (await page.evaluate(collectShortText)).find(item => item.text === '12歳11か月')
+    assert.equal((await age())?.clipped, false, JSON.stringify(await age()))
+    await page.locator('.colAge').evaluate(cell => { cell.style.width = '48px' })
+    assert.equal((await age())?.clipped, true, 'a 48px column must reproduce the clipped age')
+  } finally { await browser.close() }
+})
