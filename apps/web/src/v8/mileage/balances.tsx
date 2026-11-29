@@ -396,7 +396,7 @@ export default function BalancesTab() {
         value={ready && !historyFailed ? grantedMiles : null}
         unit=""
         loading={loading || historyLoading}
-        detail={ready && historyFailed ? '集計を読み込めませんでした' : 'この30日に付いた分'}
+        detail={ready && historyFailed ? '集計を読み込めませんでした' : '過去30日に付いた分'}
         onRetry={ready && historyFailed && !historyLoading ? retryHistory : undefined}
       />
       <KpiCard

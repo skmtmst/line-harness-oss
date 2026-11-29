@@ -50,7 +50,7 @@ export function CsvExportButton(props: ButtonProps) {
 export const RANGES = [7, 30, 90]
 
 export function reportPeriodLabel(days: number, hasCustomRange: boolean): string {
-  return hasCustomRange ? 'この期間' : `この${days}日`
+  return hasCustomRange ? 'この期間' : `過去${days}日`
 }
 
 /** 今の画面と同じ日本時間の暦日の範囲。 */

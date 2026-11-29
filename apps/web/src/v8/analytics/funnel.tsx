@@ -372,7 +372,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
           {run && run.state === 'partial' ? <p className={styles.warnText}>{run.stateReason ?? '一部の期間・種類のデータが無いため、実際より少なく数えている可能性があります。'}</p> : null}
           {/* 結果は集計時の版の写し。いまの定義とずれていたら断り、再集計へ誘導する。 */}
           {run && selectedFunnel?.currentVersion && run.versionNumber != null && run.versionNumber !== selectedFunnel.currentVersion.versionNumber
-            ? <p className={styles.warnText} role="status">{`この結果は定義版${run.versionNumber}で集計したものです。いまの定義は版${selectedFunnel.currentVersion.versionNumber}です。${canManage ? `「この${funnelDays}日を再集計」で、いまの定義の結果に更新できます。` : '管理者に再集計を依頼してください。'}`}</p> : null}
+            ? <p className={styles.warnText} role="status">{`この結果は定義版${run.versionNumber}で集計したものです。いまの定義は版${selectedFunnel.currentVersion.versionNumber}です。${canManage ? `「過去${funnelDays}日を再集計」で、いまの定義の結果に更新できます。` : '管理者に再集計を依頼してください。'}`}</p> : null}
 
           {result ? <div className={styles.routesSplit}>
             <section className={styles.funnelFlow} aria-labelledby="funnel-flow-title">
@@ -412,7 +412,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
           <Disclosure title="定義の操作と集計の詳細" size="compact">
             <div className={styles.toolbar}>
               <RangePickerV8 customRange={customRange} onRangeChange={(range) => { setRange(range); setPicked(null) }} days={funnelDays} onChange={(days) => { setFunnelDays(days); setPicked(null); setRunning(false) }} />
-              <PermissionGatedButton allowed={canRun} onClick={() => requestUnsavedAction(() => void runNow())} disabled={running || selectedFunnel?.status !== 'active'} variant="secondary" busy={running} busyLabel="再集計中">{`この${funnelDays}日を再集計`}</PermissionGatedButton>
+              <PermissionGatedButton allowed={canRun} onClick={() => requestUnsavedAction(() => void runNow())} disabled={running || selectedFunnel?.status !== 'active'} variant="secondary" busy={running} busyLabel="再集計中">{`過去${funnelDays}日を再集計`}</PermissionGatedButton>
             </div>
             {selectedFunnel ? <p className={styles.caption}>{`${selectedFunnel.windowDays}日以内に通った人を数えます。${selectedFunnel.currentVersion ? ` 定義版 ${selectedFunnel.currentVersion.versionNumber}` : ' 現行定義の移行が必要です'}${selectedFunnel.status === 'stopped' ? ' 停止中です。再集計や対象者づくりはできません。' : ''}${selectedFunnel.status === 'archived' ? ' アーカイブです。過去の結果だけを見られます。' : ''}`}</p> : null}
             {selectedFunnel ? <div className={styles.rowActions} data-gap="wide">

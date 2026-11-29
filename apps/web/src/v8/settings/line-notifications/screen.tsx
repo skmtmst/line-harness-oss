@@ -963,7 +963,7 @@ function LineNotificationsPage() {
   useEffect(() => { void load(); return () => { loadGeneration.current += 1 } }, [load])
 
   /*
-   * 行の「今日」「この30日」は実際の送信履歴（send-counts）で数える。
+   * 行の「今日」「過去30日」は実際の送信履歴（send-counts）で数える。
    * ECの取り込み件数（overview.byType）やLINE集計の全期間合計（metrics）は
    * 混ぜない。口がまだ返っていないときだけ null（「—」表示）にする。
    */
@@ -1412,7 +1412,7 @@ function LineNotificationsPage() {
               <Th title="お知らせの種類（きっかけ）">種類</Th>
               <Th>いつ送るか</Th>
               <Th>だれに</Th>
-              <Th>この30日</Th>
+              <Th>過去30日</Th>
               <Th>状態</Th>
               <Th>出す</Th>
               <Th><span className={styles.srOnly}>内容を編集</span></Th>

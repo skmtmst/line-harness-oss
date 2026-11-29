@@ -69,7 +69,7 @@ export function WebhookTabs({ active, outgoingCount, incomingCount }: {
 }
 
 /*
- * 帯の数を読む口（送り先の一覧・受け取り口の一覧・この30日のやり取りの集計）。
+ * 帯の数を読む口（送り先の一覧・受け取り口の一覧・過去30日のやり取りの集計）。
  * どのタブでも同じ帯を出すので、ここで1回読む。読めない数は null（「—」と出す。0にしない）。
  */
 export function useWebhookOverview() {

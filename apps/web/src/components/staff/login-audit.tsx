@@ -39,7 +39,7 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 const PERIOD_OPTIONS = [
-  { value: '30', label: 'この30日' },
+  { value: '30', label: '過去30日' },
   { value: '90', label: '過去90日' },
   { value: 'all', label: 'すべての期間' },
 ]

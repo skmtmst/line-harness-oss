@@ -166,10 +166,10 @@ function durationDetail(
   averageDurationMs: number | null,
   periodDays: number,
 ): string {
-  if (averageDurationMs == null) return `この${periodDays}日は未取得`
+  if (averageDurationMs == null) return `過去${periodDays}日は未取得`
   const durations = items.flatMap((item) => item.durationMs == null ? [] : [item.durationMs])
-  if (durations.length === 0) return `この${periodDays}日の送受信の処理時間`
-  return `この${periodDays}日でいちばん遅くて ${Math.round(Math.max(...durations) / 100) / 10}秒`
+  if (durations.length === 0) return `過去${periodDays}日の送受信の処理時間`
+  return `過去${periodDays}日でいちばん遅くて ${Math.round(Math.max(...durations) / 100) / 10}秒`
 }
 
 export default function WebhooksInteractionsV8() {
@@ -335,7 +335,7 @@ export default function WebhooksInteractionsV8() {
     {
       key: 'all', title: 'すべて', icon: <LayoutList size={16} aria-hidden="true" />,
       value: known ? known.total : null, unit: '回',
-      detail: known ? <span title={`この${periodDays}日で ${formatNumber(known.total > 0 ? Math.round(known.succeeded / known.total * 1000) / 10 : 0)}%成功。平均 ${seconds(known.averageDurationMs)}。${durationDetail(data.items, known.averageDurationMs, periodDays)}`}>{`この${periodDays}日`}</span> : '集計を読み込めませんでした',
+      detail: known ? <span title={`過去${periodDays}日で ${formatNumber(known.total > 0 ? Math.round(known.succeeded / known.total * 1000) / 10 : 0)}%成功。平均 ${seconds(known.averageDurationMs)}。${durationDetail(data.items, known.averageDurationMs, periodDays)}`}>{`過去${periodDays}日`}</span> : '集計を読み込めませんでした',
     },
   ]
 
@@ -357,7 +357,7 @@ export default function WebhooksInteractionsV8() {
           aria-label="期間"
           value={String(periodDays)}
           onChange={(value) => { setPeriodDays(Number(value)); setPage(1) }}
-          options={[{ value: '7', label: 'この7日' }, { value: '30', label: 'この30日' }, { value: '90', label: 'この90日' }]}
+          options={[{ value: '7', label: '過去7日' }, { value: '30', label: '過去30日' }, { value: '90', label: '過去90日' }]}
         /></SaveErrorField>
       </div>
       <SaveErrorField names={["limit"]}><PageSizeSelect value={limit} onChange={(value) => { setLimit(value); setPage(1) }} label={null} /></SaveErrorField>

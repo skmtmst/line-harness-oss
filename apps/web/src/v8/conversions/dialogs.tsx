@@ -295,7 +295,7 @@ export function ConversionDetailDialog(props: ConversionDetailDialogProps) {
             {/* R40: 数えない条件とメモを詳細でも確認できる。 */}
             <div className="col-span-2"><dt className="text-ink-faint">数えない条件</dt><dd className="text-ink mt-1 font-semibold">{exclusionLine(detailTarget.sourceConfig)}</dd></div>
             <div><dt className="text-ink-faint">数え方</dt><dd className="text-ink mt-1 font-semibold">{deduplicationLabel(detailTarget.deduplicationMode, detailTarget.deduplicationWindowDays)}</dd></div>
-            <div><dt className="text-ink-faint">この30日</dt><dd className="text-ink mt-1 font-semibold">{validNonNegInt(detailTarget.metrics?.netCount) ? `${formatNumber(detailTarget.metrics.netCount)} 件` : emptyValue('unknown')}</dd></div>
+            <div><dt className="text-ink-faint">過去30日</dt><dd className="text-ink mt-1 font-semibold">{validNonNegInt(detailTarget.metrics?.netCount) ? `${formatNumber(detailTarget.metrics.netCount)} 件` : emptyValue('unknown')}</dd></div>
             <div><dt className="text-ink-faint">利用先</dt><dd className="text-ink mt-1 font-semibold">{usageLabel(detailTarget)}</dd></div>
             <div><dt className="text-ink-faint">取消内訳</dt><dd className="text-ink mt-1 font-semibold">{detailTarget.metrics?.reversedCount == null
               ? '取消台帳は未接続'
@@ -311,14 +311,14 @@ export function ConversionDetailDialog(props: ConversionDetailDialogProps) {
            * IDEA-19: 「購入」「相談完了」など成果1件ずつの記録。
            * 検知は受信履歴、ここは数えた成果の状態(確定・確認待ち・却下・取消)
            * を業務の言葉で出す。重複通知・再送は冪等で1件に潰れているので、
-           * この一覧の件数と「この30日」の確定数は同じ台帳から数えて一致する。
+           * この一覧の件数と「過去30日」の確定数は同じ台帳から数えて一致する。
            * 検証の受信は成果表へ書かないため、ここには本番実績だけが並ぶ。
            */}
           <section className="border-hairline rounded-control border p-4">
             <h3 className="text-ink text-sm font-bold">最近の成果</h3>
             {eventsFailed ? (
               <p className="text-ink-faint mt-2 text-xs leading-5" role="status">
-                成果の記録を読み込めませんでした。一覧の件数は上の「この30日」を確認してください。
+                成果の記録を読み込めませんでした。一覧の件数は上の「過去30日」を確認してください。
               </p>
             ) : safeDefinitionEvents.length === 0 ? (
               <p className="text-ink-faint mt-2 text-xs leading-5">

@@ -252,7 +252,7 @@ export default function AdConnectionsV8() {
           />
         ) : (
           <KpiBand aria-label="広告への送信の概要">
-            <KpiCard icon={<Send size={16} aria-hidden="true" />} title="送った件数" loading={model.loading} value={model.loading ? null : model.sentCount} unit="件" detail={model.loading ? '読み込んでいます' : 'この30日'} />
+            <KpiCard icon={<Send size={16} aria-hidden="true" />} title="送った件数" loading={model.loading} value={model.loading ? null : model.sentCount} unit="件" detail={model.loading ? '読み込んでいます' : '過去30日'} />
             <KpiCard icon={<Clock size={16} aria-hidden="true" />} title="待っている" loading={model.loading} value={model.loading ? null : model.pendingCount} unit="件" detail={model.loading ? '読み込んでいます' : '送信処理を待っています'} />
             <KpiCard icon={<XCircle size={16} aria-hidden="true" />} title="断られた" loading={model.loading} value={model.loading ? null : model.failedCount} unit="件" detail={model.loading ? '読み込んでいます' : '送信履歴で理由を見られます'} />
             {/* やり直して成功の数を返す口が無いので「—」（0 にしない）。 */}
