@@ -122,6 +122,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('style setup', () => {
+  test('各スタイルのカードと回答を切り替えて保持する', async () => {
+    expect((await write('', { expectedVersion: 1, style: 'salon', answers: { booking: { mode: 'manual' } } })).status).toBe(200);
+    let a = (await value(await get())).data;
+    expect((await write('/cards', { expectedVersion: a.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
+    a = (await value(await get())).data;
+    const count = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='salon'").get();
+    expect((await write('', { expectedVersion: a.version, style: 'ec' })).status).toBe(200);
+    let b = (await value(await get())).data;
+    expect(b.answers.booking).toBeUndefined();
+    expect(b.metricsCustomized).toBe(false);
+    expect((await write('', { expectedVersion: b.version, answers: { booking: { mode: 'later' } } })).status).toBe(200);
+    b = (await value(await get())).data;
+    expect((await write('', { expectedVersion: b.version, style: 'salon' })).status).toBe(200);
+    const restored = (await value(await get())).data;
+    expect(restored.answers.booking).toEqual({ mode: 'manual' });
+    expect(restored.cards).toEqual(a.cards);
+    expect(restored.metricIds).toEqual(['bookings']);
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='salon'").get()).toEqual(count);
+  });
+
   test('registration style only reads and writes the current creator’s active account', async () => {
     const path = root + '?account_id=a&registration=1';
     const select = () => request('PUT', path, { expectedVersion: 1, style: 'restaurant' });
