@@ -76,11 +76,20 @@ describe('共通の「送る前の確かめ」窓（U1）', () => {
     expect(screen.getByRole('dialog', { name: '予約する前の確かめ' })).toBeTruthy()
     expect((screen.getByRole('button', { name: '予約する' }) as HTMLButtonElement).disabled).toBe(true)
   })
-  it('権限が無い・代理ログイン中は主ボタンを出さず理由を出す', () => {
-    const { rerender } = render(<SendConfirmDialog {...base} block="no-permission" />)
-    expect(screen.getByText('送るには権限が要ります（頼む先：管理者）。')).toBeTruthy()
-    expect(screen.queryAllByRole('button', { name: '1,272 人に送る' })).toHaveLength(0)
+  it('権限が無いときは主ボタンを灰色で残して理由を吹き出しに出し、押しても送らない', () => {
+    const onConfirm = vi.fn()
+    render(<SendConfirmDialog {...base} block="no-permission" onConfirm={onConfirm} />)
+    const button = screen.getByRole('button', { name: '1,272 人に送る' }) as HTMLButtonElement
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.hasAttribute('data-permission-locked')).toBe(true)
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('送るには権限が要ります（頼む先：管理者）。')
+    fireEvent.click(button); fireEvent.keyDown(button, { key: 'Enter' })
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+  it('代理ログイン中は主ボタンを出さず理由を出す', () => {
+    const { rerender } = render(<SendConfirmDialog {...base} />)
     rerender(<SendConfirmDialog {...base} block="impersonation" />)
+    expect(screen.queryAllByRole('button', { name: '1,272 人に送る' })).toHaveLength(0)
     expect(screen.getByText('代理ログイン中は送れません。')).toBeTruthy()
   })
   it('承認が要るときは、承認の文と承認する人の欄を窓の中に出し、選ぶまで主ボタンを押せない', () => {

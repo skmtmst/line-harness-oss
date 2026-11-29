@@ -148,9 +148,8 @@ export default function SendConfirmDialog(props: SendConfirmDialogProps) {
     }
   }
 
-  const blockText = block === 'impersonation'
-    ? '代理ログイン中は送れません。'
-    : block === 'no-permission' ? '送るには権限が要ります（頼む先：管理者）。' : null
+  const blockText = block === 'impersonation' ? '代理ログイン中は送れません。' : null
+  const lockedReason = block === 'no-permission' ? '送るには権限が要ります（頼む先：管理者）。' : undefined
 
   return (
     <ConfirmDialog
@@ -168,6 +167,7 @@ export default function SendConfirmDialog(props: SendConfirmDialogProps) {
       actionWidthReserve="idle"
       onConfirm={blockText || hidePrimary ? undefined : confirm}
       confirmDisabled={!canPress}
+      confirmLockedReason={lockedReason}
       onCancel={() => { if (!busy) onBack() }}
       designNode="F94nep"
       designTop={64}
