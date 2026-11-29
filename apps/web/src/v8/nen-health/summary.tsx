@@ -155,7 +155,7 @@ export default function SummaryDrawerV8({
                 ))}</tbody>
               </DataTable>
             ) : (
-              <p className={styles.summaryEmpty}>この30日の記録はありません。</p>
+              <p className={styles.summaryEmpty}>過去30日の記録はありません。</p>
             )}
 
           </>

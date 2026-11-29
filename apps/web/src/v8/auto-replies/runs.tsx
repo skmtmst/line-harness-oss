@@ -143,8 +143,8 @@ export function matchesFilter(item: AutoReplyRun, filter: RunFilter): boolean {
 export type PeriodKey = 'month' | 'last7' | 'last30' | 'all' | 'custom'
 const PERIOD_OPTIONS: Array<{ value: PeriodKey; label: string }> = [
   { value: 'month', label: '今月' },
-  { value: 'last7', label: 'この7日' },
-  { value: 'last30', label: 'この30日' },
+  { value: 'last7', label: '過去7日' },
+  { value: 'last30', label: '過去30日' },
   { value: 'all', label: 'すべての期間' },
   { value: 'custom', label: '日付で決める' },
 ]

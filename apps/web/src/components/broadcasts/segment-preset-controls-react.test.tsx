@@ -89,7 +89,7 @@ describe('保存した対象条件を読む・保存する', () => {
   it('名前を付けて保存すると、今の条件をアカウントに付けて1回だけ送る', async () => {
     render(<SegmentPresetControls accountId="acc-1" value={condition} onApply={() => {}} />)
     await act(async () => { fireEvent.click(button('この条件を保存する')) })
-    fireEvent.change(screen.getByPlaceholderText('例：この30日で反応した友だち'), { target: { value: 'VIPだけ' } })
+    fireEvent.change(screen.getByPlaceholderText('例：過去30日で反応した友だち'), { target: { value: 'VIPだけ' } })
     await act(async () => { fireEvent.click(button('保存する')) })
     await flush()
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
@@ -147,13 +147,13 @@ describe('アカウントを切り替えたとき', () => {
     mocks.create.mockImplementationOnce(() => new Promise((resolve) => { resolveSave = resolve }))
     const view = render(<SegmentPresetControls accountId="acc-1" value={condition} onApply={() => {}} />)
     await act(async () => { fireEvent.click(button('この条件を保存する')) })
-    fireEvent.change(screen.getByPlaceholderText('例：この30日で反応した友だち'), { target: { value: '古い保存' } })
+    fireEvent.change(screen.getByPlaceholderText('例：過去30日で反応した友だち'), { target: { value: '古い保存' } })
     await act(async () => { fireEvent.click(button('保存する')) })
     view.rerender(<SegmentPresetControls accountId="acc-2" value={condition} onApply={() => {}} />)
     await act(async () => { fireEvent.click(button('この条件を保存する')) })
     await act(async () => { resolveSave({ success: true, data: preset({ id: 'old', name: '古い保存' }) }) })
     await flush()
-    expect(screen.getByPlaceholderText('例：この30日で反応した友だち')).not.toBeNull()
+    expect(screen.getByPlaceholderText('例：過去30日で反応した友だち')).not.toBeNull()
     expect(document.body.textContent).not.toContain('「古い保存」として保存しました。')
   })
 

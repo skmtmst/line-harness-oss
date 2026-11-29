@@ -51,7 +51,7 @@ it('閲覧のみは削除と再集計の理由を見られ、操作を送れな�
   try {
     render(<FunnelV8 accountId="a" canManage={false} />)
     fireEvent.click(await screen.findByText('定義の操作と集計の詳細', { exact: true }))
-    for (const name of ['削除する', 'この30日を再集計', '定義を編集', '停止']) {
+    for (const name of ['削除する', '過去30日を再集計', '定義を編集', '停止']) {
       const button = screen.getByRole('button', { name, exact: true })
       expect(button.getAttribute('aria-disabled')).toBe('true')
       fireEvent.click(button)
@@ -137,7 +137,7 @@ it('運用担当スタッフは詳細欄から再集計できる', async () => {
   net.run.mockReset().mockResolvedValue({ success: true, data: { runId: 'r1', state: 'available', groups: [], cohortFrom: '2026-01-01', cohortTo: '2026-01-02', dataCutoffAt: '2026-01-02' } })
   render(<FunnelV8 accountId="a" canManage={false} canRun />)
   fireEvent.click(await screen.findByText('定義の操作と集計の詳細', { exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: 'この30日を再集計' }))
+  fireEvent.click(screen.getByRole('button', { name: '過去30日を再集計' }))
   await waitFor(() => expect(net.run).toHaveBeenCalledTimes(1))
 })
 

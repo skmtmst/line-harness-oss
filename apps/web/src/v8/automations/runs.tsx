@@ -474,10 +474,10 @@ export default function AutomationRunsV8() {
   /* ===== 数の帯 ===== */
   const summary = data?.summary ?? null
   const cells: BandCell[] = [
-    { key: 'executed', title: 'この30日に動いた', icon: <Activity size={16} aria-hidden="true" />, value: summary?.executed ?? null, unit: '回', detail: summary?.mostRunName ? `いちばん動いた：${summary.mostRunName}` : '実行結果を集計' },
+    { key: 'executed', title: '過去30日に動いた', icon: <Activity size={16} aria-hidden="true" />, value: summary?.executed ?? null, unit: '回', detail: summary?.mostRunName ? `いちばん動いた：${summary.mostRunName}` : '実行結果を集計' },
     { key: 'skipped', title: '条件に外れた', icon: <Filter size={16} aria-hidden="true" />, value: summary?.skipped ?? null, unit: '回', detail: '条件が厳しすぎないか見てください' },
     { key: 'failed', title: '失敗', icon: <TriangleAlert size={16} aria-hidden="true" />, value: summary?.failed ?? null, unit: '件', detail: '「中身を見る」から理由を確かめられます' },
-    { key: 'total', title: 'すべて', icon: <Layers size={16} aria-hidden="true" />, value: summary?.total ?? null, unit: '回', detail: 'この30日' },
+    { key: 'total', title: 'すべて', icon: <Layers size={16} aria-hidden="true" />, value: summary?.total ?? null, unit: '回', detail: '過去30日' },
   ]
 
   /* ===== 道具の段 ===== */

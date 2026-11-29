@@ -105,7 +105,7 @@ type SavedKey = '' | 'failed' | 'idle' | 'runs' | 'name'
 const SAVED_OPTIONS: Array<{ value: SavedKey; label: string }> = [
   { value: '', label: 'よく使う絞り込み' },
   { value: 'failed', label: '失敗があったルール' },
-  { value: 'idle', label: 'この30日に動いていないルール' },
+  { value: 'idle', label: '過去30日に動いていないルール' },
   { value: 'runs', label: '動いた回数が多い順' },
   { value: 'name', label: '名前順' },
 ]
@@ -146,7 +146,7 @@ function TableHead({ selection }: { selection?: ReactNode } = {}) {
         <Th className={styles.colTrigger}>きっかけ</Th>
         <Th collapseAt="narrow" className={styles.colWho}>だれに（条件）</Th>
         <Th className={styles.colDo}>すること</Th>
-        <Th className={styles.colRuns} align="right">この30日</Th>
+        <Th className={styles.colRuns} align="right">過去30日</Th>
         <Th className={styles.colState}>状態</Th>
         <Th className={styles.colOps}>操作</Th>
       </TableHeadRow>
@@ -318,7 +318,7 @@ export default function AutomationListV8() {
 
   const activeCount = useMemo(() => items.filter((item) => item.status !== 'archived' && item.isActive).length, [items])
   const stoppedCount = items.filter((item) => item.status !== 'archived' && !item.isActive).length
-  /** 動かしているのに、この30日に一度も動いていないルール。 */
+  /** 動かしているのに、過去30日に一度も動いていないルール。 */
   const neverRunCount = useMemo(() => items.filter((item) => item.status !== 'archived' && item.isActive && item.executionCount30d === 0).length, [items])
 
   const visible = useMemo(() => {
@@ -478,7 +478,7 @@ export default function AutomationListV8() {
   const estimatedHoursSaved = summary ? Math.round(summary.executionCount30d / 120) : null
   const cells: BandCell[] = [
     { key: 'rules', title: 'ルール', icon: <ListChecks size={16} aria-hidden="true" />, value: ready ? currentRules.length : null, unit: '件', detail: ready ? `動いている ${activeCount}・止めている ${stoppedCount}` : emptyValue('unknown'), loading: kpiLoading },
-    { key: 'runs', title: '今月動いた', icon: <Activity size={16} aria-hidden="true" />, value: summary?.executionCount30d ?? null, unit: '回', detail: 'この30日に動いた回数', loading: kpiLoading },
+    { key: 'runs', title: '今月動いた', icon: <Activity size={16} aria-hidden="true" />, value: summary?.executionCount30d ?? null, unit: '回', detail: '過去30日に動いた回数', loading: kpiLoading },
     { key: 'failed', title: '失敗', icon: <FileWarning size={16} aria-hidden="true" />, value: summary?.failureCount30d ?? null, unit: '件', detail: '「動いた記録」からやり直せます', loading: kpiLoading },
     {
       key: 'skipped',
@@ -662,7 +662,7 @@ export default function AutomationListV8() {
             ? '行の「…」から 編集・複製・1人で試す・止める・動いた記録を見る・削除。'
             : '行の「…」から 動いた記録を見る。'}{estimatedHoursSaved === null
               ? '削減時間はまだ数えられていません。'
-              : `およそ${formatNumber(estimatedHoursSaved)}時間の削減（この30日の実行1回30秒として計算しています）。`}</>}
+              : `およそ${formatNumber(estimatedHoursSaved)}時間の削減（過去30日の実行1回30秒として計算しています）。`}</>}
       explanation="ルールは1人で試してから動かすと、まちがいを防げます。動いた結果は「動いた記録」で見られます。"
       boardId={narrow ? 'En14p' : viewerOnly ? 'nH9L8' : 'LWQXd'}
       headingSize="regular"
