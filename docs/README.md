@@ -501,6 +501,8 @@
 
 ## 反映履歴
 
+- [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
+
 - [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
 
 - [#302 の反映履歴](release-log/unreleased/302-kenta-style-per-style.md)
