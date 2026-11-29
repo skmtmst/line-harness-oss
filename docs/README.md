@@ -504,6 +504,7 @@
 - [在庫の表を1行に・窓の入力欄の左右・アーカイブを赤にした反映履歴](release-log/unreleased/294-kenta-inventory-row.md)
 
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
+- [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)
 
 - [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/285-kenta-train-f-1129.md)（説明・2026-11-29確認）
 
