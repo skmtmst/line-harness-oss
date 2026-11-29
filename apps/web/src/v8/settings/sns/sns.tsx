@@ -47,7 +47,7 @@ import {
   type SnsSlotBilling,
   type SnsSlotsView,
 } from './connection-slots'
-import { SnsSlotAdditionDialog, SnsSlotQuoteDialog, SnsSlotRemovalDialog } from './slot-dialogs'
+import { InstagramConnectionGuide, SnsSlotAdditionDialog, SnsSlotQuoteDialog, SnsSlotRemovalDialog } from './slot-dialogs'
 import { invalidateApiReads } from '@/lib/api/transport/read-cache'
 import { publishInstagramResult, subscribeToInstagramResult } from './instagram-connection-tab'
 
@@ -101,6 +101,7 @@ const instagramFailureMessages = new Map(Object.entries({
 }))
 
 type InstagramAttempt = { id?: string; timer?: number; tab: Window }
+type InstagramConnectTarget = { connectionId: string | null; add?: boolean }
 
 
 const GOOGLE_FLASH: Record<string, { tone: 'success' | 'warn' | 'danger'; text: string }> = {
@@ -155,6 +156,7 @@ export default function SnsSettingsPage() {
   const [confirmAccountId, setConfirmAccountId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [instagramGuide, setInstagramGuide] = useState<{ scope: { id: string | null }; target: InstagramConnectTarget } | null>(null)
   const instagramAttempt = useRef<InstagramAttempt | null>(null)
   const [instagramPending, setInstagramPending] = useState(false)
   const [instagramNotice, setInstagramNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
@@ -169,6 +171,7 @@ export default function SnsSettingsPage() {
   const accountScope = useRef({ id: accountId })
   if (accountScope.current.id !== accountId) accountScope.current = { id: accountId }
   const renderedAccountScope = accountScope.current
+  const visibleInstagramGuide = canManage && instagramGuide?.scope === renderedAccountScope ? instagramGuide : null
   const confirmScope = useRef(accountScope.current)
   const flash = searchParams.get('instagram') === 'failed' && searchParams.get('instagram_code') === 'instagram_account_other_organization'
     ? ACCOUNT_OTHER_ORGANIZATION
@@ -320,10 +323,9 @@ export default function SnsSettingsPage() {
     setInstagramNotice({ tone: 'danger', text: INSTAGRAM_INCOMPLETE })
   }
 
-  const beginInstagramConnect = async (target?: { connectionId: string | null; add?: boolean }) => {
+  const beginInstagramConnect = async (target: InstagramConnectTarget) => {
     if (!accountId || instagramAttempt.current) return
     setActionError('')
-    setAddPlan(null)
     setInstagramNotice(null)
     const tab = openPendingExternalTab()
     if (!tab) {
@@ -364,7 +366,12 @@ export default function SnsSettingsPage() {
   const beginConnect = async (service: SnsService, target?: { connection?: SnsConnectionView; add?: boolean }) => {
     if (!accountId) return
     const connectionId = target?.add ? null : target?.connection?.connectionId ?? null
-    if (service === 'instagram') { await beginInstagramConnect({ connectionId, add: target?.add }); return }
+    if (service === 'instagram') {
+      if (!canManage || instagramAttempt.current) return
+      setAddPlan(null)
+      setInstagramGuide({ scope: accountScope.current, target: { connectionId, add: target?.add } })
+      return
+    }
     setBusy(true)
     setActionError('')
     try {
@@ -733,6 +740,18 @@ export default function SnsSettingsPage() {
         </Card>
 
       </div>
+
+      {visibleInstagramGuide ? (
+        <InstagramConnectionGuide
+          onCancel={() => setInstagramGuide(null)}
+          onConfirm={() => {
+            if (visibleInstagramGuide.scope !== accountScope.current) return
+            setInstagramGuide(null)
+            // The shared Dialog invokes this during the click, while the browser allows opening a tab.
+            void beginInstagramConnect(visibleInstagramGuide.target)
+          }}
+        />
+      ) : null}
 
       {addPlan?.kind === 'over-quota' ? (
         <SnsSlotAdditionDialog
