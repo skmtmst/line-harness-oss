@@ -1475,3 +1475,5 @@
 - [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
 - [スタイルに合わない画面を開いたときの案内](release-log/unreleased/289-kenta-style-gate-1129.md) — 反映履歴、確認 2026-11-29。
+
+- [はじめのガイドの巻き戻しを直す](release-log/unreleased/293-kenta-guide-restore-1129.md) — 反映履歴、確認 2026-11-29。

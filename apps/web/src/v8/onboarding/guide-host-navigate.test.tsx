@@ -179,7 +179,7 @@ describe('案内の入れ物が段の画面へ移る', () => {
     await act(async () => {})
     vi.useFakeTimers()
     try {
-      expect(screen.getByRole('link', { name: '開店準備 1/8。はじめの設定を開く' })).toBeTruthy()
+      expect(screen.getByText('開店準備 1/8', { selector: '[data-setup-chip]' })).toBeTruthy()
       expect(screen.getByTestId('guide-overlay').textContent).toBe('LINEアカウント')
 
       act(() => {
@@ -188,7 +188,7 @@ describe('案内の入れ物が段の画面へ移る', () => {
       expect(state.invalidate).not.toHaveBeenCalled()
       expect(state.reload).not.toHaveBeenCalled()
       expect(state.markStale).toHaveBeenCalledTimes(1)
-      expect(screen.getByRole('link', { name: '開店準備 1/8。はじめの設定を開く' })).toBeTruthy()
+      expect(screen.getByText('開店準備 1/8', { selector: '[data-setup-chip]' })).toBeTruthy()
       expect(screen.getByTestId('guide-overlay').textContent).toBe('LINEアカウント')
 
       act(() => { vi.advanceTimersByTime(500) })
@@ -223,7 +223,7 @@ describe('案内の入れ物が段の画面へ移る', () => {
     render(<GuideHost><SetupChip /></GuideHost>)
     await waitFor(() => expect(nav.resolveEntry).toHaveBeenCalledWith(nav.accountId))
     await waitFor(() => expect(state.options).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true })))
-    expect(screen.getByRole('link', { name: '開店準備 1/8。はじめの設定を開く' })).toBeTruthy()
+    expect(screen.getByText('開店準備 1/8', { selector: '[data-setup-chip]' })).toBeTruthy()
     expect(screen.queryByTestId('guide-overlay')).toBeNull()
     expect(nav.push).not.toHaveBeenCalled()
   })
@@ -285,7 +285,11 @@ describe('案内の入れ物が段の画面へ移る', () => {
 })
 
 
-it.each(['close', 'escape', 'later'])('リッチメニューの%sは同じ手順を一時停止する', (method) => {
+it.each([
+  ['close', 'pause'],
+  ['escape', 'pause'],
+  ['later', 'advance'],
+] as const)('リッチメニューの%sは%s（［あとで］は次の手順へ・×と Esc は同じ手順を一時停止）', (method, expected) => {
   nav.path = '/'
   state.guide = { ...state.guide, phase: 'active', stepKey: 'richMenu', pause: vi.fn(), advanceProcedure: vi.fn() }
   render(<GuideHost><p>中身</p></GuideHost>)
@@ -294,6 +298,11 @@ it.each(['close', 'escape', 'later'])('リッチメニューの%sは同じ手順
   else if (method === 'escape') fireEvent.keyDown(document, { key: 'Escape' })
   else fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
   expect(dialog).toBeTruthy()
-  expect(state.guide.pause).toHaveBeenCalledOnce()
-  expect(state.guide.advanceProcedure).not.toHaveBeenCalled()
+  if (expected === 'pause') {
+    expect(state.guide.pause).toHaveBeenCalledOnce()
+    expect(state.guide.advanceProcedure).not.toHaveBeenCalled()
+  } else {
+    expect(state.guide.advanceProcedure).toHaveBeenCalledOnce()
+    expect(state.guide.pause).not.toHaveBeenCalled()
+  }
 })
