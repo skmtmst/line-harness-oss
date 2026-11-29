@@ -164,6 +164,29 @@ beforeEach(() => {
   fixture.snsPorts.mockRejectedValue(new fixture.ApiError(404, 'not_found'))
 })
 
+const ATTEMPT_ID = 'a'.repeat(64)
+const INSTAGRAM_AUTH_URL = 'https://www.instagram.com/oauth/authorize?state=test'
+const instagramTab = { opener: null, closed: false, close: vi.fn(), location: { replace: vi.fn() } }
+
+function oauthStartResponse() {
+  return { success: true, data: { url: INSTAGRAM_AUTH_URL, expiresAt: new Date(Date.now() + 600_000).toISOString(), attemptId: ATTEMPT_ID } }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', undefined)
+  vi.spyOn(window, 'open').mockReturnValue(instagramTab as unknown as Window)
+  fixture.igStart.mockResolvedValue(oauthStartResponse())
+})
+
+function returnInstagramResult(result: 'connected' | 'failed', attemptId = ATTEMPT_ID, code?: string) {
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'musubo:instagram-connection-result',
+      newValue: JSON.stringify({ attemptId, result, code }),
+    }))
+  })
+}
+
 function setup(state: InstagramConnectionStatus['state'], connection?: InstagramConnectionStatus['connection']) {
   fixture.googleConnection.mockResolvedValue(googleData())
   fixture.igConnection.mockResolvedValue({ success: true, data: status(state, connection) })
@@ -198,6 +221,8 @@ afterEach(() => {
   fixture.search.value = ''
   fixture.account.selected = 'acc-1'
   fixture.account.accounts = []
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
 
@@ -208,7 +233,8 @@ describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
     expect(await igCard().findByText('未接続')).toBeTruthy()
     expect(igCard().getByText('つなぐとできること')).toBeTruthy()
     expect(screen.getByText('Instagram のビジネスアカウント（またはクリエイターアカウント）でログインしてください。個人のアカウントは接続できません。')).toBeTruthy()
-    expect(igCard().getByRole('button', { name: 'Instagram アカウントを接続する' })).toBeTruthy()
+    const connect = igCard().getByRole('button', { name: '接続する', exact: true })
+    expect(connect.compareDocumentPosition(igCard().getByText('つなぐとできること')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const igCardEl = screen.getByRole('region', { name: 'Instagram' })
     expect(igCardEl.getAttribute('id')).toBe('instagram')
     const marks = igCardEl.querySelectorAll('svg[data-brand-mark="instagram"]')
@@ -284,7 +310,7 @@ describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
 
     expect((await screen.findAllByText('未設定')).length).toBeGreaterThan(0)
     expect(screen.getByText('この環境には Instagram 接続の設定がありません。')).toBeTruthy()
-    expect(igCard().queryByRole('button', { name: 'Instagram アカウントを接続する' })).toBeNull()
+    expect(igCard().queryByRole('button', { name: '接続する', exact: true })).toBeNull()
     expect(igCard().queryByRole('button', { name: '接続を追加する' })).toBeNull()
   })
 
@@ -322,7 +348,7 @@ describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
       const menu = await igCard().findByRole('button', { name: '@nen_cafeの操作' })
       expect(menu.getAttribute('aria-disabled')).toBe('true')
     } else {
-      const connect = await igCard().findByRole('button', { name: 'Instagram アカウントを接続する' })
+      const connect = await igCard().findByRole('button', { name: '接続する', exact: true })
       expect(connect.getAttribute('aria-disabled')).toBe('true')
       fireEvent.click(connect)
     }
@@ -335,7 +361,7 @@ describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
     fixture.igStart.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectStart = reject }))
     setup('disconnected')
 
-    const start = await igCard().findByRole('button', { name: 'Instagram アカウントを接続する' })
+    const start = await igCard().findByRole('button', { name: '接続する', exact: true })
     fireEvent.click(start)
     // 料金の確認の小窓は出さない（契約枠の中・要件 §4-1）。
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -350,6 +376,37 @@ describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
     expect(start.hasAttribute('disabled')).toBe(false)
     expect(igCard().getByText(/個人のアカウントは接続できません/)).toBeTruthy()
     expect(fixture.igDisconnect).not.toHaveBeenCalled()
+  })
+
+  it('別タブの認可が保存されたら、一致する試行だけ元の一覧を読み直す', async () => {
+    setup('disconnected')
+    fireEvent.click(await igCard().findByRole('button', { name: '接続する', exact: true }))
+    expect(window.open).toHaveBeenCalledWith('about:blank', '_blank')
+    await waitFor(() => expect(instagramTab.location.replace).toHaveBeenCalledWith(INSTAGRAM_AUTH_URL))
+    expect(await screen.findByText('別タブでInstagramにログインし、接続を許可してください。')).toBeTruthy()
+    returnInstagramResult('connected', 'b'.repeat(64))
+    expect(fixture.igConnection).toHaveBeenCalledTimes(1)
+    fixture.igConnection.mockResolvedValue({ success: true, data: status('connected', CONNECTED) })
+    returnInstagramResult('connected')
+    expect(await igCard().findByText('@nen_cafe')).toBeTruthy()
+    expect(screen.getByText('Instagram とつながりました。Googleビジネスの投稿を Instagram にも出せます。')).toBeTruthy()
+  })
+
+  it('別タブの失敗理由を表示して再試行できる', async () => {
+    setup('disconnected')
+    fireEvent.click(await igCard().findByRole('button', { name: '接続する', exact: true }))
+    await waitFor(() => expect(instagramTab.location.replace).toHaveBeenCalled())
+    returnInstagramResult('failed', ATTEMPT_ID, 'instagram_publish_not_granted')
+    expect(await screen.findByText('Instagramで投稿の権限を許可してから、もう一度接続してください。')).toBeTruthy()
+    expect(igCard().getByRole('button', { name: '接続する', exact: true }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('別タブを開けないときは認可を開始せず、理由を示す', async () => {
+    vi.mocked(window.open).mockReturnValueOnce(null)
+    setup('disconnected')
+    fireEvent.click(await igCard().findByRole('button', { name: '接続する', exact: true }))
+    expect(await screen.findByText('Instagramのタブを開けませんでした。ポップアップを許可して、もう一度お試しください。')).toBeTruthy()
+    expect(fixture.igStart).not.toHaveBeenCalled()
   })
 
   it('［解除する］は確認の小窓をはさみ、いまの版の番号を渡す', async () => {
@@ -555,7 +612,7 @@ describe('行の操作は押した行の接続をAPIへ渡す（複数接続・v
   }
 
   it('Instagram の［つなぎ直す］は行の接続IDを渡し、追加の指示は付けない', async () => {
-    fixture.igStart.mockResolvedValue({ success: true, data: { url: 'https://example.test/ig', expiresAt: '' } })
+    fixture.igStart.mockResolvedValue(oauthStartResponse())
     setup('expired', IG_SECOND)
 
     fireEvent.click((await screen.findAllByRole('button', { name: 'つなぎ直す' }))[0])

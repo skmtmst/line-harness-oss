@@ -252,6 +252,7 @@ instagram.post(
       state = crypto.randomUUID() + crypto.randomUUID(),
       hash = await instagramHash(state),
       now = new Date();
+    const expiresAt = new Date(now.getTime() + 10 * 60000).toISOString();
     // どの接続をつなぎ直すのかを state に預ける。ブラウザの折り返しでは画面の状態が
     // 残らないので、ここで決めた宛先だけを callback が使う。
     // `mode=add` は新しい接続を増やす（宛先なし）。接続IDの指定はその接続のつなぎ直し。
@@ -270,7 +271,7 @@ instagram.post(
         id,
         target?.id ?? null,
         c.get('staff').id,
-        new Date(now.getTime() + 10 * 60000).toISOString(),
+        expiresAt,
         now.toISOString(),
       )
       .run();
@@ -298,7 +299,8 @@ instagram.post(
       success: true,
       data: {
         url: url.href,
-        expiresAt: new Date(now.getTime() + 10 * 60000).toISOString(),
+        expiresAt,
+        attemptId: hash,
       },
     });
   },
@@ -323,6 +325,7 @@ instagram.post(
 function snsReturnUrl(
   c: Context<Env>,
   result: 'connected' | 'failed',
+  attempt: { hash: string | null; accountId: string | null },
   diagnostic?: InstagramDiagnostic,
 ): string {
   const base = (c.env.ADMIN_PUBLIC_URL ?? '').replace(/\/+$/, '');
@@ -330,6 +333,9 @@ function snsReturnUrl(
     `${base || new URL(c.req.url).origin}${INSTAGRAM_RETURN_PATH}`,
   );
   url.searchParams.set('instagram', result);
+  // The digest matches the browser's attempt without returning the OAuth state itself.
+  if (attempt.hash) url.searchParams.set('instagram_attempt', attempt.hash);
+  if (attempt.accountId) url.searchParams.set('account_id', attempt.accountId);
   if (result === 'failed' && diagnostic) {
     url.searchParams.set('instagram_code', diagnostic.code);
     if (diagnostic.detail)
@@ -372,6 +378,7 @@ instagram.get(
   denyReadOnly(),
   async (c) => {
     let hash: string | null = null;
+    let accountId: string | null = null;
     // 失敗したときだけサーバー記録へ出す手がかり。権限の名前だけで、合鍵や個人の情報は入れない。
     let grantedScopes: string | null = null;
     try {
@@ -403,6 +410,7 @@ instagram.get(
       )
         throw new InstagramError('invalid_oauth_state', 403);
       const id = row.line_account_id;
+      accountId = id;
       const claimed = await c.env.DB.prepare(
         "UPDATE instagram_oauth_states SET phase='exchanging' WHERE state_hash=? AND staff_id=? AND phase='started' AND expires_at>?",
       )
@@ -507,7 +515,7 @@ instagram.get(
       )
         .bind(hash)
         .run();
-      return c.redirect(snsReturnUrl(c, 'connected'));
+      return c.redirect(snsReturnUrl(c, 'connected', { hash, accountId }));
     } catch (e) {
       // 失敗の中身は画面に出さない（文言は「つなげませんでした」のまま）。
       // ただし理由が分からないと直せないので、安全な形に絞った手がかりを記録と戻り先URLへ残す。
@@ -525,7 +533,7 @@ instagram.get(
         )
           .bind(hash)
           .run();
-      return c.redirect(snsReturnUrl(c, 'failed', diagnostic));
+      return c.redirect(snsReturnUrl(c, 'failed', { hash, accountId }, diagnostic));
     }
   },
 );

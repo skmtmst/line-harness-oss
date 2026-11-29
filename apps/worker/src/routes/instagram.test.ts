@@ -63,6 +63,7 @@ function req(
 type Payload = {
   data: {
     url: string;
+    attemptId: string;
     state: string;
     connection: { version: number; id: string };
     connections: { id: string; instagramId: string; state: string; version: number }[];
@@ -141,9 +142,13 @@ async function connect() {
       new URLSearchParams({ state, code: 'mock_code' }),
   );
   expect(callback.status).toBe(302);
-  expect(callback.headers.get('location')).toContain(
-    '/settings/sns?instagram=connected',
-  );
+  const returned = new URL(callback.headers.get('location')!);
+  expect(returned.pathname).toBe('/settings/sns');
+  expect(returned.searchParams.get('instagram')).toBe('connected');
+  expect(returned.searchParams.get('account_id')).toBe('a1');
+  expect(start.data.attemptId).toMatch(/^[a-f0-9]{64}$/);
+  expect(returned.searchParams.get('instagram_attempt')).toBe(start.data.attemptId);
+  expect(returned.href).not.toContain(state);
   return state;
 }
 async function connectAccount(lineAccountId: string, staff = admin) {
