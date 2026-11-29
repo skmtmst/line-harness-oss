@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type TouchEve
 import { createPortal } from 'react-dom'
 import Button from '@/components/shared/button'
 import SheetDialog from '@/components/shared/sheet-dialog'
+import { useSetupChipReopen } from '@/v8/onboarding/public/setup-chip/index'
 import { nextFirstStepKey, type FirstStepsSummary } from './first-steps'
 import styles from './first-run-popup.module.css'
 
@@ -14,7 +15,7 @@ import styles from './first-run-popup.module.css'
   枠 02 (C5i3rw) ＝ PC、枠 02b (nt3Po) ＝ スマホ（画面下部固定のボトムシート）。
 
   9項目の済み／未済は実データ計測の summary をそのまま出す。ここで済みにしない。
-  閉じたあとは、上の帯の札からはじめの設定へ移る。
+  閉じたあとは上の帯の「開店準備 N/M」の札から開き直す（枠 02 の足の注記どおり。2026-11-29 オーナー決定・理人さんの形）。
 */
 
 export function firstRunPopupDismissedKey(accountId: string): string {
@@ -34,7 +35,7 @@ function writeDismissed(accountId: string): void {
   try {
     window.localStorage.setItem(firstRunPopupDismissedKey(accountId), '1')
   } catch {
-    /* 保存できない端末でも画面は使える。 */
+    /* 保存できない端末でも画面は使える。開き直しは帯の札から。 */
   }
 }
 
@@ -45,7 +46,7 @@ export type FirstRunPopupControl = {
 
 /**
  * 出すかどうかの判断と、帯の札への値出し。
- * 初回だけ自動で開く。
+ * 初回だけ自動で開き、閉じたあとは帯の札から開き直す。
  */
 export function useFirstRunPopup(options: {
   accountId: string | null
@@ -61,9 +62,15 @@ export function useFirstRunPopup(options: {
   const [dismissed, setDismissed] = useState(true)
   useEffect(() => { setDismissed(readDismissed(accountId)) }, [accountId])
 
-  const open = eligible && guidePhase !== 'active' && guidePhase !== 'paused' && !dismissed
+  const [reopened, setReopened] = useState(false)
+  useEffect(() => { setReopened(false) }, [accountId])
+  const reopen = useCallback(() => { setReopened(true) }, [])
+  useSetupChipReopen(reopen)
+
+  const open = eligible && guidePhase !== 'active' && guidePhase !== 'paused' && (reopened || !dismissed)
 
   const close = useCallback(() => {
+    setReopened(false)
     setDismissed(true)
     if (accountId) writeDismissed(accountId)
   }, [accountId])
