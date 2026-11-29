@@ -509,6 +509,8 @@
 
 - [読み込みを速くした反映履歴](release-log/unreleased/298-kenta-speed.md)
 
+- [#300 の反映履歴](release-log/unreleased/300-kenta-qa-fix-leftovers.md)
+
 - [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
 
 - [設定の3画面の見出しの位置をそろえた反映履歴](release-log/unreleased/295-kenta-settings-heading.md)

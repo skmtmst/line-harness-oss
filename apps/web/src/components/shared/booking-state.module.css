@@ -75,6 +75,8 @@
 .visibleLegend { display: flex; align-items: center; justify-content: space-between; gap: var(--polish-space-field); min-width: 0; width: 100%; }
 .visibleLegendInline { display: flex; align-items: center; justify-content: space-between; gap: var(--polish-space-field); flex: 1 1 auto; min-width: 0; width: auto; }
 .legendHelp { flex: none; font-size: var(--text-caption); }
+/* 操作の行に置く「？」：ほかの操作と同じ高さの中で真ん中にそろえる。 */
+.legendHelpControl { display: inline-flex; align-items: center; min-height: var(--control-h); }
 @media print { .legendHelp { display: none; } }
 
 .cardDetails { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-width: 0; }
