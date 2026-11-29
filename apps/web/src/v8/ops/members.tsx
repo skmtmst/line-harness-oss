@@ -244,7 +244,7 @@ export default function OpsMembersV8() {
               : <section className={styles.listCard}>
                 <h2 className={styles.listTitle}>運営メンバー</h2><p className={styles.listCount}>{/* 絞り込み中は、下の「n人中」と同じ数を先に出し、全体の数は括弧で添える。 */}{filtered.length === members.length ? `${members.length}人` : `${filtered.length}人（全${members.length}人）`}</p>
                 {members.length === 0 ? <ListState permissionScope="hq" kind="empty" title="運営メンバーがいません" /> :
-                <GridTable label="運営メンバー" framed={false} design={{ columns: 'minmax(0, 1fr) minmax(0, 1fr) var(--tpl-rt-col-130) var(--tpl-op-mem-state-w) var(--tpl-op-mem-login-w) var(--tpl-op-mem-ops-w)', gap: 'var(--polish-space-card)', rowPadding: '0 var(--tpl-list-inset)', fontSize: 'var(--polish-text-body)' }}>
+                <GridTable label="運営メンバー" framed={false} columnSizing="content" design={{ columns: 'minmax(0, 1fr) minmax(0, 1fr) var(--tpl-rt-col-130) var(--tpl-op-mem-state-w) var(--tpl-op-mem-login-w) var(--tpl-op-mem-ops-w)', gap: 'var(--polish-space-card)', rowPadding: '0 var(--tpl-list-inset)', fontSize: 'var(--polish-text-body)' }}>
                   <GridHeadRow>
                     <GridCell role="columnheader">名前</GridCell>
                     <GridCell role="columnheader">メールアドレス</GridCell>
