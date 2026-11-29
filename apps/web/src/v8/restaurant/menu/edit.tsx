@@ -315,7 +315,7 @@ function MenuEditBody() {
 
   const side = useMemo(() => (
     <div className={styles.side}>
-      <PaymentSideCard title="決済をつないでいない店のとき">「お支払い」の段は出さず、この 1 行だけ出します（押せない形にしない）。</PaymentSideCard>
+      <PaymentSideCard title="お支払いをつないでいないとき">お支払いの欄に「お支払いをつなぐ」の案内が出ます。つなぐと、コースごとに先払いを選べます。</PaymentSideCard>
       <PaymentSideCard title="お客さまの見え方">予約の 5 段目に「お支払い」が出て、Stripe の支払いページへ進みます。払い終わると予約が決まります。払われないと仮の予約は取り消します。</PaymentSideCard>
     </div>
   ), [])
