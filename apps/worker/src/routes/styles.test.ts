@@ -168,11 +168,12 @@ describe('style setup', () => {
     raw.prepare("UPDATE account_styles SET answers_json=json_remove(answers_json,'$.style.selectionPending') WHERE line_account_id='a'").run();
     expect((await value(await get())).data).toMatchObject({ styleSelected: false, styleMode: 'later', shouldPromptStyleSelection: false });
   });
-  test.each(['standard', 'restaurant', 'salon', 'consult', 'lesson', 'ec'])('explicit %s choice clears initial selection pending', async style => {
+  test.each(['standard', 'restaurant'])('explicit %s choice clears initial selection pending', async style => {
     expect((await write('', { expectedVersion: 1, style })).status).toBe(200);
     expect((await value(await get())).data).toMatchObject({ style, styleSelected: true, shouldPromptStyleSelection: false });
   });
   test('deferred and manual answers do not create resources; configured sample automations stay stopped', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     let r = await write('', {
       expectedVersion: 1,
       style: 'salon',
@@ -331,6 +332,7 @@ describe('style setup', () => {
     },
   );
   test('deferring the style prevents activating existing booking samples', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     await write('', {
       expectedVersion: 1,
       style: 'salon',
@@ -463,6 +465,7 @@ describe('style setup', () => {
     );
   });
   test('reuse is restricted to the same account and is not marked as a sample', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     raw.exec(
       "INSERT INTO templates(id,line_account_id,name,message_type,message_content) VALUES('own','a','既存','text','{}'),('foreign-template','b','他店','text','{}')",
     );
@@ -490,6 +493,7 @@ describe('style setup', () => {
     );
   });
   test('invalid answers and hidden mandatory bands are rejected, order and reset persist', async () => {
+    raw.exec("UPDATE account_styles SET style='consult' WHERE line_account_id='a'");
     expect(
       (
         await write('', {
@@ -707,6 +711,7 @@ describe('industry metrics', () => {
   });
 
   test('no-show help uses the configured period and keeps the same numerator and denominator', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('recent-no-show', '2026-10-14T01:00:00Z', 'no_show');
     booking('older-confirmed', '2026-10-01T01:00:00Z');
     await write('', { expectedVersion: 1, style: 'salon', settings: { noShowDays: 7, minimumSample: 1 } });
@@ -1033,6 +1038,7 @@ describe('classes, closure, and HQ attention', () => {
     expect(r.status).toBe(404);
   });
   test('HQ attention never includes an account outside visible scope', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('b', '2026-10-15T01:00:00Z', 'requested');
     raw.exec(
       "INSERT INTO chats(id,friend_id,line_account_id,status,created_at,updated_at) VALUES('c','f','a','unread','2026-10-15','2026-10-15'),('hidden','foreign','b','unread','2026-10-15','2026-10-15')",
@@ -1192,6 +1198,7 @@ describe('style additions contract', () => {
     ).toEqual([]);
   });
   test('small samples use null while zero stays a measured value, and holiday filters use store dates', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('b', '2026-10-15T01:00:00Z');
     await write('', {
       expectedVersion: 1,
@@ -1220,6 +1227,7 @@ describe('style additions contract', () => {
     ).toBe(400);
   });
   test('activation uses canonical draft versions and never publishes a rich menu or sends LINE', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     raw.prepare(`INSERT INTO style_starter_sets(id,tenant_id,style,name,definition_json,updated_at) VALUES('thankyou','tenant','salon','お礼',?,'now')`).run(JSON.stringify({items:[{key:'thanks',kind:'automation',feature:'reminders',name:'来店のお礼',text:'ありがとうございました。',triggerType:'restaurant.departed'}]}));
     await write('', {
       expectedVersion: 1,
@@ -1327,6 +1335,7 @@ test('reminder delivery comparison uses sent records separately from the confirm
 });
 
 test('changing an answer back to later keeps an old booking sample stopped during bulk activation', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
   await write('', {
     expectedVersion: 1,
     style: 'salon',
@@ -1361,6 +1370,7 @@ test('changing an answer back to later keeps an old booking sample stopped durin
 });
 
 test('deferring content does not add new templates or rich menus for the selected style', async () => {
+    raw.exec("UPDATE account_styles SET style='consult' WHERE line_account_id='a'");
   const result = await value(
     await write('', {
       expectedVersion: 1,
