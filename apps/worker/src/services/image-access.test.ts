@@ -94,6 +94,16 @@ describe('S11 private image capabilities', () => {
     const result=await response(true,'own-account',image,true,undefined,'name');
     expect((await result.json() as {data:{name:string}[]}).data[0].name).toBe(image);
   });
+  it('limits pet image capabilities to the pet and health lists', async () => {
+    for (const path of ['/api/nen/pets', '/api/nen/health']) {
+      expect(await privateImageSignatureValid(new URL(await urlOf(await response(true, 'own-account', image, true, path))), secret)).toBe(true);
+      expect(await urlOf(await response(true, 'foreign-account', image, true, path))).toBe(image);
+      expect(await urlOf(await response(true, 'own-account', image, false, path))).toBe(image);
+    }
+    expect(await urlOf(await response(true, 'own-account', image, true, '/api/nen/pets/other'))).toBe(image);
+    const review = image.replace('nen-pet-profiles', 'nen-photo-review');
+    expect(await urlOf(await response(true, 'own-account', review, true, '/api/nen/pets', 'photoUrl', true))).toBe(review);
+  });
   it('S11 cannot mint a review-image capability through a forms response', async () => {
     const review=image.replace('nen-pet-profiles','nen-photo-review');
     expect(await urlOf(await response(true,'own-account',review,true,'/api/forms/synthetic-form/submissions'))).toBe(review);
