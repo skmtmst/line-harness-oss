@@ -243,3 +243,8 @@ export function PaymentSideCard({ title, children }: { title: string; children: 
     </section>
   )
 }
+
+/** お支払いをつないでいない店で、お支払いの欄に何が出て、つなぐと何ができるかを伝える説明。 */
+export function PaymentUnconnectedSideCard({ unit }: { unit: 'コース' | 'イベント' }) {
+  return <PaymentSideCard title="お支払いをつないでいないとき">{`お支払いの欄に「お支払いをつなぐ」の案内が出ます。つなぐと、${unit}ごとに先払いを選べます。`}</PaymentSideCard>
+}
