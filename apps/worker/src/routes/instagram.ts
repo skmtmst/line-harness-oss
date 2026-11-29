@@ -525,7 +525,7 @@ instagram.get(
         grantedScopes,
       });
       // URLにも使う、アプリ内で定義した分類名だけを記録する。
-      logger.error(`instagram_oauth_callback_failed.${diagnostic.code}`);
+      logger.error('instagram_oauth_callback_failed', { instagramOAuthReason: diagnostic.code });
       // 使い切りの state は必ず捨てて、やり直せる状態に戻す。
       if (hash)
         await c.env.DB.prepare(
