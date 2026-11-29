@@ -59,12 +59,11 @@ export function KeyValue({ label, value, tone = 'default', dot, href, title, tru
   /** 幅が足りない時に省略する側。値が文のときは 'value' にして、名前を全部見せる。 */
   truncate?: 'label' | 'value'
 }) {
-  const keyClass = truncate === 'value' ? `${styles.kvKey} ${styles.kvKeyWhole}` : styles.kvKey
   const body = (
     <>
       {dot
-        ? <span className={keyClass}><StatusBadge tone={dot === 'faint' ? 'neutral' : dot === 'warning' ? 'caution' : dot}>{label}</StatusBadge></span>
-        : <span className={keyClass} title={typeof label === 'string' ? label : undefined}>{label}</span>}
+        ? <span className={truncate === 'value' ? `${styles.kvKey} ${styles.kvKeyWhole}` : styles.kvKey}><StatusBadge tone={dot === 'faint' ? 'neutral' : dot === 'warning' ? 'caution' : dot}>{label}</StatusBadge></span>
+        : <span className={truncate === 'value' ? `${styles.kvKey} ${styles.kvKeyWhole}` : styles.kvKey} title={typeof label === 'string' ? label : undefined}>{label}</span>}
       {truncate === 'value'
         ? <span className={`${styles.kvValue} ${styles.kvValueTruncate}`} title={typeof value === 'string' ? value : undefined}>{value}</span>
         : <span className={styles.kvValue}>{value}</span>}
