@@ -396,7 +396,7 @@ export function buildStepsFromApi(serverSteps: ReadonlyArray<GettingStartedStep>
       },
       scenario: {
         done: '終わっています。中身を直すときはこちらから。',
-        stalled: reason ?? 'シナリオはありますが、段4のルールから始まるものがまだありません。',
+        stalled: reason ?? 'シナリオはありますが、友だち追加時の配信のルールから始まるものがまだありません。',
         todo: 'レシピから作ると、7通ぶんの下書きが一度にできます。',
       },
       firstMessage: {
