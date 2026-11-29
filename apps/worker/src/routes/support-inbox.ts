@@ -201,8 +201,8 @@ supportInbox.get('/api/support/inbox', requireRole('owner', 'admin', 'staff'), a
     let emailUnread = 0;
     let lineTotal = 0;
 
-    // 共有メールは閲覧可能な担当者に表示する。
-    if (channel !== 'line' && scope.canSeeUnassigned) {
+    // 所属のない共有メールは、店舗を選んだ一覧には含めない。
+    if (channel !== 'line' && !accountId && scope.canSeeUnassigned) {
       const statusSql = status === 'all'
         ? '1=1'
         : status === 'resolved'
