@@ -55,6 +55,8 @@ export type DialogProps = {
   showCloseButton?: boolean
   /** ガイドなどで、通常時の閉じるボタンの枠を省く。 */
   plainCloseButton?: boolean
+  /** 承認された案内窓で、閉じるボタンに共通の枠を表示する。 */
+  outlinedCloseButton?: boolean
   /** 題と説明の左に置く、線のアイコン。false なら印を省く。 */
   headerIcon?: ReactNode
   /** 指定した窓だけ本文の余白を変える（フォルダ付きの選択窓など）。 */
@@ -167,6 +169,7 @@ export default function Dialog({
   headerAction,
   showCloseButton,
   plainCloseButton = false,
+  outlinedCloseButton = false,
   headerIcon,
   designContentPadding,
   designFooterPadding,
@@ -357,7 +360,7 @@ export default function Dialog({
           {headerAction ? <div className={styles.headerAction}>{headerAction}</div> : null}
           {/* 窓の形に応じて閉じる操作を表示する。 */}
           {(showCloseButton ?? (designLayout !== 'stacked-centered' && designLayout !== 'stacked-guided' && designLayout !== 'stacked-picker')) ? (
-            <IconButton data-close-control="" variant="plain" aria-label="閉じる" title="閉じる" className={styles.close} onClick={discard.requestClose} disabled={busy}>
+            <IconButton data-close-control="" variant={outlinedCloseButton ? undefined : 'plain'} aria-label="閉じる" title="閉じる" className={styles.close} onClick={discard.requestClose} disabled={busy}>
               <X aria-hidden="true" size={20} />
             </IconButton>
           ) : null}
