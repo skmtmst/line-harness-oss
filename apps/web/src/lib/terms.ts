@@ -188,6 +188,7 @@ export const termsAvoid: ReadonlyArray<{ id: keyof typeof terms; avoid: RegExp }
   { id: 'W22', avoid: /STEP ?[0-9]/ },
   { id: 'W23', avoid: /管理用タイトル/ },
   { id: 'W24', avoid: /トークンの期限切れ/ },
+  { id: 'S24', avoid: /coming\s*soon|近日公開/i },
 ]
 
 export function term(key: keyof typeof terms): string { return terms[key] }
