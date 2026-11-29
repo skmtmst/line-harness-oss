@@ -165,7 +165,7 @@ describe('style setup', () => {
     expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND item_key LIKE '%:previous:%'").get()).toEqual({ n: 0 });
   });
 
-  test.fails('初期メニューを設定した標準スタイルは切り替え後も同じメニューを保つ', async () => {
+  async function standardMenuRoundTrip() {
     const simple = { image: { mode: 'configured', value: 'simple' }, content: { mode: 'configured', value: true } };
     expect((await write('', { expectedVersion: 1, style: 'standard', answers: simple })).status).toBe(200);
     let state = (await value(await get())).data;
@@ -175,7 +175,17 @@ describe('style setup', () => {
     expect((await write('', { expectedVersion: state.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' } } })).status).toBe(200);
     state = (await value(await get())).data;
     expect((await write('', { expectedVersion: state.version, style: 'standard' })).status).toBe(200);
-    expect(targets()).toEqual(initial);
+    return { initial, restored: targets() };
+  }
+
+  test('初期メニューを設定した標準スタイルは切り替え後もメニューがある', async () => {
+    const { restored } = await standardMenuRoundTrip();
+    expect(restored.length).toBeGreaterThan(0);
+  });
+
+  test.fails('初期メニューを設定した標準スタイルは切り替え後も同じメニューを保つ', async () => {
+    const { initial, restored } = await standardMenuRoundTrip();
+    expect(restored).toEqual(initial);
   });
 
   test('既存のサロンで回答を保存してもカードと数字の選択を保持する', async () => {
