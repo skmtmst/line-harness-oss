@@ -469,10 +469,13 @@ describe('統括のアカウント', () => {
 
 
 
-  it('接続に問題の数は対応が要るものの接続の絞り込みへ進める', async () => {
+  it('接続に問題の数の行には「対応が要るものへ」を置かず、要確認・未確認の札から接続の絞り込みへ進める', async () => {
     await render()
-    const link = [...container.querySelectorAll('a')].find((anchor) => anchor.textContent?.includes('対応が要るものへ'))!
-    expect(link.getAttribute('href')).toBe('/hq/attention?kind=connections')
+    expect([...container.querySelectorAll('a')].some((anchor) => anchor.textContent?.includes('対応が要るものへ'))).toBe(false)
+    const badge = container.querySelector<HTMLButtonElement>('[data-kpi-action-slot] button[aria-label^="接続に問題："]')!
+    expect(badge.textContent).toMatch(/要確認|未確認/)
+    act(() => badge.click())
+    expect(push).toHaveBeenCalledWith('/hq/attention?kind=connections')
   })
 
   it('閲覧のみでも所属とタグを読め、権限者を含む補足の全文へ届く', async () => {
