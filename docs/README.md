@@ -501,6 +501,8 @@
 
 ## 反映履歴
 
+- [読み込みを速くした反映履歴](release-log/unreleased/298-kenta-speed.md)
+
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
 - [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)
 
