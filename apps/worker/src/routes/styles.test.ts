@@ -123,23 +123,36 @@ afterEach(() => {
 });
 describe('style setup', () => {
   test('各スタイルのカードと回答を切り替えて保持する', async () => {
-    expect((await write('', { expectedVersion: 1, style: 'salon', answers: { booking: { mode: 'manual' } } })).status).toBe(200);
+    expect((await write('', { expectedVersion: 1, style: 'standard', answers: { content: { mode: 'manual' } } })).status).toBe(200);
     let a = (await value(await get())).data;
-    expect((await write('/cards', { expectedVersion: a.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
+    expect((await write('/cards', { expectedVersion: a.version, cards: [{ id: 'inbox', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
     a = (await value(await get())).data;
-    const count = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='salon'").get();
-    expect((await write('', { expectedVersion: a.version, style: 'ec' })).status).toBe(200);
-    let b = (await value(await get())).data;
-    expect(b.answers.booking).toBeUndefined();
+    const count = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='standard'").get();
+    expect((await write('', { expectedVersion: a.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' }, booking: { mode: 'later' } } })).status).toBe(200);
+    const b = (await value(await get())).data;
+    expect(b.answers.content).toBeUndefined();
+    expect(b.answers.booking).toEqual({ mode: 'later' });
     expect(b.metricsCustomized).toBe(false);
-    expect((await write('', { expectedVersion: b.version, answers: { booking: { mode: 'later' } } })).status).toBe(200);
-    b = (await value(await get())).data;
-    expect((await write('', { expectedVersion: b.version, style: 'salon' })).status).toBe(200);
+    expect((await write('', { expectedVersion: b.version, style: 'standard' })).status).toBe(200);
     const restored = (await value(await get())).data;
-    expect(restored.answers.booking).toEqual({ mode: 'manual' });
+    expect(restored.answers.content).toEqual({ mode: 'manual' });
     expect(restored.cards).toEqual(a.cards);
     expect(restored.metricIds).toEqual(['bookings']);
-    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='salon'").get()).toEqual(count);
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='standard'").get()).toEqual(count);
+  });
+
+  test('既存のサロンで回答を保存してもカードと数字の選択を保持する', async () => {
+    raw.exec("UPDATE account_styles SET style='salon', selection_mode='configured', selected_at='2026-10-15' WHERE line_account_id='a'");
+    expect((await write('', { expectedVersion: 1, style: 'salon', answers: { booking: { mode: 'manual' } } })).status).toBe(200);
+    let state = (await value(await get())).data;
+    expect((await write('/cards', { expectedVersion: state.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
+    state = (await value(await get())).data;
+    expect((await write('', { expectedVersion: state.version, style: 'salon', answers: { booking: { mode: 'later' } } })).status).toBe(200);
+    const saved = (await value(await get())).data;
+    expect(saved.style).toBe('salon');
+    expect(saved.answers.booking).toEqual({ mode: 'later' });
+    expect(saved.cards).toEqual(state.cards);
+    expect(saved.metricIds).toEqual(['bookings']);
   });
 
   test('registration style only reads and writes the current creator’s active account', async () => {
