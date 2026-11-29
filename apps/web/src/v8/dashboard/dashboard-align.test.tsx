@@ -124,6 +124,26 @@ describe('右の列：現在の対応状況と接続状態', () => {
   })
 })
 
+describe('接続状態の「トークンの期限」', () => {
+  const dashboardCss = readFileSync(join(__dirname, 'dashboard.module.css'), 'utf8')
+  const rule = (selector: string) => dashboardCss.match(new RegExp(`\\${selector} \\{([^}]*)\\}`))?.[1] ?? ''
+
+  it('名前は縮めずに全部見せ、長い値の側を1行のまま省略して全文を title で読める', () => {
+    const label = 'トークンの期限に余裕があります'
+    const account = { id: 'a1', revision: 1, connection: { status: 'ok', checkedAt: null }, tokenExpiry: { status: 'valid', label, daysLeft: 200 } } as never
+    render(<ConnectionStatus account={account} canCheck={false} onChecked={() => {}} risk="normal" activeFriends={1} />)
+    const key = screen.getByText('トークンの期限')
+    const value = screen.getByText(label)
+    expect(key.className).toContain('kvKeyWhole')
+    expect(value.className).toContain('kvValueTruncate')
+    expect(value.getAttribute('title')).toBe(label)
+    expect(rule('.kvKeyWhole')).toContain('flex: none')
+    expect(rule('.kvValueTruncate')).toContain('min-width: 0')
+    expect(rule('.kvValueTruncate')).toContain('text-overflow: ellipsis')
+    expect(rule('.kvValueTruncate')).toContain('overflow: hidden')
+  })
+})
+
 describe('ダッシュボード編集の表示の切り替え', () => {
   const props = () => ({
     open: true,
