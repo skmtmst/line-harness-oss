@@ -184,7 +184,7 @@ export const termsAvoid: ReadonlyArray<{ id: keyof typeof terms; avoid: RegExp }
   { id: 'W18', avoid: /ファイルの検査/ },
   { id: 'W19', avoid: /札/ },
   { id: 'W20', avoid: /(?:\d|\})\s*mile(?![A-Za-z_])|unit="mile"|>\s*mile\s*</ },
-  { id: 'W21', avoid: /<(?:Button|button)\b(?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*>[^<{]*変える[\s→]*<\/(?:Button|button)>/ },
+  { id: 'W21', avoid: /<(?:Button|button)\b(?:[^>{]|\{(?:[^{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*\})*>[^<{]*変える[\s→]*<\/(?:Button|button)>/ },
   { id: 'W22', avoid: /STEP ?[0-9]/ },
   { id: 'W23', avoid: /管理用タイトル/ },
   { id: 'W24', avoid: /トークンの期限切れ/ },
