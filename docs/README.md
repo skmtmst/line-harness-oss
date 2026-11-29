@@ -503,6 +503,8 @@
 
 - [在庫の表を1行に・窓の入力欄の左右・アーカイブを赤にした反映履歴](release-log/unreleased/294-kenta-inventory-row.md)
 
+- [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
+
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
 - [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)
 
