@@ -18,6 +18,7 @@ import { TextField } from '@/components/shared/text-field'
 import { OPS_READONLY_LOCK_REASON } from './use-ops-read-only'
 import type { ActionMenuItem } from '@/components/shared/action-menu'
 import { PageFrame } from '@/components/templates/page-frame'
+import { OpsHead } from './shell'
 import parts from './parts.module.css'
 import styles from './members.module.css'
 import { formatDate as polishFormatDate, formatDateTime } from '@/lib/format'
@@ -208,7 +209,7 @@ export default function OpsMembersV8() {
 
   return (
     <PageFrame kind="list" boardId="FvbHW" standalone skeleton>
-      <h1 className={styles.srOnly}>メンバー管理</h1>
+      <OpsHead title="メンバー管理" />
       <div className={styles.layout}>
         <div className={styles.main}>
           {tab === 'info' ? <div className={parts.stack}><NoticeLineAccountCard /></div> : <>
