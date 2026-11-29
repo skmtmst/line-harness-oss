@@ -244,7 +244,7 @@ describe('V8 バナー生成・プロジェクトの中（src/v8/hq-banners）�
     act(() => { buttonNamed('アーカイブ')!.click() })
     await flush()
     expect(document.body.textContent).toContain('「秋のキャンペーン」をアーカイブしますか？')
-    const confirm = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent?.includes('アーカイブする')) as HTMLButtonElement
+    const confirm = Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent?.includes('アーカイブする')) as HTMLButtonElement
     act(() => { confirm.click() })
     await flush()
     expect(updateProject).toHaveBeenCalledWith('p1', { archived: true })
