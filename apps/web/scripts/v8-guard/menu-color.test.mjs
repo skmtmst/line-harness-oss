@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { connectGuardBrowser } from './browser-session.mjs'
+import { prepareGuardStoreStyle } from './store-style.mjs'
 import scan from './menu-color-browser.mjs'
 
 test('メニュー項目の緑を検出し、普通の色と危険色を許す', async () => {
@@ -22,6 +23,7 @@ test('飲食店ダッシュボードのメニューは緑でなく、緑に戻�
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.addInitScript(() => { localStorage.setItem('lh_selected_account', 'visual-qa-account'); sessionStorage.setItem('lh_auth_selection_cleared', '1'); localStorage.setItem('lh:v8:first-run-popup-dismissed:visual-qa-account', '1') })
+    await prepareGuardStoreStyle(page)
     await page.goto(`${process.env.V8_GUARD_URL}/restaurant-test/dashboard`)
     const later = page.getByRole('button', { name: 'あとで' })
     if (await later.isVisible().catch(() => false)) await later.click()

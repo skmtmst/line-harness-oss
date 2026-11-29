@@ -393,7 +393,7 @@ describe('友だちの増減は、集計できていない値を0と書かない
         throw new Error(`未設定: ${path}`)
       }
       await render('friends')
-      expect(host.querySelector('[aria-labelledby="friends-daily-title"]')?.textContent).toContain('日ごとの増減（この30日）')
+      expect(host.querySelector('[aria-labelledby="friends-daily-title"]')?.textContent).toContain('日ごとの増減（過去30日）')
       // 2026-09-09 は水曜。日本より遅い地域でも火曜にずれない。
       expect(host.querySelector('button[aria-label="9月9日（水） 増えた5人・減った2人"]')).not.toBeNull()
       expect(host.textContent).toContain('一斉配信「秋の案内」')

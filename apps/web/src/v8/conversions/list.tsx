@@ -126,6 +126,7 @@ function toEditForm(item: ConversionDefinitionListItem): EditForm {
     attributionDays: item.attributionDays == null ? '' : String(item.attributionDays),
     targetUrl: item.targetUrl ?? '',
     exclusion: readEditableExclusion(item.sourceConfig),
+    unreadableExclusion: item.sourceConfig?.exclusion != null && readEditableExclusion(item.sourceConfig) === null,
     exclusionMemo: readExclusionMemo(item.sourceConfig),
   }
 }
@@ -142,8 +143,8 @@ function exclusionHasEmptyGroup(condition: NonNullable<EditForm['exclusion']>): 
 
 function exclusionHasInvalidShape(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return true
-  const node = value as { rules?: unknown; groups?: unknown }
-  if (!Array.isArray(node.rules) || (node.groups !== undefined && !Array.isArray(node.groups))) return true
+  const node = value as { operator?: unknown; rules?: unknown; groups?: unknown }
+  if ((node.operator !== 'AND' && node.operator !== 'OR') || !Array.isArray(node.rules) || (node.groups !== undefined && !Array.isArray(node.groups))) return true
   return Array.isArray(node.groups) && node.groups.some(exclusionHasInvalidShape)
 }
 
@@ -203,7 +204,7 @@ function TableHead({ selection }: { selection?: ReactNode } = {}) {
         <Th grow>{selection}成果地点</Th>
         <Th className={styles.colState}>状態</Th>
             <Th className={styles.colTrigger} collapseAt="narrow">何が起きたら数えるか</Th>
-        <Th className={styles.colCount} align="right">この30日</Th>
+        <Th className={styles.colCount} align="right">過去30日</Th>
         <Th className={styles.colValue} align="right">金額</Th>
         <Th className={styles.colUsage} collapseAt="narrow">使われている場所</Th>
         <Th className={styles.colOps}>操作</Th>
@@ -505,7 +506,7 @@ function ConversionList({ accountId, editId, embedded }: { accountId: string | n
       return
     }
     if (editForm.exclusionMemo.trim().length > 500) { invalid('cv-edit-memo', '数えない条件のメモは500文字以内で入力してください'); return }
-    if (editForm.exclusion && exclusionHasInvalidShape(editForm.exclusion)) {
+    if (editForm.unreadableExclusion || (editForm.exclusion && exclusionHasInvalidShape(editForm.exclusion))) {
       invalid('cv-edit-exclusion', '保存された数えない条件を確認できません。条件を見直してください。')
       return
     }
@@ -1204,7 +1205,7 @@ function ConversionList({ accountId, editId, embedded }: { accountId: string | n
           editTarget={editTarget}
           setEditTarget={(target) => { setEditTarget(target); if (!target && editId) router.push('/conversions') }}
           editForm={editForm}
-          invalidExclusion={Boolean(editForm?.exclusion && exclusionHasInvalidShape(editForm.exclusion))}
+          invalidExclusion={Boolean(editForm?.unreadableExclusion || (editForm?.exclusion && exclusionHasInvalidShape(editForm.exclusion)))}
           canEdit={canEdit}
           setEditForm={(next) => {
             const changed = typeof next === 'function' ? next(editForm) : next
@@ -1298,9 +1299,9 @@ function ConversionList({ accountId, editId, embedded }: { accountId: string | n
           />
           <KpiCard
             presentation="band"
-            title="この30日の成果"
+            title="過去30日の成果"
             icon={<Trophy size={16} aria-hidden="true" />}
-            help="この30日に数えた成果の件数です（取り消しを引いた数）。"
+            help="過去30日に数えた成果の件数です（取り消しを引いた数）。"
             value={reportUnavailable ? null : kpi.currentCount}
             unit="件"
             loading={loading || reportLoading}
@@ -1313,9 +1314,9 @@ function ConversionList({ accountId, editId, embedded }: { accountId: string | n
           />
           <KpiCard
             presentation="band"
-            title="この30日の金額"
+            title="過去30日の金額"
             icon={<Banknote size={16} aria-hidden="true" />}
-            help="この30日に数えた成果の金額の合計です。"
+            help="過去30日に数えた成果の金額の合計です。"
             value={reportUnavailable ? null : kpi.currentValue}
             valueText={reportUnavailable ? undefined : `${formatYen(kpi.currentValue)}`}
             unit=""

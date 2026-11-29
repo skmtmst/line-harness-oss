@@ -826,7 +826,7 @@ export default function EarningRulesTab() {
             <Th collapseAt="narrow" className={styles.colEvent}>対象の行動</Th>
             <Th align="right" className={styles.colMiles}>たまるマイル</Th>
             <Th collapseAt="narrow" className={styles.colValidity}>有効期間・失効</Th>
-            <Th align="right" className={styles.colRecent}>この30日</Th>
+            <Th align="right" className={styles.colRecent}>過去30日</Th>
             <Th className={styles.colState}>状態</Th>
             <Th className={styles.colOps}>操作</Th>
           </TableHeadRow>
@@ -982,7 +982,7 @@ export default function EarningRulesTab() {
         <Dialog
           open={testTarget !== null}
           title={testTarget ? `「${testTarget.draft.name}」をテスト` : '決めごとをテスト'}
-          description="この30日の記録に当てはめて、何人に・合計いくら付きそうかを見ます。実際には付与されず、履歴も増えません。"
+          description="過去30日の記録に当てはめて、何人に・合計いくら付きそうかを見ます。実際には付与されず、履歴も増えません。"
           confirmLabel="閉じる"
           onConfirm={() => setTestTarget(null)}
           onCancel={() => setTestTarget(null)}

@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
   connection: vi.fn(),
 }))
 
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 vi.mock('@/lib/staff-role', () => ({
   useStaffRole: () => 'owner',
   canManageRole: (role: string | null) => role === 'owner' || role === 'admin',

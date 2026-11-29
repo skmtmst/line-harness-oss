@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { deferred } from '@/test-utils/race'
 const net = vi.hoisted(() => ({ account: 'a' as string | null, role: 'owner' as string | null, contextId: null as string | null, list: vi.fn(), context: vi.fn(), select: vi.fn(), media: vi.fn(), link: vi.fn(), channels: vi.fn(), notice: vi.fn(), save: vi.fn(), add: vi.fn(), push: vi.fn(), copy: vi.fn() }))
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: net.push, replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: net.account }) }))
 vi.mock('@/components/shell/page-chrome', () => ({ usePageTitle: () => {}, usePageCrumbs: () => {} }))

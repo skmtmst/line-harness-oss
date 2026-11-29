@@ -92,7 +92,9 @@ const next = () => fireEvent.click(screen.getByRole('button', { name: '次へ' }
 const chooseStyle = async (label: string) => {
   const dialog = await screen.findByRole('dialog', { name: '使い方のスタイルを選ぶ' })
   fireEvent.click(within(dialog).getByRole('button', { name: label }))
-  const save = within(dialog).getByRole('button', { name: /で次へ$/ }) as HTMLButtonElement
+  /* 登録で選べるのは飲食店だけ。見本を見たあと「このスタイルにする」で選んでから「次へ」（理人さんの形）。 */
+  fireEvent.click(within(dialog).getByRole('button', { name: 'このスタイルにする' }))
+  const save = within(dialog).getByRole('button', { name: '次へ' }) as HTMLButtonElement
   await waitFor(() => expect(save.disabled).toBe(false))
   fireEvent.click(save)
 }

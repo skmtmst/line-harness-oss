@@ -7,7 +7,7 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NenPetListData, NenPetRow } from '@/lib/nen-pets-api'
 import type { NenFeedingData } from '@/lib/nen-ranks-api'
@@ -107,6 +107,25 @@ describe('V8 マイペット（src/v8/nen-pets）', () => {
     act(() => { root.unmount() })
     host.remove()
     delete document.documentElement.dataset.theme
+  })
+
+  it('ペットの写真を読み込めない時は、壊れた絵を出さず「写真を読み込めません」の印に替える', async () => {
+    const photo = { ...KOMUGI, imageUrl: 'https://worker.test/images/broken.jpg' }
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/nen/pets?')) return { success: true, data: { ...LIST, items: [photo, HANA] } }
+      if (path.startsWith('/api/nen/feeding-products')) return { success: true, data: FEEDING }
+      return { success: true, data: {} }
+    })
+    await render('pets')
+    const frame = document.querySelector('[data-pet-photo]')!
+    const image = frame.querySelector('img')!
+    expect(image.getAttribute('src')).toBe('https://worker.test/images/broken.jpg')
+    await act(async () => { fireEvent.error(image) })
+    expect(frame.querySelector('img')).toBeNull()
+    const fallback = within(frame as HTMLElement).getByRole('img', { name: '写真を読み込めません' })
+    expect(fallback.getAttribute('title')).toBe('写真を読み込めません')
+    /* 代わりの印は元の写真と同じ枠（顔の丸）の中に収まる。 */
+    expect(fallback.parentElement).toBe(frame)
   })
 
   it('主食の絞り込みで実際の商品を選び、一覧を同じ条件で取り直す', async () => {

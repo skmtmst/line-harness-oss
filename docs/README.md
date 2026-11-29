@@ -501,6 +501,36 @@
 
 ## 反映履歴
 
+- [成果地点の数えない条件の修正履歴](release-log/unreleased/280-kenta-fix278-exclusion-1129.md)（説明・2026-11-29確認）
+
+- [AI の操作の記録の直し（アカウント・ページ送り・店ごとの絞り込み）の反映履歴](release-log/unreleased/286-kenta-qa-fix-ailog-1129.md)
+
+- [統括の接続に問題の札を数の右へ置いた反映履歴](release-log/unreleased/279-kenta-hq-connection-badge-1129.md)
+
+- [在庫の表を1行に・窓の入力欄の左右・アーカイブを赤にした反映履歴](release-log/unreleased/294-kenta-inventory-row.md)
+
+- [読み込みを速くした反映履歴](release-log/unreleased/298-kenta-speed.md)
+
+- [#300 の反映履歴](release-log/unreleased/300-kenta-qa-fix-leftovers.md)
+
+- [#301 の反映履歴](release-log/unreleased/301-kenta-30days.md)
+
+- [設定の3画面の見出しの位置をそろえた反映履歴](release-log/unreleased/295-kenta-settings-heading.md)
+
+- [見回りの残りの直しの反映履歴](release-log/unreleased/297-kenta-qa-fix-remaining.md)
+
+- [#302 の反映履歴](release-log/unreleased/302-kenta-style-per-style.md)
+
+- [#303 の反映履歴](release-log/unreleased/303-kenta-style-available.md)
+
+- [列車1130 の反映履歴](release-log/unreleased/304-kenta-train-1130.md)
+
+- [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
+
+- [スタイルに合わない画面を開いたときの案内](release-log/unreleased/289-kenta-style-gate-1129.md) — 反映履歴、確認 2026-11-29。
+
+- [はじめのガイドの巻き戻しを直す](release-log/unreleased/293-kenta-guide-restore-1129.md) — 反映履歴、確認 2026-11-29。
+
 - [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
 
 - [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)

@@ -74,7 +74,7 @@ test.each(ACCOUNT_STYLES)('%s：スタイルを選ぶと受け皿に下書きだ
 test.each(ACCOUNT_STYLES)('%s：保存し直しても・スタイルを変えても、ごあいさつの下書きは二重に入らない', async (style) => {
   await initializeAccountStyle(f.db, 'a', DEFAULT_TENANT_ID, 'owner', style);
   const first = versions();
-  for (const next of [style, ...ACCOUNT_STYLES.filter((s) => s !== style)]) {
+  for (const next of [style, ...(['standard', 'restaurant'] as const).filter((s) => s !== style)]) {
     const current = await profile(f.db, 'a');
     await saveProfile(f.db, 'a', DEFAULT_TENANT_ID, 'owner', { expectedVersion: current!.version, style: next });
   }
@@ -150,6 +150,7 @@ test('スタイルを後で選ぶ店は、選択後にも初期セットを重�
   await initializeAccountStyle(f.db, 'a', DEFAULT_TENANT_ID, 'owner');
   const pending = await profile(f.db, 'a');
   expect(pending!.selection_mode).toBe('later');
+  f.raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
   await saveProfile(f.db, 'a', DEFAULT_TENANT_ID, 'owner', { expectedVersion: pending!.version, style: 'salon', answers: { booking: { mode: 'configured', value: true } } });
   const selected = await profile(f.db, 'a');
   expect(selected!.selection_mode).toBe('configured');

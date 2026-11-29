@@ -1,6 +1,5 @@
 'use client'
 
-import type { AccountStyle } from '@line-crm/shared'
 import { STYLE_EXPERIENCE_SCRIPT } from '@/v8/onboarding'
 import { scrollMotion } from '@/components/shared/overlay-utils'
 import { canManageRole, useStaffRole } from '@/lib/staff-role'
@@ -188,11 +187,11 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
     setStyleDialogOpen(open)
     rememberRegistrationPresentation(presentationKey, { styleOpen: open })
   }
-  const finishStyle = async (style: AccountStyle) => {
-    rememberRegistrationPresentation(presentationKey, { choice: style })
-    const succeeded = await registrationStyle.save(style)
+  const finishStyle = async () => {
+    const succeeded = await registrationStyle.save()
     if (succeeded) { setStyleDialogOpen(false); setCurrentStep(5); setSub(1) }
   }
+
   const basicId = connection?.basicId ?? resumedAccount?.basicId ?? ''
   const accountDisplayName = connection?.displayName ?? resumedAccount?.displayName ?? resumedAccount?.name ?? form.name
   const addFriendUrl = basicId ? `https://line.me/R/ti/p/${encodeURIComponent(basicId.startsWith('@') ? basicId : `@${basicId}`)}` : ''

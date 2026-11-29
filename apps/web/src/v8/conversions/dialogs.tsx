@@ -69,6 +69,7 @@ export type EditForm = {
   targetUrl: string
   /** R40: 数えない条件とメモも版上げで直せる。 */
   exclusion: ExclusionCondition | null
+  unreadableExclusion?: boolean
   exclusionMemo: string
 }
 /** R40: 詳細の「数えない条件」行の1行。条件・メモ・壊れを言い分ける。 */
@@ -295,7 +296,7 @@ export function ConversionDetailDialog(props: ConversionDetailDialogProps) {
             {/* R40: 数えない条件とメモを詳細でも確認できる。 */}
             <div className="col-span-2"><dt className="text-ink-faint">数えない条件</dt><dd className="text-ink mt-1 font-semibold">{exclusionLine(detailTarget.sourceConfig)}</dd></div>
             <div><dt className="text-ink-faint">数え方</dt><dd className="text-ink mt-1 font-semibold">{deduplicationLabel(detailTarget.deduplicationMode, detailTarget.deduplicationWindowDays)}</dd></div>
-            <div><dt className="text-ink-faint">この30日</dt><dd className="text-ink mt-1 font-semibold">{validNonNegInt(detailTarget.metrics?.netCount) ? `${formatNumber(detailTarget.metrics.netCount)} 件` : emptyValue('unknown')}</dd></div>
+            <div><dt className="text-ink-faint">過去30日</dt><dd className="text-ink mt-1 font-semibold">{validNonNegInt(detailTarget.metrics?.netCount) ? `${formatNumber(detailTarget.metrics.netCount)} 件` : emptyValue('unknown')}</dd></div>
             <div><dt className="text-ink-faint">利用先</dt><dd className="text-ink mt-1 font-semibold">{usageLabel(detailTarget)}</dd></div>
             <div><dt className="text-ink-faint">取消内訳</dt><dd className="text-ink mt-1 font-semibold">{detailTarget.metrics?.reversedCount == null
               ? '取消台帳は未接続'
@@ -311,14 +312,14 @@ export function ConversionDetailDialog(props: ConversionDetailDialogProps) {
            * IDEA-19: 「購入」「相談完了」など成果1件ずつの記録。
            * 検知は受信履歴、ここは数えた成果の状態(確定・確認待ち・却下・取消)
            * を業務の言葉で出す。重複通知・再送は冪等で1件に潰れているので、
-           * この一覧の件数と「この30日」の確定数は同じ台帳から数えて一致する。
+           * この一覧の件数と「過去30日」の確定数は同じ台帳から数えて一致する。
            * 検証の受信は成果表へ書かないため、ここには本番実績だけが並ぶ。
            */}
           <section className="border-hairline rounded-control border p-4">
             <h3 className="text-ink text-sm font-bold">最近の成果</h3>
             {eventsFailed ? (
               <p className="text-ink-faint mt-2 text-xs leading-5" role="status">
-                成果の記録を読み込めませんでした。一覧の件数は上の「この30日」を確認してください。
+                成果の記録を読み込めませんでした。一覧の件数は上の「過去30日」を確認してください。
               </p>
             ) : safeDefinitionEvents.length === 0 ? (
               <p className="text-ink-faint mt-2 text-xs leading-5">
@@ -577,6 +578,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
           ) : null}
           {/* 起点に金額が無いものは注文の金額を出さない。選択肢は対応表が持つ(作成と同じ)。 */}
           <Field label="金額の決め方"><SaveErrorField names={["valueMode","editForm.valueMode","value_mode","edit_form.value_mode","edit_form"]}><Select
+              size="full"
               id="cv-edit-value-mode"
               error={editFieldIssue?.field === 'cv-edit-value-mode' ? editFieldIssue.message : undefined}
               aria-label="金額の決め方"
@@ -606,6 +608,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
             </Field>
           ) : null}
           <Field label="同じ人を何回数えるか"><SaveErrorField names={["deduplicationMode","editForm.deduplicationMode","deduplication_mode","edit_form.deduplication_mode","edit_form"]}><Select
+              size="full"
               aria-label="同じ人を何回数えるか"
               value={editForm.deduplicationMode}
               options={DEDUP_OPTIONS}
@@ -622,6 +625,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
             </Field>
           ) : null}
           <Field label="取り消しの扱い"><SaveErrorField names={["reversalPolicy","editForm.reversalPolicy","reversal_policy","edit_form.reversal_policy","edit_form"]}><Select
+              size="full"
               aria-label="取り消しの扱い"
               value={editForm.reversalPolicy}
               options={REVERSAL_OPTIONS}
@@ -650,7 +654,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
               {invalidExclusion ? <Notice
                 tone="warn"
                 message="保存された数えない条件の形が読めません。外してから、もう一度作ってください。"
-                action={<Button type="button" variant="secondary" disabled={editSaving} lockedReason={canEdit ? undefined : 'この操作にはオーナーか管理者の権限が要ります'} onClick={() => { if (canEdit) setEditForm({ ...editForm, exclusion: null }) }}>この条件を外す</Button>}
+                action={<Button type="button" variant="secondary" disabled={editSaving} lockedReason={canEdit ? undefined : 'この操作にはオーナーか管理者の権限が要ります'} onClick={() => { if (canEdit) setEditForm({ ...editForm, exclusion: null, unreadableExclusion: false }) }}>この条件を外す</Button>}
               /> : <ConditionBuilder
                 value={editForm.exclusion}
                 onChange={(next) => setEditForm({ ...editForm, exclusion: next })}

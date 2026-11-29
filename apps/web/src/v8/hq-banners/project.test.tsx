@@ -244,7 +244,7 @@ describe('V8 バナー生成・プロジェクトの中（src/v8/hq-banners）�
     act(() => { buttonNamed('アーカイブ')!.click() })
     await flush()
     expect(document.body.textContent).toContain('「秋のキャンペーン」をアーカイブしますか？')
-    const confirm = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent?.includes('アーカイブする')) as HTMLButtonElement
+    const confirm = Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent?.includes('アーカイブする')) as HTMLButtonElement
     act(() => { confirm.click() })
     await flush()
     expect(updateProject).toHaveBeenCalledWith('p1', { archived: true })
@@ -412,12 +412,24 @@ it('利用できる店舗がない時は案内から店舗の機能設定を開�
   getAiFeatures.mockResolvedValue({ success: true, data: { items: [{ feature: 'banner', enabled: false }] } })
   act(() => { root.render(<HqBannerProjectV8 />) })
   await flush()
-  expect(host.textContent).toContain('店舗の 設定 › 機能設定 で「バナー生成」をオンにしてください')
+  expect(host.textContent).toContain('店舗の 設定 › 機能設定 で、AI の機能の状態を確かめてください。')
+  expect(host.textContent).not.toContain('「バナー生成」をオンにしてください')
   const open = buttonNamed('機能設定を開く')
   expect(open).toBeTruthy()
   act(() => { open!.click() })
   expect(selectAccount).toHaveBeenCalledWith('ai1')
   expect(push).toHaveBeenCalledWith('/settings#ai-features')
+})
+
+it('有効な店舗が無い時は、使えない理由とアカウント一覧での直し方を出し、オンにする案内は出さない', async () => {
+  listAccounts.mockResolvedValue({ success: true, data: [{ id: 'a1', name: '東京店', isActive: false }, { id: 'a2', name: '大阪店', isActive: true, archivedAt: '2026-11-01T00:00:00.000Z' }] })
+  act(() => { root.render(<HqBannerProjectV8 />) })
+  await flush()
+  expect(host.textContent).toContain('停止中でもアーカイブ済みでもない店舗のアカウントだけです（統括が止まっているときも使えません）')
+  expect(host.textContent).toContain('アカウント一覧で店舗の状態を確かめ、利用を再開するか、新しい店舗をつないでください。')
+  expect(host.textContent).not.toContain('「バナー生成」をオンにしてください')
+  expect(host.querySelector('a[href="/hq"]')?.textContent).toContain('アカウント一覧を確認')
+  expect(buttonNamed('機能設定を開く')).toBeFalsy()
 })
 
 it('入力した生成条件を残して設定へ移る前に確認する', async () => {

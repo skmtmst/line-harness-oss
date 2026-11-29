@@ -149,3 +149,14 @@ describe('運営メンバー管理：人数の出し方', () => {
     expect(screen.queryByText('3人')).toBeNull()
   })
 })
+
+describe('運営メンバー管理：見出し', () => {
+  it('題「メンバー管理」をほかの運営の画面と同じ板の頭に見える形で出す', async () => {
+    ops.members.mockResolvedValue({ success: true, data: MEMBERS })
+    ops.me.mockResolvedValue({ success: true, data: { id: 'stf-1', readOnly: false } })
+    render(<OpsMembersV8 />)
+    await screen.findByText('運営 花子')
+    const heading = screen.getByRole('heading', { level: 1, name: 'メンバー管理' })
+    expect(heading.closest('[data-template-region="heading"]')).not.toBeNull()
+  })
+})

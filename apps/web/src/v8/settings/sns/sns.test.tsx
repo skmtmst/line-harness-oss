@@ -55,6 +55,7 @@ const fixture = vi.hoisted(() => {
   }
 })
 
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: ({ inline }: { inline?: boolean }) => <div data-testid="settings-inner-nav" data-inline={inline ? 'true' : 'false'} /> }))
 vi.mock('@/lib/restaurant-google-api', () => ({
   restaurantGoogleApi: { connection: fixture.googleConnection, connections: fixture.googleConnections, connectStart: fixture.googleConnectStart, selectLocation: fixture.googleSelectLocation, disconnect: fixture.googleDisconnect },
 }))
@@ -229,6 +230,18 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
+})
+
+function expectInlineSettingsNav() {
+  const nav = screen.getByTestId('settings-inner-nav')
+  expect(nav.dataset.inline).toBe('true')
+  expect(nav.closest('[data-template-region="navigation"]')).not.toBeNull()
+}
+
+it('設定の中のメニューを白い板の中（題の下の左）に置く', async () => {
+  setup('disconnected')
+  await igCard().findByText('未接続')
+  expectInlineSettingsNav()
 })
 
 describe('Instagram のカード（★v7 F1・F2・F7・F8）', () => {
