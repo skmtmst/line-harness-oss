@@ -21,7 +21,7 @@ const pet = {
   owner: { friendId: 'friend-1', name: 'さかもとまさと', pictureUrl: null, customerId: '10234' },
 }
 
-/* 一覧と同じ表の部品を描く。CSS Modules の名前はファイルごとに前置きを付けて、別の部品の同名の型と混ざらないようにする。 */
+/* 一覧と同じ表の部品を描く。CSS Modules の名前にはファイルごとの印を付けて、別の部品の同名の型と混ざらないようにする。 */
 const moduleCss = new Map()
 const scoped = (file, name) => `${basename(file).replace(/\.module\.css$/, '').replace(/[^\w-]/g, '_')}__${name}`
 const compiled = await build({

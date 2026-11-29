@@ -17,7 +17,7 @@ describe('お支払いをつないでいないときの説明', () => {
     expect(text).toContain(`${unit}ごとに先払いを選べます`)
     for (const word of MAKER_WORDS) expect(text).not.toContain(word)
   })
-  it('保存前は、保存するとお支払いの欄が出ることを書き、まだ無い案内を探させない', () => {
+  it('まだ保存していないときは、保存するとお支払いの欄が出ることを書き、まだ無い案内を探させない', () => {
     const { container } = render(<PaymentUnconnectedSideCard unit="コース" saved={false} />)
     const text = container.textContent ?? ''
     expect(text).toContain('保存すると、このページにお支払いの欄が出ます。')

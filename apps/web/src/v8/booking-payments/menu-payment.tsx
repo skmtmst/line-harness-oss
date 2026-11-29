@@ -246,7 +246,7 @@ export function PaymentSideCard({ title, children }: { title: string; children: 
 
 /**
  * お支払いをつないでいない店で、お支払いの欄に何が出て、つなぐと何ができるかを伝える説明。
- * 欄は保存したあとにだけ出るので、保存前は保存すると欄が出ることを伝える。
+ * 欄は保存したあとにだけ出る。まだ保存していないときは、保存すると欄が出ることを伝える。
  */
 export function PaymentUnconnectedSideCard({ unit, saved }: { unit: 'コース' | 'イベント'; saved: boolean }) {
   const text = saved
