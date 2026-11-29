@@ -648,6 +648,7 @@
 - [機能停止中のSNS接続一覧表示](release-log/unreleased/228-masato-instagram-list-settings.md) — 反映履歴、確認 2026-11-24。
 
 - [自動確認の動作への置き換え](release-log/unreleased/112-kenta-q02b-b8.md) — 実際の動きで確かめる試験の履歴。確認 2026-11-18。
+- [成果の一覧を画面の崩れの見張りに入れる](release-log/unreleased/49-kenta-conversions-guard.md) — 成果の一覧を画面の崩れの見張りに入れるの履歴。確認 2026-11-13。
 
 - [SNS連携で残る3つの口の決まり](release-log/unreleased/120-kenta-sns-multilink-ports.md) — 反映履歴、確認 2026-11-18。
 
