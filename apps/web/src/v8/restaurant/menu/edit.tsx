@@ -315,10 +315,10 @@ function MenuEditBody() {
 
   const side = useMemo(() => (
     <div className={styles.side}>
-      <PaymentUnconnectedSideCard unit="コース" />
+      {course ? <PaymentUnconnectedSideCard unit="コース" saved={Boolean(editing)} /> : null}
       <PaymentSideCard title="お客さまの見え方">予約の 5 段目に「お支払い」が出て、Stripe の支払いページへ進みます。払い終わると予約が決まります。払われないと仮の予約は取り消します。</PaymentSideCard>
     </div>
-  ), [])
+  ), [course, editing])
 
   if (!selectedAccountId) return <ListState kind="empty" title="アカウントを選択してください。" />
   if (state === 'loading') return <ListState kind="loading" title="メニューを読み込んでいます" />
