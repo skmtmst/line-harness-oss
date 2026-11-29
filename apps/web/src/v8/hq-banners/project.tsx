@@ -650,7 +650,7 @@ function ProjectInner() {
           <ArchiveRestore aria-hidden="true" className={styles.icon} />復元
         </Button>
       ) : (
-        <Button onClick={() => setArchiveConfirm(true)} disabled={busy || Boolean(running)}>
+        <Button textTone="danger" onClick={() => setArchiveConfirm(true)} disabled={busy || Boolean(running)}>
           <Archive aria-hidden="true" className={styles.icon} />アーカイブ
         </Button>
       )}
@@ -846,7 +846,7 @@ function ProjectInner() {
         title={`「${project.name}」をアーカイブしますか？`}
         description="一覧から見えなくなります。画像は消えず、アカウントへ配った画像もそのまま使えます。「アーカイブを見る」からいつでも復元できます。"
         confirmLabel="アーカイブする"
-        tone="primary"
+        tone="danger"
         busy={busy}
         designNode="I0w2e"
         onConfirm={() => guard.guarded(() => {
