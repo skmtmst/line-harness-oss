@@ -5,7 +5,8 @@ import { useSearchParams } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { ArrowRight, Check, Plus, RefreshCw } from 'lucide-react'
 import type { InstagramConnectionStatus, SnsConnectionPorts } from '@line-crm/shared'
-import { PageFrame, PageHeading } from '@/components/templates/page-frame'
+import { SettingsPage } from '@/components/templates'
+import SettingsInnerNav from '@/components/layout/settings-inner-nav'
 import Button from '@/components/shared/button'
 import Card from '@/components/shared/card'
 import { CustomerInfoRows } from '@/components/shared/customer-info-rows'
@@ -475,12 +476,14 @@ export default function SnsSettingsPage() {
   const igStatusLabel = igState ? INSTAGRAM_CONNECTION_STATUS[igState] : null
 
   return (
-    <SaveErrorScope errors={saveErrors}><PageFrame kind="settings" boardId="y3GGTs">
-      <PageHeading
-        headingSize="compact"
-        title="SNS 連携"
-        help="Googleビジネスや Instagram とつないで、お店の情報をまとめて発信します。"
-      />
+    <SaveErrorScope errors={saveErrors}><SettingsPage
+      layout="narrow-nav"
+      boardId="y3GGTs"
+      headingSize="compact"
+      title="SNS 連携"
+      help="Googleビジネスや Instagram とつないで、お店の情報をまとめて発信します。"
+      navigation={<SettingsInnerNav inline />}
+    >
       <div className={styles.body}>
         {role !== null && !canManage ? (
           <ReadOnlyNotice>閲覧のみの権限です。接続の追加・解除・主連携の変更はオーナーか管理者だけができます。</ReadOnlyNotice>
@@ -664,6 +667,6 @@ export default function SnsSettingsPage() {
           onConfirm={() => { void runDisconnect() }}
         />
       ) : null}
-    </PageFrame></SaveErrorScope>
+    </SettingsPage></SaveErrorScope>
   )
 }

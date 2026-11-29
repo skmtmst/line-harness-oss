@@ -4,6 +4,7 @@ import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react'
 import {it,expect,vi,afterEach} from 'vitest'
 const net=vi.hoisted(()=>({fetch:vi.fn(),snapshot:vi.fn()}))
 const storesFixture=vi.hoisted(()=>({stores:[{id:'s',name:'人工店舗',line_account_id:'a',status:'active'}]}))
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn()}),useSearchParams:()=>new URLSearchParams()}))
 vi.mock('@/contexts/account-context',()=>({useAccount:()=>({selectedAccountId:'a'})}))
 vi.mock('@/components/shell/page-chrome',()=>({usePageTitle:()=>{},usePageCrumbs:()=>{},useHideSettingsNav:()=>{throw new Error('予約サイト・グルメ媒体では設定メニューを隠さない')}}))

@@ -55,6 +55,7 @@ const fixture = vi.hoisted(() => {
   }
 })
 
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 vi.mock('@/lib/restaurant-google-api', () => ({
   restaurantGoogleApi: { connection: fixture.googleConnection, connections: fixture.googleConnections, connectStart: fixture.googleConnectStart, selectLocation: fixture.googleSelectLocation, disconnect: fixture.googleDisconnect },
 }))
