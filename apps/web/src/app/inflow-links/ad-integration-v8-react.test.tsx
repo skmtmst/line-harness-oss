@@ -175,6 +175,20 @@ test('v8 の広告連携タブでは Pencil qSTVR に切り替わる', async () 
   expect(host.textContent).toContain('費用を手で入れる')
 })
 
+test('v8 の広告連携タブの費用の表は7列すべての見出しを出す', async () => {
+  search = 'tab=ads'
+  document.documentElement.dataset.theme = 'v8'
+  await act(async () => root.render(<InflowLinksPage />))
+  await settle()
+  await eventually(() => {
+    expect(host.textContent).toContain('Google広告 夏キャンペーン')
+  })
+  const table = [...host.querySelectorAll('table')].find(item => item.textContent?.includes('過去30日の費用'))
+  expect(table).toBeTruthy()
+  const heads = [...table!.querySelectorAll('thead th')].map(th => th.textContent?.trim()).filter(Boolean)
+  expect(heads).toEqual(['流入元', '媒体', '計測リンク', '過去30日の費用', '友だち追加', '1人あたり', '取り込み'])
+})
+
 test('v8 のつなぎタブでは Pencil FDBsG に切り替わる', async () => {
   search = 'tab=connections'
   document.documentElement.dataset.theme = 'v8'
