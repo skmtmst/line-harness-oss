@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 
 const fetchApi = vi.hoisted(() => vi.fn())
+vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'acc-1', selectedAccount: null, loading: false }) }))
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<object>()), fetchApi, ApiError: class extends Error { status = 0 } }))
 vi.mock('@/lib/staff-role', async (importOriginal) => ({ ...(await importOriginal<object>()), useStaffIdentity: () => ({ id: 'staff-1' }) }))
 vi.mock('@/components/shared/list-url-state', async (importOriginal) => ({ ...(await importOriginal<object>()), useListUrlValue: (_: string, fallback: number) => [fallback, vi.fn()], useListUrlParam: () => [''] }))
@@ -24,7 +25,7 @@ it('不正な受信一覧は空一覧と見せず、読み直せる', async () =
   render(<InboxSection onSummaryChange={changed} />)
   expect(await screen.findByText(/データを読み込めませんでした/)).toBeTruthy()
   expect(screen.queryByText('返信を待っている問い合わせはありません。')).toBeNull()
-  expect(changed).toHaveBeenCalledWith(null, false)
+  expect(changed).toHaveBeenCalledWith(null, false, 'acc-1')
   fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
   expect(await screen.findByText('返信を待っている問い合わせはありません。')).toBeTruthy()
 })

@@ -8,7 +8,7 @@ import type { AuthenticatedStaff } from './auth/principal/auth.js';
 import { getVisibleLineAccountScope, restrictVisibleLineAccountScope } from '../services/account-access.js';
 import { dbFor } from '../services/db-router.js';
 import { accountFeatureAvailability, createFeatureAvailabilityRequestContext, type FeatureAvailability } from '../services/feature-enforcement.js';
-import { restaurantAccessMode } from '../services/tenant-features.js';
+import { restaurantAccessMode, hasPastRestaurantAccess, isPastRestaurantReservationRoute } from '../services/tenant-features.js';
 
 export type RouteClassification =
   | { kind: 'feature'; featureId: FeatureId }
@@ -957,10 +957,13 @@ async function enforceAccounts(
   const selectedAccount = c.req.query('account_id');
   if (classification.featureId === 'restaurant_test' && staff && selectedAccount
     && accountIds.length === 1 && accountIds[0] === selectedAccount && states[0]?.reason === 'company_disabled'
-    && /^\/api\/restaurant-test\/(?!delivery(?:\/|$)|google(?:\/|$)|external-links(?:\/|$))/.test(c.req.path)
-    && await restaurantAccessMode(c, selectedAccount) === 'account') {
-    // 飲食店を選べば基本機能を使える。旧設定のオフで初回の案内を止めない。
-    return next();
+    && /^\/api\/restaurant-test\/(?!delivery(?:\/|$)|google(?:\/|$)|external-links(?:\/|$))/.test(c.req.path)) {
+    const mode = await restaurantAccessMode(c, selectedAccount);
+    if (mode === 'account' || (mode === null && isPastRestaurantReservationRoute(c.req.path, c.req.method)
+      && await hasPastRestaurantAccess(c, selectedAccount))) {
+      // 飲食店の基本機能と過去予約を、古い会社設定のオフで止めない。
+      return next();
+    }
   }
   return unavailableResponse(
     c,

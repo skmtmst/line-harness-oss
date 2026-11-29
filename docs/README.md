@@ -503,6 +503,8 @@
 
 - [統括の接続に問題の札を数の右へ置いた反映履歴](release-log/unreleased/279-kenta-hq-connection-badge-1129.md)
 
+- [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
+
 - [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
 
 - [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
