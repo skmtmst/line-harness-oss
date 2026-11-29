@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StyleSchedule, StyleSnapshot } from '@line-crm/shared'
 
@@ -64,6 +64,16 @@ it('二つのカードは何を畳むかを読み上げで区別でき、それ�
   expect(today.getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(today)
   expect(screen.getByRole('button', { name: '今日の確認を開く' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('飲食のカードとポップアップの両方に、今のスタイルとスタイルの入口を出す', async () => {
+  localStorage.removeItem(firstRunPopupDismissedKey('a'))
+  render(<StyleDashboard style="restaurant" />)
+  const popup = await screen.findByRole('dialog', { name: '開店準備を始めましょう' })
+  expect((await within(popup).findByRole('link', { name: 'スタイルを変える' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
+  const card = (await screen.findByRole('heading', { name: 'はじめにやること' })).closest('section') as HTMLElement
+  const link = within(card).getByRole('link', { name: 'スタイルを変える' })
+  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：飲食店スタイルを変える')
 })
 
 it('探す欄は正の包みで220pxの幅を保つ', async () => {
