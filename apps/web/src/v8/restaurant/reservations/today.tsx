@@ -38,6 +38,7 @@ import styles from './reservations.module.css'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 import Notice from '@/components/shared/notice'
 import { formatNumber } from '@/lib/format'
+import { useNewBookingLockReason } from '@/components/shared/style-gate'
 
 export type PhonePreset = { date?: Date; time?: string; tableId?: string; hold?: boolean }
 
@@ -65,6 +66,8 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   onDetail: (id: string) => void
 }) {
   const {selectedAccountId}=useAccount()
+  /* 前に飲食店だった店として開いた時は、空き枠から新しい予約を入れる口を出さない。 */
+  const newLock=useNewBookingLockReason()
   const [axis,setAxis]=useState<ReservationAxis>('resource')
   const {floor,error:floorError,reload:reloadFloor}=useLedgerFloor(selectedAccountId,storeId)
   const live = useMemo(() => rows.filter((item) => !INACTIVE_STATUSES.includes(item.status)), [rows])
@@ -160,7 +163,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
             </span>} notice={floorError ? <ListState kind="error" title="座席表を読み込めませんでした" error={floorError} onRetry={reloadFloor}/> : hidden.length > 0 ? <Notice tone="warn">
               {`${hidden.map((table) => table.code).join('・')} は停止中のため出していません`}
             </Notice> : null} floor={visibleFloor} dates={[toYmd(day)]}
-          onSlot={(tableId,startsAt)=>onAdd({date:day,time:hm(startsAt),tableId})} entries={entries}
+          onSlot={newLock ? undefined : (tableId,startsAt)=>onAdd({date:day,time:hm(startsAt),tableId})} entries={entries}
           resourceNames={Object.fromEntries(columns.map(t=>[t.id,t.label?.trim() && t.label.trim() !== t.code ? `${t.code} ${t.label.trim()}` : t.code]))}
           resources={columns.map(t=>({id:t.id,label:t.code,groupLabel:t.join_group ? `結合 ${t.join_group}` : undefined,capacity:t.max_capacity,active:!!t.is_active}))}
           canWrite={canWrite} busy={busy} onOpen={onDetail}
