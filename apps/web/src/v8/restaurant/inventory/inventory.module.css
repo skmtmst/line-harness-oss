@@ -214,7 +214,9 @@
   width: 17%;
 }
 
+/* 読み上げ用の文字を、表の本文の中に置く。 */
 .allocationCell {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
