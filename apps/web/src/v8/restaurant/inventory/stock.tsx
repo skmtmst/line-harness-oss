@@ -56,10 +56,10 @@ const allocationLabels = { standard: '基本配分', day: 'この日だけ', slo
 
 /** 基本配分の行は札を出さない。それ以外は短い札を数の右に置き、くわしい出どころは吹き出しの文字で読む。 */
 function allocationMark(row: { auto_line_original?: number | null; allocationSource?: keyof typeof allocationLabels | null }) {
-  if (row.auto_line_original != null) return <StatusBadge tone="caution" size="micro" dot={false} title="自動停止中">停止中</StatusBadge>
+  if (row.auto_line_original != null) return <StatusBadge tone="caution" size="micro" dot={false} title="自動停止中"><>停止中<span className={styles.srOnly}>（自動停止中）</span></></StatusBadge>
   const source = row.allocationSource ?? 'legacy'
   if (source === 'standard') return null
-  return <StatusBadge tone="neutral" size="micro" dot={false} title={allocationLabels[source]}>調整</StatusBadge>
+  return <StatusBadge tone="neutral" size="micro" dot={false} title={allocationLabels[source]}><>調整<span className={styles.srOnly}>（{allocationLabels[source]}）</span></></StatusBadge>
 }
 type AllocationEditor = {
   scope: RestaurantInventoryAllocationWrite['scope']
