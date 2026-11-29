@@ -1,5 +1,6 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [AI の操作の記録の直し（アカウント・ページ送り・店ごとの絞り込み）の反映履歴](release-log/unreleased/286-kenta-qa-fix-ailog-1129.md)
+- [復元・再試行の修正履歴](release-log/unreleased/287-kenta-qa-fix-08-empty-post-1129.md)
 - [紹介案件の公開停止の修正履歴](release-log/unreleased/281-kenta-qa-fix-01-1129.md)
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
 - [LINEアカウント登録のスタイル選択の反映履歴](release-log/unreleased/234-kenta-style-dialog.md)（説明・2026-11-25確認）
@@ -500,6 +501,14 @@
 - [本人確認・ログイン・保存期限の実装説明](security/step-up-and-retention.md)
 
 ## 反映履歴
+
+- [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
+
+- [列車14（読み込み失敗の扱いの修正まとめ）の反映履歴](release-log/unreleased/285-kenta-train-f-1129.md)（説明・2026-11-29確認）
+
+- [見回りの画面の直し2（作り方のメモ・切れる文字・ボタンのすき間・リッチメニューの見本）の反映履歴](release-log/unreleased/288-kenta-qa-fix-screens2-1129.md)
+
+- [ウェビナーのアーカイブの修正履歴](release-log/unreleased/283-kenta-qa-fix-06-1129.md)
 
 - [バナーの即時生成の反映履歴](release-log/unreleased/276-masato-immediate-banner-generation.md)（説明・2026-11-28確認）
 - [検証環境のバナー生成の反映履歴](release-log/unreleased/275-masato-staging-banner-generation.md)（説明・2026-11-28確認）
@@ -1453,3 +1462,4 @@
 - [列車12の画面と試験の修正](release-log/unreleased/274-kenta-train-d-1128.md) — 反映履歴、確認 2026-11-28。
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
+- [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
