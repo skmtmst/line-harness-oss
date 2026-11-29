@@ -20,6 +20,7 @@ export function SetupChip() {
   const pathname = usePathname()
   const summary = shared?.summary
   const guide = shared?.guide
+  const accountId = shared?.setup?.accountId ?? null
   if (!summary || shared?.dismissed !== false || summary.total === 0 || summary.done >= summary.total) return null
   const count = `開店準備 ${summary.done}/${summary.total}`
   if (guide?.phase === 'active') return <span className={styles.chip} data-setup-chip="active">{count}</span>
@@ -33,8 +34,8 @@ export function SetupChip() {
       href="/"
       className={styles.chip}
       onClick={(event) => {
-        if (pathname === '/') { event.preventDefault(); requestSetupChipReopen(); return }
-        markSetupChipReopenPending()
+        if (pathname === '/') { event.preventDefault(); requestSetupChipReopen(accountId); return }
+        if (accountId) markSetupChipReopenPending(accountId)
       }}
       data-setup-chip="open"
       aria-label={`${count}。開店準備を開く`}

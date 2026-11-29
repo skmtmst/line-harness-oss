@@ -14,31 +14,43 @@ import { useEffect } from 'react'
 export const SETUP_CHIP_REOPEN_EVENT = 'lh:v8:setup-chip-reopen'
 const PENDING_KEY = 'lh:v8:setup-chip-reopen-pending'
 
-/** 札を押した。ダッシュボードにいれば、出ているポップアップがその場で開き直す。 */
-export function requestSetupChipReopen(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SETUP_CHIP_REOPEN_EVENT))
+type ReopenDetail = { accountId: string | null }
+
+/** 札を押した。ダッシュボードにいれば、出ているポップアップがその場で開き直す（同じ店のときだけ）。 */
+export function requestSetupChipReopen(accountId: string | null): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<ReopenDetail>(SETUP_CHIP_REOPEN_EVENT, { detail: { accountId } }))
 }
 
-/** ダッシュボードへ移ってから開き直すための印を残す（同じタブの中だけ）。 */
-export function markSetupChipReopenPending(): void {
-  try { window.sessionStorage.setItem(PENDING_KEY, '1') } catch { /* 保存できない端末では、移った先で札をもう一度押す */ }
+/** ダッシュボードへ移ってから開き直すための印を、押した店の ID 付きで残す（同じタブの中だけ）。 */
+export function markSetupChipReopenPending(accountId: string): void {
+  try { window.sessionStorage.setItem(PENDING_KEY, accountId) } catch { /* 保存できない端末では、移った先で札をもう一度押す */ }
 }
 
-/** 印があれば受け取って消す。 */
-export function consumeSetupChipReopenPending(): boolean {
+/**
+ * 印を受け取る。店が決まる前（accountId が無い）は印を残して待つ。
+ * 店が決まったら、押した店と同じなら消して開く・違えば消して開かない。
+ */
+export function consumeSetupChipReopenPending(accountId: string | null | undefined): boolean {
+  if (!accountId) return false
   try {
-    if (window.sessionStorage.getItem(PENDING_KEY) !== '1') return false
+    const pending = window.sessionStorage.getItem(PENDING_KEY)
+    if (pending === null) return false
     window.sessionStorage.removeItem(PENDING_KEY)
-    return true
+    return pending === accountId
   } catch { return false }
 }
 
-/** ポップアップの側：札の合図（その場で押された・移る前に押された）を受け取る。 */
-export function useSetupChipReopen(onReopen: () => void): void {
+/** ポップアップの側：札の合図（その場で押された・移る前に押された）を、今の店のものだけ受け取る。 */
+export function useSetupChipReopen(accountId: string | null, onReopen: () => void): void {
   useEffect(() => {
-    if (consumeSetupChipReopenPending()) onReopen()
-    const handle = () => onReopen()
+    if (consumeSetupChipReopenPending(accountId)) onReopen()
+  }, [accountId, onReopen])
+  useEffect(() => {
+    const handle = (event: Event) => {
+      const target = (event as CustomEvent<ReopenDetail>).detail?.accountId ?? null
+      if (accountId && target === accountId) onReopen()
+    }
     window.addEventListener(SETUP_CHIP_REOPEN_EVENT, handle)
     return () => window.removeEventListener(SETUP_CHIP_REOPEN_EVENT, handle)
-  }, [onReopen])
+  }, [accountId, onReopen])
 }

@@ -65,7 +65,7 @@ export function useFirstRunPopup(options: {
   const [reopened, setReopened] = useState(false)
   useEffect(() => { setReopened(false) }, [accountId])
   const reopen = useCallback(() => { setReopened(true) }, [])
-  useSetupChipReopen(reopen)
+  useSetupChipReopen(accountId, reopen)
 
   const open = eligible && guidePhase !== 'active' && guidePhase !== 'paused' && (reopened || !dismissed)
 

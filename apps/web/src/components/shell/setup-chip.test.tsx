@@ -11,21 +11,22 @@ import { SETUP_CHIP_REOPEN_EVENT } from '@/v8/onboarding/public/setup-chip/index
 import { SetupChip } from './setup-chip'
 
 const makeGuide = (phase: SharedGuide['guide']['phase']): SharedGuide['guide'] => ({ phase, stepKey:null, procedureIndex:1, anchor:null, pausedAnchor:null, start:vi.fn(), pause:vi.fn(), resume:vi.fn(), reset:vi.fn(), advanceProcedure:vi.fn() })
-const value = (done: number, total: number, dismissed: boolean | null, guide = makeGuide('idle')): SharedGuide => ({ guide, dismissed, summary: { steps:[], done, total } })
+const value = (done: number, total: number, dismissed: boolean | null, guide = makeGuide('idle')): SharedGuide => ({ guide, dismissed, summary: { steps:[], done, total }, setup: { accountId: 'acc-a' } as SharedGuide['setup'] })
 beforeEach(() => { nav.pathname = '/'; sessionStorage.clear() })
 afterEach(cleanup)
 
 /* 札を押すと開店準備のポップアップを開き直す（2026-11-29 オーナー決定・理人さんの形）。全画面で同じ動き。 */
 describe('開店準備の札', () => {
-  it('ダッシュボードで押すと、その場でポップアップを開き直す合図を出す', () => {
-    const heard = vi.fn()
-    window.addEventListener(SETUP_CHIP_REOPEN_EVENT, heard)
+  it('ダッシュボードで押すと、その場でポップアップを開き直す合図を（今の店の ID 付きで）出す', () => {
+    const heard = vi.fn((event: Event) => (event as CustomEvent<{ accountId: string | null }>).detail?.accountId)
     try {
+      window.addEventListener(SETUP_CHIP_REOPEN_EVENT, heard)
       render(<GuideSharedProvider value={value(2, 6, false)}><SetupChip /></GuideSharedProvider>)
       const chip = screen.getByRole('link', { name:'開店準備 2/6。開店準備を開く' })
       /* その場で開き直すので、画面は移らない（リンクの既定の動きを止める）。 */
       expect(fireEvent.click(chip)).toBe(false)
       expect(heard).toHaveBeenCalledOnce()
+      expect(heard.mock.results[0]?.value).toBe('acc-a')
       expect(sessionStorage.getItem('lh:v8:setup-chip-reopen-pending')).toBeNull()
     } finally { window.removeEventListener(SETUP_CHIP_REOPEN_EVENT, heard) }
   })
@@ -35,7 +36,7 @@ describe('開店準備の札', () => {
     const chip = screen.getByRole('link', { name:'開店準備 2/6。開店準備を開く' })
     expect(chip.getAttribute('href')).toBe('/')
     fireEvent.click(chip)
-    expect(sessionStorage.getItem('lh:v8:setup-chip-reopen-pending')).toBe('1')
+    expect(sessionStorage.getItem('lh:v8:setup-chip-reopen-pending')).toBe('acc-a')
   })
   it('ガイドの一時停止中は、押すと同じ手順からガイドを再開する', () => {
     const guide = makeGuide('paused')
