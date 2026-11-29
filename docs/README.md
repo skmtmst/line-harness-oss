@@ -1,6 +1,4 @@
-- [成果地点の数えない条件の修正履歴](release-log/unreleased/280-kenta-fix278-exclusion-1129.md)（説明・2026-11-29確認）
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [AI の操作の記録の直し（アカウント・ページ送り・店ごとの絞り込み）の反映履歴](release-log/unreleased/286-kenta-qa-fix-ailog-1129.md)
 - [復元・再試行の修正履歴](release-log/unreleased/287-kenta-qa-fix-08-empty-post-1129.md)
 - [紹介案件の公開停止の修正履歴](release-log/unreleased/281-kenta-qa-fix-01-1129.md)
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
@@ -504,6 +502,10 @@
 
 ## 反映履歴
 
+- [成果地点の数えない条件の修正履歴](release-log/unreleased/280-kenta-fix278-exclusion-1129.md)（説明・2026-11-29確認）
+
+- [AI の操作の記録の直し（アカウント・ページ送り・店ごとの絞り込み）の反映履歴](release-log/unreleased/286-kenta-qa-fix-ailog-1129.md)
+
 - [統括の接続に問題の札を数の右へ置いた反映履歴](release-log/unreleased/279-kenta-hq-connection-badge-1129.md)
 
 - [在庫の表を1行に・窓の入力欄の左右・アーカイブを赤にした反映履歴](release-log/unreleased/294-kenta-inventory-row.md)
@@ -514,21 +516,29 @@
 
 - [#301 の反映履歴](release-log/unreleased/301-kenta-30days.md)
 
-- [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
-
 - [設定の3画面の見出しの位置をそろえた反映履歴](release-log/unreleased/295-kenta-settings-heading.md)
 
 - [見回りの残りの直しの反映履歴](release-log/unreleased/297-kenta-qa-fix-remaining.md)
-
-- [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
-
-- [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
 
 - [#302 の反映履歴](release-log/unreleased/302-kenta-style-per-style.md)
 
 - [#303 の反映履歴](release-log/unreleased/303-kenta-style-available.md)
 
 - [列車1130 の反映履歴](release-log/unreleased/304-kenta-train-1130.md)
+
+- [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
+
+- [スタイルに合わない画面を開いたときの案内](release-log/unreleased/289-kenta-style-gate-1129.md) — 反映履歴、確認 2026-11-29。
+
+- [はじめのガイドの巻き戻しを直す](release-log/unreleased/293-kenta-guide-restore-1129.md) — 反映履歴、確認 2026-11-29。
+
+- [見回りの直し（ほかの店の受信・分析の速さ・前に飲食店だった店の予約）の反映履歴](release-log/unreleased/291-kenta-qa-worker-1129.md)
+
+- [非公開の写真に署名を付ける直しの反映履歴](release-log/unreleased/296-kenta-photo-signing.md)
+
+- [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
+
+- [#305 の反映履歴](release-log/unreleased/305-kenta-pet-photo.md)
 
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
 - [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)
@@ -1495,8 +1505,4 @@
 - [列車12の画面と試験の修正](release-log/unreleased/274-kenta-train-d-1128.md) — 反映履歴、確認 2026-11-28。
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
-- [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
-- [スタイルに合わない画面を開いたときの案内](release-log/unreleased/289-kenta-style-gate-1129.md) — 反映履歴、確認 2026-11-29。
-
-- [はじめのガイドの巻き戻しを直す](release-log/unreleased/293-kenta-guide-restore-1129.md) — 反映履歴、確認 2026-11-29。

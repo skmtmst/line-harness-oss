@@ -35,6 +35,7 @@ export function publicDeliveryContentType(contentType: string, publishedDocument
 function staffImageSurface(path: string, key: string): boolean {
   if (key.startsWith('form-uploads/')) return /^\/api\/(?:form-submissions(?:\/|$)|forms\/[^/]+\/(?:submissions|responses)(?:\/|$)|friends\/[^/]+\/(?:forms|form-submissions)(?:\/|$))/.test(path);
   if (key.startsWith('nen-photo-review/')) return /^\/api\/nen-members(?:\/|$)/.test(path);
+  if (/^(?:nen-pets|nen-pet-profiles)\//.test(key) && /^\/api\/nen\/(?:pets|health)$/.test(path)) return true;
   return /^\/api\/(?:nen-members|nen-pets)(?:\/|$)/.test(path);
 }
 
