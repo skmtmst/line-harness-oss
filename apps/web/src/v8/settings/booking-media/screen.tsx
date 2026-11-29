@@ -531,7 +531,7 @@ function BookingMediaBody({ storeSelection }: { storeSelection: ReturnType<typeo
           actions={(
             <span className={styles.headActions}>
               {storePicker}
-              {<PermissionGatedButton allowed={canManage} onClick={() => { setAdding(true); setAddName(''); setAddError(''); setAddNameError('') }}><Plus size={16} aria-hidden="true" />媒体を足す</PermissionGatedButton>}
+              {<PermissionGatedButton variant="primary" allowed={canManage} onClick={() => { setAdding(true); setAddName(''); setAddError(''); setAddNameError('') }}><Plus size={16} aria-hidden="true" />媒体を足す</PermissionGatedButton>}
             </span>
           )}
         >
