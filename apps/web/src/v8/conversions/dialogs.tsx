@@ -577,6 +577,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
           ) : null}
           {/* 起点に金額が無いものは注文の金額を出さない。選択肢は対応表が持つ(作成と同じ)。 */}
           <Field label="金額の決め方"><SaveErrorField names={["valueMode","editForm.valueMode","value_mode","edit_form.value_mode","edit_form"]}><Select
+              size="full"
               id="cv-edit-value-mode"
               error={editFieldIssue?.field === 'cv-edit-value-mode' ? editFieldIssue.message : undefined}
               aria-label="金額の決め方"
@@ -606,6 +607,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
             </Field>
           ) : null}
           <Field label="同じ人を何回数えるか"><SaveErrorField names={["deduplicationMode","editForm.deduplicationMode","deduplication_mode","edit_form.deduplication_mode","edit_form"]}><Select
+              size="full"
               aria-label="同じ人を何回数えるか"
               value={editForm.deduplicationMode}
               options={DEDUP_OPTIONS}
@@ -622,6 +624,7 @@ export function ConversionEditDialog(props: ConversionEditDialogProps & { surfac
             </Field>
           ) : null}
           <Field label="取り消しの扱い"><SaveErrorField names={["reversalPolicy","editForm.reversalPolicy","reversal_policy","edit_form.reversal_policy","edit_form"]}><Select
+              size="full"
               aria-label="取り消しの扱い"
               value={editForm.reversalPolicy}
               options={REVERSAL_OPTIONS}
