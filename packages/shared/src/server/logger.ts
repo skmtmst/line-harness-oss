@@ -14,14 +14,8 @@ const billingWebhookReasons = new Set([
   'event_unresolved', 'plan_mismatch', 'subscription_unavailable', 'stripe_unavailable', 'subscription_mismatch',
   'stripe', 'internal',
 ]);
-const instagramOAuthReasons = new Set([
-  'invalid_callback', 'instagram_login_denied', 'invalid_oauth_state', 'oauth_state_used',
-  'instagram_publish_not_granted', 'instagram_business_account_required', 'instagram_account_other_organization',
-  'instagram_account_already_connected', 'version_conflict', 'invalid_meta_token', 'meta_token_expired',
-  'meta_request_failed', 'instagram_failed',
-]);
 type BillingWebhookMetrics = { eventType: string; stage: string; reason: string };
-type Metrics = { failedCount?: number; status?: number; durationMs?: number; scheduledJob?: ScheduledJobCode; failureKind?: ScheduledFailureKind; upstreamCode?: number; upstreamSubcode?: number; billingWebhook?: BillingWebhookMetrics; instagramOAuthReason?: string };
+type Metrics = { failedCount?: number; status?: number; durationMs?: number; scheduledJob?: ScheduledJobCode; failureKind?: ScheduledFailureKind; upstreamCode?: number; upstreamSubcode?: number; billingWebhook?: BillingWebhookMetrics };
 
 type Level = 'log' | 'info' | 'warn' | 'error' | 'debug';
 /** 固定イベント名・数値・許可済み分類だけ。例外、URL、本文、任意の文字列をログへ流さない。 */
@@ -43,9 +37,6 @@ function write(level: Level, code: string, metrics: Metrics = {}): void {
         billingStage: metrics.billingWebhook.stage,
         billingReason: metrics.billingWebhook.reason,
       } : {}),
-    ...(metrics.instagramOAuthReason ? {
-      instagramOAuthReason: instagramOAuthReasons.has(metrics.instagramOAuthReason) ? metrics.instagramOAuthReason : 'other',
-    } : {}),
     ...(Number.isFinite(metrics.durationMs) && metrics.durationMs! >= 0 ? { durationMs: Math.round(metrics.durationMs!) } : {}),
   };
   console[level](JSON.stringify(event));

@@ -801,8 +801,7 @@ it('Metaのエラー説明文は、秘密値がどんな形で混ざっていて
   );
   expect(record).toBeDefined();
   expect(JSON.parse(record!)).toEqual({
-    code: 'instagram_oauth_callback_failed',
-    instagramOAuthReason: 'meta_request_failed',
+    code: 'instagram_oauth_callback_failed.meta_request_failed',
     timestamp: expect.any(String),
     level: 'error',
     requestId: null,
