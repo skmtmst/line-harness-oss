@@ -15,7 +15,7 @@ const value = (done: number, total: number, dismissed: boolean | null, guide = m
 beforeEach(() => { nav.pathname = '/'; sessionStorage.clear() })
 afterEach(cleanup)
 
-/* 札を押すと開店準備のポップアップを開き直す（2026-11-29 オーナー決定・理人さんの形）。全画面で同じ動き。 */
+/* 札を押すと開店準備のポップアップを開き直す。全画面で同じ動き。 */
 describe('開店準備の札', () => {
   it('ダッシュボードで押すと、その場でポップアップを開き直す合図を（今の店の ID 付きで）出す', () => {
     const heard = vi.fn((event: Event) => (event as CustomEvent<{ accountId: string | null }>).detail?.accountId)

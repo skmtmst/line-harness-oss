@@ -19,9 +19,9 @@ export function GuideMenuPicker({ accountId, version, step, total, onLater, onCl
   version: number
   step: number
   total: number
-  /** ［あとで］：この手順を飛ばして次の手順へ進む（2026-11-29 オーナー決定・理人さんの形）。 */
+  /** ［あとで］：この手順を飛ばして次の手順へ進む。 */
   onLater: () => void
-  /** ×・Esc：ガイドを一時停止し、同じ手順から再開できる（2026-11-25）。 */
+  /** ×・Esc：ガイドを一時停止し、同じ手順から再開できる。 */
   onClose: () => void
   onSaved: () => void
   onCreate: () => void

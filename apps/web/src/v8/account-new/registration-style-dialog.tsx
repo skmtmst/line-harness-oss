@@ -11,7 +11,7 @@ import { StyleChoiceStep, StyleChoiceSwitcher, STYLE_CHOICE_START_ID, StyleChoic
 import { readRegistrationPresentation, rememberRegistrationPresentation } from './registration-storage'
 import styles from '@/v8/onboarding/wizard.module.css'
 
-/* 登録で選べるのは飲食店だけ（2026-11-29 オーナー決定・理人さんの形）。ほかのスタイルの下書きから再開・保存もしない。 */
+/* 登録で選べるのは飲食店だけ。ほかのスタイルの下書きから再開・保存もしない。 */
 const REGISTRATION_STYLES = ['restaurant'] as const
 
 /** 登録の④でも、はじめの質問と同じ見本を見てからスタイルを選ぶ。 */

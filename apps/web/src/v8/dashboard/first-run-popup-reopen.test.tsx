@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { firstRunPopupDismissedKey, useFirstRunPopup } from './first-run-popup'
 import { markSetupChipReopenPending, requestSetupChipReopen } from '@/v8/onboarding/public/setup-chip/index'
 
-/* 開店準備のポップアップは、閉じたあとも上の帯の札から開き直せる（2026-11-29 オーナー決定・理人さんの形）。 */
+/* 開店準備のポップアップは、閉じたあとも上の帯の札から開き直せる。 */
 const summary = { steps: [], done: 2, total: 6 }
 const optionsFor = (accountId: string | null, guidePhase = 'idle') => ({ accountId, canManage: true, summary, guidePhase }) as never
 const PENDING = 'lh:v8:setup-chip-reopen-pending'
@@ -46,7 +46,7 @@ it('店 A で札を押して、移った先が店 B なら開かない（印は�
   expect(sessionStorage.getItem(PENDING)).toBeNull()
 })
 
-it('店が決まる前は印を残して待ち、店 A に決まったら開く', () => {
+it('店が決まるまで印を残して待ち、店 A に決まったら開く', () => {
   markSetupChipReopenPending('acc-a')
   const { result, rerender } = renderHook(({ accountId }) => useFirstRunPopup(optionsFor(accountId)), { initialProps: { accountId: null as string | null } })
   expect(result.current.open).toBe(false)

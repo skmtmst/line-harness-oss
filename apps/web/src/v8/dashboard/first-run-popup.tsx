@@ -15,7 +15,7 @@ import styles from './first-run-popup.module.css'
   枠 02 (C5i3rw) ＝ PC、枠 02b (nt3Po) ＝ スマホ（画面下部固定のボトムシート）。
 
   9項目の済み／未済は実データ計測の summary をそのまま出す。ここで済みにしない。
-  閉じたあとは上の帯の「開店準備 N/M」の札から開き直す（枠 02 の足の注記どおり。2026-11-29 オーナー決定・理人さんの形）。
+  閉じたあとは上の帯の「開店準備 N/M」の札から開き直す（枠 02 の足の注記どおり）。
 */
 
 export function firstRunPopupDismissedKey(accountId: string): string {
