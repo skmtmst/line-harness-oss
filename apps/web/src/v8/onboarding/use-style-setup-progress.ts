@@ -15,9 +15,9 @@ function storedKey(scope: string): string {
   return `v8:style-setup-progress:${scope}`
 }
 
-/** 1つも確かめられなかった結果（読み込みの失敗）は控えに残さない。 */
+/** 通信の失敗を含む結果・1つも確かめられなかった結果は控えに残さない。 */
 function worthStoring(progress: StyleSetupProgress): boolean {
-  return Object.values(progress.steps).some(step => step?.complete === true || step?.complete === false)
+  return !progress.readFailed && Object.values(progress.steps).some(step => step?.complete === true || step?.complete === false)
 }
 
 function isStoredProgress(value: unknown, style: AccountStyle): value is StyleSetupProgress {
@@ -65,13 +65,23 @@ export function useStyleSetupProgress(accountId: string | null, style: AccountSt
     const currentScope = scope
     const at = ++generation.current
     void loadStyleSetupProgress(accountId, style, storeId).then(progress => {
-      if (generation.current === at) {
-        needsRefresh.current = false
-        remember(currentScope, progress)
+      if (generation.current !== at) return
+      if (progress.readFailed) {
+        /*
+          通信の失敗で確かめられなかった項目は、表示では今までどおり未確認にする。
+          保存の後の読み直しだった時だけ、読み直しの失敗として残す（札は「読み込めません」になる）。
+        */
+        const error = new Error('設定の一部を読み込めませんでした')
         cached.current = { scope: currentScope, progress }
-        setRevalidation(null)
+        setRevalidation(prev => (prev?.scope === currentScope ? { scope: currentScope, status: 'error', error } : null))
         setSnapshot(cached.current)
+        return
       }
+      needsRefresh.current = false
+      remember(currentScope, progress)
+      cached.current = { scope: currentScope, progress }
+      setRevalidation(null)
+      setSnapshot(cached.current)
     }).catch((error: unknown) => {
       if (generation.current !== at) return
       setRevalidation(prev => (prev?.scope === currentScope ? { scope: currentScope, status: 'error', error } : null))

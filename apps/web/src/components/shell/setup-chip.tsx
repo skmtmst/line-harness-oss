@@ -14,6 +14,7 @@ import styles from './setup-chip.module.css'
   - それ以外：押すと開店準備のポップアップを開き直す。
     ダッシュボード以外では、ダッシュボードへ移ってから開き直す
   - 保存の後の読み直し中：前の数を出さず「確認中」。読み直しに失敗したら、押すともう一度読み込む札
+    一時停止中は、確認中・失敗の間も再開のボタンのまま（失敗の時は読み直してから再開する）
 */
 
 export function SetupChip() {
@@ -23,6 +24,15 @@ export function SetupChip() {
   const guide = shared?.guide
   const accountId = shared?.setup?.accountId ?? null
   if (!summary || shared?.dismissed !== false || summary.total === 0 || summary.done >= summary.total) return null
+  const refresh = shared?.refresh ?? null
+  if (guide?.phase === 'paused' && refresh) {
+    const failed = refresh.state === 'failed'
+    return <button type="button" className={styles.chip} data-setup-chip={failed ? 'failed' : 'refreshing'} aria-busy={failed ? undefined : true}
+      onClick={() => { if (failed) refresh.retry(); guide.resume() }}
+      aria-label={failed ? '開店準備の進み具合を読み込めませんでした。読み直してガイドを再開する' : '開店準備の進み具合を確認しています。ガイドを再開する'}>
+      {failed ? '開店準備 読み込めません' : '開店準備 確認中…'}
+    </button>
+  }
   if (shared?.refresh?.state === 'refreshing') {
     return <span className={styles.chip} data-setup-chip="refreshing" role="status" aria-busy="true" aria-label="開店準備の進み具合を確認しています">開店準備 確認中…</span>
   }

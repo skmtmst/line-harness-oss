@@ -128,6 +128,20 @@ it('Googleの応答の形が欠けている時は止まらずに営業時間を�
   expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBe(true)
 })
 
+it('通信の失敗で確かめられなかった時だけ、読めなかった印を付ける（未設定とは分ける）', async () => {
+  net.googleConnection.mockResolvedValueOnce({ success: true, store: { lineAccountId: 'a' }, connection: { status: 'disconnected', locationName: null } })
+  expect((await loadStyleSetupProgress('a', 'standard')).readFailed).toBeUndefined()
+  net.googleConnection.mockRejectedValueOnce(new Error('offline'))
+  const failed = await loadStyleSetupProgress('a', 'standard')
+  expect(failed.readFailed).toBe(true)
+  expect(failed.steps.hours?.complete).toBeNull()
+  net.richMenus.mockRejectedValueOnce(new Error('offline'))
+  expect((await loadStyleSetupProgress('a', 'restaurant', 'store')).readFailed).toBe(true)
+  net.restaurantProgress.mockRejectedValueOnce(new Error('offline'))
+  expect((await loadStyleSetupProgress('a', 'restaurant', 'store')).readFailed).toBe(true)
+  expect((await loadStyleSetupProgress('a', 'restaurant', 'store')).readFailed).toBeUndefined()
+})
+
 it('予約機能が無い標準業種もGoogle接続だけで営業時間の未設定を判定する', async () => {
   net.googleConnection.mockResolvedValue({ success: true, store: { lineAccountId: 'a' }, connection: { status: 'disconnected', locationName: null } })
   expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBe(false)
