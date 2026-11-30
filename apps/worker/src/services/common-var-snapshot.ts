@@ -4,6 +4,7 @@ import {
   type CommonVarResolutionFailureReason,
 } from '@line-crm/db';
 import { resolveMusuboCommonVarsAt } from './google-common-vars.js';
+import { accountOpeningHours } from './account-opening-hours.js';
 
 
 export interface BroadcastCommonVarSnapshot {
@@ -137,10 +138,18 @@ export interface ReservationCommonVarPin {
   guard: D1PreparedStatement;
 }
 
+const GOOGLE_LIVE_COMMON_VAR_KEY = 'business_hours';
+
+async function isGoogleSourcedBusinessHours(db: D1Database, accountId: string): Promise<boolean> {
+  const state = await accountOpeningHours(db, accountId);
+  return state.source !== 'manual';
+}
+
 /**
  * 予約したときに固定する値を決める。保存はせず、呼び出し側が予約の保存と
  * 同じ batch に guard と値を入れて一緒に確定させる。
  * 解決できない共通情報があれば予約させない。
+ * Google連携由来の営業時間は固定せず、送り始めの時点で解決する。
  */
 export async function planReservationCommonVarPin(
   db: D1Database,
@@ -153,8 +162,26 @@ export async function planReservationCommonVarPin(
   const executionAt = new Date(scheduledAt).toISOString();
   const { snapshot, failures } = await resolveBroadcastCommonVarSnapshot(db, broadcast, varKeys, executionAt);
   if (failures.length > 0) throw new BroadcastCommonVarResolutionError(failures);
-  const pinned: BroadcastCommonVarSnapshot = { ...snapshot, fixedAt: 'reservation' };
-  return { snapshot: JSON.stringify(pinned), executionAt, guard: commonVarSnapshotVersionGuard(db, snapshot) };
+
+  const hasBusinessHours = varKeys.includes(GOOGLE_LIVE_COMMON_VAR_KEY);
+  const pinnedAccounts: BroadcastCommonVarSnapshot['accounts'] = {};
+  for (const [accountId, accountSnapshot] of Object.entries(snapshot.accounts)) {
+    const excludeGoogleHours = hasBusinessHours && await isGoogleSourcedBusinessHours(db, accountId);
+    if (!excludeGoogleHours) {
+      pinnedAccounts[accountId] = accountSnapshot;
+      continue;
+    }
+    const entries = accountSnapshot.entries.filter((entry) => entry.varKey !== GOOGLE_LIVE_COMMON_VAR_KEY);
+    if (entries.length === 0) continue;
+    const values = { ...accountSnapshot.values };
+    delete values[GOOGLE_LIVE_COMMON_VAR_KEY];
+    pinnedAccounts[accountId] = { values, entries };
+  }
+  if (Object.keys(pinnedAccounts).length === 0) return null;
+
+  const pinnedBase: BroadcastCommonVarSnapshot = { executionAt, accounts: pinnedAccounts };
+  const pinned: BroadcastCommonVarSnapshot = { ...pinnedBase, fixedAt: 'reservation' };
+  return { snapshot: JSON.stringify(pinned), executionAt, guard: commonVarSnapshotVersionGuard(db, pinnedBase) };
 }
 
 /**
@@ -204,19 +231,52 @@ async function stopBroadcastForCommonVarFailures(
   throw new BroadcastCommonVarResolutionError(failures);
 }
 
+function pinnedEntryWindowFailure(
+  current: {
+    valid_from: string | null;
+    valid_until: string | null;
+    expiry_behavior: string | null;
+    fallback_value: string | null;
+  },
+  entry: CommonVarResolutionEntry,
+  sendMs: number,
+): CommonVarResolutionFailureReason | null {
+  const fromMs = current.valid_from === null ? null : Date.parse(current.valid_from);
+  const untilMs = current.valid_until === null ? null : Date.parse(current.valid_until);
+  const invalidWindow = !Number.isFinite(sendMs)
+    || (fromMs !== null && !Number.isFinite(fromMs))
+    || (untilMs !== null && !Number.isFinite(untilMs))
+    || (fromMs !== null && untilMs !== null && fromMs >= untilMs);
+  if (invalidWindow) return 'invalid_window';
+  const before = fromMs !== null && sendMs < fromMs;
+  const expired = untilMs !== null && sendMs >= untilMs;
+  if (!before && !expired) return null;
+  if (
+    entry.source === 'fallback'
+    && current.expiry_behavior === 'fallback'
+    && typeof current.fallback_value === 'string'
+    && (!['store_phone', 'reservation_url'].includes(entry.varKey) || current.fallback_value.trim().length > 0)
+  ) {
+    return null;
+  }
+  return before ? 'not_started' : 'expired';
+}
+
 /**
- * 予約時に固定した共通情報が、送り始めの確定の瞬間まで停止中・下書き・アーカイブ済みに
- * なっていないかを確かめる文。確定の UPDATE と同じ batch に入れ、直前の割り込みを防ぐ。
+ * 予約時に固定した共通情報が、送り始めの確定の瞬間まで停止中・下書き・
+ * アーカイブ済み・有効期限外になっていないかを確かめる文。
+ * 確定の UPDATE と同じ batch に入れ、直前の割り込みを防ぐ。
  */
 function commonVarPinnedEntriesUsableGuard(
   db: D1Database,
-  entries: Array<{ accountId: string; id: string; varKey: string }>,
+  entries: Array<{ accountId: string; id: string; varKey: string; source: CommonVarResolutionEntry['source'] }>,
+  checkAt: string,
 ): D1PreparedStatement {
   return db.prepare(
     `WITH pinned_entries AS (
        SELECT value AS entry FROM json_each(?)
      )
-     SELECT CASE WHEN NOT EXISTS (
+     SELECT CASE WHEN julianday(?) IS NOT NULL AND NOT EXISTS (
        SELECT 1
          FROM pinned_entries pe
          LEFT JOIN common_vars cv ON cv.id = json_extract(pe.entry, '$.id')
@@ -224,16 +284,35 @@ function commonVarPinnedEntriesUsableGuard(
            OR cv.line_account_id != json_extract(pe.entry, '$.accountId')
            OR cv.var_key != json_extract(pe.entry, '$.varKey')
            OR cv.status IN ('stopped', 'draft')
+           OR (cv.valid_from IS NOT NULL AND julianday(cv.valid_from) IS NULL)
+           OR (cv.valid_until IS NOT NULL AND julianday(cv.valid_until) IS NULL)
+           OR (cv.valid_from IS NOT NULL AND cv.valid_until IS NOT NULL
+               AND julianday(cv.valid_from) >= julianday(cv.valid_until))
+           OR (
+             (
+               (cv.valid_from IS NOT NULL AND julianday(?) < julianday(cv.valid_from))
+               OR (cv.valid_until IS NOT NULL AND julianday(?) >= julianday(cv.valid_until))
+             )
+             AND NOT (
+               json_extract(pe.entry, '$.source') = 'fallback'
+               AND cv.expiry_behavior = 'fallback'
+               AND cv.fallback_value IS NOT NULL
+               AND (
+                 cv.var_key NOT IN ('store_phone', 'reservation_url')
+                 OR trim(cv.fallback_value) != ''
+               )
+             )
+           )
      ) THEN 1 ELSE json('') END AS pinned_entries_are_usable`,
-  ).bind(JSON.stringify(entries));
+  ).bind(JSON.stringify(entries), checkAt, checkAt, checkAt);
 }
 
 /**
  * 予約したときに固定した版で送り始める。
  *
- * 値と版は予約時のまま使う。ただし停止中・アーカイブ済みの共通情報は送らない。
- * 予約のあとで差し替えにより本文の差し込み名が変わった分だけ、送り始めの
- * 時刻で解決して足す。最後に固定の印を外し、送り始めた版として残す。
+ * 値と版は予約時のまま使う。ただし停止中・下書き・アーカイブ済み・有効期限外の共通情報は送らない。
+ * 予約のあとで差し替えにより本文の差し込み名が変わった分と、Google連携由来の営業時間は、
+ * 送り始めの時刻で解決して足す。最後に固定の印を外し、送り始めた版として残す。
  */
 async function startFromReservationPin(
   db: D1Database,
@@ -243,32 +322,61 @@ async function startFromReservationPin(
   claimed: SnapshotBroadcast,
   varKeys: string[],
   executionAt: string,
+  sendAt: string,
 ): Promise<BroadcastCommonVarSnapshot> {
   const failures: BroadcastCommonVarFailure[] = [];
   const accountIds = broadcastAccountIds(claimed);
+  const sendMs = Date.parse(sendAt);
+  const googleHoursAccounts = new Set<string>();
+  if (varKeys.includes(GOOGLE_LIVE_COMMON_VAR_KEY)) {
+    for (const accountId of accountIds) {
+      if (await isGoogleSourcedBusinessHours(db, accountId)) googleHoursAccounts.add(accountId);
+    }
+  }
+  const isPinnedKeyForAccount = (accountId: string, varKey: string): boolean =>
+    !(varKey === GOOGLE_LIVE_COMMON_VAR_KEY && googleHoursAccounts.has(accountId));
+
   const usedEntries = accountIds.flatMap((accountId) =>
     (stored.accounts[accountId]?.entries ?? [])
-      .filter((entry) => varKeys.includes(entry.varKey))
+      .filter((entry) => varKeys.includes(entry.varKey) && isPinnedKeyForAccount(accountId, entry.varKey))
       .map((entry) => ({ accountId, entry })));
   for (const { accountId, entry } of usedEntries) {
     const current = await db.prepare(
-      `SELECT status, archived_at, line_account_id, var_key FROM common_vars WHERE id = ?`,
-    ).bind(entry.id).first<{ status: string | null; archived_at: string | null; line_account_id: string; var_key: string }>();
+      `SELECT status, archived_at, line_account_id, var_key,
+              valid_from, valid_until, expiry_behavior, fallback_value
+         FROM common_vars WHERE id = ?`,
+    ).bind(entry.id).first<{
+      status: string | null;
+      archived_at: string | null;
+      line_account_id: string;
+      var_key: string;
+      valid_from: string | null;
+      valid_until: string | null;
+      expiry_behavior: string | null;
+      fallback_value: string | null;
+    }>();
     if (!current || current.archived_at !== null || current.line_account_id !== accountId
       || current.var_key !== entry.varKey) {
       failures.push({ accountId, varKey: entry.varKey, reason: 'missing' });
     } else if (current.status === 'stopped' || current.status === 'draft') {
       failures.push({ accountId, varKey: entry.varKey, reason: current.status });
+    } else {
+      const windowReason = pinnedEntryWindowFailure(current, entry, sendMs);
+      if (windowReason) failures.push({ accountId, varKey: entry.varKey, reason: windowReason });
     }
   }
 
-  const additions: BroadcastCommonVarSnapshot = { executionAt, accounts: {} };
+  const additions: BroadcastCommonVarSnapshot = { executionAt: sendAt, accounts: {} };
   for (const accountId of accountIds) {
-    const pinnedKeys = new Set((stored.accounts[accountId]?.entries ?? []).map((entry) => entry.varKey));
+    const pinnedKeys = new Set(
+      (stored.accounts[accountId]?.entries ?? [])
+        .filter((entry) => isPinnedKeyForAccount(accountId, entry.varKey))
+        .map((entry) => entry.varKey),
+    );
     const missingKeys = varKeys.filter((varKey) => !pinnedKeys.has(varKey));
     if (missingKeys.length === 0) continue;
     const resolved = await resolveBroadcastCommonVarSnapshot(
-      db, { line_account_id: accountId, account_ids: null }, missingKeys, new Date().toISOString(),
+      db, { line_account_id: accountId, account_ids: null }, missingKeys, sendAt,
     );
     failures.push(...resolved.failures);
     Object.assign(additions.accounts, resolved.snapshot.accounts);
@@ -279,18 +387,24 @@ async function startFromReservationPin(
 
   const started: BroadcastCommonVarSnapshot = { executionAt: stored.executionAt, accounts: {} };
   for (const accountId of accountIds) {
-    const base = stored.accounts[accountId] ?? { values: {}, entries: [] };
+    const storedAccount = stored.accounts[accountId] ?? { values: {}, entries: [] };
+    const baseEntries = storedAccount.entries.filter((entry) => isPinnedKeyForAccount(accountId, entry.varKey));
+    const baseValues = { ...storedAccount.values };
+    if (googleHoursAccounts.has(accountId)) delete baseValues[GOOGLE_LIVE_COMMON_VAR_KEY];
     const extra = additions.accounts[accountId] ?? { values: {}, entries: [] };
     started.accounts[accountId] = {
-      values: { ...base.values, ...extra.values },
-      entries: [...base.entries, ...extra.entries],
+      values: { ...baseValues, ...extra.values },
+      entries: [...baseEntries, ...extra.entries],
     };
   }
   const encoded = JSON.stringify(started);
   await db.batch([
     commonVarPinnedEntriesUsableGuard(
       db,
-      usedEntries.map(({ accountId, entry }) => ({ accountId, id: entry.id, varKey: entry.varKey })),
+      usedEntries.map(({ accountId, entry }) => ({
+        accountId, id: entry.id, varKey: entry.varKey, source: entry.source,
+      })),
+      sendAt,
     ),
     commonVarSnapshotVersionGuard(db, additions),
     db.prepare(
@@ -340,7 +454,7 @@ export async function prepareBroadcastCommonVarSnapshot(
   const executionAt = claimed.common_var_snapshot_at;
   if (winner?.fixedAt === 'reservation' && executionAt) {
     return startFromReservationPin(
-      db, broadcast.id, claimed.common_var_snapshot!, winner, claimed, varKeys, executionAt,
+      db, broadcast.id, claimed.common_var_snapshot!, winner, claimed, varKeys, executionAt, proposedExecutionAt,
     );
   }
   if (winner) return winner;

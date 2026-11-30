@@ -45,6 +45,16 @@ export const COMMON_VAR_USAGE_QUERIES: Array<{
                  CASE WHEN b.status = 'sent' THEN 1 ELSE 0 END AS is_historical,
                  CASE WHEN b.status = 'scheduled' AND json_valid(b.common_var_snapshot)
                        AND json_extract(b.common_var_snapshot, '$.fixedAt') = 'reservation'
+                       AND json_type(b.common_var_snapshot, '$.accounts') = 'object'
+                       AND EXISTS (
+                         SELECT 1
+                           FROM json_each(b.common_var_snapshot, '$.accounts') sa
+                           JOIN json_each(
+                             CASE WHEN json_type(sa.value, '$.entries') = 'array'
+                                  THEN json_extract(sa.value, '$.entries') ELSE '[]' END
+                           ) se
+                          WHERE sa.key = ? AND json_extract(se.value, '$.varKey') = ?
+                       )
                       THEN 1 ELSE 0 END AS is_reservation_fixed
             FROM broadcasts b
            WHERE (b.line_account_id = ? OR EXISTS (
@@ -52,7 +62,7 @@ export const COMMON_VAR_USAGE_QUERIES: Array<{
                  ))
              AND (instr(coalesce(b.message_content, ''), ?) > 0
                OR instr(coalesce(b.message_bubbles_json, ''), ?) > 0)`,
-    values: (_varKey, token, account) => [token, account, account, token, token],
+    values: (varKey, token, account) => [token, account, varKey, account, account, token, token],
   },
   {
     kind: 'scenario',

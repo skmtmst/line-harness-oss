@@ -72,3 +72,30 @@ test('消す確認では、予約して固定した配信も送られなくな�
   expect(data.items.find((item) => item.name === '予約して固定した配信')).toMatchObject({ blocksDeletion: true, fixedAtReservation: true });
   t.raw.close();
 });
+
+test('同じ予約に別項目だけ固定があり対象項目が固定外なら、固定済み扱いにならない', async () => {
+  const { t, req } = setup();
+  t.raw.prepare(`INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+    VALUES ('cv-hours','acc-a','営業時間','business_hours','text','10-18',1)`).run();
+  const partialPin = JSON.stringify({
+    executionAt: '2026-12-01T03:00:00.000Z', fixedAt: 'reservation',
+    accounts: { 'acc-a': { values: { shop_hours: '10-19' }, entries: [{ id: 'cv-1', varKey: 'shop_hours', version: 1, value: '10-19', source: 'primary' }] } },
+  });
+  t.raw.prepare(`INSERT INTO broadcasts
+      (id, title, message_type, message_content, target_type, status, scheduled_at, line_account_id, common_var_snapshot, common_var_snapshot_at)
+    VALUES ('bc-partial', '併用予約', 'text', '{{var.shop_hours}} {{var.business_hours}}', 'all', 'scheduled', '2026-12-01T03:00:00.000Z', 'acc-a', ?, '2026-12-01T03:00:00.000Z')`)
+    .run(partialPin);
+
+  const res = await req('/api/common-vars/cv-hours/impact-preview?accountId=acc-a', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ accountId: 'acc-a', nextValue: '11-20' }),
+  });
+  expect(res.status).toBe(200);
+  const { data } = await res.json() as { data: { reservationFixedTotal: number; items: Item[] } };
+  expect(data.reservationFixedTotal).toBe(0);
+  expect(data.items.find((item) => item.name === '併用予約')).toMatchObject({
+    fixedAtReservation: false,
+    changesOnSave: true,
+  });
+  t.raw.close();
+});

@@ -523,6 +523,12 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     ['アーカイブ済み', () => {
       store.raw.prepare(`UPDATE common_vars SET archived_at = '2026-09-16T03:00:30.000Z' WHERE id = 'var-shop'`).run();
     }],
+    ['期限切れ', () => {
+      store.raw.prepare(`UPDATE common_vars SET valid_until = '2026-09-16T03:01:00.000Z' WHERE id = 'var-shop'`).run();
+    }],
+    ['開始前', () => {
+      store.raw.prepare(`UPDATE common_vars SET valid_from = '2026-09-16T04:00:00.000Z' WHERE id = 'var-shop'`).run();
+    }],
   ] as const)('送り始めの確定直前に共通情報が%sへ変わったら batch の守りで止め、送信しない', async (_label, interrupt) => {
     const reserved = await reserve(store.db, store, 'edit');
     expect(reserved.status).toBe(200);
@@ -537,6 +543,29 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       status: 'scheduled',
       common_var_snapshot: beforeSnapshot,
     });
+  });
+
+  it.each([
+    ['期限切れ', `UPDATE common_vars SET valid_until = '2026-09-16T03:00:30.000Z' WHERE id = 'var-shop'`, 'expired'],
+    ['開始前', `UPDATE common_vars SET valid_from = '2026-09-16T04:00:00.000Z' WHERE id = 'var-shop'`, 'not_started'],
+  ] as const)('予約のあとで有効期限が変わり送る時に%sになっていたら、送らず下書きへ戻し理由を残す', async (_label, sql, expectedReason) => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    store.raw.prepare(sql).run();
+
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft',
+      scheduled_at: null,
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+    expect(store.raw.prepare(`
+      SELECT var_key, reason, execution_at FROM common_var_resolution_failures WHERE source_id = ?
+    `).all(reserved.id)).toEqual([{ var_key: 'shop_name', reason: expectedReason, execution_at: SCHEDULED_AT }]);
   });
 
   it('予約済みの配信をすぐ送ろうとして送信準備が失敗したら、予約と固定を元に戻し予約時刻に予約時の値で送る', async () => {
@@ -756,5 +785,116 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       stopped_at: '2026-09-16T00:00:01.000Z',
       lock_version: 2,
     });
+  });
+
+  function googleProfileJson(open: string, close: string): string {
+    return JSON.stringify({
+      profile: {
+        name: 'locations/2',
+        openStatus: 'OPEN',
+        regularHours: {
+          SUNDAY: [],
+          MONDAY: [{ open, close }],
+          TUESDAY: [],
+          WEDNESDAY: [],
+          THURSDAY: [],
+          FRIDAY: [],
+          SATURDAY: [],
+        },
+        specialHours: [],
+      },
+    });
+  }
+
+  function seedGoogleBusinessHours(open: string, close: string): void {
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '手入力の時間', 1)
+    `).run();
+    store.raw.prepare(`INSERT INTO rt_organizations (id, account_id, name, status) VALUES ('org-a', 'account-a', '店舗A', 'active')`).run();
+    store.raw.prepare(`INSERT INTO rt_stores (id, organization_id, name, code, line_account_id) VALUES ('store-a', 'org-a', '店舗A', 'SA', 'account-a')`).run();
+    store.raw.prepare(`
+      INSERT INTO rt_google_connections (id, store_id, line_account_id, location_name, status)
+      VALUES ('gconn-a', 'store-a', 'account-a', 'accounts/1/locations/2', 'connected')
+    `).run();
+    store.raw.prepare(`
+      INSERT INTO rt_google_profiles (store_id, location_name, profile_json, fingerprint, fetched_at)
+      VALUES ('store-a', 'accounts/1/locations/2', ?, 'fp-1', '2026-09-16T00:00:00.000Z')
+    `).run(googleProfileJson(open, close));
+  }
+
+  it('Google連携の営業時間だけを使う予約では固定を作らず、送る時のGoogle営業時間で送る', async () => {
+    seedGoogleBusinessHours('10:00', '18:00');
+    const created = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '営業時間案内', messageType: 'text', messageContent: '営業時間\n{{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(created.status).toBe(201);
+    expect(row(store, CREATED_ID)).toEqual({
+      status: 'scheduled',
+      scheduled_at: SCHEDULED_AT,
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+
+    store.raw.prepare(`
+      UPDATE rt_google_profiles SET profile_json = ?, fingerprint = 'fp-2', fetched_at = '2026-09-16T02:00:00.000Z'
+       WHERE store_id = 'store-a'
+    `).run(googleProfileJson('11:00', '20:00'));
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toContain('月：11:00〜20:00');
+    expect(sentText()).not.toContain('月：10:00〜18:00');
+    expect(row(store, CREATED_ID)?.status).toBe('sent');
+  });
+
+  it('通常の共通情報とGoogle連携の営業時間を併用する予約は、通常項目だけ固定し営業時間は送る時の値で送る', async () => {
+    seedGoogleBusinessHours('10:00', '18:00');
+    const created = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '併用案内', messageType: 'text', messageContent: '店舗={{var.shop_name}}\n{{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(created.status).toBe(201);
+
+    const saved = row(store, CREATED_ID)!;
+    const pinned = JSON.parse(saved.common_var_snapshot!);
+    expect(pinned.fixedAt).toBe('reservation');
+    expect(pinned.accounts['account-a'].values).toEqual({ shop_name: '予約時の店名' });
+    expect(pinned.accounts['account-a'].entries.map((entry: { varKey: string }) => entry.varKey)).toEqual(['shop_name']);
+
+    store.raw.prepare(`UPDATE common_vars SET value = '予約後の店名', version = 4 WHERE id = 'var-shop'`).run();
+    store.raw.prepare(`
+      UPDATE rt_google_profiles SET profile_json = ?, fingerprint = 'fp-2', fetched_at = '2026-09-16T02:00:00.000Z'
+       WHERE store_id = 'store-a'
+    `).run(googleProfileJson('12:00', '21:00'));
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toContain('店舗=予約時の店名');
+    expect(sentText()).not.toContain('予約後の店名');
+    expect(sentText()).toContain('月：12:00〜21:00');
+    expect(sentText()).not.toContain('月：10:00〜18:00');
+  });
+
+  it('Google未連携の手入力の営業時間は、予約したときの値で固定して送る', async () => {
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '予約時の手入力時間', 1)
+    `).run();
+    const created = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '手入力営業時間案内', messageType: 'text', messageContent: '営業時間={{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(created.status).toBe(201);
+    expect(JSON.parse(row(store, CREATED_ID)!.common_var_snapshot!).accounts['account-a'].values).toEqual({
+      business_hours: '予約時の手入力時間',
+    });
+
+    store.raw.prepare(`UPDATE common_vars SET value = '予約後の手入力時間', version = 2 WHERE id = 'var-hours'`).run();
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toBe('営業時間=予約時の手入力時間');
   });
 });
