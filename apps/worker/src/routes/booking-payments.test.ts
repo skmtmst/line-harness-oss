@@ -88,6 +88,9 @@ afterEach(() => { vi.useRealTimers(); sqlite.close(); vi.unstubAllGlobals(); });
 
 describe('予約の支払いの共通口', () => {
   it.each(['webhook', 'cron'])('REV-H1: %sで支払い確定した予約に確定リマインダと同期記録を作る', async (entry) => {
+    const now = new Date('2026-10-12T00:00:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
     seedBooking();
     sqlite.exec(`INSERT INTO booking_payments
       (id,line_account_id,booking_id,amount,provider,provider_payment_id,idempotency_key,status,created_at,updated_at)
@@ -96,7 +99,7 @@ describe('予約の支払いの共通口', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-12T00:00:00Z'));
     if (entry === 'webhook') await applyPaidBookingPayment(db, 'fake-a');
-    else await runExpirer(db, { now: new Date('2026-10-12T00:00:00Z'), sender: vi.fn() });
+    else await runExpirer(db, { now, sender: vi.fn() });
     expect(sqlite.prepare("SELECT COUNT(*) n FROM booking_reminders WHERE booking_id='booking-a'").get()).toEqual({ n: 2 });
     expect(sqlite.prepare("SELECT COUNT(*) n FROM booking_operation_runs WHERE booking_id='booking-a' AND kind='google_calendar'").get()).toEqual({ n: 1 });
   });
