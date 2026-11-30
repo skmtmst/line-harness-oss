@@ -32,7 +32,7 @@ import {
   checkStage, isDuplicateChannelError, isDuplicateChannelResponse,
   loginChannelErrors, matchRegisteredAccountId, messagingApiErrors, nextCursor, providerIdErrors, readDraft, stepLabel, subTotal,
   toV06CheckRows,
-  precheckBack, precheckBlocked, precheckNext, precheckNote, precheckStateLabel, precheckSummary,
+  precheckAnswersAfterChange, precheckBlocked, precheckNext, PRECHECK_ORDER, PRECHECK_VERIFIED_ACK,
   type DraftState, type PrecheckAnswers, type PrecheckAt, type PrecheckKey, type StepNumber,
 } from './logic'
 import Step1Precheck from './step1-precheck'
@@ -153,22 +153,26 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
   const checkRows = toV06CheckRows(connection, { running: checkRunning, cursor: checkCursor })
   const rowsOk = allV06RowsOk(checkRows)
   const checkNotice = checkErrorText(checkStage(connection, checkRunning), checkRows)
-  const badge = currentStep === 1 ? precheckStateLabel(precheckAt) : stepLabel(currentStep, sub)
+  const badge = stepLabel(currentStep, sub)
   // 「公式アカウントをこれから作る人」は Q1=いいえ の人。
   const accountMethod: 'existing' | 'new' = precheck.q1 === 'no' ? 'new' : 'existing'
-  const precheckRows = precheckSummary(precheckAt, precheck)
-  const precheckGuide = precheckAt === 'done' && precheck.q4 === 'yes' && precheck.q5
-    ? precheckNote('q5', precheck)
-    : precheckNote(precheckAt, precheck)
-  // 回答を保存した時点で次の質問（またはチェック結果）を出す。
+  // 回答を保存した時点で次の質問（または「知っておくこと」）を下に出す。
+  // 前の質問の答えを変えたら、その下の質問は選び直しになる。
   const answerPrecheck = (key: PrecheckKey, value: string) => {
-    const answers = { ...precheck, [key]: value } as PrecheckAnswers
+    if (precheck[key] === value && key !== precheckAt) {
+      // 同じ答えを押し直したときは、下の質問を消さない。引き継ぎの選択だけ合わせ直す。
+      if (key === 'q2' && !importFriendsExplicitRef.current) setForm(previous => ({ ...previous, importFriends: value === 'yes' }))
+      return
+    }
+    const earlier = key !== precheckAt
+    const answers = earlier ? precheckAnswersAfterChange(precheck, key, value) : { ...precheck, [key]: value } as PrecheckAnswers
+    const nextAcks = earlier && PRECHECK_ORDER.indexOf(key) <= PRECHECK_ORDER.indexOf('q2') ? { ...acks, [PRECHECK_VERIFIED_ACK]: false } : acks
     setPrecheck(answers)
+    if (nextAcks !== acks) setAcks(nextAcks)
     if (key === 'q2' && !importFriendsExplicitRef.current) setForm(previous => ({ ...previous, importFriends: value === 'yes' }))
     setError('')
-    if (key !== precheckAt || precheckBlocked(key, answers, acks)) return
-    const nextAt = precheckNext(key, answers)
-    if (nextAt) setPrecheckAt(nextAt)
+    if (precheckBlocked(key, answers, nextAcks)) { setPrecheckAt(key); return }
+    setPrecheckAt(precheckNext(key, answers) ?? key)
   }
   const createdId = connection?.id ?? resumedId
   const presentationKey = registrationPresentationKey(resumeKey, createdId)
@@ -614,10 +618,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
   const moveBack = () => {
     setError('')
     if (currentStep === 1) {
-      // ①の中は答えた質問をさかのぼる。先頭の質問より手前には戻らない。
-      const backAt = precheckBack(precheckAt, precheck)
-      if (backAt) setPrecheckAt(backAt)
-      return
+      return // ①は最初の手順。質問はその場で選び直せるので、戻る先は無い。
     }
     if (sub > 1) { setSub(sub - 1); return }
     if (currentStep > 1) {
@@ -634,7 +635,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
 
   const busy = Boolean(busyAction) || registrationStyle.busy
   // 登録したあとは戻らない（③の2つめから先）。
-  const canBack = !createdId && (currentStep > 1 || sub > 1 || (currentStep === 1 && precheckBack(precheckAt, precheck) !== null))
+  const canBack = !createdId && (currentStep > 1 || sub > 1)
   const missingConnectionReason = currentStep !== 2 ? null
     : sub === 1 && (!form.channelId.trim() || !form.channelSecret.trim()) ? 'チャネルIDとチャネルシークレットを入力してください。'
     : sub === 2 && !form.providerId.trim() ? 'プロバイダーIDを入力してください。'
@@ -708,15 +709,11 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
           ) : null}
           {currentStep === 1 && (
             <Step1Precheck
-              badge={badge}
               draftRestored={draftRestored}
               onCloseDraftNotice={() => setDraftRestored(false)}
               precheckAt={precheckAt}
-              onJumpTo={(key) => { setPrecheckAt(key); setError('') }}
               precheck={precheck}
               onAnswer={answerPrecheck}
-              rows={precheckRows}
-              guide={precheckGuide}
               acks={acks}
               onToggleAck={acknowledgePrecheck}
             />
@@ -867,9 +864,11 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
           </> : <>
             {canBack
               ? <Button type="button" disabled={busy} onClick={moveBack}><ArrowLeft size={16} aria-hidden="true" />{backLabel}</Button>
-              : currentStep === 1 ? <Button href="/hq">キャンセル</Button> : null}
-            {currentStep === 2 && <Button href="/hq">途中保存して閉じる</Button>}
-            {(currentStep !== 1 || precheckAt === 'done') && <Button type="submit" form="account-registration" variant="primary" disabled={busy || nextBlocked} busy={busyAction === 'save'} busyLabel="登録しています…">{nextLabel}<ArrowRight size={16} aria-hidden="true" /></Button>}
+              : null}
+            {currentStep <= 2 && <Button href="/hq">保存して閉じる</Button>}
+            {currentStep === 1
+              ? <Button type="submit" form="account-registration" variant="primary" disabled={precheckAt !== 'done'} disabledReason={precheckAt === 'done' ? null : '質問に答えると進めます'}>LINE接続へ進む<ArrowRight size={16} aria-hidden="true" /></Button>
+              : <Button type="submit" form="account-registration" variant="primary" disabled={busy || nextBlocked} busy={busyAction === 'save'} busyLabel="登録しています…">{nextLabel}<ArrowRight size={16} aria-hidden="true" /></Button>}
 
           </>} />}
       <NoticeLineRegisterDialog open={noticeDialog === 'open'} onClose={() => {

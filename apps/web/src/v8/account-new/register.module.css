@@ -112,6 +112,8 @@
 .outlineAuto p,
 .webhookUrlTitle,
 .ackNote { margin: 0; }
+.precheckColumn { width: min(var(--tpl-htn7-pre-col), 100%); margin-inline: auto; display: flex; flex-direction: column; gap: var(--tpl-htn7-pre-col-gap); min-width: 0; }
+.precheckAckRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tpl-htn6-pre-group-gap); }
 .precheckHead { display: flex; align-items: center; gap: var(--tpl-htn6-pre-head-gap); }
 .precheckHead .subBadge { margin-inline-start: auto; }
 .precheckHelpMark { flex-shrink: 0; display: inline-flex; align-items: center; color: var(--color-ink-faint); }

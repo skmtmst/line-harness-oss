@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { precheckChoice } from '@/test-utils/precheck-choice'
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -33,7 +34,7 @@ const draft = {
   precheck: { q1: 'yes', q2: 'no', q4: 'no' }, channelId: '123456789', providerId: '2000001',
   loginChannelId: '2000002',
 }
-const entrance = () => expect((screen.getByRole('radio', { name: 'はい、あります' }) as HTMLInputElement).checked).toBe(false)
+const entrance = () => expect((precheckChoice('q1', 'はい') as HTMLInputElement).checked).toBe(false)
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks()
@@ -168,14 +169,14 @@ it('保存領域が使えなくても途中へ飛ばず、入口から操作で�
 
 it('途中保存して閉じるを下の帯に置き、入力を下書きに残す', async () => {
   render(<AccountRegisterV8 />)
-  fireEvent.click(screen.getByRole('radio', { name: 'はい、あります' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'いいえ、引き継ぎません' }))
-  fireEvent.click(screen.getByRole('radio', { name: '使っていません' }))
-  fireEvent.click(screen.getByRole('button', { name: '次へ', exact: true }))
+  fireEvent.click(precheckChoice('q1', 'はい'))
+  fireEvent.click(precheckChoice('q2', 'いいえ'))
+  fireEvent.click(precheckChoice('q4', 'いいえ'))
+  fireEvent.click(screen.getByRole('button', { name: 'LINE接続へ進む' }))
   expect(screen.queryByRole('button', { name: '事前確認を変更する' })).toBeNull()
   const input = document.getElementById('v8-channel-id') as HTMLInputElement
   fireEvent.change(input, { target: { value: '1234567890' } })
-  const close = screen.getByRole('link', { name: '途中保存して閉じる' })
+  const close = screen.getByRole('link', { name: '保存して閉じる' })
   expect(close.getAttribute('href')).toBe('/hq')
   expect(close.closest('[data-shared-part="sticky-bar"]')).toBeTruthy()
   const key = registrationStorageKey(DRAFT_KEY, readStaffIdentity())!
