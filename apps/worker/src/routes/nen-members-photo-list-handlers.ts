@@ -1,3 +1,4 @@
+import { photoSafetyAllowed, photoSafetySql } from '../services/photo-safety-state.js';
 import { parseOffsetPaging, buildOffsetListResponse } from '../lib/list-paging.js';
 import { sqlIdSet } from '@line-crm/db/id-queries';
 import { inputError } from '../lib/input-errors.js';
@@ -6,7 +7,6 @@ import { fail } from '../lib/fail.js';
 import { findRewardedAdoptedDuplicate, getEffectivePhotoRewardPolicy, jstNow, publishPhoto, savePhotoPublicationOrder, nextVersionToken, toJstString } from '@line-crm/db';
 import type { Env } from '../worker-env.js';
 
-import { getFileScanBySubject } from '../services/file-scan.js';
 import { canAccessAllLineAccounts } from '../services/account-access.js';
 import { photoRewardDisplayState, PHOTO_REWARD_REASON_LABELS, PHOTO_REWARD_STALE_MS } from '../services/photo-reward-sync.js';
 import { petCallName } from '../services/nen-pet-name.js';
@@ -87,8 +87,7 @@ export const get__api_nen_members_photos_2 = async (c: Context<Env, "/api/nen-me
        JOIN nen_pet_profiles p ON p.id = ps.pet_id
        JOIN friends f ON f.id = ps.friend_id
       WHERE ps.line_account_id = ? AND f.line_account_id = ?
-        AND EXISTS (SELECT 1 FROM media_file_scans scan WHERE scan.subject_kind='photo'
-          AND scan.subject_id=ps.id AND scan.line_account_id=ps.line_account_id AND scan.status='clean')
+        AND ${photoSafetySql('ps')}
         ${q ? `AND (ps.caption LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\' OR f.display_name LIKE ? ESCAPE '\\')` : ''}
       ORDER BY ps.created_at DESC, ps.id DESC LIMIT ? OFFSET ?`,
   ).bind(staleCutoff, ...(q ? [accountId, accountId, like, like, like] : [accountId, accountId]), limit, offset).all<Record<string, unknown>>();
@@ -400,8 +399,7 @@ export const get__api_nen_members_photos_id_9 = async (c: Context<Env, "/api/nen
       WHERE ps.id = ? AND ps.line_account_id = ? AND f.line_account_id = ?`,
   ).bind(c.req.param('id'), accountId, accountId).first<Record<string, unknown>>();
   if (!photo) return c.json({ success: false, error: 'Not found' }, 404);
-  const scan = await getFileScanBySubject(c.env.DB,'photo',c.req.param('id')!);
-  if(scan?.status!=='clean') return c.json({success:false,code:'PHOTO_SCAN_PENDING',error:'写真の安全性を確認中です'},409);
+  if (!await photoSafetyAllowed(c.env.DB,c.req.param('id')!,accountId)) return c.json({success:false,code:'PHOTO_SCAN_PENDING',error:'写真の安全性を確認中です'},409);
 
   /*
    * 採用履歴・報酬・公開先を一緒に返す。

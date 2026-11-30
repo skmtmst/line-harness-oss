@@ -1,3 +1,4 @@
+import { photoSafetyRechecks } from './routes/photo-safety-rechecks.js';
 import { bookingStripeWebhook } from './routes/booking-stripe-webhook.js';
 import { escapeHtml as escapeHtmlAttribute } from './lib/html-escape.js';
 import { failureMessage } from './lib/failure-messages.js';
@@ -494,6 +495,7 @@ app.route('/', friendAddRules);
 app.route('/', commonVarExports);
 app.route('/', contents);
 app.route('/', fileScan);
+app.route('/', photoSafetyRechecks);
 app.route('/', analytics);
 app.route('/', analyticsExports);
 app.route('/', dashboard);

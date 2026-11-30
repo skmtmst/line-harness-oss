@@ -1,3 +1,4 @@
+import { photoSafetySql } from '../services/photo-safety-state.js';
 import { jstDate as japanDate, jstDateOffset as japanDateOffset } from '@line-crm/shared';
 import { tracedFetch as fetch, logger } from '@line-crm/shared/server';
 import { sqlIdSet } from '@line-crm/db/id-queries';
@@ -24,7 +25,7 @@ export const get__api_liff_nen_member_1 = async (c: Context<Env, "/api/liff/nen/
   const [pets, snapshot, photos, photoStats, consultations] = await Promise.all([
     c.env.DB.prepare(`SELECT * FROM nen_pet_profiles WHERE archived_at IS NULL AND friend_id = ? ORDER BY created_at`).bind(friend.id).all<Record<string, unknown>>(),
     c.env.DB.prepare(`SELECT * FROM nen_ec_member_snapshots WHERE friend_id = ?`).bind(friend.id).first<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT ps.id, ps.pet_id, CASE WHEN EXISTS(SELECT 1 FROM media_file_scans scan WHERE scan.subject_kind='photo' AND scan.subject_id=ps.id AND scan.line_account_id=ps.line_account_id AND scan.status='clean') THEN ps.image_url ELSE NULL END AS image_url, ps.caption, ps.status, ps.awarded_points,
+    c.env.DB.prepare(`SELECT ps.id, ps.pet_id, CASE WHEN ${photoSafetySql('ps')} THEN ps.image_url ELSE NULL END AS image_url, ps.caption, ps.status, ps.awarded_points,
       ps.publication_consent_at, ps.publication_withdrawn_at, ps.public_pet_name,
       ps.created_at, p.name pet_name,
       COALESCE((SELECT pub.status FROM nen_photo_publications pub WHERE pub.photo_id=ps.id AND pub.line_account_id=ps.line_account_id),'unpublished') AS publication_status,

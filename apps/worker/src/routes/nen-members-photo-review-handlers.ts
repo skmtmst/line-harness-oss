@@ -1,3 +1,4 @@
+import { photoSafetyAllowed } from '../services/photo-safety-state.js';
 import { UnexpectedRouteError } from '../lib/unhandled-error.js';
 import { logger } from '@line-crm/shared/server';
 import { sqlIdSet } from '@line-crm/db/id-queries';
@@ -81,7 +82,9 @@ export const put__api_nen_members_photos_id_review_1 = async (c: Context<Env, "/
     // 検査が終わるまで採用しない。失敗時は審査へ流さない（-22 §4）。
     const targetPhotoId = c.req.param('id');
     let photoScan = await getFileScanBySubject(c.env.DB, 'photo', targetPhotoId);
-    if (!photoScan) {
+    const recovery = await c.env.DB.prepare('SELECT status FROM photo_safety_rechecks WHERE photo_id=? AND line_account_id=?').bind(targetPhotoId,accountId).first();
+    if (recovery && !await photoSafetyAllowed(c.env.DB,targetPhotoId,accountId)) return c.json({success:false,code:'file_scan_blocked',error:'写真の安全性を確認中です'},409);
+    if (!recovery && !photoScan) {
       const row = await c.env.DB.prepare(
         `SELECT r2_key, content_type, image_width, image_height, image_byte_size, line_account_id
            FROM nen_photo_submissions WHERE id = ?`,
@@ -111,7 +114,7 @@ export const put__api_nen_members_photos_id_review_1 = async (c: Context<Env, "/
         }
       }
     }
-    if (!photoScan || photoScan.status !== 'clean') {
+    if (!recovery && (!photoScan || photoScan.status !== 'clean')) {
       const message = !photoScan || photoScan.status === 'pending'
         ? '確かめています。確かめ終わるまで採用できません'
         : '確認のため採用できません。管理者が確かめるまで、どこにも出ません';
