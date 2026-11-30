@@ -22,7 +22,9 @@ vi.mock('../../lib/step-up.js', async (importOriginal) => ({
   sensitiveStepUpSatisfied: async () => true,
 }));
 
-const { processScheduledBroadcasts } = await import('./broadcast.js');
+const { processScheduledBroadcasts, processQueuedBroadcasts } = await import('./broadcast.js');
+const { holdLimitedBroadcast } = await import('./broadcast-delivery-limit.js');
+const { getBroadcastById } = await import('@line-crm/db');
 const { broadcasts } = await import('../../routes/broadcasts.js');
 
 const NOW = '2026-09-16T00:00:00.000Z';
@@ -307,5 +309,83 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     }, { 'Idempotency-Key': DRAFT_ID }));
     expect(draft.status).toBe(201);
     expect(row(store, DRAFT_ID)).toMatchObject({ status: 'draft', common_var_snapshot: null, common_var_snapshot_at: null });
+  });
+
+  it.each([
+    ['契約停止', () => {
+      store.raw.prepare(`INSERT INTO tenants (id, name, status, plan_status) VALUES ('tenant-canceled', '解約', 'active', 'canceled')`).run();
+      store.raw.prepare(`UPDATE line_accounts SET tenant_id = 'tenant-canceled' WHERE id = 'account-a'`).run();
+      store.raw.prepare(`UPDATE broadcasts SET line_account_id = NULL WHERE id = 'broadcast-edit'`).run();
+      store.raw.prepare(`UPDATE tenants SET plan_status = 'canceled' WHERE id = '00000000-0000-4000-8000-000000000001'`).run();
+    }],
+    ['送信枠不足', () => {
+      vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/quota')) return Response.json({ type: 'limited', value: 1 });
+        if (url.endsWith('/quota/consumption')) return Response.json({ totalUsage: 1 });
+        return Response.json({});
+      }));
+    }],
+    ['一時対象者の期限切れ', (broadcastId: string) => {
+      const expiredCondition = JSON.stringify({
+        operator: 'AND',
+        rules: [{ type: 'analytics_audience', value: { audienceId: 'aud-missing' } }],
+      });
+      store.raw.prepare(`UPDATE broadcasts SET target_type = 'segment', segment_conditions = ? WHERE id = ?`).run(expiredCondition, broadcastId);
+    }],
+  ] as const)('%sで予約が下書きに戻るときも、予約の固定を捨てる', async (_label, trigger) => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(row(store, reserved.id)?.common_var_snapshot).not.toBeNull();
+    trigger(reserved.id);
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+  });
+
+  it('送信待ちキューで統括停止により下書きへ戻るとき、予約の固定を捨てる', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    const cond = JSON.stringify({ operator: 'AND', rules: [{ type: 'is_following', value: true }] });
+    store.raw.prepare(`UPDATE broadcasts SET status = 'sending', target_type = 'segment', segment_conditions = ?, batch_offset = 0 WHERE id = ?`).run(cond, reserved.id);
+    store.raw.prepare(`INSERT INTO tenants (id, name, status) VALUES ('tenant-stopped-q', '統括停止', 'suspended')`).run();
+    store.raw.prepare(`UPDATE line_accounts SET tenant_id = 'tenant-stopped-q' WHERE id = 'account-a'`).run();
+
+    await processQueuedBroadcasts(store.db, {} as never);
+
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+  });
+
+  it('送信待ちキューで一時対象者の期限切れにより下書きへ戻るとき、予約の固定を捨てる', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    const expiredCondition = JSON.stringify({
+      operator: 'AND',
+      rules: [{ type: 'analytics_audience', value: { audienceId: 'aud-missing' } }],
+    });
+    store.raw.prepare(`
+      UPDATE broadcasts SET status = 'sending', target_type = 'segment', segment_conditions = ?, batch_offset = 0
+       WHERE id = ?
+    `).run(expiredCondition, reserved.id);
+
+    await processQueuedBroadcasts(store.db, {} as never);
+
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+  });
+
+  it('上限配信の保留で未送信のまま下書きへ戻るとき、予約の固定を捨てる', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    const saved = (await getBroadcastById(store.db, reserved.id))!;
+
+    await holdLimitedBroadcast(store.db, saved, '送信枠不足');
+
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
   });
 });
