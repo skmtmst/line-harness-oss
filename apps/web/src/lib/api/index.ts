@@ -575,6 +575,11 @@ export type {
   PhotoDerivatives,
   PhotoBulkDecision,
   PhotoBulkReviewResult,
+  PhotoSafetyStatus,
+  PhotoSafetyEvent,
+  PhotoSafetyHistory,
+  PhotoSafetyQueueItem,
+  PhotoSafetyResult,
 } from './types/nen-photos'
 export type { AdPlatform, AdConversionLog } from './types/ads'
 export type {

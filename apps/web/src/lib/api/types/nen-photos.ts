@@ -187,3 +187,48 @@ export type PhotoBulkReviewResult = {
   notificationFailures: Array<{ photoId: string; error: string }>
   reconciled?: boolean
 }
+
+/** 写真の安全確認の状態。missing は記録がまだ無い古い写真。 */
+export type PhotoSafetyStatus = 'missing' | 'pending' | 'ready' | 'reupload' | 'approved' | 'rejected'
+
+export type PhotoSafetyEvent = {
+  actor_id: string | null
+  action: 'start' | 'recheck' | 'decision' | 'interrupt' | string
+  outcome: string | null
+  reason: string | null
+  interrupted_actor_id: string | null
+  interrupted_at: string | null
+  revision: number
+  original_etag: string | null
+  original_sha256: string | null
+  review_etag: string | null
+  public_etag: string | null
+  created_at: string
+}
+
+export type PhotoSafetyHistory = {
+  status: PhotoSafetyStatus
+  revision: number
+  reviewVersion?: number
+  checking?: boolean
+  checkingAt?: string | null
+  checkingBy?: string | null
+  events: PhotoSafetyEvent[]
+}
+
+export type PhotoSafetyResult = { status: PhotoSafetyStatus; revision: number }
+
+/**
+ * 安全確認が要る写真の一覧の1行（予定の形・Worker 側で作成中）。
+ * 保管場所のキーや URL は返さない。判断待ちが先に並ぶ。
+ */
+export type PhotoSafetyQueueItem = {
+  id: string
+  status: PhotoSafetyStatus
+  revision: number
+  checking?: boolean
+  checkingAt?: string | null
+  checkingBy?: string | null
+  createdAt?: string | null
+  petName?: string | null
+}
