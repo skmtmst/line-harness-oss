@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type PhotoSafetyHistory } from '@/lib/api'
-import PhotoSafetyDrawer, { SAFETY_PERMISSION_REASON } from './safety-drawer'
+import PhotoSafetyDrawer, { SAFETY_PERMISSION_REASON, SAFETY_RELOAD_REQUIRED_REASON } from './safety-drawer'
 import { SAFETY_PREVIEW_REQUIRED_REASON } from './safety-model'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -84,8 +84,8 @@ describe('権限ごとのボタン', () => {
     fireEvent.click(approve)
     expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
     fireEvent.click(within(footer()).getByRole('button', { name: '詳細のその他操作' }))
-    const recheckItem = await screen.findByRole('menuitem', { name: /再確認する/ })
-    expect(recheckItem.getAttribute('aria-disabled')).not.toBe('true')
+    const recheckItem = await screen.findByRole('menuitem', { name: /再確認する/ }) as HTMLButtonElement
+    expect(recheckItem.disabled).toBe(false)
   })
 
   it('写真を見る口があるときは写真を出し、［掲載してよい］を押せる', async () => {
@@ -229,6 +229,68 @@ describe('失敗のときの出し方', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '再確認する' }))
     await waitFor(() => expect(screen.getAllByRole('alert').some(node => node.textContent?.includes('この写真は掲載できません'))).toBe(true))
     expect(action('掲載してよい').disabled).toBe(true)
+  })
+})
+
+describe('読み直すまで止める', () => {
+  it.each([
+    ['409', new ApiError(409, '写真の安全性を確認中です', 'PHOTO_SAFETY_PENDING')],
+    ['結果が分からない', new TypeError('Failed to fetch')],
+  ])('%s のあとは、読み直しが成功するまで判断と再確認を押せない', async (_name, error) => {
+    decide.mockRejectedValueOnce(error)
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載してよい'))
+    const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
+    fireEvent.click(within(dialog).getByRole('button', { name: '掲載してよい' }))
+    const alert = await screen.findByRole('alert')
+    for (const name of ['掲載してよい', '掲載しない']) {
+      expect(action(name).disabled).toBe(true)
+      expect(action(name).getAttribute('title')).toBe(SAFETY_RELOAD_REQUIRED_REASON)
+      fireEvent.click(action(name))
+    }
+    expect(screen.queryByRole('dialog', { name: /判断しますか/ })).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.click(within(footer()).getByRole('button', { name: '詳細のその他操作' }))
+    const recheckItem = await screen.findByRole('menuitem', { name: /再確認する/ }) as HTMLButtonElement
+    expect(recheckItem.disabled).toBe(true)
+    expect(recheckItem.getAttribute('aria-description')).toBe(SAFETY_RELOAD_REQUIRED_REASON)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    // 読み直しのボタンは押せる。読み直しが成功したら、また押せるようになる。
+    const reload = within(alert).getByRole('button', { name: '読み直す' }) as HTMLButtonElement
+    expect(reload.disabled).toBe(false)
+    fireEvent.click(reload)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    expect(decide).toHaveBeenCalledTimes(1)
+  })
+
+  it('読み直しが失敗したら、止めたままにする', async () => {
+    decide.mockRejectedValueOnce(new ApiError(409, 'conflict', 'PHOTO_SAFETY_PENDING'))
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載してよい'))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /掲載してよいと判断/ })).getByRole('button', { name: '掲載してよい' }))
+    const alert = await screen.findByRole('alert')
+    history.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fireEvent.click(within(alert).getByRole('button', { name: '読み直す' }))
+    await screen.findByText('安全確認の状態を読み込めませんでした')
+    history.mockResolvedValue({ success: true, data: safety() })
+    fireEvent.click(screen.getByRole('button', { name: /もう一度|再読み込み|読み込む/ }))
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+  })
+})
+
+describe('処理中の表示', () => {
+  it('成功のあとの読み直しが済んだら、処理中を外す', async () => {
+    decide.mockResolvedValue({ success: true, data: { status: 'approved', revision: 4 } })
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載しない'))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /掲載しないと判断/ })).getByRole('button', { name: '掲載しない' }))
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(2))
+    const panel = screen.getByRole('dialog', { name: /安全確認の判断/ })
+    await waitFor(() => expect(panel.getAttribute('aria-busy')).toBeNull())
+    await waitFor(() => expect(action('掲載しない').disabled).toBe(false))
   })
 })
 

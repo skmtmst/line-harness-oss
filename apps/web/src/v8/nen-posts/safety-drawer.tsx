@@ -23,6 +23,9 @@ import {
   type SafetyAction, type SafetyFailure,
 } from './safety-model'
 
+/** 結果が分からない・重なったあとに、読み直すまで操作を止める理由。 */
+export const SAFETY_RELOAD_REQUIRED_REASON = '読み直してください。最新の状態を確かめてから操作できます'
+
 /** 判断できない人に出す理由。ボタンは隠さず灰色にして、この吹き出しを付ける。 */
 export const SAFETY_PERMISSION_REASON = 'オーナーと、掲載を管理する管理者だけが判断できます'
 
@@ -60,6 +63,8 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   const [reasonError, setReasonError] = useState('')
   /** 担当の ID を名前に直す。読めなければ「担当者」と出し、ID はそのまま見せない。 */
   const [staffNames, setStaffNames] = useState<Record<string, string>>({})
+  /** 結果が分からない・ほかの人と重なったあと。読み直しが成功するまで、判断と再確認を止める。 */
+  const [stale, setStale] = useState(false)
   /** 二重押しの門。描き直しより前の2回目のクリックもここで止める。 */
   const inFlight = useRef(false)
   /** 写真・アカウントを切り替えたあとに、古い読み込みの結果を書き込まない。 */
@@ -75,12 +80,15 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       const response = await api.nenMembers.photoSafetyHistory(photoId, accountId)
       if (ticket !== generation.current) return
       setLoad(response.success ? { kind: 'ready', history: response.data } : { kind: 'error' })
+      if (response.success) setStale(false)
     } catch (error) {
       if (ticket !== generation.current) return
       setLoad(error instanceof ApiError && error.status === 403 ? { kind: 'forbidden' } : error instanceof ApiError && error.status === 404 ? { kind: 'missing' } : { kind: 'error' })
     }
   }, [open, photoId, accountId, canDecide])
 
+  // 別の写真・別の店を開いたら、前の写真の「読み直してください」を持ち越さない（読み直しで最新を読むため）。
+  useEffect(() => { setStale(false) }, [photoId, accountId])
   useEffect(() => { void reload() }, [reload])
   useEffect(() => {
     if (!open || !accountId || canDecide !== true) return
@@ -100,7 +108,9 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   const allowed = canDecide === true && history !== null
   const lockedReason = canDecide === false || load.kind === 'forbidden' ? SAFETY_PERMISSION_REASON : undefined
 
-  const state = (action: SafetyAction) => history ? safetyActionState(history, action, at, { previewAvailable: Boolean(previewSrc) }) : { available: false, reason: undefined }
+  const state = (action: SafetyAction) => !history ? { available: false, reason: undefined }
+    : stale ? { available: false, reason: SAFETY_RELOAD_REQUIRED_REASON }
+      : safetyActionState(history, action, at, { previewAvailable: Boolean(previewSrc) })
   const actionButton = (action: SafetyAction, props: { variant?: 'primary' | 'secondary' | 'text'; danger?: boolean } = {}) => {
     const { available, reason: stateReason } = state(action)
     return <Button type="button" variant={props.variant ?? 'secondary'} textTone={props.danger ? 'danger' : undefined}
@@ -172,10 +182,12 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       if (kind.kind === 'invalid' && action === 'interrupt') { setReasonError(kind.message); return }
       setConfirming(null)
       setFailure(kind)
+      if (kind.kind === 'unknown' || kind.kind === 'conflict') setStale(true)
       // 再確認の結果が「出し直し」「確認失敗」なら、記録は進んでいるので状態だけ読み直す。
       if (kind.kind === 'reupload' || kind.kind === 'checkFailed') { onChanged?.(); await reload(); setFailure(kind) }
     } finally {
-      if (ticket === generation.current) setBusy(false)
+      // 成功のあとの読み直しで世代が進んでも、処理中の表示は必ず外す。
+      setBusy(false)
       inFlight.current = false
     }
   }

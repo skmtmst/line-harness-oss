@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type PhotoSafetyQueueItem } from '@/lib/api'
 import PhotoSafetyQueue from './safety-queue'
@@ -61,10 +62,43 @@ describe('安全確認が要る写真の入口', () => {
     expect(within(list).getByRole('region', { name: '要対応 3枚' })).toBeTruthy()
   })
 
-  it('上限の100枚に届いたら「以上」を付ける', async () => {
-    queue.mockResolvedValue({ success: true, data: { items: Array.from({ length: 100 }, (_, index) => row({ id: `p${index}`, petName: `P${index}` })), limit: 100, offset: 0 } })
+  it('判断済みが先に100件返っても、続きを読んで要対応の写真を漏らさない', async () => {
+    queue.mockImplementation(async (_account, page) => ({ success: true, data: {
+      items: page?.offset === 0 ? Array.from({ length: 100 }, (_, index) => row({ id: `done${index}`, status: 'approved' })) : [row({ id: 'late', status: 'missing', revision: 0, petName: '古い写真' })],
+      limit: 100, offset: page?.offset ?? 0 } }))
     render(<PhotoSafetyQueue accountId="account-1" canDecide />)
-    expect(await screen.findByText(/安全確認が要る写真 100枚以上（判断待ち 100枚以上）/)).toBeTruthy()
+    expect(await screen.findByText(/安全確認が要る写真 1枚。/)).toBeTruthy()
+    expect(queue.mock.calls.map(call => call[1])).toEqual([{ limit: 100, offset: 0 }, { limit: 100, offset: 100 }])
+  })
+
+  it('読む回数の上限を超えたら「多すぎて全部は出せません」と出す', async () => {
+    queue.mockImplementation(async (_account, page) => ({ success: true, data: {
+      items: Array.from({ length: 100 }, (_, index) => row({ id: `p${page?.offset}-${index}` })), limit: 100, offset: page?.offset ?? 0 } }))
+    render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    const band = await screen.findByText(/多すぎて全部は出せません/)
+    expect(band.textContent).toContain('1,000枚以上')
+    expect(queue).toHaveBeenCalledTimes(10)
+  })
+
+  it('403 のときは帯を消さず、押せない形で理由を出す', async () => {
+    queue.mockRejectedValue(new ApiError(403, 'forbidden'))
+    render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    const button = await screen.findByRole('button', { name: '安全確認の一覧を開く' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.body.textContent).toContain('オーナーと掲載の管理者だけが見られます')
+  })
+
+  it('店を切り替えた直後の最初の描画から、前の店の一覧を出さない', async () => {
+    const { rerender } = render(<><PhotoSafetyQueue accountId="account-1" canDecide />{null}</>)
+    await screen.findByText(/安全確認が要る写真 2枚/)
+    queue.mockImplementation(() => new Promise(() => {}))
+    // 最初に画面へ出た瞬間（副作用の前）の中身を、layout effect で写し取る。
+    const frames: string[] = []
+    const FirstFrame = () => { useLayoutEffect(() => { frames.push(document.body.textContent ?? '') }); return null }
+    rerender(<><PhotoSafetyQueue accountId="account-2" canDecide /><FirstFrame /></>)
+    expect(frames[0]).not.toContain('安全確認が要る写真 2枚')
+    expect(document.body.textContent).not.toContain('安全確認が要る写真 2枚')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('判断済みの写真だけなら帯を出さない', async () => {
