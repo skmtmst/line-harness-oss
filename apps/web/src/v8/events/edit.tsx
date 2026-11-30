@@ -48,30 +48,51 @@ const LABELS: Record<EventLifecycleStatus, string> = {
 
 export type PublishedSlotState = 'upcoming' | 'ongoing' | 'ended' | 'unscheduled'
 
+export type PublishedSlotAnalysis = {
+  state: PublishedSlotState
+  hasInvalidEndTime: boolean
+}
+
+type LifecycleSlot = { is_active?: number | null; starts_at?: string | null; ends_at?: string | null }
+
+const SLOT_STATE_REFRESH_MS = 60_000
+const INVALID_END_TIME_NOTICE = '終了日時が正しくない予約枠があります。日時を確かめてください。'
+
 /**
- * 公開中イベントの有効な予約枠から、いまの開催段階を判定する。
- * 公開前検査（開始＜終了）に従い、開始・終了日時が揃い開始＜終了を満たす有効枠だけを数える。
+ * 公開中イベントの有効な予約枠から、いまの開催段階と終了日時の不備を判定する。
+ * これから受け付けられる枠があるかは Worker の受付条件（有効かつ開始日時が未来）にそろえ、
+ * 終了日時が無い・開始日時以前になっている有効枠があるときは注意を出せるよう記録する。
  */
-export function classifyPublishedEventSlots(
-  items: ReadonlyArray<{ is_active?: number | null; starts_at?: string | null; ends_at?: string | null }>,
+export function analyzePublishedEventSlots(
+  items: ReadonlyArray<LifecycleSlot>,
   nowMs = Date.now(),
-): PublishedSlotState {
+): PublishedSlotAnalysis {
   let validCount = 0
   let hasOngoing = false
   let hasUpcoming = false
+  let hasInvalidEndTime = false
   for (const slot of items) {
     if (slot.is_active !== 1) continue
     const startMs = typeof slot.starts_at === 'string' ? Date.parse(slot.starts_at) : Number.NaN
+    if (!Number.isFinite(startMs)) continue
     const endMs = typeof slot.ends_at === 'string' ? Date.parse(slot.ends_at) : Number.NaN
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs) continue
-    validCount += 1
-    if (startMs <= nowMs && nowMs < endMs) hasOngoing = true
-    else if (nowMs < startMs) hasUpcoming = true
+    const hasValidEnd = Number.isFinite(endMs) && startMs < endMs
+    if (!hasValidEnd) hasInvalidEndTime = true
+    if (startMs > nowMs) {
+      hasUpcoming = true
+    } else if (hasValidEnd && nowMs < endMs) {
+      hasOngoing = true
+    }
+    if (hasValidEnd) validCount += 1
   }
-  if (validCount === 0) return 'unscheduled'
-  if (hasOngoing) return 'ongoing'
-  if (hasUpcoming) return 'upcoming'
-  return 'ended'
+  const state: PublishedSlotState = hasOngoing
+    ? 'ongoing'
+    : hasUpcoming
+      ? 'upcoming'
+      : validCount > 0 && !hasInvalidEndTime
+        ? 'ended'
+        : 'unscheduled'
+  return { state, hasInvalidEndTime }
 }
 
 function isIrreversibleLifecycle(to: EventLifecycleStatus | undefined): boolean {
@@ -109,10 +130,21 @@ function BookingStatus({ accountId, eventId, refreshKey }: { accountId: string; 
   </>
 }
 
-export function LifecycleSection({ accountId, eventId, onChanged }: { accountId: string; eventId: string; onChanged: () => void }) {
+export function LifecycleSection({
+  accountId,
+  eventId,
+  onChanged,
+  onInvalidEndTimeChange,
+}: {
+  accountId: string
+  eventId: string
+  onChanged: () => void
+  onInvalidEndTimeChange?: (hasInvalid: boolean) => void
+}) {
   const saveErrors = useSaveFormErrors()
   const [lifecycle, setLifecycle] = useState<EventLifecycleStatus | null>(null)
-  const [slotState, setSlotState] = useState<PublishedSlotState | null>(null)
+  const [slots, setSlots] = useState<ReadonlyArray<LifecycleSlot> | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadSeq, setLoadSeq] = useState(0)
   const [slotsSeq, setSlotsSeq] = useState(0)
@@ -134,11 +166,29 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
   useEffect(() => {
     const request = requests.start('lifecycle-slots', true)
     if (!request) return
-    setSlotState(null); setSlotsFailed(false)
+    setSlots(null); setSlotsFailed(false)
     void eventsApi.listSlots(accountId, eventId).then(({ items }) => {
-      if (request.isCurrent()) setSlotState(classifyPublishedEventSlots(items))
+      if (request.isCurrent()) {
+        setSlots(items)
+        setNowMs(Date.now())
+      }
     }).catch(() => { if (request.isCurrent()) setSlotsFailed(true) }).finally(() => { request.finish() })
   }, [accountId, eventId, slotsSeq, requests])
+  useEffect(() => {
+    if (lifecycle !== 'published' || !slots) return
+    const refresh = () => setNowMs(Date.now())
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    const timer = window.setInterval(refresh, SLOT_STATE_REFRESH_MS)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [lifecycle, slots])
   async function runSwitch() {
     if (!pending || busy || (pending.needsReason && reason.trim() === '')) return
     const request = requests.start('switch')
@@ -161,8 +211,13 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
         : '変えられませんでした。時間をおいて、もう一度お試しください。')
     } finally { if (request.isCurrent()) setBusy(false); request.finish() }
   }
+  const slotAnalysis = slots ? analyzePublishedEventSlots(slots, nowMs) : null
+  const slotState = slotAnalysis?.state ?? null
   const waitingForSlots = lifecycle === 'published' && slotState === null
-  const allSlotsEnded = lifecycle === 'published' && slotState === 'ended'
+  const hasInvalidEndTime = lifecycle === 'published' && Boolean(slotAnalysis?.hasInvalidEndTime)
+  useEffect(() => {
+    onInvalidEndTimeChange?.(hasInvalidEndTime)
+  }, [hasInvalidEndTime, onInvalidEndTimeChange])
   const statusBadge = waitingForSlots || !lifecycle
     ? null
     : lifecycle === 'published'
@@ -174,11 +229,7 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
             ? { label: '日時未登録', tone: 'caution' as const }
             : { label: LABELS.published, tone: 'success' as const }
       : { label: LABELS[lifecycle], tone: 'neutral' as const }
-  const actions = lifecycle && !waitingForSlots
-    ? allSlotsEnded
-      ? NEXT_LIFECYCLE.published.filter(option => option.to !== 'paused')
-      : NEXT_LIFECYCLE[lifecycle]
-    : []
+  const actions = lifecycle && !waitingForSlots ? NEXT_LIFECYCLE[lifecycle] : []
   const choose = (option: (typeof NEXT_LIFECYCLE)['draft'][number]) => requestUnsavedAction(() => { setReason(''); setError(''); setPending(option) })
   const pendingDestructive = isIrreversibleLifecycle(pending?.to)
   return <SaveErrorScope errors={saveErrors}><span className={styles.lifecycle}>
@@ -186,6 +237,7 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
     {statusBadge ? <StatusBadge tone={statusBadge.tone}>{statusBadge.label}</StatusBadge> : null}
     {actions[0] ? <Button variant={isIrreversibleLifecycle(actions[0].to) ? 'danger-outline' : 'secondary'} disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
     {actions.length > 1 ? <RowMenu label="公開状態の操作" items={actions.slice(1).map(option => ({ id: option.to, label: option.label, tone: isIrreversibleLifecycle(option.to) ? 'danger' as const : undefined, disabled: busy, onSelect: () => choose(option) }))} /> : null}
+    {!onInvalidEndTimeChange && hasInvalidEndTime ? <Notice tone="warn" role="status">{INVALID_END_TIME_NOTICE}</Notice> : null}
     {lifecycle === null ? loadFailed ? <><Notice tone="danger" message="公開の状態を読み込めませんでした。" /><Button onClick={() => setLoadSeq((value) => value + 1)}>読み直す</Button></> : <span role="status">状態を読み込んでいます…</span> : null}
     <ConfirmDialog open={pending !== null} title={pending?.to === 'ended' ? 'このイベントを終了しますか？' : `このイベントを${pending?.label ?? '変える'}？`}
       description={pending?.to === 'cancelled' ? '中止にすると申込の受付は止まり、申込の履歴は残ります。元に戻すことはできません。' : pending?.to === 'paused' ? '一時停止中はお客様の画面から申込ができなくなります。申込の履歴は残ります。' : pending?.to === 'ended' ? 'イベントを終了すると、お客さまの画面から消え、今後のお申し込みを受け付けなくなります。申込の履歴は残りますが、元に戻すことはできません。' : '状態を変えます。'}
@@ -202,6 +254,7 @@ function EditEntry() {
   const id = useSearchParams().get('id')
   const { selectedAccountId } = useAccount()
   const [statusSeq, setStatusSeq] = useState(0)
+  const [hasInvalidSlotEndTime, setHasInvalidSlotEndTime] = useState(false)
   const [name, setName] = useState<string | null>(null)
   usePageTitle(name || 'イベントの編集')
   usePageCrumbs([{ label: 'イベント予約', href: '/events' }])
@@ -221,8 +274,9 @@ function EditEntry() {
       <PaymentSideCard title="キャンセルと返金">開始前のキャンセルの期限までの取り消しは自動で返金します。過ぎた取り消しは返金しません（予約設定 › 予約のルール）。</PaymentSideCard>
     </div>}
     layout="record-detail" separators="none" summaryLabel="お支払いの説明" summaryPreview={{ label: "お支払いの説明を見る", title: "お支払いの説明" }}
-    actions={<><LifecycleSection key={scope} accountId={selectedAccountId} eventId={id} onChanged={() => setStatusSeq((value) => value + 1)} /><Button href={`/events/change-review?id=${id}`}>変更の影響を確認</Button><Button href={`/events/preview?id=${id}`}>お客様表示を確認</Button><Button href={`/events/bookings?id=${id}`}>申込の一覧を見る</Button></>}
+    actions={<><LifecycleSection key={scope} accountId={selectedAccountId} eventId={id} onChanged={() => setStatusSeq((value) => value + 1)} onInvalidEndTimeChange={setHasInvalidSlotEndTime} /><Button href={`/events/change-review?id=${id}`}>変更の影響を確認</Button><Button href={`/events/preview?id=${id}`}>お客様表示を確認</Button><Button href={`/events/bookings?id=${id}`}>申込の一覧を見る</Button></>}
     stats={<BookingStatus key={scope} accountId={selectedAccountId} eventId={id} refreshKey={statusSeq} />}>
+    {hasInvalidSlotEndTime ? <Notice tone="warn" role="status">{INVALID_END_TIME_NOTICE}</Notice> : null}
     <EventForm key={`form:${scope}:${statusSeq}`} accountId={selectedAccountId} eventId={id} />
     <FormSection id="ev-edit-notes" title="気をつけること">
       <p>承認制の申込は承認待ちの時点から残席を使います。承認・拒否・期限切れで確定または解放されます。</p>

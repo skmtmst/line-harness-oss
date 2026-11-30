@@ -92,21 +92,20 @@ describe('公開の状態（WEB318/319）', () => {
     expect(screen.getByRole('button', { name: 'その他の操作' })).toBeTruthy()
   })
 
-  it('すべての枠の終了日時が過ぎた公開中イベントは開催終了の札とイベントを終了する操作を表示し、確かめの窓で非表示と元に戻せないことを示す', async () => {
+  it('すべての枠の終了日時が過ぎた公開中イベントは開催終了の札と一時停止する操作を残し、イベントを終了するの確かめの窓で非表示と元に戻せないことを示す', async () => {
     net.getEvent.mockResolvedValue({ id: 'ev-1', lifecycle_status: 'published', is_published: 1 })
     net.listSlots.mockResolvedValue({ items: [{ is_active: 1, starts_at: '2026-01-01T00:00:00Z', ends_at: '2026-01-01T02:00:00Z' }] })
     net.setEventLifecycle.mockResolvedValue({ lifecycle_status: 'ended' })
     render(<EditEventPage />)
-    const finish = await screen.findByRole('button', { name: 'イベントを終了する' })
-    expect(finish.closest('[data-template-region="heading"]')?.textContent).toContain('開催終了')
-    expect(finish.getAttribute('data-variant')).toBe('danger-outline')
+    const pause = await screen.findByRole('button', { name: '一時停止する' })
+    expect(pause.closest('[data-template-region="heading"]')?.textContent).toContain('開催終了')
     expect(screen.queryByRole('button', { name: '受付を終了する' })).toBeNull()
     expect(screen.queryByRole('button', { name: '終了する' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '一時停止する' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '公開状態の操作' }))
-    expect(await screen.findByRole('menuitem', { name: '中止する' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'その他の操作' })).toBeTruthy()
-    fireEvent.click(finish)
+    fireEvent.click(screen.getByRole('button', { name: '公開状態の操作' }))
+    const finishItem = await screen.findByRole('menuitem', { name: 'イベントを終了する' })
+    expect(await screen.findByRole('menuitem', { name: '中止する' })).toBeTruthy()
+    fireEvent.click(finishItem)
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('このイベントを終了しますか？')).toBeTruthy()
     expect(dialog.textContent).toContain('お客さまの画面から消え')
@@ -116,7 +115,8 @@ describe('公開の状態（WEB318/319）', () => {
     expect(confirmButton.getAttribute('data-dialog-action')).toBe('danger')
     fireEvent.click(confirmButton)
     await waitFor(() => expect(net.setEventLifecycle).toHaveBeenCalledWith('acc-1', 'ev-1', expect.objectContaining({ to: 'ended' })))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'イベントを終了する' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '一時停止する' })).toBeNull())
+    expect(screen.queryByRole('button', { name: '公開状態の操作' })).toBeNull()
     expect(document.querySelector('[data-template-region="heading"]')?.textContent).toContain('終了')
   })
 
@@ -137,10 +137,10 @@ describe('公開の状態（WEB318/319）', () => {
   })
 
   it.each([
-    ['枠が0件', []],
-    ['無効な枠だけ', [{ is_active: 0, starts_at: '2026-01-01T00:00:00Z', ends_at: '2026-01-01T02:00:00Z' }]],
-    ['終了日時が無い枠だけ', [{ is_active: 1, starts_at: '2026-01-01T00:00:00Z' }]],
-  ])('有効な日時が無い公開中イベント（%s）は日時未登録と表示し、開催終了にしない', async (_caseName, items) => {
+    ['枠が0件', [], false],
+    ['無効な枠だけ', [{ is_active: 0, starts_at: '2026-01-01T00:00:00Z', ends_at: '2026-01-01T02:00:00Z' }], false],
+    ['過去の開始日時で終了日時が無い枠だけ', [{ is_active: 1, starts_at: '2026-01-01T00:00:00Z' }], true],
+  ])('有効な日時が無い公開中イベント（%s）は日時未登録と表示し、開催終了にしない', async (_caseName, items, expectsNotice) => {
     net.getEvent.mockResolvedValue({ id: 'ev-1', lifecycle_status: 'published', is_published: 1 })
     net.listSlots.mockResolvedValue({ items })
     render(<EditEventPage />)
@@ -148,6 +148,56 @@ describe('公開の状態（WEB318/319）', () => {
     const heading = pause.closest('[data-template-region="heading"]')!
     expect(heading.textContent).toContain('日時未登録')
     expect(heading.textContent).not.toContain('開催終了')
+    if (expectsNotice) {
+      expect(await screen.findByText(/日時を確かめてください/)).toBeTruthy()
+    } else {
+      expect(screen.queryByText(/日時を確かめてください/)).toBeNull()
+    }
+  })
+
+  it.each([
+    ['終了日時が無い未来の枠', [{ is_active: 1, starts_at: '2099-12-01T10:00:00Z' }]],
+    ['終了日時が開始日時より前の未来の枠', [{ is_active: 1, starts_at: '2099-12-01T10:00:00Z', ends_at: '2099-12-01T09:00:00Z' }]],
+  ])('終わりの日時がおかしい未来の有効枠（%s）は開催終了にせず公開中と注意を表示する', async (_caseName, items) => {
+    net.getEvent.mockResolvedValue({ id: 'ev-1', lifecycle_status: 'published', is_published: 1 })
+    net.listSlots.mockResolvedValue({ items })
+    render(<EditEventPage />)
+    const pause = await screen.findByRole('button', { name: '一時停止する' })
+    const heading = pause.closest('[data-template-region="heading"]')!
+    expect(heading.textContent).toContain('公開中')
+    expect(heading.textContent).not.toContain('開催終了')
+    expect(await screen.findByText(/日時を確かめてください/)).toBeTruthy()
+  })
+
+  it('画面を開いたまま時間がたつと開催の状態が変わり、画面を閉じるとタイマーを止める', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-11-18T00:00:00.000Z'))
+    const clearSpy = vi.spyOn(window, 'clearInterval')
+    net.getEvent.mockResolvedValue({ id: 'ev-1', lifecycle_status: 'published', is_published: 1 })
+    net.listSlots.mockResolvedValue({
+      items: [{ is_active: 1, starts_at: '2026-11-18T00:01:00.000Z', ends_at: '2026-11-18T00:02:00.000Z' }],
+    })
+    const view = render(<EditEventPage />)
+    const pause = await screen.findByRole('button', { name: '一時停止する' })
+    const heading = pause.closest('[data-template-region="heading"]')!
+    expect(heading.textContent).toContain('公開中')
+
+    await act(async () => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(heading.textContent).toContain('開催中')
+
+    // タブ復帰（focus）でも現在時刻で再判定される
+    vi.setSystemTime(new Date('2026-11-18T00:02:00.000Z'))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(heading.textContent).toContain('開催終了')
+
+    clearSpy.mockClear()
+    view.unmount()
+    expect(clearSpy).toHaveBeenCalled()
+    clearSpy.mockRestore()
   })
 
   it('状態が読めなかったら、読み直しを出す', async () => {
