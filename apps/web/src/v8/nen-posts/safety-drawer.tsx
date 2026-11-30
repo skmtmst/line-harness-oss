@@ -206,7 +206,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       busy={busy} onClose={onClose} actions={actions} band={failureBand}>
       {load.kind === 'loading' ? <ListState kind="loading" loadingShape="list" /> : null}
       {load.kind === 'error' ? <ListState kind="error" title="安全確認の状態を読み込めませんでした" description="通信状態を確かめて、もう一度読み込んでください。" onRetry={() => void reload()} /> : null}
-      {load.kind === 'missing' ? <ListState kind="error" title="この写真は見つかりませんでした" description="削除されたか、別のアカウントの写真です。一覧を読み直してください。" /> : null}
+      {load.kind === 'missing' ? <ListState kind="error" title="この写真は見つかりませんでした" description="削除されたか、別のアカウントの写真です。もう一度読み直してください。" onRetry={() => void reload()} /> : null}
       {load.kind === 'forbidden' ? <DetailContent>
         <Notice tone="info">{SAFETY_PERMISSION_REASON}。判断が必要なときは、オーナーか掲載を管理する管理者に頼んでください。</Notice>
       </DetailContent> : null}

@@ -1,4 +1,5 @@
 import { ApiError, type PhotoSafetyEvent, type PhotoSafetyHistory, type PhotoSafetyScanStatus, type PhotoSafetyStatus } from '@/lib/api'
+import { isSaveConflict } from '@/components/shared/api-error-message'
 
 /** 確認中の担当が止まったと見なすまでの時間。API の隔離の条件（11分）と同じ。 */
 export const SAFETY_INTERRUPT_AFTER_MS = 11 * 60 * 1000
@@ -99,7 +100,7 @@ export function classifySafetyFailure(error: unknown): SafetyFailure {
   if (!(error instanceof ApiError)) return { kind: 'unknown' }
   if (error.status === 403) return { kind: 'forbidden' }
   if (error.status === 400) return { kind: 'invalid', message: error.message || '入力を確かめてください' }
-  if (error.status === 409) {
+  if (isSaveConflict(error)) {
     if (error.code === 'PHOTO_REUPLOAD_REQUIRED') return { kind: 'reupload' }
     if (error.code === 'PHOTO_RECHECK_FAILED') return { kind: 'checkFailed' }
     return { kind: 'conflict' }

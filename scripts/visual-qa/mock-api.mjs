@@ -5562,6 +5562,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       pagination: { total: EC_NOTIFICATION_RUNS.items.length, limit, offset },
     }
   }
+  if (pathname === '/api/nen-members/photos/safety') return { success: true, data: { items: [], limit: Number(query.get('limit') || 50), offset: Number(query.get('offset') || 0) } }
   if (pathname === '/api/nen-members/photos') return { success: true, data: NEN_PHOTOS }
   if (pathname === '/api/nen-members/photos/review-metrics') {
     return { success: true, data: NEN_PHOTO_REVIEW_METRICS }
@@ -6556,7 +6557,6 @@ const server = createServer((req, res) => {
     res.writeHead(204).end()
     return
   }
-
   /* ③-2 第2弾（繰り返し・同伴・行き先を分ける）の見本。送られた回数・間隔から返す。保存はしない。 */
   if (/^\/api\/booking\/admin\/(series|bookings\/[^/]+\/group)/.test(url.pathname)) {
     let raw = ''

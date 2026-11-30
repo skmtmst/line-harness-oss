@@ -41,6 +41,15 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+it('写真が見つからないとき、読み直して状態を再取得できる', async () => {
+  history.mockRejectedValueOnce(new ApiError(404, '見つかりません'))
+  show(true)
+  expect(await screen.findByText('この写真は見つかりませんでした')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
+  expect(await screen.findByRole('img', { name: 'ポチの写真' })).toBeTruthy()
+  expect(history).toHaveBeenCalledTimes(2)
+})
+
 describe('権限ごとのボタン', () => {
   it('判断できる人には、判断待ちの写真で［掲載してよい］［掲載しない］が押せる', async () => {
     show(true)
