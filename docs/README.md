@@ -525,6 +525,7 @@
 - [#303 の反映履歴](release-log/unreleased/303-kenta-style-available.md)
 
 - [列車1130 の反映履歴](release-log/unreleased/304-kenta-train-1130.md)
+- [開店準備ガイドのリッチメニューに店舗地図を設定](release-log/unreleased/309-masato-guide-google-maps.md) — 反映履歴、確認 2026-11-30。
 
 - [2個目以降のLINE追加で先に追加料金を確認する](release-log/unreleased/308-masato-line-addition-entry.md) — 反映履歴、確認 2026-11-30。
 - [#312 の反映履歴](release-log/unreleased/312-kenta-guide-load.md)
