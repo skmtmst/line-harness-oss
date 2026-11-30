@@ -6733,6 +6733,33 @@ CREATE TABLE photo_reward_policies (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 , publication_points INTEGER NOT NULL DEFAULT 0 CHECK (publication_points BETWEEN 0 AND 100000));
 
+CREATE TABLE photo_safety_recheck_events (
+  id TEXT PRIMARY KEY,
+  photo_id TEXT NOT NULL REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  reason TEXT,
+  interrupted_actor_id TEXT, interrupted_at TEXT,
+  revision INTEGER NOT NULL,
+  scan_id TEXT, scan_revision INTEGER,
+  original_etag TEXT, original_sha256 TEXT, review_etag TEXT, public_etag TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE photo_safety_rechecks (
+  photo_id TEXT PRIMARY KEY REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','ready','approved','rejected','reupload')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  lock_token TEXT, lock_acquired_at TEXT, lock_actor_id TEXT,
+  scan_id TEXT, scan_revision INTEGER,
+  original_key TEXT, original_etag TEXT, original_sha256 TEXT,
+  review_key TEXT, review_etag TEXT, public_key TEXT, public_etag TEXT,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE pii_reveal_logs (
   id                        TEXT PRIMARY KEY,
   impersonation_session_id  TEXT NOT NULL REFERENCES impersonation_sessions(id) ON DELETE CASCADE,
@@ -11525,6 +11552,8 @@ CREATE INDEX idx_photo_review_r2_key ON nen_photo_submissions(review_r2_key);
 
 CREATE INDEX idx_photo_reward_policies_version
   ON photo_reward_policies (version_number DESC);
+
+CREATE INDEX idx_photo_safety_events_photo ON photo_safety_recheck_events(photo_id, created_at);
 
 CREATE INDEX idx_photo_submissions_content_hash
   ON nen_photo_submissions (line_account_id, content_hash);

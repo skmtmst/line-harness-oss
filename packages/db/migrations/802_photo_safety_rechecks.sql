@@ -1,0 +1,33 @@
+-- 安全確認が未完了の既存写真は、人による判断まで公開を止める。
+CREATE TABLE photo_safety_rechecks (
+  photo_id TEXT PRIMARY KEY REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','ready','approved','rejected','reupload')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  lock_token TEXT, lock_acquired_at TEXT, lock_actor_id TEXT,
+  scan_id TEXT, scan_revision INTEGER,
+  original_key TEXT, original_etag TEXT, original_sha256 TEXT,
+  review_key TEXT, review_etag TEXT, public_key TEXT, public_etag TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE photo_safety_recheck_events (
+  id TEXT PRIMARY KEY,
+  photo_id TEXT NOT NULL REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  reason TEXT,
+  interrupted_actor_id TEXT, interrupted_at TEXT,
+  revision INTEGER NOT NULL,
+  scan_id TEXT, scan_revision INTEGER,
+  original_etag TEXT, original_sha256 TEXT, review_etag TEXT, public_etag TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_photo_safety_events_photo ON photo_safety_recheck_events(photo_id, created_at);
+INSERT INTO photo_safety_rechecks(photo_id,line_account_id,status,updated_at)
+SELECT p.id,p.line_account_id,'pending',strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM nen_photo_submissions p
+WHERE p.line_account_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo'
+     AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status='clean');
