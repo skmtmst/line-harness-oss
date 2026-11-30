@@ -144,6 +144,7 @@ export function ColumnEditDialog({ column, busy, onCancel, onSave }: {
       <Dialog
         open={column !== null}
         dirty={false}
+        contentLayout="form"
         title="コラムを編集"
         confirmLabel="保存する"
         cancelLabel="キャンセル"
