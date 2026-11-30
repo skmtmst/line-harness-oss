@@ -4,12 +4,34 @@
   受信箱の返信・配信・予約の受付など、進み具合が見ていない保存では札を変えない。
   道を足す時は setup-chip-progress.md の一覧も合わせる。
 */
+const SEGMENT = '[^/]+'
+/* アカウントの番号の位置。並び順・階層など名前の付いた道はアカウントではない。 */
+const ACCOUNT_ID = '(?!(?:order|hierarchy|summary|profile-pictures|registration-resume|connect|verify-connection)$)[^/]+'
+
+/*
+  道の一部だけが進み具合に関わる所は、判定が見ている保存の道だけを並べる。
+  - LINEアカウント：判定はアカウントの有無・稼働・保管・接続確認（Webhook）・予約ページ（LIFF）を見る。
+    フォルダの移動・並び順・階層・アカウントのタグ・友だちの取り込み・送信者は見ない。
+  - スタイル：判定は選んだスタイル・初期設定の適用・会員の登録を見る。
+    予約の担当・参加方法・面談のしかた・体験の印・休業・目標・カードの並びは見ない。
+*/
+const SETUP_PROGRESS_PATHS: readonly RegExp[] = [
+  /^\/api\/line-accounts$/,
+  /^\/api\/line-accounts\/connect$/,
+  /^\/api\/line-accounts\/verify-connection$/,
+  new RegExp(`^/api/line-accounts/${ACCOUNT_ID}$`),
+  new RegExp(`^/api/line-accounts/${ACCOUNT_ID}/(activate|deactivate|archive|restore|connection-checks)$`),
+  /^\/api\/dashboard\/style$/,
+  /^\/api\/dashboard\/style\/activate$/,
+  /^\/api\/dashboard\/style\/starter-items\/ensure$/,
+  new RegExp(`^/api/dashboard/style/starter-items/${SEGMENT}/accept-update$`),
+  new RegExp(`^/api/dashboard/style/members/${SEGMENT}$`),
+]
+
+/* 道の下の保存がどれも進み具合に関わる所は、道の頭で見る。 */
 const SETUP_PROGRESS_PATH_PREFIXES: readonly string[] = [
-  /* LINEアカウント：追加・接続確認・稼働と停止・削除・Webhook・予約ページ */
-  '/api/line-accounts',
-  /* 利用機能・業種（スタイル・初期設定の適用・会員・業種のメニュー） */
+  /* 利用機能 */
   '/api/settings/features',
-  '/api/dashboard/style',
   /* 共通の属性：タグ・友だち情報欄 */
   '/api/tags',
   '/api/tag-groups',
@@ -51,5 +73,7 @@ const SETUP_PROGRESS_PATH_PREFIXES: readonly string[] = [
 /** この保存が開店準備の進み具合に関わるか。道が分からない合図は、取りこぼさないよう関わるものとして扱う。 */
 export function affectsSetupProgress(path: string | null | undefined): boolean {
   if (!path) return true
+  /* 一覧で個別に並べた道の頭（並び順・フォルダなど）は、頭の一致では拾わない。 */
+  if (/^\/api\/(line-accounts|dashboard\/style)(\/|$)/.test(path)) return SETUP_PROGRESS_PATHS.some(pattern => pattern.test(path))
   return SETUP_PROGRESS_PATH_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }

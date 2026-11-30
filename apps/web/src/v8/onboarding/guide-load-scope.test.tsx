@@ -485,6 +485,7 @@ describe('進み具合に関わる保存の時だけ札を変える', () => {
     '/api/tags', '/api/friend-add-rules/rule-1', '/api/scenarios/scn-1/test', '/api/rich-menu-groups/group-1',
     '/api/restaurant-test/tables?storeId=s', '/api/restaurant-test/opening-hours', '/api/restaurant-test/menus/m-1',
     '/api/restaurant-test/google/connection', '/api/dashboard/style', '/api/getting-started/first-message/send',
+    '/api/line-accounts/acc-1', '/api/line-accounts/acc-1/connection-checks', '/api/dashboard/style/members/friend-1',
   ])('%s の保存のあとは前の数を出さずに確認中にし、読み直しが終わると新しい数を出す', async (path) => {
     render(<Shell />)
     await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
@@ -497,6 +498,8 @@ describe('進み具合に関わる保存の時だけ札を変える', () => {
 
   it.each([
     '/api/chats/friend-1/messages', '/api/chats/read-all', '/api/broadcasts', '/api/restaurant-test/reservations/r-1', '/api/booking/admin/bookings/b-1',
+    '/api/dashboard/style/restaurant-reservations/r-1', '/api/dashboard/style/event-bookings/eb-1', '/api/dashboard/style/bookings/b-1',
+    '/api/line-accounts/acc-1/folder', '/api/line-accounts/order', '/api/line-accounts/hierarchy', '/api/line-accounts/acc-1/tags',
   ])('%s の保存（進み具合が見ていない）では札も控えも変えず、読み直さない', async (path) => {
     render(<Shell />)
     await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
