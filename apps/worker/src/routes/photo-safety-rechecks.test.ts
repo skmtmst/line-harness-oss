@@ -27,6 +27,50 @@ async function setup(role='owner', permissions:string[] = []) {
  return {d,app,post,env,change:()=>{version='v2';}, fail:()=>{fail=true;}};
 }
 describe('photo safety',()=>{
+ it('lists recovery and missing records in priority order without storage data',async()=>{
+  const t=await setup('admin');
+  t.d.raw.exec(`INSERT INTO line_accounts (id,channel_id,name,channel_access_token,channel_secret) VALUES ('b','b','b','x','x');
+   UPDATE photo_safety_rechecks SET status='ready',lock_token='secret-lock',lock_actor_id='u',lock_acquired_at='2026' WHERE photo_id='x';
+   INSERT INTO nen_photo_submissions(id,friend_id,pet_id,line_account_id,r2_key,image_url,content_type,created_at,updated_at) VALUES ('missing','f','p','a','secret-key','https://secret.example/image','image/png','2025','2025'),('clean','f','p','a','secret-key2','https://secret.example/image2','image/png','2024','2024'),('other-account','f','p','b','secret-key3','https://secret.example/image3','image/png','2027','2027');
+   INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('clean-scan','a','photo','clean','p.png','image/png',1,'clean');`);
+  const res=await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=2');
+  expect(res.status).toBe(200);
+  const body=await res.json() as {data:{items:Array<{id:string;status:string;revision:number;checking:boolean;checkingBy:string|null}>;limit:number;offset:number}};
+  expect(body.data.items).toMatchObject([{id:'x',status:'ready',revision:1,checking:true,checkingBy:'u'},{id:'missing',status:'missing',revision:0,checking:false}]);
+  expect(body.data).toMatchObject({limit:2,offset:0});
+  expect(JSON.stringify(body)).not.toMatch(/secret|r2_key|image_url|https:/);
+  const next=await (await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=1&offset=1')).json() as {data:{items:Array<{id:string}>}};
+  expect(next.data.items.map(x=>x.id)).toEqual(['missing']);
+  expect((await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=no')).status).toBe(400);
+  t.d.raw.close();
+ });
+ it('denies safety listing to staff and other accounts',async()=>{
+  const staff=await setup('staff',['photo.publication.manage']);
+  expect((await staff.app.request('/api/nen-members/photos/safety?accountId=a')).status).toBe(403);
+  staff.d.raw.close();
+  const admin=await setup('admin');
+  expect((await admin.app.request('/api/nen-members/photos/safety?accountId=other')).status).toBe(403);
+  admin.d.raw.close();
+ });
+ it('includes mixed, pending and blocked scans while excluding a single clean scan',async()=>{
+  const t=await setup();
+  t.d.raw.exec(`DELETE FROM photo_safety_rechecks WHERE photo_id='x';
+   INSERT INTO nen_photo_submissions(id,friend_id,pet_id,line_account_id,r2_key,image_url,content_type,created_at,updated_at) VALUES ('one-clean','f','p','a','p1','u1','image/png','2026','2026'),('pending-only','f','p','a','p2','u2','image/png','2026','2026'),('blocked-only','f','p','a','p3','u3','image/png','2026','2026');
+   INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('s1','a','photo','x','a.png','image/png',1,'clean'),('s2','a','photo','x','b.png','image/png',1,'pending'),('s3','a','photo','one-clean','c.png','image/png',1,'clean'),('s4','a','photo','pending-only','d.png','image/png',1,'pending'),('s5','a','photo','blocked-only','e.png','image/png',1,'quarantined');`);
+  const body=await (await t.app.request('/api/nen-members/photos/safety?accountId=a')).json() as {data:{items:Array<{id:string;status:string;scanCounts:{total:number;pending:number;blocked:number}}>}};
+  expect(body.data.items.map(item=>item.id).sort()).toEqual(['blocked-only','pending-only','x']);
+  expect(body.data.items.find(item=>item.id==='x')).toMatchObject({status:'missing',scanCounts:{total:2,pending:1}});
+  expect(body.data.items.find(item=>item.id==='blocked-only')).toMatchObject({scanStatus:'quarantined',scanCounts:{blocked:1}});
+  t.d.raw.close();
+ });
+ it('does not expose a pet name if the photo and pet have different owners',async()=>{
+  const t=await setup();
+  insertFriend(t.d.raw,'f2',{line_account_id:'a'});
+  t.d.raw.exec("INSERT INTO nen_pet_profiles(id,friend_id,name,animal_type,created_at,updated_at) VALUES('p2','f2','other-pet','dog','2026','2026'); UPDATE nen_photo_submissions SET pet_id='p2' WHERE id='x'");
+  const body=await (await t.app.request('/api/nen-members/photos/safety?accountId=a')).json() as {data:{items:Array<{petName:string|null}>}};
+  expect(body.data.items[0].petName).toBeNull();
+  t.d.raw.close();
+ });
  it('keeps rechecked photos blocked until a human decides; changed version is blocked',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);

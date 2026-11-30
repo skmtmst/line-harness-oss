@@ -1117,6 +1117,7 @@ const BASELINE_DOCUMENTED = new Set<string>([
   'POST /api/nen-members/photos/{id}/point-reconcile',
   'POST /api/nen-members/photos/{id}/point-retry',
   'GET /api/nen-members/photos/{id}/safety/history',
+  'GET /api/nen-members/photos/safety',
   'POST /api/nen-members/photos/{id}/safety/decision',
   'POST /api/nen-members/photos/{id}/safety/interrupt',
   'POST /api/nen-members/photos/{id}/safety/recheck',
