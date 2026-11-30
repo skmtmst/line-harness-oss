@@ -514,13 +514,14 @@ export function ScenarioDetailBody({
                       }
                     }
                     if (shownStep.question) {
-                      const q = shownStep.question as { text?: string; choices?: { label?: string }[] }
+                      const q = shownStep.question as { intro?: string; text?: string; choices?: { label?: string }[] }
                       return (
                         <div className={styles.talkBubble}>
+                          {q.intro?.trim() ? <p>{fillPreviewSample(q.intro).text}</p> : null}
                           {fillPreviewSample(q.text ?? shownStep.messageContent).text}
                           {(q.choices ?? []).map((choice, i) => (
                             <span key={i} className={styles.talkChoice}>
-                              {choice.label ?? `選択肢${i + 1}`}
+                              {choice.label ? fillPreviewSample(choice.label).text : `選択肢${i + 1}`}
                             </span>
                           ))}
                         </div>

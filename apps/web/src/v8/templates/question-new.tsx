@@ -1,7 +1,8 @@
 'use client'
 import { requiredInputReason } from '@/lib/required-input-reason'
 
-import { displayText, isEditableQuestion, choiceActionText, choiceActionIcon } from './question-choice-summary'
+import { isEditableQuestion, choiceActionText, choiceActionIcon } from './question-choice-summary'
+import { fillPreviewSample, PREVIEW_SAMPLE } from '@/components/shared/preview-sample'
 export { choiceActionText } from './question-choice-summary'
 import TapActionSummary from '@/components/shared/tap-action-summary'
 
@@ -316,12 +317,12 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   const busy = saving || publishing || Boolean(host?.busy)
   const previewAccountName = host ? host.accountName : accounts.find((account) => account.id === (id ? templateAccountId : selectedAccountId))?.name
   const phone = (
-    <LinePreview title={null} note="質問の見え方（見本 141さんの場合）" accountName={previewAccountName ?? undefined}>
+    <LinePreview title={null} note={`質問の見え方（${PREVIEW_SAMPLE.name}さんの場合）`} accountName={previewAccountName ?? undefined}>
       <div className={styles.bubble}>
-        {question.intro?.trim() ? <p className={styles.bubbleIntro}>{displayText(question.intro)}</p> : null}
-        <p className={styles.bubbleText}>{displayText(question.text) || '質問文を入力すると、ここに出ます。'}</p>
+        {question.intro?.trim() ? <p className={styles.bubbleIntro}>{fillPreviewSample(question.intro).text}</p> : null}
+        <p className={styles.bubbleText}>{question.text ? fillPreviewSample(question.text).text : '質問文を入力すると、ここに出ます。'}</p>
         {question.choices.map((choice, index) => (
-          <p key={choice.key ?? index} className={styles.bubbleChoice}>{choice.label || `選択肢${index + 1}`}</p>
+          <p key={choice.key ?? index} className={styles.bubbleChoice}>{choice.label ? fillPreviewSample(choice.label).text : `選択肢${index + 1}`}</p>
         ))}
       </div>
     </LinePreview>
