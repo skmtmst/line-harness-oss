@@ -366,8 +366,8 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
         confirmationToken: preview.data.confirmationToken,
       });
       expect(deleteStatus).toBe(200);
-      expect(deliverRes.status).toBe(409);
-      expect(await deliverRes.json()).toMatchObject({ success: false, code: 'COLUMN_CONFIRMATION_CHANGED' });
+      expect(deliverRes.status).toBe(404);
+      expect(await deliverRes.json()).toMatchObject({ success: false, code: 'column_not_found' });
       expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_delivery_jobs`).get()).toEqual({ n: 0 });
       expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
     } finally {

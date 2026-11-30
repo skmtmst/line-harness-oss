@@ -50,7 +50,7 @@ export class NenColumnConfirmationConflict extends Error {
 export async function enqueueConfirmedNenColumn(db: D1Database, accountId: string, columnId: string, scheduledAt: string, expected: { recipientCount: number; confirmationToken: string }) {
   let snapshot: Awaited<ReturnType<typeof nenColumnConfirmation>>;
   try { snapshot = await nenColumnConfirmation(db, accountId, columnId); }
-  catch (error) { if (error instanceof NenColumnOperationError && (error.status === 404 || error.status === 409)) throw new NenColumnConfirmationConflict(null); throw error; }
+  catch (error) { if (error instanceof NenColumnOperationError && error.status === 409) throw new NenColumnConfirmationConflict(null); throw error; }
   if (snapshot.campaign.is_enabled !== 1 || snapshot.recipientCount !== expected.recipientCount || snapshot.confirmationToken !== expected.confirmationToken) throw new NenColumnConfirmationConflict(snapshot);
   const rows = snapshot.recipients.map((recipient) => ({ ...recipient, jobId: crypto.randomUUID() }));
   const article = JSON.stringify(snapshot.column);
@@ -89,7 +89,7 @@ export async function enqueueConfirmedNenColumn(db: D1Database, accountId: strin
   } catch (error) {
     let current: Awaited<ReturnType<typeof nenColumnConfirmation>>;
     try { current = await nenColumnConfirmation(db, accountId, columnId); }
-    catch (readError) { if (readError instanceof NenColumnOperationError && (readError.status === 404 || readError.status === 409)) throw new NenColumnConfirmationConflict(null); throw readError; }
+    catch (readError) { if (readError instanceof NenColumnOperationError && readError.status === 409) throw new NenColumnConfirmationConflict(null); throw readError; }
     if (current.recipientCount !== snapshot.recipientCount || current.confirmationToken !== snapshot.confirmationToken) throw new NenColumnConfirmationConflict(current);
     throw error;
   }

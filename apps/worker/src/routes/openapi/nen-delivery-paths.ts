@@ -144,7 +144,7 @@ export const nenDeliveryPaths = {
         accountId: { type: 'string' }, scheduledAt: { type: 'string', format: 'date-time' },
         recipientCount: { type: 'integer', minimum: 0 }, confirmationToken: { type: 'string', pattern: '^[a-f0-9]{64}$' },
       } } } } },
-      responses: { '200': { description: '予約した人数' }, '400': { description: '入力が不正' }, '403': { description: '配信権限なし' }, '409': { description: '確認後に内容または対象が変化' } },
+      responses: { '200': { description: '予約した人数' }, '400': { description: '入力が不正' }, '403': { description: '配信権限なし' }, '404': { description: '対象コラムが見つからない' }, '409': { description: '確認後に内容または対象が変化' } },
     },
   },
   '/api/nen-campaigns/columns/import': {
