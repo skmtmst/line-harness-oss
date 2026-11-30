@@ -169,6 +169,7 @@ describe('宛先のタブ', () => {
     expect(result('待機中', '送信中')).toBeTruthy()
     expect(result('一時失敗', '一時的な失敗')).toBeTruthy()
     expect(result('恒久失敗', '届けられなかった')).toBeTruthy()
+    expect(screen.getByText('確認が必要 1')).toBeTruthy()
   })
 
   it('受付件数0を保ち、旧集約の欠測は0人にせず、全員配信は宛先一覧を作らない', async () => {

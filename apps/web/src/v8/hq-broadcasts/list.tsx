@@ -41,7 +41,7 @@ import { RowActions } from '@/components/shared/row-actions';
 import { usePageTitle } from '@/components/shell/page-chrome';
 import { formatNumber } from '@/lib/format';
 import { hqBroadcastsApi } from '@/lib/hq-broadcasts-api';
-import { failedCount, runBadge, sendTotals } from './model';
+import { failedCount, runBadge, sendTotals, unknownCount } from './model';
 import styles from '../broadcasts/list.module.css'
 import { emptyValue } from '@/components/shared/empty-value';
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
@@ -71,7 +71,7 @@ function statusKeyOf(run: HqBroadcastRun): Exclude<StatusKey, 'all'> | null {
   if (label === '下書き') return 'draft'
   if (label === '予約中' || label === '送っています') return 'scheduled'
   if (label === '送信済み' || label === '一部失敗') return 'sent'
-  if (label === '失敗あり') return 'error'
+  if (label === '失敗あり' || label === '確認が必要') return 'error'
   return null
 }
 
@@ -414,6 +414,7 @@ export default function HqBroadcastList() {
             const href = `/hq/broadcasts/detail?id=${encodeURIComponent(run.id)}`
             const stores = run.status === 'prepared' ? `${formatNumber(totals.sendStores)} アカウント（外す ${formatNumber(totals.skipStores)}）` : `${formatNumber(live.length)} アカウント`
             const reached = live.reduce((sum, t) => sum + t.successCount, 0)
+            const unknownStores = live.filter((t) => t.status === 'needs_confirmation' || unknownCount(t) > 0).length
             const failed = live.filter((t) => t.status === 'failed' || failedCount(t) > 0).length
             const sent = statusKeyOf(run) === 'sent' || statusKeyOf(run) === 'error'
             return (
@@ -439,7 +440,14 @@ export default function HqBroadcastList() {
                   {sent ? (
                     <>
                       <span className={styles.resultMain}>{`${formatNumber(reached)} 人に届いた`}</span>
-                      {failed > 0 ? <span className={styles.cellSub}>{`失敗したアカウント ${formatNumber(failed)}`}</span> : rateLine(live, reached) ? <span className={styles.cellSub}>{rateLine(live, reached)}</span> : null}
+                      {unknownStores > 0 || failed > 0 ? (
+                        <span className={styles.cellSub}>
+                          {[
+                            unknownStores > 0 ? `確認が必要なアカウント ${formatNumber(unknownStores)}` : '',
+                            failed > 0 ? `失敗したアカウント ${formatNumber(failed)}` : '',
+                          ].filter(Boolean).join('・')}
+                        </span>
+                      ) : rateLine(live, reached) ? <span className={styles.cellSub}>{rateLine(live, reached)}</span> : null}
                     </>
                   ) : <span className={styles.cellMain}>{emptyValue('unknown')}</span>}
                 </Td>}

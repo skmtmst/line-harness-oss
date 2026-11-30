@@ -311,10 +311,10 @@ it('重複除外で送信後の記録に失敗した宛先を送達不明にし�
   expect(deriveBroadcastDisplayStatus({
     status:'sent', approvalStatus:'none', scheduledAt:null, stopped:false,
     sent:counts.sent, failed:counts.failed, unknown:counts.unknown, ledgerRows:1,
-  })).toBe('failed');
+  })).toBe('needs_confirmation');
 });
 
-it('重複除外で送達不明の記録自体も書けないときは完了にせず、次の回収で送達不明・一部失敗にする', async () => {
+it('重複除外で送達不明の記録自体も書けないときは完了にせず、次の回収で送達不明・確認が必要にする', async () => {
   const f = createTestD1(); opened.push(f);
   f.raw.exec(`INSERT INTO line_accounts(id,name,channel_id,channel_access_token,channel_secret)
     VALUES('a','店A','ca','fake','fake'),('b','店B','cb','fake','fake');
@@ -354,7 +354,7 @@ it('重複除外で送達不明の記録自体も書けないときは完了に�
   expect(f.raw.prepare("SELECT status FROM broadcasts WHERE id='bcast'").get()).toEqual({status:'sending'});
   f.raw.exec("UPDATE broadcasts SET batch_offset=0 WHERE id='bcast'");
 
-  // 次の定期実行で回収され、再送はせず unknown（確かめ中）と一部失敗で終わる。
+  // 次の定期実行で回収され、再送はせず unknown（確かめ中）と確認が必要で終わる。
   await processQueuedBroadcasts(f.db, client);
   expect(sends).toEqual(['Ufirst', 'Usecond']);
   expect(f.raw.prepare("SELECT status,success_count FROM broadcasts WHERE id='bcast'").get())
@@ -366,7 +366,7 @@ it('重複除外で送達不明の記録自体も書けないときは完了に�
   expect(deriveBroadcastDisplayStatus({
     status:'sent', approvalStatus:'none', scheduledAt:null, stopped:false,
     sent:counts.sent, failed:counts.failed, unknown:counts.unknown, ledgerRows:2,
-  })).toBe('partial_failed');
+  })).toBe('needs_confirmation');
 });
 
 it('複数アカウント配信で台帳より前の既送分がある状態で途中停止しても成功数が減らない', async () => {

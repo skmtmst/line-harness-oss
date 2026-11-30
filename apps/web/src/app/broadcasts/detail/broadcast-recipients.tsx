@@ -221,6 +221,7 @@ export default function BroadcastRecipients({
     <section aria-label="宛先" className="bg-canvas rounded-card content-card space-y-4 border p-5">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone="success">{`${terms.W07}：${formatNumber(summary.sent)}人`}</StatusBadge>
+        {summary.unknown > 0 ? <StatusBadge tone="warning">{`確認が必要 ${formatNumber(summary.unknown)}`}</StatusBadge> : null}
         <StatusBadge tone="danger">{`失敗 ${formatNumber(summary.failedTemporary + summary.failedPermanent)}`}</StatusBadge>
         <StatusBadge tone="neutral">{`送る前 ${formatNumber(pending ?? 0)}`}</StatusBadge>
         <HelpTip label="宛先の数の説明">
