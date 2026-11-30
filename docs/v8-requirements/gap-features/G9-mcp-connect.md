@@ -62,12 +62,17 @@
 2. **承認期限と予定時刻**：依頼から24時間を当初は固定し、期限ちょうど以降の承認は拒否する。未承認のまま予約時刻を過ぎたものは**自動で送らず**、予約し直して再依頼する。予約時刻を過ぎた依頼は承認できない状態（`expired`）とし、24時間内でも承認済みにしない。承認済みの予約が承認期限後の時刻に届くこと自体は妨げない。
 3. **宛先の固定**：承認時に本文・版・店舗・対象条件・送信予定と宛先集合を固定する。送信直前は同意取消・ブロック・所属変更などで除くことだけ許す。増えた宛先を後から足さず、本文や対象を変える場合は再承認する。件数だけが同じでも別の人に入れ替わってはならない。
 4. **接続停止**：AI 接続が停止・期限切れになった後の未送信分は止める。送信途中は新しい送信を始めず、送信済み・結果不明の分は取り消したと表示しない。再開は状態と権限を確認し、再依頼・再承認する。
-5. **お知らせ（予約時刻経過で止めたときの知らせ方を含む）**：
+5. **お知らせ（予約時刻経過で止めたときの知らせ方・承認者限定の保存と取得設計）**：
    - 承認期限（依頼から24時間）の2時間前と期限切れに、それぞれ承認できる人へ管理画面で1回ずつ知らせる。
-   - **予約時刻を過ぎて止めたときの知らせ方（確定案）**：定期処理（cron）の期限切れ走査が条件付き更新で未承認の予約を停止（`expired`）へ確定した時点で、**管理画面の通知センター（`notifications`、`channel='dashboard'`、`category='update'`、`eventType='broadcast.approval.expired'` 等）へ 1 回だけ記録する**ことを正本とする。通知には「承認されないまま予約時刻を過ぎたため送らずに停止したこと」と「送るには日時を決め直して再依頼が必要なこと」を明記し、停止確定後に古い予告（2時間前予告など）は出さない。
-   - Push 通知（Web Push）は補助経路とし、本人の通知設定（`operator_push_preferences`）と有効な購読（`operator_push_subscriptions`・`revoked_at IS NULL`）がある場合のみ、静かな時間（既定 22:00〜08:00 JST）と対象店舗の権限再確認を守って送る。画面内の通知を正本とし、Push の端末到達を保証したと見せない。
-   - 承認できる人が0人なら送信を止め、同じ管理画面の通知センターへ1回知らせて管理者が対応できる状態にする。承認済み・取消済みへの古い予告や、定期処理の重複による通知増加は起こさない。
-   - **根拠ファイル**：`apps/worker/src/features/broadcasts/broadcast-approval.ts`（`expireOverdueBroadcastApprovals`・`sweepBroadcastApprovalExpiry`・`notifyBroadcastApproval` が条件付き `UPDATE` 後に `dashboard` 通知を1回作成）、`packages/db/src/notifications.ts`（`createNotification`・`getNotificationCenter`）、`apps/worker/src/services/operator-push.ts`（`deliverOperatorPush`・`sweepOperatorPush` の購読・静かな時間・権限再確認と通知センター正本方針）、`docs/v6-requirements/v6-06-broadcast-requirements-draft.md`（§13-1・§13-3）、`docs/v8-requirements/behavior/06-broadcast.md`（BC-12・決定 B-337 Q-16）。
+   - **予約時刻を過ぎて止めたときの知らせ方（確定案）**：定期処理（cron）の期限切れ走査が条件付き更新で未承認の予約を停止（`expired`）へ確定した時点で、承認できる人（対象店舗で有効な `owner` / `admin`・`access_level='full'`）だけへ管理画面の通知センターに **1 回だけ**記録することを正本とする。通知には「承認されないまま予約時刻を過ぎたため送らずに停止したこと」と「送るには日時を決め直して再依頼が必要なこと」を明記し、停止確定後に古い予告（2時間前予告など）は出さない。
+   - **承認できる人だけに届けるための保存と取得の設計（設計のみ・実装と migration は未承認）**：
+     - **現行の制約**：現行の `notifications` は `line_account_id` 単位の店舗共有テーブルであり、`staff_notification_reads` は担当者ごとの既読日時（`read_at`）だけを管理している。そのため、`getNotificationCenter`・`getNotificationCenterCounts`・`markNotificationRead`・`markAllNotificationsRead`・`getNotifications` をこのまま使うと、同じ店舗を閲覧できる一般スタッフや閲覧のみ担当者にも承認通知が見えてしまう。
+     - **保存方式**：承認関連通知（2時間前予告・承認期限切れ・予約時刻経過停止・承認可能者0人）は店舗全体共有のまま保存せず、**宛先の担当者または「承認できる人だけ」を表す宛先条件を持たせて保存する**。基本案は `notifications` に宛先区分列（例：`audience_scope`＝既存は `account_all`、本機能は `mcp_broadcast_approvers`。個別宛先が要る場合は `recipient_staff_id` も併用）を追加する方式、代替案は承認通知の専用テーブル（＋専用既読テーブル）を分離する方式とする。いずれの方式でも、宛先条件を見ない既存の取得経路へ承認通知が混ざらないフェイルクローズ構造にする。
+     - **取得・件数・既読時のサーバー権限確認**：通知一覧（`GET /api/notifications/center`・`GET /api/notifications`）、件数・未読数（`getNotificationCenterCounts`）、既読操作（`POST /api/notifications/center/read-all`・`POST /api/notifications/center/:id/read`）のすべてで、サーバーが**取得時点の現在権限**として「対象店舗で承認できる人か（`is_active = 1`・`role IN ('owner', 'admin')`・`access_level = 'full'`・対象店舗へのアクセス権あり・閲覧のみ／代理ログインでない）」を確かめてから返す。降格・担当店舗の解除・閲覧のみ化・無効化など**権限が変わったあとは、過去の通知も含めて即座に見えなくする**。
+     - **ほかの担当者からの完全除外**：承認できる人以外の担当者（一般スタッフ・個別権限スタッフ・閲覧のみ・別店舗の権限者・権限剥奪後）の**一覧・件数（全件／更新／未読）・既読操作**には一切出さない。非権限者が個別既読口へ承認通知 ID を直接指定した場合も存在を漏らさず 404 で拒否し、`staff_notification_reads` へ書き込まない。
+     - **Web Push の限定**：Push 通知は補助経路とし、`operator-push.ts` の `/chats` 向け権限判定を流用しない。登録時・送信直前・静かな時間（既定 22:00〜08:00 JST）解除後のまとめ送信・再試行のすべてで、対象者が「いま対象店舗で承認できる人（有効な `owner` / `admin`・`access_level='full'`・対象店舗アクセス可）」かつ本人の通知設定（`operator_push_preferences`）と有効購読（`operator_push_subscriptions`・`revoked_at IS NULL`）を持つことをサーバーで再確認する。権限が外れた保留分は送らず打ち切り、ほかの担当者へは一切送らない。画面内の通知を正本とし、Push の端末到達を保証したと見せない。
+     - **承認できる人が0人のとき**：送信を止め、一般スタッフや閲覧のみ担当者には見せずに、承認者限定の通知（管理者が復帰・追加された際に確認できる状態、または統括のオーナー／管理者向け）として1回記録する。承認済み・取消済みへの古い予告や、定期処理の重複による通知増加は起こさない。
+   - **根拠ファイル**：`packages/db/schema.sql`（`notifications`・`staff_notification_reads`）、`packages/db/src/notifications.ts`（`createNotification`・`getNotifications`・`getNotificationCenter`・`getNotificationCenterCounts`・`markNotificationRead`・`markAllNotificationsRead`）、`apps/worker/src/routes/notification-center.ts`（`/api/notifications/center`・`/read-all`・`/:id/read`）、`apps/worker/src/routes/notifications.ts`（`GET /api/notifications`）、`apps/worker/src/features/broadcasts/broadcast-approval.ts`（`expireOverdueBroadcastApprovals`・`sweepBroadcastApprovalExpiry`・`notifyBroadcastApproval`）、`apps/worker/src/services/operator-push.ts`（`deliverOperatorPush`・`sweepOperatorPush`・`retryOperatorPush`）、`apps/worker/src/services/mcp-broadcast-request.ts`（承認者の `owner`/`admin`・`access_level='full'`・店舗アクセス判定）、`docs/v6-requirements/v6-06-broadcast-requirements-draft.md`（§13-1・§13-3）、`docs/v8-requirements/behavior/06-broadcast.md`（BC-12・決定 B-337 Q-16）。
 6. **二重送信と結果不明（判断者の確定）**：
    - 承認と送信予定は一体で確定し、同じ依頼・同じ宛先の重複送信を防ぐ。**送信した可能性がある結果不明分（台帳 `state='unknown'`）は自動で送り直さない（自動再送禁止）。**
    - **結果が分からないものの判断者（確定案）**：承認できる人と同じ、**対象店舗に操作権限のある有効なオーナー・管理者（`owner` / `admin`・`access_level='full'`）**に限定する（個別権限のスタッフ・閲覧のみ・代理ログイン・別店舗の権限者は不可）。判断者は送信台帳の証拠（宛先ごとの状態・`dispatched_at`・`error_code`・`line_request_id`）と LINE 側の状況を目視で照合し、必要なら対象者を絞った新規配信または手動対応として別途判断する（再送・送信操作には既存の step-up 本人確認 `broadcast.send` と不可逆確認を通す）。
@@ -124,6 +129,7 @@
 
 - **承認後送信の設計案・未実装**：現在の `725_broadcast_execution_contexts.sql` は実行モードを simulation に限定し、実送信の台帳への記録もトリガーで止めている。未採番の migration 草案では既存の模擬データと既定値を保ち、承認済みの対象配信だけを例外とする。制約やトリガーを単に外して、模擬配信や通常の未承認配信まで送れるようにしない。新旧 Worker・DB の組み合わせと失敗からの復旧を確認してから採番・適用を別途判断する。
 - 依頼ごとの ID・本文と対象の版・宛先集合・期限・承認者・実行環境を結び付け、承認・取消・期限切れは条件付きで確定する。承認と送信予定、期限切れと通知予定はそれぞれ一体で記録し、再実行・定期処理の並走で二重送信や通知の欠落を起こさない。即時・予約・再開・再送のすべての送信口で権限と停止を再確認する。
+- **承認者限定通知の保存と取得（設計案・実装と migration は未承認）**：現行の `notifications` は `line_account_id` 単位で全閲覧担当者へ返され、`staff_notification_reads` は既読管理のみのため、`notifications` へ宛先条件列（`audience_scope`・必要に応じ `recipient_staff_id`）を追加するか承認通知の専用テーブルを分離する。`GET /api/notifications/center`・`POST /api/notifications/center/read-all`・`POST /api/notifications/center/:id/read`・`GET /api/notifications` と Web Push 送信口のすべてで、取得・送信時点に「対象店舗の有効な `owner` / `admin`（`access_level='full'`）」であることをサーバー側で検証し、非権限者・権限変更後の元管理者には一覧・件数・既読・Push のいずれにも出さない。
 - 表（マイグレーション・小）：
   - `mcp_connections`：`id`・`organization_id`・`name`・`level`（read/draft/send_request）・`account_ids_json`・`key_hash`・`key_prefix`・`previous_key_hash`・`previous_key_expires_at`・`expires_at`・`status`（active/stopped/expired）・`created_by`・`stopped_by`・`last_used_at`。
   - `mcp_call_logs`：`id`・`connection_id`・`tool`・`account_id`・`result`（ok/refused/error/rate_limited）・`refused_reason`・`target_type`・`target_id`・`summary`（個人情報なし）・`at`。
@@ -145,10 +151,11 @@
 | MCP-07 | 読む＋下書き＋送る依頼・対象 300 人 | 1 `request_broadcast_send` | 承認待ちに入る（1,000 人未満でも）。管理画面に「AI の接続からの依頼」。承認されるまで送らない | すぐ送る | Worker（approvals） |
 | MCP-08 | MCP-07 | 1 人が承認 | 送る。記録に承認者と AI の依頼の両方 | — | Worker |
 | MCP-G2-01 | 対象店舗のオーナー・管理者（owner/admin）・AI の下書き | 1 本人確認して承認 | 固定した版と宛先だけが送信待ちに進む。作成者本人も権限があれば可 | AI や別店舗・スタッフが承認 | Worker・画面 |
-| MCP-G2-02 | 未承認の予約と24時間期限 | 1 予約時刻または承認期限を過ぎる | 送らず停止（予約時刻経過は再依頼）。管理画面の通知センターへ1回だけ通知（Push は設定者のみ） | 時刻経過後の自動送信・通知の重複 | Worker・固定時計 |
+| MCP-G2-02 | 未承認の予約と24時間期限 | 1 予約時刻または承認期限を過ぎる | 送らず停止（予約時刻経過は再依頼）。承認者限定の宛先条件付きで管理画面通知へ1回だけ記録し、対象店舗の有効なオーナー・管理者だけに返す（Push は設定者のみ） | 時刻経過後の自動送信・通知の重複・一般スタッフや閲覧のみへの露出 | Worker・固定時計 |
 | MCP-G2-03 | 承認後に宛先・接続が変化 | 1 同意取消または接続停止 | 固定宛先から除外だけを許し、接続停止・期限切れなら未送信分を止める | 新しい相手の追加・停止後の送信 | Worker・台帳 |
 | MCP-G2-04 | 検証環境・送信結果不明 | 1 承認して送信 2 結果を照合 | 登録済みのテスト送信先（test_recipients）だけへ送り、不明分は自動再送せず対象店舗のオーナー・管理者が台帳で判断 | 通常の相手への送信・不明分の自動再送・スタッフによる判断 | Worker・検証環境 |
-| MCP-G2-05 | 承認できる人が0人 | 1 送信を依頼 | 送信せず、管理画面通知で管理者が対応できる状態を示す | 承認なしで送信 | Worker・画面 |
+| MCP-G2-05 | 承認できる人が0人 | 1 送信を依頼 | 送信せず、非権限者へ露出させずに管理者が対応できる状態を示す | 承認なしで送信・一般スタッフや閲覧のみへ通知露出 | Worker・画面 |
+| MCP-G2-06 | 同じ店舗の一般スタッフ・閲覧のみ・権限変更後の元管理者 | 1 通知一覧・件数・既読 API を呼ぶ／Push 送信を迎える | 承認通知が一覧・件数・未読数に出ず、個別既読は 404 で書込不可、Web Push も送らない（権限剥奪後は過去通知も非表示） | 同じ店舗という理由で一覧・件数・既読・Push に出る | Worker（notification-center・notifications・operator-push） |
 | MCP-09 | 渋谷店だけの接続 | 1 池袋店の数を読む | 断る・記録 | 読める | Worker（account scope） |
 | MCP-10 | 1 分に 61 回 | 1 呼ぶ | 61 回目は 429・記録「回数の上限」 | 通る | Worker（rate limit） |
 | MCP-11 | 接続を止める | 1「…」→［止める］→確かめ | すぐ使えなくなる（次の呼び出しは 401）。記録に止めた人 | 止めても動く | Worker |
