@@ -35,12 +35,17 @@ export const COMMON_VAR_USAGE_QUERIES: Array<{
     // 共通情報を直してももう変わらないので、予約中とは別の状態名で返す。
     // snapshot がまだ無い sending（開始直後の短い隙間・失敗からの再開待ち）は
     // 再開時にいまの値を読むため、変わる側に残す。
+    // 予約したときに版を固定した予約中の配信は、件数では予約中に数え、
+    // 値の変更が届かない印（is_reservation_fixed）だけを足す。
     sql: `SELECT 'broadcasts' AS source_table, b.id AS source_id, NULL AS source_parent_id, b.title AS source_name,
                  CASE WHEN b.status = 'sending' AND b.common_var_snapshot IS NOT NULL
                       THEN 'sending_fixed' ELSE b.status END AS source_status,
                  CASE WHEN instr(coalesce(b.message_content, ''), ?) > 0
                       THEN b.message_content ELSE coalesce(b.message_bubbles_json, '') END AS source_content,
-                 CASE WHEN b.status = 'sent' THEN 1 ELSE 0 END AS is_historical
+                 CASE WHEN b.status = 'sent' THEN 1 ELSE 0 END AS is_historical,
+                 CASE WHEN b.status = 'scheduled' AND json_valid(b.common_var_snapshot)
+                       AND json_extract(b.common_var_snapshot, '$.fixedAt') = 'reservation'
+                      THEN 1 ELSE 0 END AS is_reservation_fixed
             FROM broadcasts b
            WHERE (b.line_account_id = ? OR EXISTS (
                    SELECT 1 FROM json_each(coalesce(b.account_ids, '[]')) WHERE value = ?
