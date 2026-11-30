@@ -1428,18 +1428,18 @@ async function processQueuedBroadcastBatches(
              VALUES (?, ?, 'outgoing', ?, ?, ?, NULL, 'broadcast', ?, ?)`,
           ).bind(crypto.randomUUID(), friend.id, part.messageType, part.messageContent, broadcast.id, queuedBroadcastAccount, now),
         )),
-        // 送達の記録と台帳の決着を**同じ batch** に載せる。分けて流すと、
-        // 記録だけ残って台帳が押さえたままの窓ができ、その相手が
-        // 「届いたのに送達不明」になる。
+        // 送達の記録・台帳の決着・成功数の数え直しを**同じ batch** に載せる。
+        // 分けて流すと、送達確定の直後に古い Worker が止まったときに台帳だけ
+        // sent で success_count が少ないまま残る。
         ...settleSent(),
+        syncLedgerSuccessCountStmt(),
       ];
       await db.batch(stmts);
     } catch (logErr) {
       logger.error("services_broadcast_failed");
-      // 記録に失敗しても、外の口は受け取っている。台帳だけは必ず閉じる。
-      // 閉じ損ねると次の試行がこの相手を送り直して2通目が出る。
+      // 記録に失敗しても、外の口は受け取っている。台帳の確定と成功数の同期だけは必ず同じ batch で閉じる。
       try {
-        await db.batch(settleSent());
+        await db.batch([...settleSent(), syncLedgerSuccessCountStmt()]);
       } catch (settleErr) {
         logger.error("services_broadcast_failed");
       }
@@ -1454,11 +1454,11 @@ async function processQueuedBroadcastBatches(
     }
 
     currentOffset += batch.length;
-    // 処理中に別実行が取得しないよう、成功数を更新しても batch_offset=-1 のロックは保つ。
-    const progressUpdate=await db.prepare(
-      `UPDATE broadcasts SET success_count = (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent') WHERE id = ? AND lock_version = ? AND batch_offset = -1`,
-    ).bind(broadcast.id, broadcast.id,lockVersion).run();
-    if(!progressUpdate.meta.changes){await releaseStopped(progressBase+currentOffset);await syncLedgerSuccessCountStmt().run();return;}
+    // 処理中に別実行が取得しないよう、ロックが残っているかだけを確認する（成功数は上の batch で同期済み）。
+    const stillLocked=await db.prepare(
+      `SELECT 1 FROM broadcasts WHERE id = ? AND lock_version = ? AND batch_offset = -1`,
+    ).bind(broadcast.id,lockVersion).first();
+    if(!stillLocked){await releaseStopped(progressBase+currentOffset);return;}
   }
 
   // まだ残っている（時間をかけて配る設定で途中まで送った）。

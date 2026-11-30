@@ -905,6 +905,64 @@ describe('成功数は台帳の sent だけを数える（経路ごと）', () =
     } finally { raw.close(); }
   });
 
+  it('配信完了後に古い送信が台帳へ確定した直後に Worker が止まっても、同じ batch で成功数が揃う', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 2); seedSendingSegmentBroadcast(raw);
+      let reach!: () => void; let release!: () => void;
+      const reached = new Promise<void>((r) => { reach = r; });
+      const gate = new Promise<void>((r) => { release = r; });
+      let crashedAfterSettle = false;
+      let stoppedAfterSettleCalls = 0;
+      const seenBatches: string[][] = [];
+      const crashingOldDb: D1Database = {
+        ...db,
+        prepare(sql: string) {
+          if (crashedAfterSettle) {
+            stoppedAfterSettleCalls += 1;
+            throw new Error('worker stopped right after settle batch');
+          }
+          return db.prepare(sql);
+        },
+        async batch<T = unknown>(statements: D1PreparedStatement[]) {
+          if (crashedAfterSettle) {
+            stoppedAfterSettleCalls += 1;
+            throw new Error('worker stopped right after settle batch');
+          }
+          const sqls = statements.map((s) => (s as unknown as { sql?: string }).sql ?? '');
+          seenBatches.push(sqls);
+          const result = await db.batch<T>(statements);
+          if (sqls.some((sql) => sql.includes('UPDATE broadcast_send_claims') && sql.includes('SET state = ?'))) {
+            // 台帳を sent に確定した batch の直後に古い Worker が止まった状況を再現する。
+            crashedAfterSettle = true;
+          }
+          return result;
+        },
+      } as D1Database;
+      const old = makeLineClient({
+        onMulticast: async () => { reach(); await gate; },
+      });
+      const oldRun = processQueuedBroadcasts(crashingOldDb, old.client);
+      await reached;
+      expect(await requestBroadcastStop(db, { id: 'b1', expectedVersion: 1 })).toBe(1);
+      await closeClaimsForStop(db, 'b1');
+      expect(await beginBroadcastRetryAttempt(db, { id: 'b1', expectedVersion: 2 })).toEqual({ changes: 1, attemptNo: 2 });
+      // 新しい実行が先に完了（対象は送達不明なので 0 件送信で status='sent', success_count=0）。
+      const next = makeLineClient();
+      await processQueuedBroadcasts(db, next.client);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 0 });
+      // 古い実行が台帳確定 batch だけ通した直後に強制停止しても、同じ batch で success_count が 2 に確定している。
+      release();
+      await oldRun;
+      expect(crashedAfterSettle).toBe(true);
+      expect(stoppedAfterSettleCalls).toBeGreaterThan(0);
+      const settleBatch = seenBatches.find((sqls) => sqls.some((sql) => sql.includes('UPDATE broadcast_send_claims') && sql.includes('SET state = ?')));
+      expect(settleBatch?.some((sql) => sql.includes('UPDATE broadcasts SET success_count'))).toBe(true);
+      expect(await countBroadcastLedger(db, 'b1')).toEqual({ sent: 2, failed: 0, unknown: 0, claimed: 0 });
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
   it('名前入りのキュー送信で新しい実行が先に完了したあと、古い実行が遅れて成功しても成功数が台帳と一致する', async () => {
     const { db, raw } = createTestD1();
     try {
