@@ -627,4 +627,134 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       common_var_snapshot_at: '2026-09-16T05:00:00.000Z',
     });
   });
+
+  it('予約済みの配信をすぐ送る準備の途中で停止と失敗が重なっても、予約や固定を復活させない', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+
+    let intervened = false;
+    const racingSendDb = new Proxy(store.db, {
+      get(target, property, receiver) {
+        if (property === 'prepare') {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            if (!intervened && sql.trim() === 'UPDATE broadcasts SET status = ? WHERE id = ?') {
+              intervened = true;
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === 'bind') {
+                    return (...args: unknown[]) => {
+                      const bound = sTarget.bind(...args);
+                      return new Proxy(bound, {
+                        get(bTarget, bProp, bReceiver) {
+                          if (bProp === 'run') {
+                            return async () => {
+                              // 送信準備中に別経路で停止が入り、予約日時と固定を消して停止時刻と版を更新する。
+                              store.raw.prepare(`
+                                UPDATE broadcasts
+                                   SET scheduled_at = NULL, common_var_snapshot = NULL, common_var_snapshot_at = NULL,
+                                       stopped_at = '2026-09-16T00:00:01.000Z', stopped_by = 'hq-admin',
+                                       lock_version = lock_version + 1
+                                 WHERE id = ?
+                              `).run(reserved.id);
+                              throw new Error('send prep failed after stop');
+                            };
+                          }
+                          const bv = Reflect.get(bTarget, bProp, bReceiver);
+                          return typeof bv === 'function' ? bv.bind(bTarget) : bv;
+                        },
+                      });
+                    };
+                  }
+                  const sv = Reflect.get(sTarget, sProp, sReceiver);
+                  return typeof sv === 'function' ? sv.bind(sTarget) : sv;
+                },
+              });
+            }
+            return stmt;
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    const res = await app(racingSendDb).request(`/api/broadcasts/${reserved.id}/send`, json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(res.status).toBe(500);
+    expect(intervened).toBe(true);
+    expect(store.raw.prepare(`
+      SELECT status, scheduled_at, stopped_at, common_var_snapshot, common_var_snapshot_at, lock_version
+        FROM broadcasts WHERE id = ?
+    `).get(reserved.id)).toEqual({
+      status: 'sending',
+      scheduled_at: null,
+      stopped_at: '2026-09-16T00:00:01.000Z',
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+      lock_version: 3,
+    });
+  });
+
+  it('下書きからすぐ送る準備の途中で停止と失敗が重なっても、停止を上書きして下書きへ戻さない', async () => {
+    seedDraft(store, 'bc-draft-stop-race');
+    let intervened = false;
+    const racingSendDb = new Proxy(store.db, {
+      get(target, property, receiver) {
+        if (property === 'prepare') {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            if (!intervened && sql.trim() === 'UPDATE broadcasts SET status = ? WHERE id = ?') {
+              intervened = true;
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === 'bind') {
+                    return (...args: unknown[]) => {
+                      const bound = sTarget.bind(...args);
+                      return new Proxy(bound, {
+                        get(bTarget, bProp, bReceiver) {
+                          if (bProp === 'run') {
+                            return async () => {
+                              store.raw.prepare(`
+                                UPDATE broadcasts
+                                   SET stopped_at = '2026-09-16T00:00:01.000Z', stopped_by = 'owner-1',
+                                       lock_version = lock_version + 1
+                                 WHERE id = 'bc-draft-stop-race'
+                              `).run();
+                              throw new Error('draft send prep failed after stop');
+                            };
+                          }
+                          const bv = Reflect.get(bTarget, bProp, bReceiver);
+                          return typeof bv === 'function' ? bv.bind(bTarget) : bv;
+                        },
+                      });
+                    };
+                  }
+                  const sv = Reflect.get(sTarget, sProp, sReceiver);
+                  return typeof sv === 'function' ? sv.bind(sTarget) : sv;
+                },
+              });
+            }
+            return stmt;
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    const res = await app(racingSendDb).request('/api/broadcasts/bc-draft-stop-race/send', json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(res.status).toBe(500);
+    expect(intervened).toBe(true);
+    expect(store.raw.prepare(`
+      SELECT status, stopped_at, lock_version FROM broadcasts WHERE id = 'bc-draft-stop-race'
+    `).get()).toEqual({
+      status: 'sending',
+      stopped_at: '2026-09-16T00:00:01.000Z',
+      lock_version: 2,
+    });
+  });
 });

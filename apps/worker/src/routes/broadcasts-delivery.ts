@@ -513,6 +513,8 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
   // processBroadcastSend は内部の try/catch で multicast 失敗を 'draft' に戻すが、
   // 冒頭 (updateBroadcastStatus / getBroadcastById / autoTrackContent / buildMessage) で
   // 失敗した場合は内部 catch の対象外。lock を外側で必ず rollback する。
+  // ただし停止や別更新が先に入った場合は上書きせず、現在の状態を優先する。
+  const claimedLockVersion = existing.lock_version ?? 1;
   try {
     await processBroadcastSend(c.env.DB, lineClient, id, c.env.WORKER_URL, quotaCheck.recipientLimitCount === undefined ? undefined : {recipientLimitCount:quotaCheck.recipientLimitCount});
   } catch (err) {
@@ -520,8 +522,8 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
       await c.env.DB.prepare(
         `UPDATE broadcasts
             SET status = 'scheduled', common_var_snapshot = ?, common_var_snapshot_at = ?
-          WHERE id = ? AND status = 'sending'`,
-      ).bind(existing.common_var_snapshot ?? null, existing.common_var_snapshot_at ?? null, id).run();
+          WHERE id = ? AND status = 'sending' AND stopped_at IS NULL AND scheduled_at IS NOT NULL AND lock_version = ?`,
+      ).bind(existing.common_var_snapshot ?? null, existing.common_var_snapshot_at ?? null, id, claimedLockVersion).run();
     } else {
       const clearUnstartedPin = !existing.common_var_snapshot || isReservationPinnedSnapshot(existing.common_var_snapshot) ? 1 : 0;
       await c.env.DB.prepare(
@@ -529,8 +531,8 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
             SET status = 'draft',
                 common_var_snapshot = CASE WHEN ? THEN NULL ELSE common_var_snapshot END,
                 common_var_snapshot_at = CASE WHEN ? THEN NULL ELSE common_var_snapshot_at END
-          WHERE id = ? AND status = 'sending'`,
-      ).bind(clearUnstartedPin, clearUnstartedPin, id).run();
+          WHERE id = ? AND status = 'sending' AND stopped_at IS NULL AND lock_version = ?`,
+      ).bind(clearUnstartedPin, clearUnstartedPin, id, claimedLockVersion).run();
     }
     throw err;
   }

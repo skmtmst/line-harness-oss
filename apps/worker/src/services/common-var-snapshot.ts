@@ -185,7 +185,7 @@ async function stopBroadcastForCommonVarFailures(
       `UPDATE broadcasts
           SET status = 'draft', scheduled_at = NULL, common_var_snapshot = NULL, common_var_snapshot_at = NULL
         WHERE id = ? AND common_var_snapshot IS ? AND common_var_snapshot_at = ?
-          AND status IN ('scheduled', 'sending')`,
+          AND stopped_at IS NULL AND status IN ('scheduled', 'sending')`,
     ).bind(broadcastId, storedSnapshot, executionAt),
     ...failures.filter((failure) => failure.accountId !== '').map((failure) => db.prepare(
       `INSERT OR IGNORE INTO common_var_resolution_failures
