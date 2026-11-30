@@ -5,7 +5,7 @@
  * - 319：状態を変えたら、上の「申込の状況」の札も読み直す
  */
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const net = vi.hoisted(() => ({ getEvent: vi.fn(), getBookingSummary: vi.fn(), listSlots: vi.fn(), setEventLifecycle: vi.fn() }))
@@ -92,17 +92,26 @@ describe('公開の状態（WEB318/319）', () => {
     expect(screen.getByRole('button', { name: 'その他の操作' })).toBeTruthy()
   })
 
-  it('これからの枠がない公開中イベントは終了の札と終了操作を表示する', async () => {
+  it('これからの枠がない公開中イベントは開催終了の札と受付を終了する操作を表示し、終了するは出さない', async () => {
     net.getEvent.mockResolvedValue({ id: 'ev-1', lifecycle_status: 'published', is_published: 1 })
     net.listSlots.mockResolvedValue({ items: [{ is_active: 1, starts_at: '2026-01-01T00:00:00Z' }] })
+    net.setEventLifecycle.mockResolvedValue({ lifecycle_status: 'ended' })
     render(<EditEventPage />)
-    const finish = await screen.findByRole('button', { name: '終了する' })
-    expect(finish.closest('[data-template-region="heading"]')?.textContent).toContain('終了')
-    expect(finish.getAttribute('data-variant')).toBe('primary')
+    const finish = await screen.findByRole('button', { name: '受付を終了する' })
+    expect(finish.closest('[data-template-region="heading"]')?.textContent).toContain('開催終了')
+    expect(finish.getAttribute('data-variant')).toBe('secondary')
+    expect(screen.queryByRole('button', { name: '終了する' })).toBeNull()
     expect(screen.queryByRole('button', { name: '一時停止する' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '公開状態の操作' }))
     expect(await screen.findByRole('menuitem', { name: '中止する' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'その他の操作' })).toBeTruthy()
+    fireEvent.click(finish)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('このイベントの受付を終了しますか？')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '受付を終了する' }))
+    await waitFor(() => expect(net.setEventLifecycle).toHaveBeenCalledWith('acc-1', 'ev-1', expect.objectContaining({ to: 'ended' })))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '受付を終了する' })).toBeNull())
+    expect(document.querySelector('[data-template-region="heading"]')?.textContent).toContain('終了')
   })
 
   it('状態が読めなかったら、読み直しを出す', async () => {

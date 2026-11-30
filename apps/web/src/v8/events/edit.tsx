@@ -132,16 +132,23 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
   const pastPublished = lifecycle === 'published' && hasFuture === false
   const waitingForSlots = lifecycle === 'published' && hasFuture === null
   const displayLifecycle = waitingForSlots ? null : pastPublished ? 'ended' : lifecycle
-  const actions = lifecycle && !waitingForSlots ? (pastPublished ? NEXT_LIFECYCLE.published.filter(option => option.to !== 'paused') : NEXT_LIFECYCLE[lifecycle]) : []
+  const statusLabel = pastPublished ? '開催終了' : displayLifecycle ? LABELS[displayLifecycle] : null
+  const actions = lifecycle && !waitingForSlots
+    ? pastPublished
+      ? NEXT_LIFECYCLE.published
+        .filter(option => option.to !== 'paused')
+        .map(option => option.to === 'ended' ? { ...option, label: '受付を終了する' } : option)
+      : NEXT_LIFECYCLE[lifecycle]
+    : []
   const choose = (option: (typeof NEXT_LIFECYCLE)['draft'][number]) => requestUnsavedAction(() => { setReason(''); setError(''); setPending(option) })
   return <SaveErrorScope errors={saveErrors}><span className={styles.lifecycle}>
     {waitingForSlots ? slotsFailed ? <Notice tone="warn" action={<Button onClick={() => setSlotsSeq(value => value + 1)}>予約枠を読み直す</Button>}>予約枠を読み込めないため、公開状態を確認できません。</Notice> : <span role="status">予約枠を確認しています…</span> : null}
-    {displayLifecycle ? <StatusBadge tone={displayLifecycle === 'published' ? 'success' : 'neutral'}>{LABELS[displayLifecycle]}</StatusBadge> : null}
-    {actions[0] ? <Button variant={pastPublished ? 'primary' : 'secondary'} disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
+    {displayLifecycle && statusLabel ? <StatusBadge tone={displayLifecycle === 'published' ? 'success' : 'neutral'}>{statusLabel}</StatusBadge> : null}
+    {actions[0] ? <Button variant="secondary" disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
     {actions.length > 1 ? <RowMenu label="公開状態の操作" items={actions.slice(1).map(option => ({ id: option.to, label: option.label, disabled: busy, onSelect: () => choose(option) }))} /> : null}
     {lifecycle === null ? loadFailed ? <><Notice tone="danger" message="公開の状態を読み込めませんでした。" /><Button onClick={() => setLoadSeq((value) => value + 1)}>読み直す</Button></> : <span role="status">状態を読み込んでいます…</span> : null}
-    <ConfirmDialog open={pending !== null} title={`このイベントを${pending?.label ?? '変える'}？`}
-      description={pending?.to === 'cancelled' ? '中止にすると申込の受付は止まり、申込の履歴は残ります。元に戻すことはできません。' : pending?.to === 'paused' ? '一時停止中はお客様の画面から申込ができなくなります。申込の履歴は残ります。' : '状態を変えます。'}
+    <ConfirmDialog open={pending !== null} title={pending?.label === '受付を終了する' ? 'このイベントの受付を終了しますか？' : `このイベントを${pending?.label ?? '変える'}？`}
+      description={pending?.to === 'cancelled' ? '中止にすると申込の受付は止まり、申込の履歴は残ります。元に戻すことはできません。' : pending?.to === 'paused' ? '一時停止中はお客様の画面から申込ができなくなります。申込の履歴は残ります。' : pending?.to === 'ended' ? '受付を終了すると、今後のお申し込みを受け付けなくなります。申込の履歴は残ります。' : '状態を変えます。'}
       destructive={pending?.to === 'cancelled'} confirmLabel={pending?.label ?? '変更する'} busy={busy} error={error}
       confirmDisabled={Boolean(pending?.needsReason && reason.trim() === '')} onConfirm={runSwitch}
       onCancel={() => { if (!busy) { setPending(null); setReason(''); setError('') } }}>
