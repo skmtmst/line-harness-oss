@@ -85,7 +85,7 @@ export {
   updateBroadcastStatus, updateInsightResult,
 } from './broadcasts/index';
 export type {
-  Broadcast, BroadcastMessageType, BroadcastRetryAttemptInput, BroadcastStatus, BroadcastStatusCounts, BroadcastStopInput,
+  Broadcast, BroadcastCommonVarPin, BroadcastMessageType, BroadcastRetryAttemptInput, BroadcastStatus, BroadcastStatusCounts, BroadcastStopInput,
   BroadcastTargetType, CreateBroadcastInput, UpdateBroadcastInput,
 } from './broadcasts/index';
 export {

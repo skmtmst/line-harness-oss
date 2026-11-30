@@ -62,6 +62,7 @@ import {
   varyTextMessages,
 } from './broadcast-message-set.js';
 import {
+  RELEASE_RESERVATION_PIN_SQL,
   commonVarValuesForAccount,
   prepareBroadcastCommonVarSnapshot,
 } from '../../services/common-var-snapshot.js';
@@ -694,7 +695,7 @@ export async function processScheduledBroadcasts(
       if (ownerAccountId && isStoppedTenantStatus(tenantStatusByAccount.get(ownerAccountId))) {
         // 統括の復旧時に停止中の期限切れ配信が届かないよう、内容は残して自動予約だけを解除する。
         await db.prepare(
-          `UPDATE broadcasts SET status = 'draft', scheduled_at = NULL WHERE id = ? AND status = 'scheduled'`,
+          `UPDATE broadcasts SET status = 'draft', scheduled_at = NULL, ${RELEASE_RESERVATION_PIN_SQL} WHERE id = ? AND status = 'scheduled'`,
         ).bind(broadcast.id).run();
         continue;
       }
@@ -715,7 +716,7 @@ export async function processScheduledBroadcasts(
           logger.error("services_broadcast_failed");
         }
         await db.prepare(
-          `UPDATE broadcasts SET status = 'draft', scheduled_at = NULL WHERE id = ? AND status = 'scheduled'`,
+          `UPDATE broadcasts SET status = 'draft', scheduled_at = NULL, ${RELEASE_RESERVATION_PIN_SQL} WHERE id = ? AND status = 'scheduled'`,
         ).bind(broadcast.id).run();
         continue;
       }

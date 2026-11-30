@@ -1,0 +1,311 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
+import type { Env } from '../../worker-env.js';
+import { createTestD1, insertFriend, type SqliteD1 } from '../../test-utils/d1-sqlite.js';
+
+const line = vi.hoisted(() => ({ broadcasts: [] as unknown[][] }));
+
+vi.mock('@line-crm/line-sdk', () => ({
+  LineClient: class {
+    async broadcast(messages: unknown[]) {
+      line.broadcasts.push(messages);
+      return { requestId: 'request-1' };
+    }
+    async multicast() {}
+    async pushMessage() {}
+  },
+}));
+
+// 予約した配信を変える本人確認は、この試験の対象外として通す。
+vi.mock('../../lib/step-up.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../lib/step-up.js')>(),
+  sensitiveStepUpSatisfied: async () => true,
+}));
+
+const { processScheduledBroadcasts } = await import('./broadcast.js');
+const { broadcasts } = await import('../../routes/broadcasts.js');
+
+const NOW = '2026-09-16T00:00:00.000Z';
+const SCHEDULED_AT = '2026-09-16T03:00:00.000Z';
+const CONTENT = '店舗={{var.shop_name}}';
+const CREATED_ID = '00000000-0000-4000-8000-000000000001';
+const DRAFT_ID = '00000000-0000-4000-8000-000000000002';
+
+type Route = 'create' | 'edit' | 'send';
+
+function app(db: D1Database) {
+  const instance = new Hono<Env>();
+  instance.use('*', async (c, next) => {
+    c.env = { DB: db, WORKER_URL: 'https://worker.example' } as Env['Bindings'];
+    c.set('staff', { id: 'owner-1', name: 'Owner', role: 'owner', readOnly: false });
+    await next();
+  });
+  instance.route('/', broadcasts);
+  return instance;
+}
+
+function json(method: string, body: unknown, headers: Record<string, string> = {}) {
+  return { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) };
+}
+
+function seed(store: SqliteD1): void {
+  store.raw.prepare(`
+    INSERT INTO line_accounts (id, channel_id, name, channel_access_token, channel_secret, is_active)
+    VALUES ('account-a', 'channel-a', '店舗A', 'token-a', 'secret', 1)
+  `).run();
+  store.raw.prepare(`
+    INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+    VALUES ('var-shop', 'account-a', '店舗名', 'shop_name', 'text', '予約時の店名', 3)
+  `).run();
+  insertFriend(store.raw, 'friend-1', { line_account_id: 'account-a' });
+}
+
+function seedDraft(store: SqliteD1, id: string): void {
+  store.raw.prepare(`
+    INSERT INTO broadcasts (id, title, message_type, message_content, target_type, status, line_account_id, track_links)
+    VALUES (?, '案内', 'text', ?, 'all', 'draft', 'account-a', 0)
+  `).run(id, CONTENT);
+}
+
+/** 経路ごとに予約する。作るときは新しい配信のIDを返す。 */
+async function reserve(db: D1Database, store: SqliteD1, route: Route): Promise<{ status: number; id: string }> {
+  if (route === 'create') {
+    const res = await app(db).request('/api/broadcasts', json('POST', {
+      title: '案内', messageType: 'text', messageContent: CONTENT, targetType: 'all',
+      lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    return { status: res.status, id: CREATED_ID };
+  }
+  seedDraft(store, `broadcast-${route}`);
+  const id = `broadcast-${route}`;
+  if (route === 'edit') {
+    const res = await app(db).request(`/api/broadcasts/${id}`, json('PUT', {
+      scheduledAt: SCHEDULED_AT, expectedVersion: 1,
+    }));
+    return { status: res.status, id };
+  }
+  const res = await app(db).request(`/api/broadcasts/${id}/send`, json('POST', {
+    expectedVersion: 1, confirmedRecipientCount: 1, scheduledAt: SCHEDULED_AT,
+  }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
+  return { status: res.status, id };
+}
+
+function row(store: SqliteD1, id: string) {
+  return store.raw.prepare(`
+    SELECT status, scheduled_at, common_var_snapshot, common_var_snapshot_at FROM broadcasts WHERE id = ?
+  `).get(id) as {
+    status: string; scheduled_at: string | null;
+    common_var_snapshot: string | null; common_var_snapshot_at: string | null;
+  } | undefined;
+}
+
+/** batch の直前に別の更新を割り込ませる。 */
+function racingDb(store: SqliteD1, interrupt: () => void): D1Database {
+  let pending = true;
+  return new Proxy(store.db, {
+    get(target, property, receiver) {
+      if (property === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          if (pending) { pending = false; interrupt(); }
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+function sentText(): string | undefined {
+  return (line.broadcasts.at(-1)?.[0] as { text?: string } | undefined)?.text;
+}
+
+describe('予約配信の共通情報は予約したときの版で送る', () => {
+  let store: SqliteD1;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    line.broadcasts = [];
+    store = createTestD1();
+    seed(store);
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/quota')) return Response.json({ type: 'limited', value: 1000 });
+      if (url.endsWith('/quota/consumption')) return Response.json({ totalUsage: 0 });
+      return Response.json({});
+    }));
+  });
+
+  afterEach(() => {
+    store.raw.close();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each<Route>(['create', 'edit', 'send'])('%s: 予約の保存と同時に版を固定し、あとで共通情報を変えても予約時の値で送る', async (route) => {
+    const reserved = await reserve(store.db, store, route);
+    expect(reserved.status).toBeLessThan(300);
+    const saved = row(store, reserved.id)!;
+    expect(saved).toMatchObject({ status: 'scheduled', common_var_snapshot_at: SCHEDULED_AT });
+    expect(JSON.parse(saved.common_var_snapshot!)).toMatchObject({
+      executionAt: SCHEDULED_AT,
+      fixedAt: 'reservation',
+      accounts: { 'account-a': { values: { shop_name: '予約時の店名' }, entries: [{ id: 'var-shop', version: 3 }] } },
+    });
+
+    store.raw.prepare(`UPDATE common_vars SET value = '予約後の店名', version = 4 WHERE id = 'var-shop'`).run();
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toBe('店舗=予約時の店名');
+    const sent = row(store, reserved.id)!;
+    expect(sent.status).toBe('sent');
+    const started = JSON.parse(sent.common_var_snapshot!);
+    expect(started.fixedAt).toBeUndefined();
+    expect(started.accounts['account-a'].entries).toEqual([expect.objectContaining({ version: 3 })]);
+  });
+
+  it.each<Route>(['create', 'edit', 'send'])('%s: 固定の確認が保存の直前に落ちたら予約も固定も残らない', async (route) => {
+    const db = racingDb(store, () => {
+      store.raw.prepare(`UPDATE common_vars SET version = 9 WHERE id = 'var-shop'`).run();
+    });
+    const reserved = await reserve(db, store, route).catch(() => ({ status: 500, id: `broadcast-${route}` }));
+    expect(reserved.status).toBeGreaterThanOrEqual(400);
+    const saved = row(store, route === 'create' ? CREATED_ID : reserved.id);
+    if (route === 'create') {
+      expect(saved).toBeUndefined();
+    } else {
+      expect(saved).toEqual({ status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null });
+    }
+  });
+
+  it.each<Exclude<Route, 'create'>>(['edit', 'send'])('%s: 予約の保存が競合で落ちたら固定も残らない', async (route) => {
+    const db = racingDb(store, () => {
+      store.raw.prepare(`UPDATE broadcasts SET lock_version = 7 WHERE id = ?`).run(`broadcast-${route}`);
+    });
+    const reserved = await reserve(db, store, route);
+    expect(reserved.status).toBe(409);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+  });
+
+  it.each<Route>(['create', 'edit', 'send'])('%s: 予約の日時に使えない共通情報なら予約しない', async (route) => {
+    store.raw.prepare(`UPDATE common_vars SET valid_until = '2026-09-16T02:00:00.000Z' WHERE id = 'var-shop'`).run();
+    const reserved = await reserve(store.db, store, route);
+    expect(reserved.status).toBe(409);
+    const saved = row(store, reserved.id);
+    if (route === 'create') expect(saved).toBeUndefined();
+    else expect(saved).toEqual({ status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null });
+  });
+
+  it('予約のあとで共通情報を止めたら、予約時の値でも送らず理由を残す', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    store.raw.prepare(`UPDATE common_vars SET status = 'stopped' WHERE id = 'var-shop'`).run();
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: SCHEDULED_AT,
+    });
+    expect(store.raw.prepare(`
+      SELECT var_key, reason, execution_at FROM common_var_resolution_failures WHERE source_id = ?
+    `).all(reserved.id)).toEqual([{ var_key: 'shop_name', reason: 'stopped', execution_at: SCHEDULED_AT }]);
+  });
+
+  it('予約のあとで差し込み名が差し替えられた分は、送り始めの値で足して送る', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-new', 'account-a', '新しい店名', 'shop_title', 'text', '差し替え後の店名', 1)
+    `).run();
+    store.raw.prepare(`UPDATE common_vars SET archived_at = '2026-09-16T01:00:00.000Z' WHERE id = 'var-shop'`).run();
+    store.raw.prepare(`UPDATE broadcasts SET message_content = '店舗={{var.shop_title}}' WHERE id = ?`).run(reserved.id);
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toBe('店舗=差し替え後の店名');
+  });
+
+  it('日時を決め直すと、その日時の予約として固定し直す', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    store.raw.prepare(`UPDATE common_vars SET value = '決め直した店名', version = 4 WHERE id = 'var-shop'`).run();
+    const moved = await app(store.db).request(`/api/broadcasts/${reserved.id}`, json('PUT', {
+      scheduledAt: '2026-09-16T04:00:00.000Z', expectedVersion: 2,
+    }));
+    expect(moved.status).toBe(200);
+    const saved = row(store, reserved.id)!;
+    expect(saved.common_var_snapshot_at).toBe('2026-09-16T04:00:00.000Z');
+    expect(JSON.parse(saved.common_var_snapshot!).accounts['account-a'].values.shop_name).toBe('決め直した店名');
+  });
+
+  it('日時を変えない保存では、予約時の固定を保つ', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    const before = row(store, reserved.id)!.common_var_snapshot;
+    store.raw.prepare(`UPDATE common_vars SET value = '保存後の店名', version = 4 WHERE id = 'var-shop'`).run();
+    const renamed = await app(store.db).request(`/api/broadcasts/${reserved.id}`, json('PUT', {
+      title: '名前だけ変える', messageContent: CONTENT, scheduledAt: SCHEDULED_AT, expectedVersion: 2,
+    }));
+    expect(renamed.status).toBe(200);
+    expect(row(store, reserved.id)!.common_var_snapshot).toBe(before);
+  });
+
+  it.each([
+    ['アカウントを止めている', () => {
+      store.raw.prepare(`UPDATE line_accounts SET is_active = 0 WHERE id = 'account-a'`).run();
+    }],
+    ['統括を止めている', () => {
+      store.raw.prepare(`INSERT INTO tenants (id, name, status) VALUES ('tenant-stopped', '統括', 'suspended')`).run();
+      store.raw.prepare(`UPDATE line_accounts SET tenant_id = 'tenant-stopped' WHERE id = 'account-a'`).run();
+    }],
+  ] as const)('%sので予約が自動で外れたときも、予約の固定を捨てる', async (_label, stop) => {
+    const reserved = await reserve(store.db, store, 'edit');
+    stop();
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+  });
+
+  it('下書きに予約の固定が残っていても、送る口で予約し直すと今の版で固定し直す', async () => {
+    seedDraft(store, 'broadcast-send');
+    store.raw.prepare(`
+      UPDATE broadcasts SET common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z'
+       WHERE id = 'broadcast-send'
+    `).run(JSON.stringify({
+      executionAt: '2026-09-15T03:00:00.000Z', fixedAt: 'reservation',
+      accounts: { 'account-a': { values: { shop_name: '古い店名' }, entries: [{ id: 'var-shop', varKey: 'shop_name', version: 1, value: '古い店名', source: 'primary' }] } },
+    }));
+    const res = await app(store.db).request('/api/broadcasts/broadcast-send/send', json('POST', {
+      expectedVersion: 1, confirmedRecipientCount: 1, scheduledAt: SCHEDULED_AT,
+    }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
+    expect(res.status).toBe(200);
+    const saved = row(store, 'broadcast-send')!;
+    expect(saved.common_var_snapshot_at).toBe(SCHEDULED_AT);
+    expect(JSON.parse(saved.common_var_snapshot!).accounts['account-a'].values.shop_name).toBe('予約時の店名');
+  });
+
+  it('予約を外すと固定を捨て、予約の無い配信は保存しても固定しない', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    const unscheduled = await app(store.db).request(`/api/broadcasts/${reserved.id}`, json('PUT', {
+      scheduledAt: null, expectedVersion: 2,
+    }));
+    expect(unscheduled.status).toBe(200);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+
+    const draft = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '下書き', messageType: 'text', messageContent: CONTENT, targetType: 'all', lineAccountId: 'account-a',
+    }, { 'Idempotency-Key': DRAFT_ID }));
+    expect(draft.status).toBe(201);
+    expect(row(store, DRAFT_ID)).toMatchObject({ status: 'draft', common_var_snapshot: null, common_var_snapshot_at: null });
+  });
+});

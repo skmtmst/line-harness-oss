@@ -207,9 +207,13 @@ describe('N-188 予約配信の共通情報snapshot', () => {
       { DB: store.db } as Env['Bindings'],
     );
     expect(response.status).toBe(200);
-    expect(store.raw.prepare(`
+    const repinned = store.raw.prepare(`
       SELECT common_var_snapshot, common_var_snapshot_at FROM broadcasts WHERE id = 'broadcast-edit'
-    `).get()).toEqual({ common_var_snapshot: null, common_var_snapshot_at: null });
+    `).get() as { common_var_snapshot: string; common_var_snapshot_at: string };
+    expect(repinned.common_var_snapshot_at).toBe('2026-09-16T03:01:00.000Z');
+    expect(JSON.parse(repinned.common_var_snapshot)).toMatchObject({
+      fixedAt: 'reservation', accounts: { 'account-a': { values: { shop_name: '編集後' } } },
+    });
 
     vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
     await processScheduledBroadcasts(store.db, {} as never);
@@ -241,9 +245,15 @@ describe('N-188 予約配信の共通情報snapshot', () => {
     expect(store.raw.prepare(`
       SELECT target_type, target_tag_id, common_var_snapshot, common_var_snapshot_at
         FROM broadcasts WHERE id = 'broadcast-target'
-    `).get()).toEqual({
+    `).get()).toMatchObject({
       target_type: 'tag', target_tag_id: 'tag-new',
-      common_var_snapshot: null, common_var_snapshot_at: null,
+      common_var_snapshot_at: '2026-09-16T06:00:00.000Z',
+    });
+    const repinned = store.raw.prepare(`
+      SELECT common_var_snapshot FROM broadcasts WHERE id = 'broadcast-target'
+    `).get() as { common_var_snapshot: string };
+    expect(JSON.parse(repinned.common_var_snapshot)).toMatchObject({
+      executionAt: '2026-09-16T06:00:00.000Z', fixedAt: 'reservation',
     });
   });
 
@@ -357,7 +367,7 @@ describe('N-188 予約配信の共通情報snapshot', () => {
     expect(store.raw.prepare(`
       SELECT status, common_var_snapshot, common_var_snapshot_at
         FROM broadcasts WHERE id = 'broadcast-rebook'
-    `).get()).toEqual({ status: 'scheduled', common_var_snapshot: null, common_var_snapshot_at: null });
+    `).get()).toMatchObject({ status: 'scheduled', common_var_snapshot_at: '2026-09-16T03:01:00.000Z' });
 
     vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
     await processScheduledBroadcasts(store.db, {} as never);

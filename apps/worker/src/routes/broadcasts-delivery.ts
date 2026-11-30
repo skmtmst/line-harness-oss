@@ -1,4 +1,6 @@
 import { assertLimitedAudienceNames, LimitedBroadcastError, storedDeliveryLimit, limitedDeliveryPlan, optionsWithDeliveryConfirmation } from '../features/broadcasts/broadcast-delivery-limit/index.js';
+import { BroadcastCommonVarResolutionError, reservationCommonVarPin, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
+import { isReservationPinnedSnapshot } from '../services/common-var-snapshot.js';
 import { scopeSegmentQuery, scopedFriendIds } from '../services/segment-query-scope.js';
 import { getVisibleLineAccountScope } from '../services/account-access.js';
 import { BROADCAST_DEFINITION_GUARD_SQL, broadcastDefinitionGuardArgs } from '../features/broadcasts/index.js';
@@ -128,7 +130,14 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
       const shifted=await broadcastQuietHoursShift(c.env.DB,existing.line_account_id,at),scheduled=shifted??(sendBody.scheduledAt as string|undefined);
       if(scheduled){
         const scheduledOptions=approvedLimitCount===undefined?existing.message_options_json:optionsWithDeliveryConfirmation(existing,approvedLimitCount,(existing.lock_version??1)+1);
-        const result=await c.env.DB.prepare("UPDATE broadcasts SET status='scheduled',scheduled_at=?,message_options_json=?,lock_version=lock_version+1 WHERE id=? AND status='draft' AND lock_version=? AND COALESCE(approval_status,'none')=?").bind(scheduled,scheduledOptions,id,sendBody.expectedVersion,broadcastDefinitionGuardArgs(existing)[1]).run();
+        // 共通情報の版は予約したときに固定する。送り始めた試行の固定が残っていれば、それを使い続ける。
+        let pin: Awaited<ReturnType<typeof reservationCommonVarPin>> = null;
+        if(!existing.common_var_snapshot||isReservationPinnedSnapshot(existing.common_var_snapshot)){
+          try { pin=await reservationCommonVarPin(c.env.DB,{...existing,message_options_json:scheduledOptions??null},scheduled); }
+          catch(pinError){ if(pinError instanceof BroadcastCommonVarResolutionError)return c.json(reservationPinErrorBody(pinError),409); throw pinError; }
+        }
+        const schedule=c.env.DB.prepare(`UPDATE broadcasts SET status='scheduled',scheduled_at=?,message_options_json=?,lock_version=lock_version+1${pin?',common_var_snapshot=?,common_var_snapshot_at=?':''} WHERE id=? AND status='draft' AND lock_version=? AND COALESCE(approval_status,'none')=?`).bind(scheduled,scheduledOptions,...(pin?[pin.snapshot,pin.executionAt]:[]),id,sendBody.expectedVersion,broadcastDefinitionGuardArgs(existing)[1]);
+        const result=pin?(await c.env.DB.batch([pin.guard,schedule]))[1]:await schedule.run();
         if(!result.meta.changes)return c.json({success:false,error:'version_conflict'},409);
         return c.json({success:true,data:{scheduled:true,scheduledAt:scheduled,quietHoursShiftTo:shifted}});
       }
