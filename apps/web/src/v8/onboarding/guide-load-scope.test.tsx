@@ -447,6 +447,24 @@ describe('失敗の札から再開する時は、読み直しの成功を待つ'
     await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
   })
 
+  it('読み直しを待っている間にもう一度押しても、再開も読み直しも重ねず、成功を待って1回だけ再開する', async () => {
+    const chip = await pausedAndFailed()
+    let resolveRetry!: (value: unknown) => void
+    net.gettingStarted.mockImplementationOnce(() => new Promise(resolve => { resolveRetry = resolve }))
+    fireEvent.click(chip)
+    const checking = await screen.findByRole('button', { name: '開店準備の進み具合を確認しています。ガイドを再開する' })
+    const reads = net.gettingStarted.mock.calls.length
+    fireEvent.click(checking)
+    fireEvent.click(checking)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+    expect(net.guideSave).not.toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active' }))
+    expect(net.gettingStarted.mock.calls.length).toBe(reads)
+
+    await act(async () => { resolveRetry(stepsPayload(2)) })
+    await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
+    expect(net.guideSave.mock.calls.filter(([, input]) => (input as { phase?: string }).phase === 'active')).toHaveLength(1)
+  })
+
   it('読み直しがもう一度失敗したら再開せず、「読み込めません」のまま残す', async () => {
     const chip = await pausedAndFailed()
     net.gettingStarted.mockRejectedValueOnce(new Error('通信エラー'))
