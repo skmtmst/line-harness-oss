@@ -24,6 +24,7 @@ const areas=()=>f.raw.prepare(`SELECT label,action_type,action_data,intent,form_
 
 test.each(ACCOUNT_STYLES)('%sの4面は画像・座標・行き先が一致し、公開も送信も始まらない',async style=>{
  const images={head:vi.fn().mockResolvedValue(null),put:vi.fn().mockResolvedValue(null)};
+ f.raw.prepare("INSERT INTO account_styles(line_account_id,style,version,updated_at) VALUES('a',?,0,'now')").run(style);
  await saveProfile(f.db,'a',DEFAULT_TENANT_ID,'owner',{expectedVersion:0,style,answers:{image:{mode:'configured',value:'simple'}}},{images:images as unknown as R2Bucket});
  expect(menu()).toMatchObject({status:'draft',image_r2_key:initialMenuImageKey('a',style)});
  expect(areas().map(area=>area.label)).toEqual(INITIAL_MENUS[style].buttons.map(button=>button.label));
