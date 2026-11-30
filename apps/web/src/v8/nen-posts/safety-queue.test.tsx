@@ -54,6 +54,11 @@ describe('安全確認が要る写真の入口', () => {
     const list = await screen.findByRole('dialog', { name: /安全確認が要る写真/ })
     for (const label of ['まだ再確認していない', '出し直しが必要', '隔離した', '掲載しないと判断済み', '確認中']) expect(within(list).getByText(label)).toBeTruthy()
     expect(within(list).getAllByRole('button', { name: '履歴を見る' })).toHaveLength(2)
+    // 判断済みは要対応と分けて、下の「確認が済んだ写真」にまとめる。
+    const done = within(list).getByRole('region', { name: '確認が済んだ写真' })
+    expect(within(done).getByText('隔離した')).toBeTruthy()
+    expect(within(done).queryByText('まだ再確認していない')).toBeNull()
+    expect(within(list).getByRole('region', { name: '要対応 3枚' })).toBeTruthy()
   })
 
   it('上限の100枚に届いたら「以上」を付ける', async () => {

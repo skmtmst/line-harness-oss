@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import Button from '@/components/shared/button'
-import { DetailContent, DetailField, DetailFields } from '@/components/shared/detail-content'
+import { DetailContent, DetailField, DetailFields, DetailSection } from '@/components/shared/detail-content'
 import Drawer from '@/components/shared/drawer'
-import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import StatusBadge from '@/components/shared/status-badge'
 import { ApiError, api, type PhotoSafetyQueueItem } from '@/lib/api'
@@ -75,6 +74,8 @@ export default function PhotoSafetyQueue({ accountId, canDecide, bandClassName }
   if (needing === 0) return null
   const waiting = items.filter(item => item.status === 'ready').length
   const more = state.full ? '以上' : ''
+  // 判断済み（掲載してよい・掲載しない・隔離）は要対応と分け、下の「確認が済んだ写真」にまとめる。
+  const decided = items.filter(item => !safetyNeedsAction(item.status))
   return <>
     <div className={bandClassName}><Notice tone="warn" data-photo-safety-band="count"
       action={<Button type="button" variant="secondary" size="compact" onClick={() => setListOpen(true)}>確認する</Button>}>
@@ -83,16 +84,25 @@ export default function PhotoSafetyQueue({ accountId, canDecide, bandClassName }
     <Drawer open={listOpen && !selected} title="安全確認が要る写真" headerIcon={<ShieldCheck />}
       description={state.full ? `判断待ちの写真から順に、先頭の${formatNumber(SAFETY_QUEUE_LIMIT)}枚を並べています。` : '判断待ちの写真から順に並んでいます。'} onClose={() => setListOpen(false)}>
       <DetailContent>
-        {items.length === 0 ? <ListState kind="empty" title="安全確認が要る写真はありません" /> : <DetailFields>
-          {items.map(item => <DetailField key={item.id} label={safetyQueueLabel(item)}>
-            <StatusBadge tone={SAFETY_STATUS_TONE[item.status] ?? 'neutral'}>{safetyStatusLabel(item.status, { checking: item.checking, scanStatus: item.scanStatus })}</StatusBadge>
-            {' '}<Button type="button" variant="text" size="compact" onClick={() => setSelected(item)}>{safetyNeedsAction(item.status) ? '判断する' : '履歴を見る'}</Button>
-          </DetailField>)}
-        </DetailFields>}
+        <DetailSection title={`要対応 ${formatNumber(needing)}枚${more}`}>
+          <SafetyRows items={items.filter(item => safetyNeedsAction(item.status))} action="判断する" onOpen={setSelected} />
+        </DetailSection>
+        {decided.length > 0 ? <DetailSection title="確認が済んだ写真">
+          <SafetyRows items={decided} action="履歴を見る" onOpen={setSelected} />
+        </DetailSection> : null}
       </DetailContent>
     </Drawer>
     <PhotoSafetyDrawer open={Boolean(selected)} photoId={selected?.id ?? null} accountId={accountId}
       photoLabel={selected ? safetyQueueLabel(selected) : undefined} scanStatus={selected?.scanStatus} canDecide={canDecide}
       onClose={() => setSelected(null)} onChanged={() => void load()} />
   </>
+}
+
+function SafetyRows({ items, action, onOpen }: { items: PhotoSafetyQueueItem[]; action: string; onOpen: (item: PhotoSafetyQueueItem) => void }) {
+  return <DetailFields>
+    {items.map(item => <DetailField key={item.id} label={safetyQueueLabel(item)}>
+      <StatusBadge tone={SAFETY_STATUS_TONE[item.status] ?? 'neutral'}>{safetyStatusLabel(item.status, { checking: item.checking, scanStatus: item.scanStatus })}</StatusBadge>
+      {' '}<Button type="button" variant="text" size="compact" onClick={() => onOpen(item)}>{action}</Button>
+    </DetailField>)}
+  </DetailFields>
 }
