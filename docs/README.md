@@ -541,6 +541,7 @@
 - [時刻で落ちる試験を直した反映履歴](release-log/unreleased/299-kenta-time-flaky.md)
 
 - [#305 の反映履歴](release-log/unreleased/305-kenta-pet-photo.md)
+- [#306 の反映履歴](release-log/unreleased/306-kenta-analytics-speed.md)
 
 
 
