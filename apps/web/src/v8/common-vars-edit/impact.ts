@@ -111,6 +111,11 @@ export function reservationFixedCount(impact: CommonVarDeleteImpact | CommonVarC
 export function changeSummaryText(impact: CommonVarDeleteImpact | CommonVarChangeImpact): string {
   const { immediate } = changeCounts(impact)
   if (immediate === 0) {
+    const reserved = reservationFixedCount(impact)
+    if (reserved > 0) {
+      return `${placeholderText(impact.variable.varKey)} を保存しても、いま変わる場所はありません。`
+        + reservedText(reserved)
+    }
     return `${placeholderText(impact.variable.varKey)} はどこにも差し込まれていません。`
       + '保存しても、いま変わる場所はありません。'
   }
@@ -381,7 +386,7 @@ export function urgentImpactCount(impact: CommonVarChangeImpact): number | null 
   if (typeof connected.scheduledUsageCount === 'number' && typeof connected.publishedUsageCount === 'number') {
     return connected.scheduledUsageCount + connected.publishedUsageCount
   }
-  const items = impact.items.filter((item) => item.changesOnSave)
+  const items = impact.items.filter((item) => item.changesOnSave || item.fixedAtReservation)
   if (items.some((item) => item.status === '使われています')) return null
   // 状態の語彙は口（commonVarUsageStatus）とそろえる。口が返さない呼び名は使わない。
   return items.filter((item) => /配信予約中|配信中/.test(item.status)).length

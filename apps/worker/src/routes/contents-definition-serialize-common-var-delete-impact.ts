@@ -152,7 +152,12 @@ export async function commonVarUsageRevision(
   const raw = [
     `${variable.id}:${variable.version}`,
     ...impact.items.map((item) => [
-      item.kind, item.source_id, item.source_parent_id ?? '', item.source_status ?? '', item.source_content,
+      item.kind,
+      item.source_id,
+      item.source_parent_id ?? '',
+      item.source_status ?? '',
+      item.is_reservation_fixed === 1 ? '1' : '0',
+      item.source_content,
     ].join(':')).sort(),
     `unscoped:${impact.unscopedFormTotal}`,
   ].join('\n');
