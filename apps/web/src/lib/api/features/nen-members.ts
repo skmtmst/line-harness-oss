@@ -11,7 +11,7 @@ import type {
   NenPhotoPublicationList,
   PhotoRewardPolicyVersion,
   PhotoSafetyHistory,
-  PhotoSafetyQueueItem,
+  PhotoSafetyQueue,
   PhotoSafetyResult,
 } from '../types/nen-photos'
 import type { PhotoAssetRun } from '../types/publication-types'
@@ -196,8 +196,8 @@ export const nenMembersMethods = {
       body: JSON.stringify(data),
     }),
     /** 安全確認が要る写真の一覧。判断できる人（オーナー・掲載の管理者）だけが読める。 */
-    photoSafetyQueue: (accountId: string) => fetchApi<ApiResponse<PhotoSafetyQueueItem[]>>(
-      `/api/nen-members/photos/safety?accountId=${encodeURIComponent(accountId)}`,
+    photoSafetyQueue: (accountId: string, page: { limit?: number; offset?: number } = {}) => fetchApi<ApiResponse<PhotoSafetyQueue>>(
+      `/api/nen-members/photos/safety?accountId=${encodeURIComponent(accountId)}&limit=${page.limit ?? 100}&offset=${page.offset ?? 0}`,
       { cache: 'no-store' },
     ),
     /** 安全確認の状態と履歴。判断できる人（オーナー・掲載の管理者）だけが読める。 */

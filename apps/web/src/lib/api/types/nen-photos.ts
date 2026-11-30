@@ -214,21 +214,28 @@ export type PhotoSafetyHistory = {
   checkingAt?: string | null
   checkingBy?: string | null
   events: PhotoSafetyEvent[]
+  /** 判断する人が写真を見る口があるか（仮の印）。true のときだけ previewUrl を写真の欄に出す。 */
+  previewAvailable?: boolean
+  previewUrl?: string | null
 }
 
 export type PhotoSafetyResult = { status: PhotoSafetyStatus; revision: number }
 
-/**
- * 安全確認が要る写真の一覧の1行（予定の形・Worker 側で作成中）。
- * 保管場所のキーや URL は返さない。判断待ちが先に並ぶ。
- */
+/** 写真の検査記録の状態。quarantined は隔離、rejected は却下。 */
+export type PhotoSafetyScanStatus = 'clean' | 'pending' | 'rejected' | 'quarantined' | 'missing'
+
+/** 安全確認が要る写真の一覧の1行。保管場所のキーや URL は返さない。判断待ちが先に並ぶ。 */
 export type PhotoSafetyQueueItem = {
   id: string
   status: PhotoSafetyStatus
   revision: number
-  checking?: boolean
-  checkingAt?: string | null
-  checkingBy?: string | null
-  createdAt?: string | null
-  petName?: string | null
+  checking: boolean
+  checkingAt: string | null
+  checkingBy: string | null
+  createdAt: string | null
+  petName: string | null
+  scanStatus: PhotoSafetyScanStatus
+  scanCounts: { total: number; clean: number; pending: number; blocked: number }
 }
+
+export type PhotoSafetyQueue = { items: PhotoSafetyQueueItem[]; limit: number; offset: number }
