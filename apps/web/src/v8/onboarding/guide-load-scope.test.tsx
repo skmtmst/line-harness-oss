@@ -422,3 +422,39 @@ describe('保存した後の札（業種の設定・一時停止・店の切り�
     expect(failedRetry()).toBeNull()
   })
 })
+
+describe('失敗の札から再開する時は、読み直しの成功を待つ', () => {
+  async function pausedAndFailed() {
+    writeGuideEngineState('acc-1', { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 } })
+    render(<Shell />)
+    await screen.findByRole('button', { name: '開店準備 1/6。ガイドを再開する' })
+    net.gettingStarted.mockRejectedValueOnce(new Error('通信エラー'))
+    act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId: 'acc-1' } })) })
+    return screen.findByRole('button', { name: '開店準備の進み具合を読み込めませんでした。読み直してガイドを再開する' })
+  }
+
+  it('読み直しが遅れて成功したら、その時に再開する（成功の前には再開しない）', async () => {
+    const chip = await pausedAndFailed()
+    let resolveRetry!: (value: unknown) => void
+    net.gettingStarted.mockImplementationOnce(() => new Promise(resolve => { resolveRetry = resolve }))
+    fireEvent.click(chip)
+    await waitFor(() => expect(screen.queryByText('開店準備 確認中…')).toBeTruthy())
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+    expect(net.guideSave).not.toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active' }))
+
+    await act(async () => { resolveRetry(stepsPayload(2)) })
+    await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
+  })
+
+  it('読み直しがもう一度失敗したら再開せず、「読み込めません」のまま残す', async () => {
+    const chip = await pausedAndFailed()
+    net.gettingStarted.mockRejectedValueOnce(new Error('通信エラー'))
+    fireEvent.click(chip)
+    await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(3))
+    expect(await screen.findByRole('button', { name: '開店準備の進み具合を読み込めませんでした。読み直してガイドを再開する' })).toBeTruthy()
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+    expect(net.guideSave).not.toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active' }))
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+  })
+})

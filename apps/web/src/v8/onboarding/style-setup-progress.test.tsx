@@ -128,6 +128,39 @@ it('Googleの応答の形が欠けている時は止まらずに営業時間を�
   expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBe(true)
 })
 
+it.each([
+  ['Google の接続', () => net.googleConnection.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'standard'],
+  ['LINE アカウント', () => net.account.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'consult'],
+  ['会員', () => net.members.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'lesson'],
+  ['EC 連携', () => net.connector.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'ec'],
+  ['リッチメニュー', () => net.richMenus.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'restaurant'],
+  ['店舗の進み具合', () => net.restaurantProgress.mockResolvedValueOnce({ success: false, error: '処理できませんでした' }), 'restaurant'],
+] as const)('%s が処理できなかった応答（success: false）の時も読めなかった印を付ける', async (_name, fail, style) => {
+  fail()
+  expect((await loadStyleSetupProgress('a', style, style === 'restaurant' ? 'store' : undefined)).readFailed).toBe(true)
+})
+
+it('店舗一覧・選んでいる店舗が処理できなかった応答の時も読めなかった印を付ける', async () => {
+  net.snapshot.mockResolvedValueOnce({ success: false, error: '処理できませんでした' })
+  expect((await loadStyleSetupProgress('a', 'restaurant')).readFailed).toBe(true)
+  net.context.mockResolvedValueOnce({ success: false, error: '処理できませんでした' })
+  expect((await loadStyleSetupProgress('a', 'restaurant')).readFailed).toBe(true)
+})
+
+it('権限で断られた・対象が無い時は読めなかった印を付けず、未確認として数える', async () => {
+  const { ApiError } = await import('@/lib/api/transport/errors')
+  net.googleConnection.mockRejectedValueOnce(new ApiError(403, '権限がありません'))
+  const forbidden = await loadStyleSetupProgress('a', 'standard')
+  expect(forbidden.readFailed).toBeUndefined()
+  expect(forbidden.steps.hours?.complete).toBeNull()
+  net.googleConnection.mockRejectedValueOnce(new ApiError(404, 'Not found'))
+  expect((await loadStyleSetupProgress('a', 'standard')).readFailed).toBeUndefined()
+  net.richMenus.mockRejectedValueOnce(new ApiError(403, '権限がありません'))
+  expect((await loadStyleSetupProgress('a', 'restaurant', 'store')).readFailed).toBeUndefined()
+  net.googleConnection.mockRejectedValueOnce(new ApiError(503, '一時的に使えません'))
+  expect((await loadStyleSetupProgress('a', 'standard')).readFailed).toBe(true)
+})
+
 it('通信の失敗で確かめられなかった時だけ、読めなかった印を付ける（未設定とは分ける）', async () => {
   net.googleConnection.mockResolvedValueOnce({ success: true, store: { lineAccountId: 'a' }, connection: { status: 'disconnected', locationName: null } })
   expect((await loadStyleSetupProgress('a', 'standard')).readFailed).toBeUndefined()

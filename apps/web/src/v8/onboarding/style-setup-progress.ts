@@ -2,6 +2,7 @@ import { styleApi } from '@/lib/api/helpers/styles'
 import { api, bookingApi, eventsApi } from '@/lib/api'
 import { restaurantGoogleApi } from '@/lib/restaurant-google-api'
 import { loadRestaurantSetupProgress, unknownRestaurantSetup } from './restaurant-setup-progress'
+import { isFailedResponse, isRetryableReadError } from './setup-read-failure'
 import type { AccountStyle } from '@line-crm/shared'
 import type { StyleSetupProgress } from '@/v8/settings/public/getting-started-steps/index'
 
@@ -10,10 +11,25 @@ const evidence = (complete: boolean | null, reason: string): Evidence => ({ comp
 const validDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value))
 const both = (...values: Array<boolean | null>): boolean | null => values.includes(false) ? false : values.includes(null) ? null : true
 const either = (values: Array<boolean | null>): boolean | null => values.includes(true) ? true : values.includes(null) ? null : false
-/** 1回の読み込みの中で、通信の失敗があったかを数える。失敗は未確認にして先へ進め、印だけ残す。 */
+/**
+ * 1回の読み込みの中で、読めなかった取得があったかを数える（数え方は setup-read-failure.ts）。
+ * 読めなかった項目は未確認にして先へ進め、印だけ残す。success: false の応答はそのまま返し、各判定で未確認にする。
+ */
 type Reader = { failed: boolean; read: <T,>(load: () => Promise<T>) => Promise<T | null> }
 const createReader = (): Reader => {
-  const reader: Reader = { failed: false, read: async (load) => { try { return await load() } catch { reader.failed = true; return null } } }
+  const reader: Reader = {
+    failed: false,
+    read: async (load) => {
+      try {
+        const value = await load()
+        if (isFailedResponse(value)) reader.failed = true
+        return value
+      } catch (error) {
+        if (isRetryableReadError(error)) reader.failed = true
+        return null
+      }
+    },
+  }
   return reader
 }
 const googleHoursEvidence = (accountId: string, response: Awaited<ReturnType<typeof restaurantGoogleApi.profile>> | null): Evidence => {
@@ -40,7 +56,10 @@ export function unknownStyleSetupProgress(style: AccountStyle, reason = '設定�
 export async function loadStyleSetupProgress(accountId: string, style: AccountStyle, storeId?: string | null): Promise<StyleSetupProgress> {
   if (style === 'restaurant') {
     try { return await loadRestaurantSetupProgress(accountId, storeId) }
-    catch { return { ...unknownRestaurantSetup('店舗の設定を読み込めませんでした。もう一度読み直してください'), readFailed: true } }
+    catch (error) {
+      const progress = unknownRestaurantSetup('店舗の設定を読み込めませんでした。もう一度読み直してください')
+      return isRetryableReadError(error) ? { ...progress, readFailed: true } : progress
+    }
   }
   const reader = createReader()
   const progress = await loadOtherStyleSetupProgress(accountId, style, reader)
