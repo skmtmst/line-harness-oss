@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createStyleScheduleFixture } from '../test-utils/style-schedule-fixture.js';
 import { styleRows } from './style-booking-rows.js';
 import { styleDashboardSidebar } from './style-dashboard-sidebar.js';
@@ -51,5 +51,50 @@ it('予約と友だちの情報を分割取得しても注意理由と権限境�
   expect(batchCalls).toBe(1);
   expect(batchStatements).toBe(6);
   expect(actual.attention.every(x => x.id !== 'foreign')).toBe(true);
+ } finally { f.raw.close(); }
+});
+
+
+it('無断時刻と友だちの重複、電話予約を区別する', async () => {
+ const f = createStyleScheduleFixture();
+ try {
+  const base = (await styleRows(f.db, 'a', 'restaurant', ['restaurant'])).find(row => row.id === 'r')!;
+  const insert = f.raw.prepare("INSERT INTO rt_reservations(id,store_id,source,customer_name,guest_count,starts_at,ends_at,status,allergy_note) VALUES(?,'store','phone','fixture',1,'2026-11-01T01:00:00Z','2026-11-01T02:00:00Z','confirmed','卵')");
+  const reservation = (id: string, personKey: string, friendId: string | null = 'f') => {
+   insert.run(id);
+   return { ...base, id, personKey, friendId, startsAt: '2026-11-01T01:00:00Z' };
+  };
+  const future = reservation('future', 'future');
+  const equal = reservation('equal', 'equal');
+  const mixed = reservation('mixed', 'mixed');
+  const shared1 = reservation('shared1', 'shared');
+  const shared2 = reservation('shared2', 'shared');
+  const phone = reservation('phone', 'phone', null);
+  const noShow = (personKey: string, startsAt: string) => ({ ...base, id: `no-show-${personKey}-${startsAt}`, personKey, status: 'no_show', startsAt });
+  const rows = [future, equal, mixed, shared1, shared2, phone,
+   noShow('future', '2026-11-01T02:00:00Z'),
+   noShow('equal', '2026-11-01T01:00:00Z'),
+   noShow('mixed', '2026-10-31T01:00:00Z'),
+   noShow('mixed', '2026-11-01T02:00:00Z')];
+  const actual = await styleDashboardSidebar(f.db, 'a', 'restaurant', rows, 'Asia/Tokyo', Date.parse('2026-11-01T01:30:00Z'), {});
+  expect(actual.attention).toEqual(await reference(f.db, rows, Date.parse('2026-11-01T01:30:00Z')));
+  expect(actual.attention.map(({ id, noShowHistory, friendId }) => ({ id, noShowHistory, friendId }))).toEqual([
+   { id: 'future', noShowHistory: false, friendId: 'f' },
+   { id: 'equal', noShowHistory: false, friendId: 'f' },
+   { id: 'mixed', noShowHistory: true, friendId: 'f' },
+   { id: 'shared1', noShowHistory: false, friendId: 'f' },
+   { id: 'shared2', noShowHistory: false, friendId: 'f' },
+   { id: 'phone', noShowHistory: false, friendId: null },
+  ]);
+ } finally { f.raw.close(); }
+});
+
+it('予約がないときに予約情報のbatchを実行しない', async () => {
+ const f = createStyleScheduleFixture();
+ try {
+  const batch = vi.spyOn(f.db, 'batch');
+  const result = await styleDashboardSidebar(f.db, 'a', 'restaurant', [], 'Asia/Tokyo', Date.parse('2026-11-01T01:30:00Z'), {});
+  expect(result.attention).toEqual([]);
+  expect(batch).not.toHaveBeenCalled();
  } finally { f.raw.close(); }
 });
