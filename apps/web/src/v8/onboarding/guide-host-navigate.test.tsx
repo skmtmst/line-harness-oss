@@ -282,6 +282,31 @@ describe('案内の入れ物が段の画面へ移る', () => {
     expect(nav.resolveEntry).toHaveBeenCalledOnce()
     expect(nav.push).not.toHaveBeenCalled()
   })
+
+  it('確認済みの店からアカウント一覧・設定へ移っても開店準備の札と再開を保ち、別の店へ替えたら引き継がない', () => {
+    nav.path = '/'
+    nav.entryReady = true
+    state.guide = { ...state.guide, phase: 'paused', stepKey: 'attributes' }
+    writeGuideEngineState(nav.accountId, { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 }, nav.staffId)
+    const view = render(<GuideHost><SetupChip /></GuideHost>)
+    expect(screen.getByRole('button', { name: '開店準備 1/8。ガイドを再開する' })).toBeTruthy()
+
+    nav.path = '/accounts'
+    nav.entryReady = false
+    view.rerender(<GuideHost><SetupChip /></GuideHost>)
+    expect(screen.getByRole('button', { name: '開店準備 1/8。ガイドを再開する' })).toBeTruthy()
+    expect(nav.resolveEntry).not.toHaveBeenCalled()
+
+    nav.path = '/settings'
+    view.rerender(<GuideHost><SetupChip /></GuideHost>)
+    expect(screen.getByRole('button', { name: '開店準備 1/8。ガイドを再開する' })).toBeTruthy()
+    expect(nav.resolveEntry).not.toHaveBeenCalled()
+
+    nav.accountId = 'account-2'
+    nav.path = '/accounts'
+    view.rerender(<GuideHost><SetupChip /></GuideHost>)
+    expect(screen.queryByRole('button', { name: /開店準備/ })).toBeNull()
+  })
 })
 
 

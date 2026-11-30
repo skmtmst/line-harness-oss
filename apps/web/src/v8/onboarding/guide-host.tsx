@@ -112,14 +112,24 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   const targetAccountId = setupEligible ? accountId : null
   const style = useAccountStyle(targetAccountId)
   const entryReady = useSyncExternalStore(subscribeLineAccountEntry, () => isLineAccountEntryReady(targetAccountId), () => false)
+  const setupScopeKey = setupEligible && targetAccountId && staffId ? JSON.stringify([targetAccountId, staffId]) : null
+  const verifiedSetupScope = useRef<string | null>(null)
+  if (!setupScopeKey || verifiedSetupScope.current !== setupScopeKey) {
+    verifiedSetupScope.current = null
+  }
   const accountsScope = setupEligible && pathname === '/accounts' && accountId && staffId && canManageRole(role)
     ? JSON.stringify([accountId, staffId]) : null
   const accountsGuideReady = useAccountsGuideEntry(targetAccountId, accountsScope, checkingAccount)
   const canOpenGuide = setupEligible && (accountsGuideReady || (entryReady && !isAccountIndependentRoute(pathname)))
-  const independentScope = setupEligible && rememberedReady && pathname !== '/accounts' && isAccountIndependentRoute(pathname) && accountId && staffId
+  const alreadyVerifiedSetup = Boolean(setupScopeKey && verifiedSetupScope.current === setupScopeKey)
+  const independentScope = setupEligible && rememberedReady && !alreadyVerifiedSetup && pathname !== '/accounts' && isAccountIndependentRoute(pathname) && accountId && staffId
     ? JSON.stringify([accountId, staffId]) : null
   const independentReady = useAccountsGuideEntry(targetAccountId, independentScope, true)
-  const canLoadSetup = setupEligible && (entryReady || accountsGuideReady || independentReady)
+  if (setupScopeKey && (entryReady || accountsGuideReady || independentReady)) {
+    verifiedSetupScope.current = setupScopeKey
+  }
+  const verifiedSetup = Boolean(setupScopeKey && verifiedSetupScope.current === setupScopeKey)
+  const canLoadSetup = setupEligible && (entryReady || accountsGuideReady || independentReady || verifiedSetup)
   const search = useSearchParams()
   const query = search.toString()
   const qrOpen = search.has('qr')
