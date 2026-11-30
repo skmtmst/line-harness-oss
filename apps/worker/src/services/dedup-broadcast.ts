@@ -535,12 +535,12 @@ export async function processMultiAccountDedupBroadcast(
 
         if (stopRequested && dispatchedIds.length === 0) break;
 
-        // multicast 成功直後に identKey を sent set へ追加。
+        // 保存が失敗したとき、未確定の進捗を成功数に混ぜない。
+        const nextSentKeys = new Set(sentSet);
         for (const { recipient: r } of delivered) {
-          if (sentSet.has(r.identKey)) continue;
-          progress.sentIdentKeys.push(r.identKey);
-          sentSet.add(r.identKey);
+          nextSentKeys.add(r.identKey);
         }
+        const nextProgress = { ...progress, sentIdentKeys: [...nextSentKeys] };
 
         const now = jstNow();
         const deliveredIds = [...new Set(delivered.map(({ recipient }) => recipient.friendId))];
@@ -560,7 +560,7 @@ export async function processMultiAccountDedupBroadcast(
           db.prepare(
             `UPDATE broadcasts SET dedup_progress = ?, success_count = MAX(success_count, ?)
               WHERE id = ? AND send_attempt_no=? AND (? IS NULL OR lock_version=?)`,
-          ).bind(JSON.stringify(progress), progress.sentIdentKeys.length, broadcast.id, attemptNo, broadcast.lock_version ?? null, broadcast.lock_version ?? null),
+          ).bind(JSON.stringify(nextProgress), nextProgress.sentIdentKeys.length, broadcast.id, attemptNo, broadcast.lock_version ?? null, broadcast.lock_version ?? null),
           // 台帳の決着を**同じ batch** に載せる。分けて流すと、送達の記録だけ
           // 残って台帳が押さえたままの窓ができ、その相手が「届いたのに
           // 送達不明」になる。
@@ -571,6 +571,8 @@ export async function processMultiAccountDedupBroadcast(
           }),
         ];
         await db.batch(stmts);
+        progress.sentIdentKeys = nextProgress.sentIdentKeys;
+        for (const key of nextSentKeys) sentSet.add(key);
         for (const id of deliveredIds) blocked.add(id);
         // 送信後動作: この束で受け付けられた宛先にだけ固定版を実行する。
         try {
