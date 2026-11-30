@@ -95,6 +95,9 @@ describe('予約の支払いの共通口', () => {
     sqlite.exec(`INSERT INTO booking_payments
       (id,line_account_id,booking_id,amount,provider,provider_payment_id,idempotency_key,status,created_at,updated_at)
       VALUES ('pay-a','account-a','booking-a',8000,'fake','fake-a','booking:booking-a','paid','2026-10-01','2026-10-01');`);
+    // 予約は12月1日。前日と直前の知らせがどちらも先になる時刻に固定する。
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-12T00:00:00Z'));
     if (entry === 'webhook') await applyPaidBookingPayment(db, 'fake-a');
     else await runExpirer(db, { now, sender: vi.fn() });
     expect(sqlite.prepare("SELECT COUNT(*) n FROM booking_reminders WHERE booking_id='booking-a'").get()).toEqual({ n: 2 });
