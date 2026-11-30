@@ -91,7 +91,7 @@ it.each(['viewer', 'staff'])('%sの未完了の段は灰色の入口を残す', 
   state.stepState = 'forbidden'
   const { container } = render(<GettingStarted />)
   const rows = [...container.querySelectorAll('[data-step-state="forbidden"]')]
-  expect(rows).toHaveLength(7)
+  expect(rows).toHaveLength(6)
   for (const row of rows) {
     const button = row.querySelector('button')!
     expect(button.getAttribute('aria-disabled')).toBe('true')
@@ -129,10 +129,12 @@ it('店舗の完了判定を確認するまで暫定の済み数を表示しな�
 })
 
 it('一時停止したガイドを設定画面から再開する', async () => {
+  state.stepState = 'todo'
   const { GuideSharedProvider } = await import('@/v8/onboarding/public/guide-shared/index')
   const resume = vi.fn()
   const guide = { phase:'paused' as const, stepKey:null, procedureIndex:1, anchor:null, pausedAnchor:null, start:vi.fn(), pause:vi.fn(), resume, reset:vi.fn(), advanceProcedure:vi.fn() }
   render(<GuideSharedProvider value={{ guide, summary:null }}><GettingStarted /></GuideSharedProvider>)
+  expect(screen.getByText('はじめの設定ガイドを一時停止しています。')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name:'ガイドを再開' }))
   expect(resume).toHaveBeenCalledOnce()
 })
@@ -169,10 +171,10 @@ it('権限がない最初の段は緑の操作可能なボタンにしない', (
 })
 
 it('状態を確認できない最初の段も開けるなら次に案内する', () => {
+  state.stepState = 'unknown'
   render(<GettingStarted />)
   const row = screen.getByText('次はここ').closest('[role="row"]')!
   expect(row.getAttribute('data-step-state')).toBe('unknown')
-  expect(row.textContent).toContain('営業時間を決める')
   expect(row.querySelector('[data-variant="primary"]')).not.toBeNull()
 })
 

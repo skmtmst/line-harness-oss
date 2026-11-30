@@ -114,7 +114,7 @@ describe('標準の店の最初の1通', () => {
     expect(dialog.isConnected).toBe(false)
     expect(screen.queryByRole('dialog', { name: /最初の1通を受け取る/ })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: '開店準備 2/3。ガイドを再開する' }))
+    fireEvent.click(screen.getByRole('button', { name: 'はじめの設定 2/3。ガイドを再開する' }))
     expect(state.guide.resume).toHaveBeenCalledOnce()
     view.rerender(<Shell />)
     expect(await screen.findByRole('dialog', { name: /最初の1通を受け取る/ })).toBeTruthy()
