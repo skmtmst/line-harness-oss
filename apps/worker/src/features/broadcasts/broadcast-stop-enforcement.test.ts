@@ -876,4 +876,82 @@ describe('成功数は台帳の sent だけを数える（経路ごと）', () =
       expect(broadcastRow(raw)).toMatchObject({ status: 'sending', success_count: 1 });
     } finally { raw.close(); }
   });
+
+  it('単一アカウントのキュー送信で新しい実行が先に完了したあと、古い実行が遅れて成功しても成功数が台帳と一致する', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 2); seedSendingSegmentBroadcast(raw);
+      let reach!: () => void; let release!: () => void;
+      const reached = new Promise<void>((r) => { reach = r; });
+      const gate = new Promise<void>((r) => { release = r; });
+      const old = makeLineClient({
+        onMulticast: async () => { reach(); await gate; },
+      });
+      const oldRun = processQueuedBroadcasts(db, old.client);
+      await reached;
+      expect(await requestBroadcastStop(db, { id: 'b1', expectedVersion: 1 })).toBe(1);
+      await closeClaimsForStop(db, 'b1');
+      expect(await beginBroadcastRetryAttempt(db, { id: 'b1', expectedVersion: 2 })).toEqual({ changes: 1, attemptNo: 2 });
+      // 新しい実行が先に完了する（対象は送達不明なので 0 件送信で status='sent'）。
+      const next = makeLineClient();
+      await processQueuedBroadcasts(db, next.client);
+      expect(next.sentUserIds()).toEqual([]);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 0 });
+      // そのあと古い実行の送信が成功で戻る。台帳と broadcasts.success_count の両方が 2 に揃う。
+      release();
+      await oldRun;
+      expect(await countBroadcastLedger(db, 'b1')).toEqual({ sent: 2, failed: 0, unknown: 0, claimed: 0 });
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('名前入りのキュー送信で新しい実行が先に完了したあと、古い実行が遅れて成功しても成功数が台帳と一致する', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 2); seedSendingSegmentBroadcast(raw);
+      raw.prepare(`UPDATE broadcasts SET message_content='{{name}} さん' WHERE id='b1'`).run();
+      let reach!: () => void; let release!: () => void;
+      const reached = new Promise<void>((r) => { reach = r; });
+      const gate = new Promise<void>((r) => { release = r; });
+      const oldCalls: string[] = [];
+      const oldClient = {
+        async pushMessageWithRequestId(userId: string) {
+          oldCalls.push(userId);
+          reach();
+          await gate;
+          return { requestId: 'req-old' };
+        },
+      } as unknown as LineClient;
+      const oldRun = processQueuedBroadcasts(db, oldClient);
+      await reached;
+      expect(await requestBroadcastStop(db, { id: 'b1', expectedVersion: 1 })).toBe(1);
+      await closeClaimsForStop(db, 'b1');
+      expect(await beginBroadcastRetryAttempt(db, { id: 'b1', expectedVersion: 2 })).toEqual({ changes: 1, attemptNo: 2 });
+      expect(await reopenFailedClaims(db, 'b1', 2)).toBe(1);
+      // 新しい実行が f0001 を送って先に完了する（success_count=1）。
+      const next = makeLineClient();
+      await processQueuedBroadcasts(db, next.client);
+      expect(next.sentUserIds()).toEqual(['Uf0001']);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 1 });
+      // そのあと古い実行の f0000 が成功で戻る。二重送信はせず、success_count が 2 に揃う。
+      release();
+      await oldRun;
+      expect(oldCalls).toEqual(['Uf0000']);
+      expect(await countBroadcastLedger(db, 'b1')).toEqual({ sent: 2, failed: 0, unknown: 0, claimed: 0 });
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('単一アカウントのキュー完了時は送る残りが 0 人でも台帳の sent から成功数を数え直す', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 2); seedSendingSegmentBroadcast(raw);
+      raw.prepare(`UPDATE broadcast_send_claims SET state='sent' WHERE broadcast_id='b1'`).run();
+      raw.prepare(`UPDATE broadcasts SET success_count=0 WHERE id='b1'`).run();
+      const { client, sentUserIds } = makeLineClient();
+      await processQueuedBroadcasts(db, client);
+      expect(sentUserIds()).toEqual([]);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
 });

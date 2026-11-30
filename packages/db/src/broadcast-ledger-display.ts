@@ -155,8 +155,7 @@ export function deriveBroadcastDisplayStatus(input: BroadcastDisplayStatusInput)
     case 'sending':
       return input.ledgerRows > 0 ? 'sending' : 'preparing';
     case 'sent': {
-      if (input.failed > 0) return input.sent > 0 ? 'partial_failed' : 'failed';
-      if (input.sent === 0 && input.unknown > 0) return 'failed';
+      if (input.failed > 0 || input.unknown > 0) return input.sent > 0 ? 'partial_failed' : 'failed';
       return 'sent';
     }
     default:

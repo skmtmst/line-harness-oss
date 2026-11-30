@@ -171,6 +171,23 @@ describe('配信の承認・送信・停止の状態を一覧と詳細に表示�
     expect(await displayStatusOf(testDb, 'b1')).toMatchObject({ displayStatus: 'failed', label: '失敗' });
   });
 
+  it('一部が送達不明なら送信済みにせず一部失敗にする', async () => {
+    seedBroadcast(testDb, 'b1', { status: 'sent' });
+    seedClaim(testDb, 'f1', 'sent');
+    seedClaim(testDb, 'f2', 'unknown', { errorCode: 'record_failed' });
+    expect(await displayStatusOf(testDb, 'b1')).toMatchObject({ displayStatus: 'partial_failed', label: '一部失敗' });
+    const listRes = await app(testDb.db).request('/api/broadcasts');
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json() as { data: Array<{ id: string; displayStatus: string }> };
+    expect(listBody.data.find((item) => item.id === 'b1')?.displayStatus).toBe('partial_failed');
+  });
+
+  it('送達不明だけなら送信済みにせず失敗にする', async () => {
+    seedBroadcast(testDb, 'b1', { status: 'sent' });
+    seedClaim(testDb, 'f1', 'unknown', { errorCode: 'record_failed' });
+    expect(await displayStatusOf(testDb, 'b1')).toMatchObject({ displayStatus: 'failed', label: '失敗' });
+  });
+
   it('SCALE-01 配信本文と宛先台帳は表示ページの分だけを読む', async () => {
     for(let i=0;i<250;i++) seedBroadcast(testDb, `synthetic-${i}`, { status: 'draft' });
     let hydrated=0;

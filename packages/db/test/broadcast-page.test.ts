@@ -15,7 +15,7 @@ test('SCALE-01 状態の札・件数・フォルダ・ページ切替は元の10
   {status:'scheduled',approvalStatus:'pending',scheduledAt:'2020-01-01'},
   {status:'sent',approvalStatus:'expired'}, {status:'sending',stopped:true},
   {status:'sending'}, {status:'sending',claimed:1},
-  {status:'sent',sent:1}, {status:'sent',failed:1,sent:1}, {status:'sent',failed:1}, {status:'sent',unknown:1},
+  {status:'sent',sent:1}, {status:'sent',failed:1,sent:1}, {status:'sent',failed:1}, {status:'sent',unknown:1}, {status:'sent',sent:1,unknown:1},
  ];
  for(const [i,item] of cases.entries()){
   const id='b'+i;

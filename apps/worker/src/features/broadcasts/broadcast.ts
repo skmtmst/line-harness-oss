@@ -1,4 +1,5 @@
 import { finishDedupBroadcast, recoverDispatchedDedupClaims } from './broadcast-dedup-progress.js';
+import { countPreLedgerDedupSent } from '../../services/dedup-broadcast-progress.js';
 import { parseStoredConditions, stealthChunkSize } from './broadcast-queue-planning.js';
 export { stealthChunkSize } from './broadcast-queue-planning.js';
 import { assertLimitedAudienceNames, storedDeliveryLimit, limitedDeliveryPlan, freezeLimitedAudience, holdLimitedBroadcast, renewLimitedReservation, LimitedBroadcastError } from './broadcast-delivery-limit.js';
@@ -985,11 +986,19 @@ async function processQueuedBroadcastBatches(
     return;
   }
   const releaseStopped = async (offset=0) => {
+    const preLedgerSent = broadcast.target_type === 'multi-account-dedup'
+      ? await countPreLedgerDedupSent(db, broadcast.id)
+      : 0;
     await db.prepare(`UPDATE broadcasts SET batch_offset=?,batch_lock_at=NULL,
-      success_count=(SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent')
+      success_count=? + (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent')
       WHERE id=? AND stopped_at IS NOT NULL AND batch_offset=-1 AND lock_version=?`)
-      .bind(offset,broadcast.id,broadcast.id,lockVersion+1).run();
+      .bind(offset,preLedgerSent,broadcast.id,broadcast.id,lockVersion+1).run();
   };
+  const syncLedgerSuccessCountStmt = () => db.prepare(
+    `UPDATE broadcasts
+        SET success_count = (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id = ? AND state = 'sent')
+      WHERE id = ? AND status IN ('sending', 'sent')`,
+  ).bind(broadcast.id, broadcast.id);
   const releaseProgress = async (offset:number) => {
     const result=await db.prepare(`UPDATE broadcasts SET batch_offset=?,batch_lock_at=NULL
       WHERE id=? AND lock_version=? AND batch_offset=-1`).bind(offset,broadcast.id,lockVersion).run();
@@ -1053,7 +1062,8 @@ async function processQueuedBroadcastBatches(
       await releaseProgress(0);
       return;
     }
-    await finishDedupBroadcast(db, broadcast.id, lockVersion, Number(raw.send_attempt_no ?? 1), result);
+    const finished = await finishDedupBroadcast(db, broadcast.id, lockVersion, Number(raw.send_attempt_no ?? 1), result);
+    if (!finished) await releaseProgress(0);
     return;
   }
 
@@ -1282,6 +1292,7 @@ async function processQueuedBroadcastBatches(
               state: 'sent',
               lineRequestId: pushRequestId,
             }),
+            syncLedgerSuccessCountStmt(),
           ]);
           blocked.add(friend.id);
           currentOffset++;
@@ -1423,6 +1434,7 @@ async function processQueuedBroadcastBatches(
         // 記録だけ残って台帳が押さえたままの窓ができ、その相手が
         // 「届いたのに送達不明」になる。
         ...settleSent(),
+        syncLedgerSuccessCountStmt(),
       ];
       await db.batch(stmts);
     } catch (logErr) {
@@ -1430,7 +1442,7 @@ async function processQueuedBroadcastBatches(
       // 記録に失敗しても、外の口は受け取っている。台帳だけは必ず閉じる。
       // 閉じ損ねると次の試行がこの相手を送り直して2通目が出る。
       try {
-        await db.batch(settleSent());
+        await db.batch([...settleSent(), syncLedgerSuccessCountStmt()]);
       } catch (settleErr) {
         logger.error("services_broadcast_failed");
       }
@@ -1466,9 +1478,10 @@ async function processQueuedBroadcastBatches(
     await releaseQuotaSlot(db,broadcast.line_account_id,broadcast.id,{ expectedLockVersion: lockVersion });
   }
   await createBroadcastInsight(db, broadcast.id);
-  const finished=await db.prepare(`UPDATE broadcasts SET status='sent',sent_at=?,batch_lock_at=NULL,batch_offset=?
+  const finished=await db.prepare(`UPDATE broadcasts SET status='sent',sent_at=?,batch_lock_at=NULL,batch_offset=?,
+    success_count=(SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent')
     WHERE id=? AND lock_version=? AND batch_offset=-1 AND stopped_at IS NULL`)
-    .bind(jstNow(),progressBase+currentOffset,broadcast.id,lockVersion).run();
+    .bind(jstNow(),progressBase+currentOffset,broadcast.id,broadcast.id,lockVersion).run();
   if(!finished.meta.changes)await releaseStopped(progressBase+currentOffset);
 }
 
