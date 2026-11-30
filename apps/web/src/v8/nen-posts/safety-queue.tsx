@@ -11,9 +11,12 @@ import StatusBadge from '@/components/shared/status-badge'
 import { ApiError, api, type PhotoSafetyQueueItem } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import PhotoSafetyDrawer, { SAFETY_PERMISSION_REASON } from './safety-drawer'
-import { SAFETY_STATUS_LABEL, SAFETY_STATUS_TONE } from './safety-model'
+import { SAFETY_STATUS_TONE, safetyNeedsAction, safetyStatusLabel } from './safety-model'
 
-type QueueState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; items: PhotoSafetyQueueItem[] } | { kind: 'error' }
+/** 一度に読む上限（API の上限と同じ）。これに届いたら「以上」を付ける。 */
+export const SAFETY_QUEUE_LIMIT = 100
+
+type QueueState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; items: PhotoSafetyQueueItem[]; full: boolean } | { kind: 'error' }
 
 /** 1行の名前。ペット名が無ければ写真の受付日、それも無ければIDの頭で見分ける。 */
 export function safetyQueueLabel(item: PhotoSafetyQueueItem): string {
@@ -38,9 +41,10 @@ export default function PhotoSafetyQueue({ accountId, canDecide, bandClassName }
     if (!accountId || canDecide !== true) { setState({ kind: 'idle' }); return }
     setState({ kind: 'loading' })
     try {
-      const response = await api.nenMembers.photoSafetyQueue(accountId)
+      const response = await api.nenMembers.photoSafetyQueue(accountId, { limit: SAFETY_QUEUE_LIMIT, offset: 0 })
       if (ticket !== generation.current) return
-      setState(response.success && Array.isArray(response.data) ? { kind: 'ready', items: response.data } : { kind: 'error' })
+      const items = response.success ? response.data?.items : undefined
+      setState(Array.isArray(items) ? { kind: 'ready', items, full: items.length >= SAFETY_QUEUE_LIMIT } : { kind: 'error' })
     } catch (error) {
       if (ticket !== generation.current) return
       // 権限が変わった・別店舗のときは、判断できない人と同じ扱いにする。
@@ -64,28 +68,31 @@ export default function PhotoSafetyQueue({ accountId, canDecide, bandClassName }
       安全確認が要る写真を読み込めませんでした。
     </Notice></div>
   }
-  if (state.kind !== 'ready' || state.items.length === 0) return null
-
+  if (state.kind !== 'ready') return null
   const items = state.items
+  const needing = items.filter(item => safetyNeedsAction(item.status)).length
+  // 判断が要る写真が無ければ、判断済みだけが残っていても帯は出さない。
+  if (needing === 0) return null
   const waiting = items.filter(item => item.status === 'ready').length
+  const more = state.full ? '以上' : ''
   return <>
     <div className={bandClassName}><Notice tone="warn" data-photo-safety-band="count"
       action={<Button type="button" variant="secondary" size="compact" onClick={() => setListOpen(true)}>確認する</Button>}>
-      安全確認が要る写真 {formatNumber(items.length)}枚{waiting > 0 ? `（判断待ち ${formatNumber(waiting)}枚）` : ''}。確かめ終わるまで、どこにも出ません。
+      安全確認が要る写真 {formatNumber(needing)}枚{more}{waiting > 0 ? `（判断待ち ${formatNumber(waiting)}枚${more}）` : ''}。確かめ終わるまで、どこにも出ません。
     </Notice></div>
     <Drawer open={listOpen && !selected} title="安全確認が要る写真" headerIcon={<ShieldCheck />}
-      description="判断待ちの写真から順に並んでいます。" onClose={() => setListOpen(false)}>
+      description={state.full ? `判断待ちの写真から順に、先頭の${formatNumber(SAFETY_QUEUE_LIMIT)}枚を並べています。` : '判断待ちの写真から順に並んでいます。'} onClose={() => setListOpen(false)}>
       <DetailContent>
         {items.length === 0 ? <ListState kind="empty" title="安全確認が要る写真はありません" /> : <DetailFields>
           {items.map(item => <DetailField key={item.id} label={safetyQueueLabel(item)}>
-            <StatusBadge tone={SAFETY_STATUS_TONE[item.status] ?? 'neutral'}>{item.checking ? '確認中' : SAFETY_STATUS_LABEL[item.status] ?? '状態不明'}</StatusBadge>
-            {' '}<Button type="button" variant="text" size="compact" onClick={() => setSelected(item)}>判断する</Button>
+            <StatusBadge tone={SAFETY_STATUS_TONE[item.status] ?? 'neutral'}>{safetyStatusLabel(item.status, { checking: item.checking, scanStatus: item.scanStatus })}</StatusBadge>
+            {' '}<Button type="button" variant="text" size="compact" onClick={() => setSelected(item)}>{safetyNeedsAction(item.status) ? '判断する' : '履歴を見る'}</Button>
           </DetailField>)}
         </DetailFields>}
       </DetailContent>
     </Drawer>
     <PhotoSafetyDrawer open={Boolean(selected)} photoId={selected?.id ?? null} accountId={accountId}
-      photoLabel={selected ? safetyQueueLabel(selected) : undefined} canDecide={canDecide}
+      photoLabel={selected ? safetyQueueLabel(selected) : undefined} scanStatus={selected?.scanStatus} canDecide={canDecide}
       onClose={() => setSelected(null)} onChanged={() => void load()} />
   </>
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api } from '@/lib/api'
+import { ApiError, api, type PhotoSafetyQueueItem } from '@/lib/api'
 import PhotoSafetyQueue from './safety-queue'
 import { SAFETY_PERMISSION_REASON } from './safety-drawer'
 
@@ -12,15 +12,17 @@ vi.mock('@/lib/api', async importOriginal => {
   }, staff: { ...actual.api.staff, list: vi.fn().mockResolvedValue({ success: true, data: [] }) } } }
 })
 
+function row(patch: Partial<PhotoSafetyQueueItem>): PhotoSafetyQueueItem {
+  return { id: 'photo', status: 'ready', revision: 1, checking: false, checkingAt: null, checkingBy: null, createdAt: '2026-11-30T00:00:00Z', petName: null,
+    scanStatus: 'pending', scanCounts: { total: 1, clean: 0, pending: 1, blocked: 0 }, ...patch }
+}
+
 const queue = vi.mocked(api.nenMembers.photoSafetyQueue)
 const history = vi.mocked(api.nenMembers.photoSafetyHistory)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  queue.mockResolvedValue({ success: true, data: [
-    { id: 'photo-1', status: 'ready', revision: 3, petName: 'ポチ' },
-    { id: 'photo-2', status: 'missing', revision: 0, petName: 'タマ' },
-  ] })
+  queue.mockResolvedValue({ success: true, data: { items: [row({ id: 'photo-1', status: 'ready', revision: 3, petName: 'ポチ' }), row({ id: 'photo-2', status: 'missing', revision: 0, petName: 'タマ' })], limit: 100, offset: 0 } })
   history.mockResolvedValue({ success: true, data: { status: 'ready', revision: 3, reviewVersion: 1, checking: false, events: [] } })
 })
 afterEach(cleanup)
@@ -35,6 +37,37 @@ describe('安全確認が要る写真の入口', () => {
     fireEvent.click(within(list).getAllByRole('button', { name: '判断する' })[0])
     await screen.findByRole('dialog', { name: /安全確認の判断/ })
     expect(history).toHaveBeenCalledWith('photo-1', 'account-1')
+    expect(queue).toHaveBeenCalledWith('account-1', { limit: 100, offset: 0 })
+  })
+
+  it('状態は運用の言葉で出し、まだ再確認していない写真・隔離を見分ける', async () => {
+    queue.mockResolvedValue({ success: true, data: { items: [
+      row({ id: 'a', status: 'missing', revision: 0, petName: 'A' }),
+      row({ id: 'b', status: 'reupload', petName: 'B' }),
+      row({ id: 'c', status: 'rejected', petName: 'C', scanStatus: 'quarantined' }),
+      row({ id: 'd', status: 'rejected', petName: 'D', scanStatus: 'rejected' }),
+      row({ id: 'e', status: 'pending', petName: 'E', checking: true }),
+    ], limit: 100, offset: 0 } })
+    render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    expect(await screen.findByText(/安全確認が要る写真 3枚。/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '確認する' }))
+    const list = await screen.findByRole('dialog', { name: /安全確認が要る写真/ })
+    for (const label of ['まだ再確認していない', '出し直しが必要', '隔離した', '掲載しないと判断済み', '確認中']) expect(within(list).getByText(label)).toBeTruthy()
+    expect(within(list).getAllByRole('button', { name: '履歴を見る' })).toHaveLength(2)
+  })
+
+  it('上限の100枚に届いたら「以上」を付ける', async () => {
+    queue.mockResolvedValue({ success: true, data: { items: Array.from({ length: 100 }, (_, index) => row({ id: `p${index}`, petName: `P${index}` })), limit: 100, offset: 0 } })
+    render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    expect(await screen.findByText(/安全確認が要る写真 100枚以上（判断待ち 100枚以上）/)).toBeTruthy()
+  })
+
+  it('判断済みの写真だけなら帯を出さない', async () => {
+    queue.mockResolvedValue({ success: true, data: { items: [row({ status: 'approved' }), row({ id: 'x', status: 'rejected', scanStatus: 'quarantined' })], limit: 100, offset: 0 } })
+    const { container } = render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    await waitFor(() => expect(queue).toHaveBeenCalled())
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(container.querySelector('[data-photo-safety-band]')).toBeNull()
   })
 
   it('判断できない人には一覧を読まず、理由と灰色のボタンを出す', async () => {
@@ -49,7 +82,7 @@ describe('安全確認が要る写真の入口', () => {
   })
 
   it('0枚なら帯を出さない', async () => {
-    queue.mockResolvedValue({ success: true, data: [] })
+    queue.mockResolvedValue({ success: true, data: { items: [], limit: 100, offset: 0 } })
     const { container } = render(<PhotoSafetyQueue accountId="account-1" canDecide />)
     await waitFor(() => expect(queue).toHaveBeenCalled())
     expect(container.querySelector('[data-photo-safety-band]')).toBeNull()

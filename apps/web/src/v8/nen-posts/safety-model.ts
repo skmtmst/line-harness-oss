@@ -1,15 +1,15 @@
-import { ApiError, type PhotoSafetyEvent, type PhotoSafetyHistory, type PhotoSafetyStatus } from '@/lib/api'
+import { ApiError, type PhotoSafetyEvent, type PhotoSafetyHistory, type PhotoSafetyScanStatus, type PhotoSafetyStatus } from '@/lib/api'
 
 /** 確認中の担当が止まったと見なすまでの時間。API の隔離の条件（11分）と同じ。 */
 export const SAFETY_INTERRUPT_AFTER_MS = 11 * 60 * 1000
 
 export const SAFETY_STATUS_LABEL: Record<PhotoSafetyStatus, string> = {
-  missing: '安全確認の記録なし',
+  missing: 'まだ再確認していない',
   pending: '再確認が必要',
   ready: '判断待ち',
   reupload: '出し直しが必要',
-  approved: '掲載してよい',
-  rejected: '掲載しない',
+  approved: '掲載してよいと判断済み',
+  rejected: '掲載しないと判断済み',
 }
 
 export const SAFETY_STATUS_TONE: Record<PhotoSafetyStatus, 'warning' | 'info' | 'danger' | 'success' | 'neutral'> = {
@@ -21,10 +21,23 @@ export const SAFETY_STATUS_TONE: Record<PhotoSafetyStatus, 'warning' | 'info' | 
   rejected: 'neutral',
 }
 
+/** 確認中・隔離は状態の名前より先に伝える。隔離と却下は検査記録の状態で見分ける。 */
+export function safetyStatusLabel(status: PhotoSafetyStatus, options: { checking?: boolean; scanStatus?: PhotoSafetyScanStatus } = {}): string {
+  if (options.checking) return '確認中'
+  if (status === 'rejected' && options.scanStatus === 'quarantined') return '隔離した'
+  return SAFETY_STATUS_LABEL[status] ?? '状態が分からない'
+}
+
+/** 判断がまだ要る状態か。判断済み（掲載してよい・掲載しない・隔離）は数えない。 */
+export function safetyNeedsAction(status: PhotoSafetyStatus): boolean {
+  return status === 'missing' || status === 'pending' || status === 'ready' || status === 'reupload'
+}
+
 /** 状態ごとに、今どうなっていて次に何をするかを1文で出す。 */
-export function safetyStatusExplanation(status: PhotoSafetyStatus): string {
+export function safetyStatusExplanation(status: PhotoSafetyStatus, scanStatus?: PhotoSafetyScanStatus): string {
+  if (status === 'rejected' && scanStatus === 'quarantined') return '安全のため隔離しました。この写真はどこにも出ません。'
   switch (status) {
-    case 'missing': return '安全確認の記録が無い古い写真です。再確認するまで、どこにも出ません。'
+    case 'missing': return 'まだ再確認していない古い写真です。再確認するまで、どこにも出ません。'
     case 'pending': return 'まだ確かめ終わっていません。再確認するまで、どこにも出ません。'
     case 'ready': return '再確認で問題は見つかりませんでした。掲載してよいかを、人が判断してください。'
     case 'reupload': return '元の画像が変わっていないと確かめられないため、掲載できません。飼い主さんに写真を出し直してもらってください。'

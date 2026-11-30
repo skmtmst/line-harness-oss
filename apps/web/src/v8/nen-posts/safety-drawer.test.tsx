@@ -20,15 +20,15 @@ const interrupt = vi.mocked(api.nenMembers.interruptPhotoSafety)
 const NOW = Date.parse('2026-11-30T03:00:00.000Z')
 
 function safety(patch: Partial<PhotoSafetyHistory> = {}): PhotoSafetyHistory {
-  return { status: 'ready', revision: 3, reviewVersion: 2, checking: false, checkingAt: null, checkingBy: null, events: [
+  return { status: 'ready', revision: 3, previewAvailable: true, previewUrl: 'https://example.test/preview.jpg', reviewVersion: 2, checking: false, checkingAt: null, checkingBy: null, events: [
     { actor_id: 'staff-1', action: 'recheck', outcome: 'ready', reason: null, interrupted_actor_id: null, interrupted_at: null, revision: 3,
       original_etag: 'e1', original_sha256: 'abcdef0123456789abcdef', review_etag: 'r1', public_etag: 'p1', created_at: '2026-11-30T02:00:00.000Z' },
   ], ...patch }
 }
 
-function show(canDecide: boolean | null = true, previewSrc: string | null = 'https://example.test/preview.jpg') {
+function show(canDecide: boolean | null = true, scanStatus?: 'quarantined' | 'rejected') {
   const onChanged = vi.fn()
-  render(<PhotoSafetyDrawer open photoId="photo-1" accountId="account-1" photoLabel="ポチ" canDecide={canDecide} previewSrc={previewSrc} onClose={vi.fn()} onChanged={onChanged} now={() => NOW} />)
+  render(<PhotoSafetyDrawer open photoId="photo-1" accountId="account-1" photoLabel="ポチ" scanStatus={scanStatus} canDecide={canDecide} onClose={vi.fn()} onChanged={onChanged} now={() => NOW} />)
   return { onChanged }
 }
 
@@ -67,16 +67,39 @@ describe('権限ごとのボタン', () => {
     expect(decide).not.toHaveBeenCalled()
   })
 
-  it('写真を見る口が無い間は［掲載してよい］を灰色にして理由を出し、［掲載しない］は押せる', async () => {
-    show(true, null)
+  it.each([
+    ['印が無い', { previewAvailable: undefined, previewUrl: undefined }],
+    ['印が false', { previewAvailable: false, previewUrl: 'https://example.test/preview.jpg' }],
+    ['URL が無い', { previewAvailable: true, previewUrl: null }],
+  ])('写真を見る口が無い間（%s）は［掲載してよい］を灰色にして理由を出し、［掲載しない］［再確認する］は押せる', async (_name, patch) => {
+    history.mockResolvedValue({ success: true, data: safety(patch) })
+    show(true)
     await waitFor(() => expect(action('掲載しない').disabled).toBe(false))
     const approve = action('掲載してよい')
     expect(approve.disabled).toBe(true)
     expect(approve.getAttribute('aria-description')).toBe(SAFETY_PREVIEW_REQUIRED_REASON)
     expect(approve.getAttribute('title')).toBe(SAFETY_PREVIEW_REQUIRED_REASON)
     expect(document.body.textContent).toContain(SAFETY_PREVIEW_REQUIRED_REASON)
+    expect(screen.queryByRole('img', { name: 'ポチの写真' })).toBeNull()
     fireEvent.click(approve)
     expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
+    fireEvent.click(within(footer()).getByRole('button', { name: '詳細のその他操作' }))
+    const recheckItem = await screen.findByRole('menuitem', { name: /再確認する/ })
+    expect(recheckItem.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('写真を見る口があるときは写真を出し、［掲載してよい］を押せる', async () => {
+    show(true)
+    expect(await screen.findByRole('img', { name: 'ポチの写真' })).toBeTruthy()
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+  })
+
+  it('隔離した写真は「隔離した」と出し、どの操作も出さない', async () => {
+    history.mockResolvedValue({ success: true, data: safety({ status: 'rejected' }) })
+    show(true, 'quarantined')
+    expect((await screen.findAllByText('隔離した')).length).toBeGreaterThan(0)
+    expect(screen.getByText('安全のため隔離しました。この写真はどこにも出ません。')).toBeTruthy()
+    expect(footer()).toBeNull()
   })
 
   it('権限を確かめている間（null）も押させない', async () => {

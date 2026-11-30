@@ -15,11 +15,11 @@ import { TextArea } from '@/components/shared/text-field'
 import { notifySaved } from '@/components/shared/toast'
 import type { ActionMenuItem } from '@/components/shared/action-menu'
 import type { DetailActionsProps } from '@/components/shared/detail-actions'
-import { ApiError, api, type PhotoSafetyHistory } from '@/lib/api'
+import { ApiError, api, type PhotoSafetyHistory, type PhotoSafetyScanStatus } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import {
-  SAFETY_PREVIEW_REQUIRED_REASON, SAFETY_STATUS_LABEL, SAFETY_STATUS_TONE, classifySafetyFailure, latestFingerprint, safetyActionState,
-  safetyEventLabel, safetyFailureMessage, safetyStatusExplanation, shortFingerprint,
+  SAFETY_PREVIEW_REQUIRED_REASON, SAFETY_STATUS_TONE, classifySafetyFailure, latestFingerprint, safetyActionState,
+  safetyEventLabel, safetyFailureMessage, safetyStatusExplanation, safetyStatusLabel, shortFingerprint,
   type SafetyAction, type SafetyFailure,
 } from './safety-model'
 
@@ -37,7 +37,7 @@ const CONFIRM_TEXT: Record<SafetyAction, { title: string; description: string; l
 
 type LoadState = { kind: 'loading' } | { kind: 'ready'; history: PhotoSafetyHistory } | { kind: 'forbidden' } | { kind: 'missing' } | { kind: 'error' }
 
-export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel, canDecide, previewSrc = null, onClose, onChanged, now = Date.now }: {
+export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel, scanStatus, canDecide, onClose, onChanged, now = Date.now }: {
   open: boolean
   photoId: string | null
   accountId: string | null
@@ -45,8 +45,8 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   photoLabel?: string
   /** null は権限をまだ確かめている間。そのあいだも押させない。 */
   canDecide: boolean | null
-  /** 判断する人が写真を見るための画像。口ができるまでは null で、［掲載してよい］を止める。 */
-  previewSrc?: string | null
+  /** 一覧の行の検査記録の状態。隔離と却下を見分けるのに使う。 */
+  scanStatus?: PhotoSafetyScanStatus
   onClose: () => void
   /** 判断・再確認が記録されたあと。一覧を読み直すのに使う。 */
   onChanged?: () => void
@@ -94,6 +94,8 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   useEffect(() => { if (!open) { setConfirming(null); setReason(''); setReasonError('') } }, [open])
 
   const history = load.kind === 'ready' ? load.history : null
+  /** 写真を見る口の仮の印。印と URL がそろったときだけ写真を出し、［掲載してよい］を押せるようにする。 */
+  const previewSrc = history?.previewAvailable === true && history.previewUrl ? history.previewUrl : null
   const at = now()
   const allowed = canDecide === true && history !== null
   const lockedReason = canDecide === false || load.kind === 'forbidden' ? SAFETY_PERMISSION_REASON : undefined
@@ -202,8 +204,8 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
         </DetailSection>
         <DetailSection title="状態">
           <DetailFields>
-            <DetailField label="いまの状態"><StatusBadge tone={SAFETY_STATUS_TONE[history.status]}>{SAFETY_STATUS_LABEL[history.status]}</StatusBadge></DetailField>
-            <DetailField label="説明" multiline>{safetyStatusExplanation(history.status)}</DetailField>
+            <DetailField label="いまの状態"><StatusBadge tone={SAFETY_STATUS_TONE[history.status] ?? 'neutral'}>{safetyStatusLabel(history.status, { checking: history.checking, scanStatus })}</StatusBadge></DetailField>
+            <DetailField label="説明" multiline>{safetyStatusExplanation(history.status, scanStatus)}</DetailField>
             {history.checking ? <DetailField label="確認中">{history.checkingAt ? `${formatDateTime(history.checkingAt)} から` : '時刻不明'}{history.checkingBy ? `（${staffName(history.checkingBy)}）` : ''}。終わってから読み直してください</DetailField> : null}
           </DetailFields>
         </DetailSection>
