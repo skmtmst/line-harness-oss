@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
   札だけの画面をもう一度開いた時は、同じタブで少し前に読んだ値を使い、開いた時の読み込みを省く。
 */
 
-const nav = vi.hoisted(() => ({ path: '/tags', accountId: 'acc-1', push: vi.fn(), replace: vi.fn() }))
+const nav = vi.hoisted(() => ({ path: '/tags', accountId: 'acc-1', role: 'owner', push: vi.fn(), replace: vi.fn() }))
 const net = vi.hoisted(() => ({
   gettingStarted: vi.fn(),
   guideGet: vi.fn(),
@@ -28,12 +28,12 @@ vi.mock('@/contexts/account-context', () => ({
 }))
 vi.mock('@/lib/staff-role', async (original) => ({
   ...await original<typeof import('@/lib/staff-role')>(),
-  useStaffRole: () => 'owner',
-  useStaffIdentity: () => ({ id: 'staff-1', role: 'owner', readOnly: false }),
+  useStaffRole: () => nav.role,
+  useStaffIdentity: () => ({ id: 'staff-1', role: nav.role, readOnly: nav.role === 'viewer' }),
 }))
 vi.mock('@/lib/staff-identity-state', async (original) => ({
   ...await original<typeof import('@/lib/staff-identity-state')>(),
-  readStaffIdentity: () => ({ id: 'staff-1', role: 'owner' }),
+  readStaffIdentity: () => ({ id: 'staff-1', role: nav.role }),
 }))
 vi.mock('@/lib/api', async (original) => {
   const actual = await original<typeof import('@/lib/api')>()
@@ -60,6 +60,7 @@ import { markLineAccountEntryReady } from '@/lib/line-account-entry'
 import { clearCommonCaches } from '@/lib/common-caches'
 import { writeGuideEngineState } from './guide-engine'
 import { GuideHost, SETUP_SNAPSHOT_MAX_AGE_MS } from './guide-host'
+import { useSharedGuide } from './guide-shared'
 
 /** 6段のうち済みの数を決めて返す。accounts と featureSet は常に済み。 */
 function stepsPayload(done: number, dismissed = false) {
@@ -100,6 +101,7 @@ beforeEach(() => {
   clearEntries = [markLineAccountEntryReady('acc-1')]
   nav.path = '/tags'
   nav.accountId = 'acc-1'
+  nav.role = 'owner'
   nav.push.mockClear()
   nav.replace.mockClear()
   accounts['acc-1'] = 2
@@ -257,5 +259,50 @@ describe('開店準備を閉じている人', () => {
     reopen('/tags')
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(net.googleConnection).not.toHaveBeenCalled()
+  })
+})
+
+describe('読まない人・画面', () => {
+  function SharedSetupProbe() {
+    const shared = useSharedGuide()
+    return <p>{shared?.setup ? '進み具合を貸す' : '進み具合を貸さない'}</p>
+  }
+
+  it('閲覧のみの人には開店準備も業種の設定も読まず、画面側へ進み具合を貸さない', async () => {
+    nav.role = 'viewer'
+    render(<GuideHost><SetupChip /><SharedSetupProbe /></GuideHost>)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(net.gettingStarted).not.toHaveBeenCalled()
+    expect(net.googleConnection).not.toHaveBeenCalled()
+    expect(net.styleGet).not.toHaveBeenCalled()
+    expect(screen.getByText('進み具合を貸さない')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /開店準備/ })).toBeNull()
+  })
+
+  it.each(['/login', '/health'])('%s では読まない', async (path) => {
+    nav.path = path
+    render(<Shell />)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(net.gettingStarted).not.toHaveBeenCalled()
+  })
+
+  it('統括の画面でも札を出す', async () => {
+    nav.path = '/hq'
+    render(<Shell />)
+    expect(await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+  })
+})
+
+describe('案内中かどうかは最初の描画から分かる', () => {
+  it('案内中に札だけの画面を開いた時は、控えの古い数を一度も出さずに読み直す', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    accounts['acc-1'] = 3
+    writeGuideEngineState('acc-1', { phase: 'active', stepKey: 'friendAdd', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'active', stepKey: 'friendAdd', procedureIndex: 1 } })
+    reopen('/friends')
+    expect(screen.queryByText('開店準備 1/6')).toBeNull()
+    expect(await screen.findByText('開店準備 2/6')).toBeTruthy()
+    expect(net.gettingStarted).toHaveBeenCalledTimes(2)
   })
 })

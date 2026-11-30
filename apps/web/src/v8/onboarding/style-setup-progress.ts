@@ -12,14 +12,14 @@ const both = (...values: Array<boolean | null>): boolean | null => values.includ
 const either = (values: Array<boolean | null>): boolean | null => values.includes(true) ? true : values.includes(null) ? null : false
 const read = async <T,>(load: () => Promise<T>): Promise<T | null> => { try { return await load() } catch { return null } }
 const googleHoursEvidence = (accountId: string, response: Awaited<ReturnType<typeof restaurantGoogleApi.profile>> | null): Evidence => {
-  if (!response) return evidence(null, 'Googleの営業時間を確認できませんでした')
+  if (!response?.store || !response.profile?.regularHours) return evidence(null, 'Googleの営業時間を確認できませんでした')
   if (response.store.lineAccountId !== accountId) return evidence(null, '選択中の店舗の営業時間を確認できませんでした')
-  return evidence(!response.closed && Object.values(response.profile.regularHours).some(periods => periods.length > 0),
+  return evidence(!response.closed && Object.values(response.profile.regularHours).some(periods => Array.isArray(periods) && periods.length > 0),
     'Googleビジネスを接続し、営業時間を設定してください')
 }
 const loadGoogleHoursEvidence = async (accountId: string): Promise<Evidence> => {
   const connection = await read(() => restaurantGoogleApi.connection(accountId))
-  if (!connection || connection.store.lineAccountId !== accountId) return evidence(null, 'Googleの接続状態を確認できませんでした')
+  if (!connection?.store || !connection.connection || connection.store.lineAccountId !== accountId) return evidence(null, 'Googleの接続状態を確認できませんでした')
   if (connection.connection.status !== 'connected' || !connection.connection.locationName) {
     return evidence(false, 'Googleビジネスを接続してください')
   }

@@ -117,6 +117,17 @@ it('別の店の店舗・会員・予約ページを済みの根拠にしない'
   expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBeNull()
 })
 
+it('Googleの応答の形が欠けている時は止まらずに営業時間を未確認にする', async () => {
+  net.googleConnection.mockResolvedValueOnce({ success: true, store: { lineAccountId: 'a' } })
+  expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBeNull()
+  net.googleConnection.mockResolvedValueOnce({ success: true, connection: { status: 'connected', locationName: 'locations/1' } })
+  expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBeNull()
+  net.googleProfile.mockResolvedValueOnce({ success: true, store: { lineAccountId: 'a' }, closed: false, profile: {} })
+  expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBeNull()
+  net.googleProfile.mockResolvedValueOnce({ success: true, store: { lineAccountId: 'a' }, closed: false, profile: { regularHours: { MONDAY: null, TUESDAY: [{ open: '09:00', close: '18:00' }] } } })
+  expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBe(true)
+})
+
 it('予約機能が無い標準業種もGoogle接続だけで営業時間の未設定を判定する', async () => {
   net.googleConnection.mockResolvedValue({ success: true, store: { lineAccountId: 'a' }, connection: { status: 'disconnected', locationName: null } })
   expect((await loadStyleSetupProgress('a', 'standard')).steps.hours?.complete).toBe(false)
