@@ -146,11 +146,24 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   const guide = first.guide
   const summary = canLoadSetup ? first.summary ?? retained.current.summary : null
   const dismissed = canLoadSetup ? first.dismissed ?? retained.current.dismissed : null
+  /*
+    保存の後は、読み直しが終わるまで札に前の数を出さない。読み直しに失敗したら失敗の形にする。
+    （保存の合図を受けた時に markStale が「読み直し中」にし、成功で消え、失敗で「失敗」になる。）
+  */
+  const runRefresh = first.runState?.revalidationStatus
+  const progressRefresh = first.styleProgress?.revalidationStatus
+  const refreshState = !canLoadSetup ? null
+    : runRefresh === 'error' || progressRefresh === 'error' ? 'failed' as const
+    : runRefresh === 'loading' || progressRefresh === 'loading' ? 'refreshing' as const : null
+  /* 読み直しの操作は描画ごとに作り直されるので、最新のものを持っておき、札へは状態が変わった時だけ渡し直す。 */
+  const setupActions = useRef(first)
+  setupActions.current = first
+  const refresh = useMemo(() => refreshState ? { state: refreshState, retry: () => { setupActions.current.markStale(); setupActions.current.refresh() } } : null, [refreshState])
   /* 読まない人には進み具合を貸さない（画面側が自分で持つ形に戻る）。 */
   const shared = useMemo<SharedGuide>(() => ({
-    guide, summary, dismissed,
+    guide, summary, dismissed, refresh,
     ...(setupEligible ? { setup: { accountId, run: first.runState, progress: first.styleProgress, setWatch } } : {}),
-  }), [guide, summary, dismissed, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
+  }), [guide, summary, dismissed, refresh, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
 
   const index = summary?.steps.findIndex(step => step.key === guide.stepKey) ?? -1
   const step = index >= 0 ? summary?.steps[index] ?? null : null

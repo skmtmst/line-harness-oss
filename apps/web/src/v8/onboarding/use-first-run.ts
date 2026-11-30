@@ -108,7 +108,7 @@ export function useFirstRun(accountId: string | null, enabled = true, watch = fa
         setSnapshot(cached.current)
       }
     }).catch((error: unknown) => {
-      /* 後ろの読み直しの失敗では、札用の直前の表示は消さず、保存後の再確認と未取得は失敗として記録する。 */
+      /* 後ろの読み直しの失敗では直前の値は残し、保存後の再確認と未取得は失敗として記録する（札は失敗の形で出す）。 */
       if (generation.current !== at) return
       setRevalidation((prev) => (prev?.scope === scope ? { accountId, scope, status: 'error', error } : null))
       setSnapshot((prev) => (prev?.scope === scope && prev.status === 'ready' ? prev : { accountId, scope, status: 'error', error }))

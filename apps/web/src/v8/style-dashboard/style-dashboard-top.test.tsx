@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StyleSchedule, StyleSnapshot } from '@line-crm/shared'
 
 const state = vi.hoisted(() => ({ account: 'a', role: 'admin', search: '', replace: vi.fn(), push: vi.fn(), get: vi.fn(), save: vi.fn(), reset: vi.fn(), summary: vi.fn(), schedule: vi.fn(), warnings: vi.fn(), items: vi.fn() }))
-const firstRun = vi.hoisted(() => ({ status: 'ready' as 'ready' | 'loading', steps: [] as unknown[], watch: vi.fn(), notices: undefined as {message:string;href:string}[]|undefined, progressSteps: {} as Record<string, {complete: boolean | null}> }))
-vi.mock('@/v8/onboarding/public/use-first-run/index', () => ({ useFirstRun: (_account: string, _enabled: boolean, watch: boolean) => { firstRun.watch(watch); return { status: firstRun.status, steps: firstRun.steps, firstRun: null, starter: null, error: null, reload: vi.fn(), watchExpired: false, rewatch: vi.fn() } } }))
+const firstRun = vi.hoisted(() => ({ status: 'ready' as 'ready' | 'loading', steps: [] as unknown[], watch: vi.fn(), enabled: [] as boolean[], notices: undefined as {message:string;href:string}[]|undefined, progressSteps: {} as Record<string, {complete: boolean | null}> }))
+vi.mock('@/v8/onboarding/public/use-first-run/index', () => ({ useFirstRun: (_account: string, enabled: boolean, watch: boolean) => { firstRun.watch(watch); firstRun.enabled.push(enabled); return { status: firstRun.status, steps: firstRun.steps, firstRun: null, starter: null, error: null, reload: vi.fn(), watchExpired: false, rewatch: vi.fn() } } }))
 vi.mock('@/v8/onboarding/public/style-setup-progress/index', () => ({ useStyleSetupProgress: (_id: string, style: string) => ({ progress: { style, steps: firstRun.progressSteps, notices: firstRun.notices }, reload: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: state.push, replace: state.replace }), usePathname: () => '/', useSearchParams: () => new URLSearchParams(state.search) }))
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
@@ -29,6 +29,7 @@ const snapshot: StyleSnapshot = { style: 'restaurant', from: '2026-10-29T15:00:0
 const schedule: StyleSchedule = { style: 'restaurant', from: snapshot.from, to: snapshot.to, timeZone: snapshot.timeZone, asOf: snapshot.asOf, range: 'today', display: 'list', calendarView: 'day', entries: [], columns: [], days: [], closures: [], availability: { status: 'available', reason: null, resources: [], slots: [], closedDates: [] } }
 
 beforeEach(() => {
+  firstRun.enabled.length = 0
   vi.clearAllMocks()
   /* ここは上の段と使い方の窓だけを見る。初回ポップアップ（枠02）は閉じた後の状態にして重ねない。 */
   for (const id of ['a', 'b']) localStorage.setItem(firstRunPopupDismissedKey(id), '1')
@@ -130,12 +131,13 @@ it('飲食の案内、期間の操作、数の帯はこの順に並ぶ', async (
   expect(controls.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-it('専用画面の閲覧のみでもカードを隠さず、設定の操作を灰色で残す', async () => {
+it('専用画面の閲覧のみでもカードを隠さず、進み具合は読まずに権限がないことを出す', async () => {
   state.role = 'viewer'
   render(<StyleDashboard style="restaurant" />)
   const card = (await screen.findByRole('heading', { name: 'はじめにやること' })).closest('section')!
   expect(card.querySelectorAll('a')).toHaveLength(0)
-  expect(card.querySelectorAll('button[aria-disabled="true"]').length).toBeGreaterThan(0)
+  expect(card.textContent).toContain('この操作の権限がありません')
+  expect(firstRun.enabled.filter(Boolean)).toHaveLength(0)
 })
 
 /*
@@ -165,13 +167,7 @@ it.each(['viewer', 'staff'])('%sにも使い方の設定の入口を出さず、
   /* 「確かめる」は9項目の最終確認の行だけ。使い方の設定の入口（設定を確認する・中身を見る）は出さない。 */
   expect(screen.queryByRole('button', { name: '設定を確認する' })).toBeNull()
   expect(screen.queryByRole('button', { name: '中身を見る' })).toBeNull()
-  if (role === 'viewer') {
-    /* 閲覧のみは行の入口も灰色の「開く」で残す。 */
-    const locked = screen.getAllByRole('button', { name: '開く' })
-    expect(locked.length).toBeGreaterThan(0)
-    for (const button of locked) expect(button.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(locked[0])
-  }
+  if (role === 'viewer') expect(screen.queryAllByRole('button', { name: '開く' })).toHaveLength(0)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(state.push).not.toHaveBeenCalled()
   expect(state.save).not.toHaveBeenCalled()

@@ -306,3 +306,46 @@ describe('案内中かどうかは最初の描画から分かる', () => {
     expect(net.gettingStarted).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('保存した後の札', () => {
+  const refreshing = () => screen.queryByRole('status', { name: '開店準備の進み具合を確認しています' })
+  const failed = () => screen.queryByRole('button', { name: '開店準備の進み具合を読み込めませんでした。もう一度読み込む' })
+
+  it('保存した直後は前の数を出さずに確認中にし、読み直しが終わったら新しい数を出す', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    let resolveRefresh!: (value: unknown) => void
+    net.gettingStarted.mockImplementationOnce(() => new Promise(resolve => { resolveRefresh = resolve }))
+
+    act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId: 'acc-1' } })) })
+    /* 保存した直後（読み直しを待つ間も、通信中も）は前の数を出さない。 */
+    expect(refreshing()).toBeTruthy()
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+    await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(2))
+    expect(refreshing()).toBeTruthy()
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+
+    /* 読み直しが終わったら新しい数。 */
+    await act(async () => { resolveRefresh(stepsPayload(3)) })
+    expect(await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })).toBeTruthy()
+    expect(refreshing()).toBeNull()
+    expect(failed()).toBeNull()
+  })
+
+  it('読み直しに失敗したら前の数ではなく失敗の形にし、押すともう一度読み込んで新しい数にする', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    net.gettingStarted.mockRejectedValueOnce(new Error('通信エラー'))
+
+    act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId: 'acc-1' } })) })
+    await waitFor(() => expect(failed()).toBeTruthy())
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+    expect(refreshing()).toBeNull()
+
+    accounts['acc-1'] = 3
+    fireEvent.click(failed()!)
+    expect(refreshing()).toBeTruthy()
+    expect(await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })).toBeTruthy()
+    expect(failed()).toBeNull()
+  })
+})

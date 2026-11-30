@@ -13,6 +13,7 @@ import styles from './setup-chip.module.css'
   - ガイドの一時停止中：押すとガイドを同じ手順から再開する
   - それ以外：押すと開店準備のポップアップを開き直す。
     ダッシュボード以外では、ダッシュボードへ移ってから開き直す
+  - 保存の後の読み直し中：前の数を出さず「確認中」。読み直しに失敗したら、押すともう一度読み込む札
 */
 
 export function SetupChip() {
@@ -22,6 +23,13 @@ export function SetupChip() {
   const guide = shared?.guide
   const accountId = shared?.setup?.accountId ?? null
   if (!summary || shared?.dismissed !== false || summary.total === 0 || summary.done >= summary.total) return null
+  if (shared?.refresh?.state === 'refreshing') {
+    return <span className={styles.chip} data-setup-chip="refreshing" role="status" aria-busy="true" aria-label="開店準備の進み具合を確認しています">開店準備 確認中…</span>
+  }
+  if (shared?.refresh?.state === 'failed') {
+    return <button type="button" className={styles.chip} onClick={shared.refresh.retry} data-setup-chip="failed"
+      aria-label="開店準備の進み具合を読み込めませんでした。もう一度読み込む">開店準備 読み込めません</button>
+  }
   const count = `開店準備 ${summary.done}/${summary.total}`
   if (guide?.phase === 'active') return <span className={styles.chip} data-setup-chip="active">{count}</span>
   const paused = guide?.phase === 'paused'
