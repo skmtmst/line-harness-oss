@@ -995,13 +995,15 @@ async function processQueuedBroadcastBatches(
       .bind(offset,preLedgerSent,broadcast.id,broadcast.id,lockVersion+1).run();
   };
   const syncLedgerSuccessCountStmt = () => db.prepare(
-    `UPDATE broadcasts
-        SET success_count = (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id = ? AND state = 'sent')
-      WHERE id = ? AND status IN ('sending', 'sent')`,
+    `UPDATE broadcasts SET success_count = (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id = ? AND state = 'sent') WHERE id = ? AND status IN ('sending', 'sent')`,
   ).bind(broadcast.id, broadcast.id);
-  const releaseProgress = async (offset:number) => {
-    const result=await db.prepare(`UPDATE broadcasts SET batch_offset=?,batch_lock_at=NULL
-      WHERE id=? AND lock_version=? AND batch_offset=-1`).bind(offset,broadcast.id,lockVersion).run();
+  const incrementSuccessCountStmt = () => db.prepare(
+    `UPDATE broadcasts SET success_count = success_count + changes() WHERE id = ? AND status IN ('sending', 'sent')`,
+  ).bind(broadcast.id);
+  const releaseProgress = async (offset:number, recount=false) => {
+    const result=recount
+      ? await db.prepare(`UPDATE broadcasts SET batch_offset=?,batch_lock_at=NULL,success_count=(SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent') WHERE id=? AND lock_version=? AND batch_offset=-1`).bind(offset,broadcast.id,broadcast.id,lockVersion).run()
+      : await db.prepare(`UPDATE broadcasts SET batch_offset=?,batch_lock_at=NULL WHERE id=? AND lock_version=? AND batch_offset=-1`).bind(offset,broadcast.id,lockVersion).run();
     if(!result.meta.changes)await releaseStopped(offset);
   };
 
@@ -1292,7 +1294,7 @@ async function processQueuedBroadcastBatches(
               state: 'sent',
               lineRequestId: pushRequestId,
             }),
-            syncLedgerSuccessCountStmt(),
+            incrementSuccessCountStmt(),
           ]);
           blocked.add(friend.id);
           currentOffset++;
@@ -1329,18 +1331,14 @@ async function processQueuedBroadcastBatches(
         }
       }
 
-      const progressUpdate=await db.prepare(
-        `UPDATE broadcasts
-            SET success_count = (
-                  SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id = ? AND state = 'sent'
-                )
-          WHERE id = ? AND lock_version = ? AND batch_offset = -1`,
-      ).bind(broadcast.id, broadcast.id,lockVersion).run();
-      if(!progressUpdate.meta.changes){await releaseStopped(progressBase+currentOffset);return;}
+      const stillLocked=await db.prepare(
+        `SELECT 1 FROM broadcasts WHERE id = ? AND lock_version = ? AND batch_offset = -1`,
+      ).bind(broadcast.id, lockVersion).first();
+      if(!stillLocked){await releaseStopped(progressBase+currentOffset);return;}
       if (currentOffset >= friends.length) break;
       // subrequest を使い切る手前で切り上げる。次の cron が続きから再開する。
       if (currentOffset - tickStartOffset >= PERSONALIZED_PUSH_PER_TICK) {
-        await releaseProgress(progressBase + currentOffset);
+        await releaseProgress(progressBase + currentOffset, true);
         return;
       }
       continue;
@@ -1434,7 +1432,6 @@ async function processQueuedBroadcastBatches(
         // 記録だけ残って台帳が押さえたままの窓ができ、その相手が
         // 「届いたのに送達不明」になる。
         ...settleSent(),
-        syncLedgerSuccessCountStmt(),
       ];
       await db.batch(stmts);
     } catch (logErr) {
@@ -1442,7 +1439,7 @@ async function processQueuedBroadcastBatches(
       // 記録に失敗しても、外の口は受け取っている。台帳だけは必ず閉じる。
       // 閉じ損ねると次の試行がこの相手を送り直して2通目が出る。
       try {
-        await db.batch([...settleSent(), syncLedgerSuccessCountStmt()]);
+        await db.batch(settleSent());
       } catch (settleErr) {
         logger.error("services_broadcast_failed");
       }
@@ -1461,7 +1458,7 @@ async function processQueuedBroadcastBatches(
     const progressUpdate=await db.prepare(
       `UPDATE broadcasts SET success_count = (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent') WHERE id = ? AND lock_version = ? AND batch_offset = -1`,
     ).bind(broadcast.id, broadcast.id,lockVersion).run();
-    if(!progressUpdate.meta.changes){await releaseStopped(progressBase+currentOffset);return;}
+    if(!progressUpdate.meta.changes){await releaseStopped(progressBase+currentOffset);await syncLedgerSuccessCountStmt().run();return;}
   }
 
   // まだ残っている（時間をかけて配る設定で途中まで送った）。
