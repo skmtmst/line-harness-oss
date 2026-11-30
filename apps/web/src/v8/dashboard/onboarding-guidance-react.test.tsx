@@ -137,9 +137,9 @@ it('カードの進みは基本の段の1つだけにし、選んだ機能の設
 it('カードの見出しの行に今のスタイルと、ダッシュボードへ戻るスタイルの入口を出す', async () => {
   render(<DashboardV8 />)
   await pendingSetup()
-  const link = await within(guide()).findByRole('link', { name: 'スタイルを変える' })
+  const link = await within(guide()).findByRole('link', { name: 'スタイルを変更する' })
   expect(link.getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
-  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：標準スタイルを変える')
+  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：標準スタイルを変更する')
   expect(net.style).toHaveBeenCalledTimes(1)
 })
 
@@ -147,7 +147,7 @@ it('開店準備のポップアップにも同じスタイルの入口を出す'
   window.localStorage.removeItem(firstRunPopupDismissedKey('A'))
   render(<DashboardV8 />)
   const popup = await screen.findByRole('dialog', { name: '開店準備を始めましょう' })
-  expect((await within(popup).findByRole('link', { name: 'スタイルを変える' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
+  expect((await within(popup).findByRole('link', { name: 'スタイルを変更する' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
 })
 
 it('基本GETだけ失敗しても独立した再試行を残す', async () => {

@@ -70,10 +70,10 @@ it('飲食のカードとポップアップの両方に、今のスタイルと�
   localStorage.removeItem(firstRunPopupDismissedKey('a'))
   render(<StyleDashboard style="restaurant" />)
   const popup = await screen.findByRole('dialog', { name: '開店準備を始めましょう' })
-  expect((await within(popup).findByRole('link', { name: 'スタイルを変える' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
+  expect((await within(popup).findByRole('link', { name: 'スタイルを変更する' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
   const card = (await screen.findByRole('heading', { name: 'はじめにやること' })).closest('section') as HTMLElement
-  const link = within(card).getByRole('link', { name: 'スタイルを変える' })
-  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：飲食店スタイルを変える')
+  const link = within(card).getByRole('link', { name: 'スタイルを変更する' })
+  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：飲食店スタイルを変更する')
 })
 
 it('探す欄は正の包みで220pxの幅を保つ', async () => {

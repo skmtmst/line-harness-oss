@@ -18,12 +18,12 @@ afterEach(cleanup)
 
 it('今のスタイルを出し、押すとダッシュボードへ戻るスタイル選びの窓の URL になる', () => {
   render(<StyleChangeInline state={restaurant} onRetry={() => {}} />)
-  const link = screen.getByRole('link', { name: 'スタイルを変える' })
+  const link = screen.getByRole('link', { name: 'スタイルを変更する' })
   const url = new URL(link.getAttribute('href')!, 'http://localhost')
   expect(url.pathname).toBe('/')
   expect(url.searchParams.get('setup')).toBe('0')
   expect(url.searchParams.get('setupReturn')).toBe('dashboard')
-  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：飲食店スタイルを変える')
+  expect(link.closest('[data-style-change-entry]')?.textContent).toBe('使い方：飲食店スタイルを変更する')
 })
 
 it.each([
@@ -33,18 +33,18 @@ it.each([
   fx.role = role
   fx.lock = lock
   render(<StyleChangeInline state={restaurant} onRetry={() => {}} />)
-  const button = screen.getByRole('button', { name: 'スタイルを変える' })
+  const button = screen.getByRole('button', { name: 'スタイルを変更する' })
   expect(button.getAttribute('aria-disabled')).toBe('true')
   expect(button.hasAttribute('data-permission-locked')).toBe(true)
   const reason = document.getElementById(button.getAttribute('aria-describedby')!.split(' ').at(-1)!)
   expect(reason?.textContent).toBe(reasonText)
-  expect(screen.queryByRole('link', { name: 'スタイルを変える' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'スタイルを変更する' })).toBeNull()
 })
 
 it('役割が分かるまでは押せない', () => {
   fx.role = null
   render(<StyleChangeInline state={restaurant} onRetry={() => {}} />)
-  expect((screen.getByRole('button', { name: 'スタイルを変える' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'スタイルを変更する' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 it.each([
@@ -57,7 +57,7 @@ it.each([
   const entry = screen.getByRole('status')
   expect(entry.textContent).toContain('確認できませんでした')
   expect(entry.textContent).not.toContain('標準')
-  expect(screen.queryByRole('link', { name: 'スタイルを変える' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'スタイルを変更する' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '使い方を読み直す' }))
   expect(onRetry).toHaveBeenCalledTimes(1)
 })
@@ -69,7 +69,7 @@ it('読み込み中は何も出さない', () => {
 
 it('まだ選んでいないときはそのとおりに出す', () => {
   render(<StyleChangeInline state={{ style: 'standard', styleSelected: false }} onRetry={() => {}} />)
-  expect(screen.getByRole('link', { name: 'スタイルを変える' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'スタイルを変更する' })).toBeTruthy()
   expect(screen.getByText(/まだ選んでいません/)).toBeTruthy()
   expect(screen.queryByText(/標準/)).toBeNull()
 })

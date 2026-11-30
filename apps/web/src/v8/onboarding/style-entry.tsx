@@ -17,7 +17,7 @@ import { ACCOUNT_STYLE_UPDATED } from '@/hooks/use-account-style'
 
 /*
  * スタイルを変える入口（ (1)・設定 › アカウント）。今のアカウントのスタイルを出し、
- * ［スタイルを変える］でダッシュボードのスタイル選びの窓（xxpM9）を開く。変えられるのはオーナー・管理者だけ。閲覧の代理ログインは変更しない。
+ * ［スタイルを変更する］でダッシュボードのスタイル選びの窓（xxpM9）を開く。変えられるのはオーナー・管理者だけ。閲覧の代理ログインは変更しない。
  * スタイルが読めないときは失敗と再読込を出し、分からない値を「標準」と言わない。
  */
 /** 窓を開く入口の行き先。閉じた後は開いた場所へ戻る。 */
@@ -62,7 +62,7 @@ function useEntryStyle() {
 }
 
 /*
- * 見出しの行に置く短い入口「使い方：飲食店　スタイルを変える」。開店準備のポップアップと、はじめにやることのカードで使う。
+ * 見出しの行に置く短い入口「使い方：飲食店　スタイルを変更する」。開店準備のポップアップと、はじめにやることのカードで使う。
  * スタイルはダッシュボードが読んだ使い方の設定を受け取り、同じ値を二度読まない。
  * 押した先・役割の制限・読めない時の扱いは設定の入口と同じ。閉じた後はダッシュボードへ戻る。
  */
@@ -83,7 +83,7 @@ export function StyleChangeInline({ state, error, onRetry }: { state: unknown; e
   return (
     <span className={styles.inline} data-style-change-entry="ready">
       <span className={styles.inlineState}><span className={styles.inlineLabel}>使い方：</span>{entry.selected ? styleLabel(entry.style) : 'まだ選んでいません'}</span>
-      <Button variant="text" size="inline" lockedReason={lockedReason} {...(role === null ? { disabled: true } : { href: STYLE_CHANGE_HREF.dashboard })}>スタイルを変える</Button>
+      <Button variant="text" size="inline" lockedReason={lockedReason} {...(role === null ? { disabled: true } : { href: STYLE_CHANGE_HREF.dashboard })}>スタイルを変更する</Button>
     </span>
   )
 }
