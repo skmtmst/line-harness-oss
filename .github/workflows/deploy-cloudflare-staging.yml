@@ -426,6 +426,7 @@ jobs:
         run: |
           cd "${{ steps.admin_source.outputs.root }}"
           pnpm --filter web build
+          node scripts/security/apply-staging-csp.mjs apps/web/out/_headers
         env:
           APP_COMMIT_SHA: ${{ steps.build_metadata.outputs.admin_sha }}
           APP_BUILD_TIME: ${{ steps.build_metadata.outputs.released_at }}
