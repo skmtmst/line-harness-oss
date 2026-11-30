@@ -240,3 +240,48 @@ it('閲覧のみでは編集画面を開けず、条件を外せない', async (
   expect(screen.getByText('この成果地点を編集できません')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'この条件を外す' })).toBeNull()
 })
+
+it.each([
+  ['operator が不正', { operator: 'XOR', rules: [] }],
+  ['rules が配列でない', { operator: 'AND', rules: 'broken' }],
+])('最上位の%s条件は明示的に外すまで保存できない', async (_label, exclusion) => {
+  items[0].sourceConfig = { exclusion }
+  const sent: unknown[] = []
+  const baseFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (new URL(String(input)).pathname === '/api/conversions/definitions/cp-1/revise') {
+      sent.push(JSON.parse(String(init?.body)))
+      return json({ success: true, data: { id: 'cp-1', version: 4 } })
+    }
+    return baseFetch(input, init)
+  })
+  await act(async () => { root.render(<ConversionListV8 accountId="account-a" editId="cp-1" />) })
+  await flush()
+  fireEvent.change(screen.getByLabelText('成果地点の名前'), { target: { value: '更新した名前' } })
+  fireEvent.click(screen.getByRole('button', { name: 'この内容にする' }))
+  await flush()
+  expect(sent).toHaveLength(0)
+  expect(screen.getByText('保存された数えない条件の形が読めません。外してから、もう一度作ってください。')).toBeTruthy()
+  expect(document.getElementById('cv-edit-exclusion')?.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'この条件を外す' }))
+  fireEvent.click(screen.getByRole('button', { name: 'この内容にする' }))
+  await waitFor(() => expect(sent).toMatchObject([{ name: '更新した名前', sourceConfig: { exclusion: null } }]))
+})
+
+it.each([{}, { exclusion: null }])('条件がない保存値 %j は通常どおり保存できる', async (sourceConfig) => {
+  items[0].sourceConfig = sourceConfig
+  let sent: unknown = null
+  const baseFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (new URL(String(input)).pathname === '/api/conversions/definitions/cp-1/revise') {
+      sent = JSON.parse(String(init?.body))
+      return json({ success: true, data: { id: 'cp-1', version: 4 } })
+    }
+    return baseFetch(input, init)
+  })
+  await act(async () => { root.render(<ConversionListV8 accountId="account-a" editId="cp-1" />) })
+  await flush()
+  fireEvent.change(screen.getByLabelText('成果地点の名前'), { target: { value: '更新した名前' } })
+  fireEvent.click(screen.getByRole('button', { name: 'この内容にする' }))
+  await waitFor(() => expect(sent).toMatchObject({ name: '更新した名前', sourceConfig: { exclusion: null } }))
+})

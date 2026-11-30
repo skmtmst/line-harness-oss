@@ -243,3 +243,12 @@ export function PaymentSideCard({ title, children }: { title: string; children: 
     </section>
   )
 }
+
+/** 決済をつないでいない店に向けた、右の欄の説明カード。 */
+export function PaymentConnectSideCard() {
+  return (
+    <PaymentSideCard title="決済をつないでいない店のとき">
+      お支払いの欄には「お支払いをつなぐ」だけが出ます。押すと予約設定のお支払いへ進み、決済をつなぐと先払いを受けられます。
+    </PaymentSideCard>
+  )
+}

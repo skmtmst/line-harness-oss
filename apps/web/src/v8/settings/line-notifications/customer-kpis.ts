@@ -42,7 +42,7 @@ export function customerNotificationKpis(input: {
 
   return [
     { label: '今日 送った', value: value(input.sentToday), unit: '通', note: input.sentBreakdown || (failed ? '取得失敗' : '種類別の件数は未取得'), href: null },
-    { label: 'この30日', value: value(input.sentLast30d), unit: '通', note: failed ? '取得失敗' : '', href: null },
+    { label: '過去30日', value: value(input.sentLast30d), unit: '通', note: failed ? '取得失敗' : '', href: null },
     unlimited
       ? { label: '今月の送信枠', value: '上限なし', unit: null, note: 'LINEの今月分', href: null }
       : input.quota?.state === 'available'

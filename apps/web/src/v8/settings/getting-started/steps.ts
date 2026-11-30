@@ -291,8 +291,9 @@ function friendAddStep(input: GettingStartedInput): StepResult {
 /**
  * 段4 シナリオを作る。
  *
- * 「段3のルールから始まる」＝ 友だち追加時の振り分けが指しているシナリオであること。
- * 公開シナリオがあっても、段3から始まらなければ順路としては終わっていない。
+ * 「友だち追加時の配信のルールから始まる」＝ 友だち追加時の振り分けが指しているシナリオであること。
+ * 公開シナリオがあっても、そこから始まらなければ順路としては終わっていない。
+ * 段の番号はスタイルで変わる（標準は営業時間の段が前に入る）ので、文に番号を書かない。
  */
 function scenarioStep(input: GettingStartedInput): StepResult {
   const active = input.scenarios.filter((s) => s.isActive)
@@ -308,11 +309,11 @@ function scenarioStep(input: GettingStartedInput): StepResult {
     title: 'シナリオを作る',
     sub: '決まった日数ごとに送る',
     state: done ? 'done' : hasAny ? 'stalled' : 'todo',
-    condition: '公開したシナリオが1つ以上あり、段3のルールから始まる',
+    condition: '公開したシナリオが1つ以上あり、友だち追加時の配信のルールから始まる',
     next: done
       ? '終わっています。中身を直すときはこちらから。'
       : hasAny
-        ? 'シナリオはありますが、段3のルールから始まるものがまだありません。'
+        ? 'シナリオはありますが、友だち追加時の配信のルールから始まるものがまだありません。'
         : 'レシピから作ると、7通ぶんの下書きが一度にできます。',
     action: hasAny
       ? { label: 'シナリオ配信へ', href: '/scenarios' }
@@ -395,7 +396,7 @@ export function buildStepsFromApi(serverSteps: ReadonlyArray<GettingStartedStep>
       },
       scenario: {
         done: '終わっています。中身を直すときはこちらから。',
-        stalled: reason ?? 'シナリオはありますが、段4のルールから始まるものがまだありません。',
+        stalled: reason ?? 'シナリオはありますが、友だち追加時の配信のルールから始まるものがまだありません。',
         todo: 'レシピから作ると、7通ぶんの下書きが一度にできます。',
       },
       firstMessage: {

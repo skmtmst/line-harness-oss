@@ -459,7 +459,7 @@ export default function AdsV8() {
         ) : <>
           {/* 数の帯は共通部品（KpiBand）。絵は離れた4枚だが、帯の決まり（数の帯は共通部品）を優先する。 */}
           <KpiBand aria-label="広告連携の概要">
-              <KpiCard icon={<Wallet size={16} aria-hidden="true" />} title="この30日の広告費"
+              <KpiCard icon={<Wallet size={16} aria-hidden="true" />} title="過去30日の広告費"
                 value={null} unit=""
                 loading={costLoading}
                 valueText={costFailed ? emptyValue('unknown') : jpyTotal != null ? `¥${formatNumber(jpyTotal)}` : otherTotal ? formatMinor(otherTotal[1], otherTotal[0]) : emptyValue('unknown')}
@@ -548,7 +548,7 @@ export default function AdsV8() {
                 <Th grow>流入元</Th>
                 <Th className={styles.colMedia}>媒体</Th>
                 <Th className={styles.colLink} collapseAt="narrow">計測リンク</Th>
-                <Th className={styles.colCost} align="right">この30日の費用</Th>
+                <Th className={styles.colCost} align="right">過去30日の費用</Th>
                 <Th className={styles.colNum} align="right">友だち追加</Th>
                 <Th className={styles.colNum} align="right">1人あたり</Th>
                 <Th className={styles.colImport}>取り込み</Th>

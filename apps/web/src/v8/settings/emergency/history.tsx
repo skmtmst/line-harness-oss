@@ -5,7 +5,7 @@ import { useRunningVersion } from '@/lib/use-running-version'
 /*
  * ★V8 運用状態 更新履歴（板 ）。
  *
- * 並び：数のマス3つ（いまの版・この30日の更新・失敗した更新）→ 1回の更新＝1枚の並び（新しい順）→
+ * 並び：数のマス3つ（いまの版・過去30日の更新・失敗した更新）→ 1回の更新＝1枚の並び（新しい順）→
  * 下の行に自動更新の記録への案内と「アップデート履歴を見る」（管理画面の /updates へ。外の手引きへのリンクは置かない）。
  * 1枚には、日付・版・配備の結果・種類の数・3行のまとめ・［すべて見る］。区切りと3行の決め方は
  * history-updates.ts。止めた・戻した記録は緊急コントロールの表で見る。
@@ -180,8 +180,8 @@ export default function UpdateHistoryV8({ hqOrigin = false }: { hqOrigin?: boole
     <div className={styles.board}>
       <KpiBand aria-label="更新の集計">
         <KpiCard title="いまの版" icon={<GitBranch size={16} />} value={null} valueText={current ? `${current}` : '—'} unit="" detail={currentAt ? `${formatDate(currentAt, { style: 'list' })} に更新` : runningVersion.statusText} />
-        <KpiCard title="この30日の更新" icon={<RefreshCw size={16} />} value={ready ? Math.max(recent.length, recentReleases.length) : null} unit="回" detail={ready ? (recent.length > 0 ? `自動 ${auto}・手動 ${recent.length - auto}` : '配備の記録なし（版の記録から）') : state === 'error' ? '読み込めませんでした' : '読み込み中'} />
-        <KpiCard title="失敗した更新" icon={<CircleX size={16} aria-hidden="true" />} value={ready ? failed : null} unit="回" valueTone={failed > 0 ? 'danger' : 'default'} detail="この30日" />
+        <KpiCard title="過去30日の更新" icon={<RefreshCw size={16} />} value={ready ? Math.max(recent.length, recentReleases.length) : null} unit="回" detail={ready ? (recent.length > 0 ? `自動 ${auto}・手動 ${recent.length - auto}` : '配備の記録なし（版の記録から）') : state === 'error' ? '読み込めませんでした' : '読み込み中'} />
+        <KpiCard title="失敗した更新" icon={<CircleX size={16} aria-hidden="true" />} value={ready ? failed : null} unit="回" valueTone={failed > 0 ? 'danger' : 'default'} detail="過去30日" />
       </KpiBand>
 
       {state === 'error' ? (

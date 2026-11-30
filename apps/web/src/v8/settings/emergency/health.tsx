@@ -286,7 +286,7 @@ export function HealthPanelV8({
   const [snapshotStatus, setSnapshotStatus] = useState<OperationHealthSnapshot['overallStatus']>('unknown')
   const [alerts, setAlerts] = useState<OperationAlert[]>([])
   const [stats, setStats] = useState<{ stops: number; longest: string } | null>(null)
-  const [statsNote, setStatsNote] = useState('この30日')
+  const [statsNote, setStatsNote] = useState('過去30日')
   const [alertsFailed, setAlertsFailed] = useState(false)
   const [alertBusyId, setAlertBusyId] = useState<string | null>(null)
   const [alertNotice, setAlertNotice] = useState<ControlMessage | null>(null)
@@ -381,7 +381,7 @@ export function HealthPanelV8({
         return Math.max(found, Math.round((Date.parse(item.resolvedAt) - Date.parse(item.stoppedAt)) / 60000))
       }, 0)
       setStats({ stops: recent.length, longest: longest > 0 ? formatMinutesRough(longest) : emptyValue('unknown') })
-      setStatsNote('この30日')
+      setStatsNote('過去30日')
     } catch {
       setStats(null)
       setStatsNote('読み込めませんでした')

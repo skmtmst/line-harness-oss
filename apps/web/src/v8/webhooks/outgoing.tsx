@@ -607,7 +607,7 @@ export default function WebhooksOutgoingV8() {
                 <Th grow className={styles.colName}>{folderMove.pageCheckbox}つなぎ先</Th>
                 <Th className={styles.colWhen}>いつ送るか</Th>
                 <Th className={styles.colPayload}>送るもの</Th>
-                <Th align="right" className={styles.colCount}>この30日</Th>
+                <Th align="right" className={styles.colCount}>過去30日</Th>
                 <Th className={styles.colState}>ようす</Th>
                 <Th className={styles.colOps}>操作</Th>
               </TableHeadRow>

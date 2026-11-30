@@ -282,7 +282,7 @@ describe('分析の対象者種別・期間選択(#835)', () => {
 
     for (const days of [7, 30, 90]) {
       await click(`過去${days}日`)
-      await click(`この${days}日を再集計`)
+      await click(`過去${days}日を再集計`)
       const request = net.calls.filter((call) => call.path.includes('/api/analytics/funnels/funnel-1/run?')).at(-1)
       const body = JSON.parse(String(request?.init?.body))
       expect(body).toEqual({
@@ -314,11 +314,11 @@ describe('分析の対象者種別・期間選択(#835)', () => {
     expect(host.textContent).toContain('まだ集計していません')
     await click('過去7日')
     expect(host.textContent, host.textContent ?? '').toContain('まだ集計していません')
-    await click('この7日を再集計')
+    await click('過去7日を再集計')
 
     fixture.accountId = 'account-b'
     await render()
-    const currentRunButton = Array.from(host.querySelectorAll('button')).find((item) => item.textContent === 'この7日を再集計') as HTMLButtonElement | undefined
+    const currentRunButton = Array.from(host.querySelectorAll('button')).find((item) => item.textContent === '過去7日を再集計') as HTMLButtonElement | undefined
     expect(currentRunButton?.disabled).toBe(false)
     late.resolve({ success: true, data: funnelRun('古い申込') })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })

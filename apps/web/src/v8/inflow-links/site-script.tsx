@@ -522,8 +522,8 @@ export default function SiteScriptV8() {
                   <DataTable aria-label="ページごとの表示" columnLayout={INFLOW_TABLE_LAYOUT}><thead>
                     <TableHeadRow data-table-layout="columns">
                       <Th grow>ページ</Th>
-                      <Th className={styles.numCol} align="right">この30日のページ表示</Th>
-                      <Th className={styles.numColNarrow} align="right">訪問者数<HelpTip label="訪問者数の説明">この30日にページを訪れた人数です。同じ訪問者は1人として数えます。LINEの友だち追加数は含みません。</HelpTip></Th>
+                      <Th className={styles.numCol} align="right">過去30日のページ表示</Th>
+                      <Th className={styles.numColNarrow} align="right">訪問者数<HelpTip label="訪問者数の説明">過去30日にページを訪れた人数です。同じ訪問者は1人として数えます。LINEの友だち追加数は含みません。</HelpTip></Th>
                     </TableHeadRow></thead><tbody>
                     {pages.slice(0, 4).map((page) => (
                       <Tr key={`${page.host ?? ''}:${page.path}`} data-table-layout="columns">

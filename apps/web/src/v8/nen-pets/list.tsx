@@ -10,6 +10,7 @@ import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import Pagination from '@/components/shared/pagination'
 import TruncatedText from '@/components/shared/truncated-text'
+import MediaThumbnail from '@/components/shared/media-thumbnail'
 import SearchField from '@/components/shared/search-field'
 import Select from '@/components/shared/select'
 import EntitySelect from '@/components/shared/entity-select'
@@ -211,8 +212,10 @@ function PetRow({ pet, canEdit, onEdit }: { pet: NenPetRow; canEdit: boolean; on
       <Td className={styles.colPet}>
         <span className={styles.petCell}>
           {pet.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- お客様がマイページで登録した写真
-            <img width={28} height={28} src={pet.imageUrl} alt="" className={styles.face} />
+            /* お客様がマイページで登録した写真。読み込めない時は壊れた絵を出さず、欠けた印にする。 */
+            <span className={styles.face} data-pet-photo="">
+              <MediaThumbnail kind="image" size="compact" src={pet.imageUrl} alt="" failedLabel="写真を読み込めません" />
+            </span>
           ) : (
             <span aria-hidden="true" className={styles.face}>{name.slice(0, 1)}</span>
           )}
