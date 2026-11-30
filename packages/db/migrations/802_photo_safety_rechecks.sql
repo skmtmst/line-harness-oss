@@ -1,4 +1,5 @@
 -- 安全確認が未完了の既存写真は、人による判断まで公開を止める。
+CREATE INDEX idx_media_file_scans_account_subject ON media_file_scans(line_account_id, subject_kind, subject_id);
 CREATE TABLE photo_safety_rechecks (
   photo_id TEXT PRIMARY KEY REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
   line_account_id TEXT NOT NULL,

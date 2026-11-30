@@ -216,32 +216,33 @@ photoSafetyRechecks.get('/api/nen-members/photos/safety', async c => {
  const rawLimit = c.req.query('limit');
  const rawOffset = c.req.query('offset');
  if ((rawLimit && !/^\d+$/.test(rawLimit)) || (rawOffset && !/^\d+$/.test(rawOffset))) return c.json({success:false,error:'ページ指定を確認してください'},400);
- const limit = Math.min(Math.max(Number(rawLimit ?? 50),1),100);
- const offset = Number(rawOffset ?? 0);
- if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(limit)) return c.json({success:false,error:'ページ指定を確認してください'},400);
- const rows = await c.env.DB.prepare(`WITH scan_summary AS (
+ const limit = Number(rawLimit || 50);
+ const offset = Number(rawOffset || 0);
+ if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return c.json({success:false,error:'ページ指定を確認してください'},400);
+ const rows = await c.env.DB.prepare(`WITH scan_summary AS MATERIALIZED (
    SELECT subject_id,COUNT(*) AS scans,
      SUM(CASE WHEN status='clean' THEN 1 ELSE 0 END) AS clean,
      SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_scans,
      SUM(CASE WHEN status IN ('quarantined','rejected') THEN 1 ELSE 0 END) AS blocked_scans,
      SUM(CASE WHEN status='quarantined' THEN 1 ELSE 0 END) AS quarantined_scans
    FROM media_file_scans WHERE subject_kind='photo' AND line_account_id=? GROUP BY subject_id
- ), candidates AS (
-   SELECT p.id, p.created_at, pet.name AS pet_name, r.status, r.revision,
+ ), page AS MATERIALIZED (
+   SELECT p.id, p.created_at, p.friend_id, p.pet_id, p.line_account_id, r.status, r.revision,
      r.lock_token, r.lock_actor_id, r.lock_acquired_at,
      COALESCE(s.scans,0) AS scans,COALESCE(s.clean,0) AS clean,
      COALESCE(s.pending_scans,0) AS pending_scans,COALESCE(s.blocked_scans,0) AS blocked_scans,
-     COALESCE(s.quarantined_scans,0) AS quarantined_scans
+     COALESCE(s.quarantined_scans,0) AS quarantined_scans,
+     CASE r.status WHEN 'ready' THEN 0 WHEN 'pending' THEN 1 WHEN 'reupload' THEN 2 WHEN 'rejected' THEN 3 WHEN 'approved' THEN 5 ELSE 4 END AS priority
    FROM nen_photo_submissions p
-   LEFT JOIN friends f ON f.id=p.friend_id AND f.line_account_id=p.line_account_id
-   LEFT JOIN nen_pet_profiles pet ON pet.id=p.pet_id AND pet.friend_id=f.id
    LEFT JOIN photo_safety_rechecks r ON r.photo_id=p.id AND r.line_account_id=p.line_account_id
    LEFT JOIN scan_summary s ON s.subject_id=p.id
    WHERE p.line_account_id=?
- ) SELECT id,created_at,pet_name,status,revision,lock_token,lock_actor_id,lock_acquired_at,scans,clean,pending_scans,blocked_scans,quarantined_scans
- FROM candidates WHERE status IS NOT NULL OR NOT (scans=1 AND clean=1)
- ORDER BY CASE status WHEN 'ready' THEN 0 WHEN 'pending' THEN 1 WHEN 'reupload' THEN 2 WHEN 'rejected' THEN 3 WHEN 'approved' THEN 5 ELSE 4 END,created_at DESC,id
- LIMIT ? OFFSET ?`).bind(account,account,limit,offset).all<{id:string;created_at:string;pet_name:string|null;status:string|null;revision:number|null;lock_token:string|null;lock_actor_id:string|null;lock_acquired_at:string|null;scans:number;clean:number;pending_scans:number;blocked_scans:number;quarantined_scans:number}>();
+     AND (r.status IS NOT NULL OR NOT (COALESCE(s.scans,0)=1 AND COALESCE(s.clean,0)=1))
+   ORDER BY priority,p.created_at DESC,p.id LIMIT ? OFFSET ?
+ ) SELECT page.id,page.created_at,pet.name AS pet_name,page.status,page.revision,page.lock_token,page.lock_actor_id,page.lock_acquired_at,page.scans,page.clean,page.pending_scans,page.blocked_scans,page.quarantined_scans
+ FROM page LEFT JOIN friends f ON f.id=page.friend_id AND f.line_account_id=page.line_account_id
+ LEFT JOIN nen_pet_profiles pet ON pet.id=page.pet_id AND pet.friend_id=f.id
+ ORDER BY page.priority,page.created_at DESC,page.id`).bind(account,account,limit,offset).all<{id:string;created_at:string;pet_name:string|null;status:string|null;revision:number|null;lock_token:string|null;lock_actor_id:string|null;lock_acquired_at:string|null;scans:number;clean:number;pending_scans:number;blocked_scans:number;quarantined_scans:number}>();
  return c.json({success:true,data:{items:rows.results.map(row=>({id:row.id,status:row.status ?? 'missing',revision:row.revision ?? 0,checking:!!row.lock_token,checkingBy:row.lock_actor_id,checkingAt:row.lock_acquired_at,createdAt:row.created_at,petName:row.pet_name,scanStatus:row.quarantined_scans ? 'quarantined' : row.blocked_scans ? 'rejected' : row.pending_scans ? 'pending' : row.clean ? 'clean' : 'missing',scanCounts:{total:row.scans,clean:row.clean,pending:row.pending_scans,blocked:row.blocked_scans}})),limit,offset}});
 });
 

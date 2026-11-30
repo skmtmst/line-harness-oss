@@ -42,7 +42,39 @@ describe('photo safety',()=>{
   const next=await (await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=1&offset=1')).json() as {data:{items:Array<{id:string}>}};
   expect(next.data.items.map(x=>x.id)).toEqual(['missing']);
   expect((await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=no')).status).toBe(400);
+  expect((await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=0')).status).toBe(400);
+  expect((await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=101')).status).toBe(400);
+  const emptyLimit=await (await t.app.request('/api/nen-members/photos/safety?accountId=a&limit=')).json() as {data:{limit:number}};
+  expect(emptyLimit.data.limit).toBe(50);
   t.d.raw.close();
+ });
+ it('places approved photos after photos needing attention',async()=>{
+  const t=await setup();
+  t.d.raw.exec(`UPDATE photo_safety_rechecks SET status='approved' WHERE photo_id='x';
+    INSERT INTO nen_photo_submissions(id,friend_id,pet_id,line_account_id,r2_key,image_url,content_type,created_at,updated_at) VALUES('urgent','f','p','a','k','u','image/png','2025','2025');
+    INSERT INTO photo_safety_rechecks(photo_id,line_account_id,status,updated_at) VALUES('urgent','a','ready','2026');`);
+  const body=await (await t.app.request('/api/nen-members/photos/safety?accountId=a')).json() as {data:{items:Array<{id:string;status:string}>}};
+  expect(body.data.items).toMatchObject([{id:'urgent',status:'ready'},{id:'x',status:'approved'}]);
+  t.d.raw.close();
+ });
+ it('uses an account-scoped scan index and joins pet data after selecting the page',async()=>{
+  const t=await setup(); let query='';
+  const prepare=t.d.db.prepare.bind(t.d.db);
+  const spy=vi.spyOn(t.d.db,'prepare').mockImplementation(sql=>{if(sql.includes('WITH scan_summary')) query=sql;return prepare(sql);});
+  try {
+   expect((await t.app.request('/api/nen-members/photos/safety?accountId=a')).status).toBe(200);
+   const plan=t.d.raw.prepare(`EXPLAIN QUERY PLAN ${query}`).all('a','a',50,0) as Array<{detail:string}>;
+   const details=plan.map(row=>row.detail);
+   expect(details.join('\n')).toMatch(/SEARCH media_file_scans USING INDEX idx_media_file_scans_account_subject \(line_account_id=\? AND subject_kind=\?\)/);
+   const materialize=details.findIndex(detail=>detail.includes('MATERIALIZE page'));
+   const scanPage=details.findIndex(detail=>detail.includes('SCAN page'));
+   const joinFriend=details.findIndex(detail=>detail.includes('SEARCH f '));
+   const joinPet=details.findIndex(detail=>detail.includes('SEARCH pet '));
+   expect(materialize).toBeGreaterThanOrEqual(0);
+   expect(scanPage).toBeGreaterThan(materialize);
+   expect(joinFriend).toBeGreaterThan(scanPage);
+   expect(joinPet).toBeGreaterThan(scanPage);
+  } finally { spy.mockRestore();t.d.raw.close(); }
  });
  it('denies safety listing to staff and other accounts',async()=>{
   const staff=await setup('staff',['photo.publication.manage']);
