@@ -4,6 +4,11 @@ html:root .footer[data-shadow-inset]:has(.proceed) {
   margin-bottom: var(--space-24);
 }
 
+@media (min-width: 1024px) {
+  /* The wizard body scrolls independently. Let the footer shadow extend past the panel. */
+  :global(#main-content):has(.footer) { overflow: visible; }
+}
+
 @layer components {
   .proceed {
     position: relative;

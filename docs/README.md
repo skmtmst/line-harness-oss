@@ -527,6 +527,8 @@
 
 - [2個目以降のLINE追加で先に追加料金を確認する](release-log/unreleased/308-masato-line-addition-entry.md) — 反映履歴、確認 2026-11-30。
 
+- [LINEアカウント登録の事前確認と途中保存](release-log/unreleased/313-masato-line-registration-precheck.md) — 反映履歴、確認 2026-11-30。
+
 - [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
 
 - [スタイルに合わない画面を開いたときの案内](release-log/unreleased/289-kenta-style-gate-1129.md) — 反映履歴、確認 2026-11-29。
@@ -848,7 +850,6 @@
 - [kenta-owners-1010.md](release-log/drafts/kenta-owners-1010.md)
 - [kenta-pendec-1010.md](release-log/drafts/kenta-pendec-1010.md)
 - [kenta-skeleton-1010.md](release-log/drafts/kenta-skeleton-1010.md)
-- [#313 LINEアカウント登録の事前確認と途中保存](release-log/unreleased/313-masato-line-registration-precheck.md)
 - [kenta-v8-folderapi-1009.md](release-log/drafts/kenta-v8-folderapi-1009.md)
 - [unreleased.md](release-log/unreleased.md)
 - [1781-kenta-cleanup-U01.md](release-log/unreleased/1781-kenta-cleanup-U01.md)
