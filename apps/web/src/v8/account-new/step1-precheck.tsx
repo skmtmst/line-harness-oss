@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, CircleCheck } from 'lucide-react'
 import Button from '@/components/shared/button'
 import Card from '@/components/shared/card'
 import Checkbox from '@/components/shared/checkbox'
@@ -28,17 +28,23 @@ export default function Step1Precheck({
 }) {
   const visible = precheckVisible(precheckAt, precheck)
   return (
-    <div className={styles.precheckColumn} data-design-node="p6zMkA">
+    <div className={styles.precheckColumn} data-precheck-column="">
       {draftRestored && (
         <Notice tone="info" message="保存した入力があります。事前確認から始めます。チャネルシークレットは入れ直してください。" onClose={onCloseDraftNotice} />
       )}
       {visible.map((key, index) => {
         const note = precheckNote(key, precheck)
+        const acknowledgment = note?.ack
+        const title = PRECHECK_TITLES[key]
+        const current = key === precheckAt
         return (
-          <Card key={key} surface="standard" layout="vertical" contentPadding="var(--tpl-htn-panel-pad)" gap="var(--tpl-htn-panel-gap)" className={styles.panel} aria-label={PRECHECK_TITLES[key]}>
-            <p className={styles.subBadge}>質問 {index + 1}</p>
-            <h2 data-step-heading={key === precheckAt ? '' : undefined} tabIndex={-1} className={styles.panelTitle}>{PRECHECK_TITLES[key]}</h2>
-            <RadioCardGroup legend={PRECHECK_TITLES[key]} columns={PRECHECK_CHOICES[key].length === 3 ? 3 : 2}>
+          <Card key={key} layout="vertical" contentPadding="var(--tpl-htn7-pre-card-pad)" gap="var(--tpl-htn-panel-gap)" className={index ? styles.precheckReveal : undefined} aria-label={title}>
+            <p className={styles.precheckQuestionNumber}>
+              {!current && <CircleCheck className={styles.precheckMark} size={16} aria-hidden="true" />}
+              質問 {index + 1}
+            </p>
+            <h2 data-step-heading={current ? '' : undefined} tabIndex={-1} className={styles.precheckQuestionTitle}>{title}</h2>
+            <RadioCardGroup legend={title} columns={key === 'q5' ? 3 : 2} className={styles.precheckChoices}>
               {PRECHECK_CHOICES[key].map((choice) => (
                 <RadioCard
                   key={choice.value} name={`precheck-${key}`} value={choice.value}
@@ -49,26 +55,37 @@ export default function Step1Precheck({
                 />
               ))}
             </RadioCardGroup>
-            {note && <p className={styles.precheckLead}>{note.body}</p>}
-            {note?.ack && (
-              <div className={styles.precheckAckRow}>
-                <SaveErrorField names={[note.ack.key]}><Checkbox checked={Boolean(acks[note.ack.key])} onCheckedChange={(next) => onToggleAck(note.ack!.key, next)}>{note.ack.label}</Checkbox></SaveErrorField>
-                {note.link && <Button variant="text" size="inline" external={note.link.external} href={note.link.href}>{note.link.label}</Button>}
-              </div>
-            )}
-            {note && !note.ack && note.link && (
-              <div><Button external={note.link.external} href={note.link.href}>{note.link.label}</Button></div>
+            {note && (
+              <Card surface="muted" corner="control"
+                layout={acknowledgment ? 'vertical' : 'horizontal'}
+                className={acknowledgment ? styles.precheckVerifiedNote : styles.precheckCreateNote}
+                contentPadding="var(--tpl-htn7-pre-note-pad) var(--tpl-htn7-pre-note-pad)"
+                gap={acknowledgment ? 'var(--space-8)' : 'var(--tpl-htn-panel-gap)'}>
+                <p className={styles.precheckNoteBody}>{note.body}</p>
+                {acknowledgment && (
+                  <SaveErrorField names={[acknowledgment.key]}>
+                    <Checkbox checked={Boolean(acks[acknowledgment.key])} onCheckedChange={(next) => onToggleAck(acknowledgment.key, next)}>{acknowledgment.label}</Checkbox>
+                  </SaveErrorField>
+                )}
+                {note.link && (
+                  <Button variant={acknowledgment ? 'text' : 'secondary'} size={acknowledgment ? 'inline' : 'compact'}
+                    className={acknowledgment ? styles.precheckVerifyLink : styles.precheckCreateLink}
+                    textTone={acknowledgment ? 'accent' : undefined} external={note.link.external} href={note.link.href}>
+                    {note.link.label}
+                  </Button>
+                )}
+              </Card>
             )}
           </Card>
         )
       })}
       {precheckAt === 'done' && (
-        <Card layout="vertical" surface="muted" contentPadding="var(--tpl-htn-panel-pad)" gap="var(--tpl-htn6-ack-gap)" aria-label="つなぐ前に知っておくこと">
-          <h2 data-step-heading tabIndex={-1} className={styles.panelTitle}>つなぐ前に知っておくこと</h2>
+        <Card layout="vertical" surface="muted" contentPadding="var(--tpl-htn7-pre-card-pad)" gap="var(--tpl-htn-panel-gap)" className={styles.precheckReveal} aria-label="つなぐ前に知っておくこと">
+          <h2 data-step-heading tabIndex={-1} className={styles.precheckQuestionTitle}>つなぐ前に知っておくこと</h2>
           {PRECHECK_RESULT.map((item) => (
             <div key={item} className={styles.precheckResultItem}>
-              <span className={styles.precheckResultMark} aria-hidden="true"><Check size={16} /></span>
-              <p className={styles.precheckResultBody}>{item}</p>
+              <Check className={styles.precheckMark} size={16} aria-hidden="true" />
+              <p className={styles.precheckNoteBody}>{item}</p>
             </div>
           ))}
         </Card>

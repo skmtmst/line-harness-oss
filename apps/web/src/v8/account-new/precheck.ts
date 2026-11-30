@@ -1,4 +1,4 @@
-/* ===== ①事前確認（LINE新規追加_v07.pen・2026-10-18承認／p6zMkA）の小さな計算 =====
+/* ===== ①事前確認（LINE登録フロー改善_v01.pen・2026-11-30承認／UoKDa）の小さな計算 =====
  *
  * もとは logic.ts にあった。行数の関所（apps/web/scripts/v8-guard/code-size.mjs・
  * 1ファイル400行）を越えたので切り出した。中身・判定は変えていない。
@@ -16,6 +16,8 @@ export interface PrecheckAnswers {
 }
 /** ①で今出している面。全部答え終わると 'done'（チェック結果・①-7）。 */
 export type PrecheckAt = PrecheckKey | 'done'
+
+export const PRECHECK_PAGE_TITLE = 'LINEについて教えてください'
 
 export const PRECHECK_ORDER: readonly PrecheckKey[] = ['q1', 'q2', 'q4', 'q5']
 
@@ -54,7 +56,7 @@ export function precheckNext(at: PrecheckAt, answers: PrecheckAnswers): Precheck
 
 /** すべて答えたあとに出す「つなぐ前に知っておくこと」の3行。 */
 export const PRECHECK_RESULT: readonly string[] = [
-  '二重に返信しないよう、LINE側の「あいさつメッセージ」と「応答メッセージ」はオフにします。チャットはそのまま使えます。',
+  'LINE側の「あいさつメッセージ」と「応答メッセージ」はオフにします。',
   'リッチメニューとあいさつメッセージは、musuboで作り直します。',
   'かかる時間は10〜15分です。',
 ]
@@ -118,6 +120,13 @@ export function precheckBlocked(at: PrecheckAt, answers: PrecheckAnswers, acks: 
   if (precheckNext(at, answers) === null) return true
   const note = precheckNote(at, answers)
   return note?.ack ? !acks?.[note.ack.key] : false
+}
+
+export function precheckContinueReason(at: PrecheckAt, answers: PrecheckAnswers): string | null {
+  if (at === 'done') return null
+  if (answers.q1 === 'no') return 'LINE公式アカウントを作ると進めます'
+  if (at === 'q2' && answers.q2 === 'yes') return 'チェックを入れると次の質問が出ます'
+  return '質問に答えると押せます'
 }
 
 /** 下書きから戻した①の答え。知らない値は捨てる。 */

@@ -107,7 +107,7 @@ const ack = (name: string) => fireEvent.click(screen.getByRole('checkbox', { nam
 const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
 
 /**
- * ①事前確認（v07 p6zMkA）を抜ける。Q1=ある／Q2=引き継がない／Q4=使っていない を選ぶと
+ * ①事前確認（UoKDa）を抜ける。Q1=ある／Q2=引き継がない／Q4=使っていない を選ぶと
  * Q3・Q5は尋ねないので、3問＋チェック結果の「次へ」で②-1 Messaging API に入る。
  */
 function clearPrecheck() {
@@ -171,7 +171,7 @@ describe('V8 登録ウィザードの gated 進行', () => {
 
   /*
     絵の正本ノードは、ソース文字の検索ではなく実際に描かれた印で確かめる。
-    v07（LINE新規追加_v07.pen・2026-10-18承認）: p6zMkA=①／Fqy29=②／Lwxyh=③／X0pGdw=④／Plmq1=⑤。
+    事前確認は LINE登録フロー改善_v01.pen の UoKDa。②以降は LINE新規追加_v07.pen（2026-10-18承認）。
     ノードとURLの対応は scripts/visual-qa/v8-design-map-route-contract.test.ts。
   */
   const shownNode = () => document.querySelector('[data-design-node]')?.getAttribute('data-design-node')
@@ -289,7 +289,7 @@ describe('V8 登録ウィザードの gated 進行', () => {
 
   it('①と②も絵の正本ノードを描く', () => {
     render(<RegisterV8 />)
-    expect(shownNode()).toBe('p6zMkA')
+    expect(shownNode()).toBe('UoKDa')
     clearPrecheck()
     expect(shownNode()).toBe('Fqy29')
   })
@@ -389,7 +389,7 @@ describe('V8 登録ウィザードの gated 進行', () => {
     back('Messaging API へ戻る')
     expect(shownPanel()).toBe('Messaging API の情報を入れる')
     back('事前確認へ戻る')
-    expect(shownNode()).toBe('p6zMkA')
+    expect(shownNode()).toBe('UoKDa')
   })
 
   it('③は確かめる前は5行とも待ちで、勝手に問い合わせない', () => {
