@@ -32,18 +32,50 @@ const NEXT_LIFECYCLE: Record<EventLifecycleStatus, Array<{ to: EventLifecycleSta
   draft: [{ to: 'published', label: '公開する', needsReason: false }],
   published: [
     { to: 'paused', label: '一時停止する', needsReason: true },
-    { to: 'ended', label: '終了する', needsReason: false },
+    { to: 'ended', label: 'イベントを終了する', needsReason: false },
     { to: 'cancelled', label: '中止する', needsReason: true },
   ],
   paused: [
     { to: 'published', label: '再開する', needsReason: false },
-    { to: 'ended', label: '終了する', needsReason: false },
+    { to: 'ended', label: 'イベントを終了する', needsReason: false },
     { to: 'cancelled', label: '中止する', needsReason: true },
   ],
   ended: [], cancelled: [],
 }
 const LABELS: Record<EventLifecycleStatus, string> = {
   draft: '下書き', published: '公開中', paused: '一時停止', ended: '終了', cancelled: '中止',
+}
+
+export type PublishedSlotState = 'upcoming' | 'ongoing' | 'ended' | 'unscheduled'
+
+/**
+ * 公開中イベントの有効な予約枠から、いまの開催段階を判定する。
+ * 公開前検査（開始＜終了）に従い、開始・終了日時が揃い開始＜終了を満たす有効枠だけを数える。
+ */
+export function classifyPublishedEventSlots(
+  items: ReadonlyArray<{ is_active?: number | null; starts_at?: string | null; ends_at?: string | null }>,
+  nowMs = Date.now(),
+): PublishedSlotState {
+  let validCount = 0
+  let hasOngoing = false
+  let hasUpcoming = false
+  for (const slot of items) {
+    if (slot.is_active !== 1) continue
+    const startMs = typeof slot.starts_at === 'string' ? Date.parse(slot.starts_at) : Number.NaN
+    const endMs = typeof slot.ends_at === 'string' ? Date.parse(slot.ends_at) : Number.NaN
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs) continue
+    validCount += 1
+    if (startMs <= nowMs && nowMs < endMs) hasOngoing = true
+    else if (nowMs < startMs) hasUpcoming = true
+  }
+  if (validCount === 0) return 'unscheduled'
+  if (hasOngoing) return 'ongoing'
+  if (hasUpcoming) return 'upcoming'
+  return 'ended'
+}
+
+function isIrreversibleLifecycle(to: EventLifecycleStatus | undefined): boolean {
+  return to === 'ended' || to === 'cancelled'
 }
 
 function BookingStatus({ accountId, eventId, refreshKey }: { accountId: string; eventId: string; refreshKey: number }) {
@@ -80,7 +112,7 @@ function BookingStatus({ accountId, eventId, refreshKey }: { accountId: string; 
 export function LifecycleSection({ accountId, eventId, onChanged }: { accountId: string; eventId: string; onChanged: () => void }) {
   const saveErrors = useSaveFormErrors()
   const [lifecycle, setLifecycle] = useState<EventLifecycleStatus | null>(null)
-  const [hasFuture, setHasFuture] = useState<boolean | null>(null)
+  const [slotState, setSlotState] = useState<PublishedSlotState | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadSeq, setLoadSeq] = useState(0)
   const [slotsSeq, setSlotsSeq] = useState(0)
@@ -102,9 +134,9 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
   useEffect(() => {
     const request = requests.start('lifecycle-slots', true)
     if (!request) return
-    setHasFuture(null); setSlotsFailed(false)
+    setSlotState(null); setSlotsFailed(false)
     void eventsApi.listSlots(accountId, eventId).then(({ items }) => {
-      if (request.isCurrent()) setHasFuture(items.some(slot => slot.is_active === 1 && Date.parse(slot.starts_at) >= Date.now()))
+      if (request.isCurrent()) setSlotState(classifyPublishedEventSlots(items))
     }).catch(() => { if (request.isCurrent()) setSlotsFailed(true) }).finally(() => { request.finish() })
   }, [accountId, eventId, slotsSeq, requests])
   async function runSwitch() {
@@ -129,27 +161,35 @@ export function LifecycleSection({ accountId, eventId, onChanged }: { accountId:
         : '変えられませんでした。時間をおいて、もう一度お試しください。')
     } finally { if (request.isCurrent()) setBusy(false); request.finish() }
   }
-  const pastPublished = lifecycle === 'published' && hasFuture === false
-  const waitingForSlots = lifecycle === 'published' && hasFuture === null
-  const displayLifecycle = waitingForSlots ? null : pastPublished ? 'ended' : lifecycle
-  const statusLabel = pastPublished ? '開催終了' : displayLifecycle ? LABELS[displayLifecycle] : null
+  const waitingForSlots = lifecycle === 'published' && slotState === null
+  const allSlotsEnded = lifecycle === 'published' && slotState === 'ended'
+  const statusBadge = waitingForSlots || !lifecycle
+    ? null
+    : lifecycle === 'published'
+      ? slotState === 'ended'
+        ? { label: '開催終了', tone: 'neutral' as const }
+        : slotState === 'ongoing'
+          ? { label: '開催中', tone: 'success' as const }
+          : slotState === 'unscheduled'
+            ? { label: '日時未登録', tone: 'caution' as const }
+            : { label: LABELS.published, tone: 'success' as const }
+      : { label: LABELS[lifecycle], tone: 'neutral' as const }
   const actions = lifecycle && !waitingForSlots
-    ? pastPublished
-      ? NEXT_LIFECYCLE.published
-        .filter(option => option.to !== 'paused')
-        .map(option => option.to === 'ended' ? { ...option, label: '受付を終了する' } : option)
+    ? allSlotsEnded
+      ? NEXT_LIFECYCLE.published.filter(option => option.to !== 'paused')
       : NEXT_LIFECYCLE[lifecycle]
     : []
   const choose = (option: (typeof NEXT_LIFECYCLE)['draft'][number]) => requestUnsavedAction(() => { setReason(''); setError(''); setPending(option) })
+  const pendingDestructive = isIrreversibleLifecycle(pending?.to)
   return <SaveErrorScope errors={saveErrors}><span className={styles.lifecycle}>
     {waitingForSlots ? slotsFailed ? <Notice tone="warn" action={<Button onClick={() => setSlotsSeq(value => value + 1)}>予約枠を読み直す</Button>}>予約枠を読み込めないため、公開状態を確認できません。</Notice> : <span role="status">予約枠を確認しています…</span> : null}
-    {displayLifecycle && statusLabel ? <StatusBadge tone={displayLifecycle === 'published' ? 'success' : 'neutral'}>{statusLabel}</StatusBadge> : null}
-    {actions[0] ? <Button variant="secondary" disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
-    {actions.length > 1 ? <RowMenu label="公開状態の操作" items={actions.slice(1).map(option => ({ id: option.to, label: option.label, disabled: busy, onSelect: () => choose(option) }))} /> : null}
+    {statusBadge ? <StatusBadge tone={statusBadge.tone}>{statusBadge.label}</StatusBadge> : null}
+    {actions[0] ? <Button variant={isIrreversibleLifecycle(actions[0].to) ? 'danger-outline' : 'secondary'} disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
+    {actions.length > 1 ? <RowMenu label="公開状態の操作" items={actions.slice(1).map(option => ({ id: option.to, label: option.label, tone: isIrreversibleLifecycle(option.to) ? 'danger' as const : undefined, disabled: busy, onSelect: () => choose(option) }))} /> : null}
     {lifecycle === null ? loadFailed ? <><Notice tone="danger" message="公開の状態を読み込めませんでした。" /><Button onClick={() => setLoadSeq((value) => value + 1)}>読み直す</Button></> : <span role="status">状態を読み込んでいます…</span> : null}
-    <ConfirmDialog open={pending !== null} title={pending?.label === '受付を終了する' ? 'このイベントの受付を終了しますか？' : `このイベントを${pending?.label ?? '変える'}？`}
-      description={pending?.to === 'cancelled' ? '中止にすると申込の受付は止まり、申込の履歴は残ります。元に戻すことはできません。' : pending?.to === 'paused' ? '一時停止中はお客様の画面から申込ができなくなります。申込の履歴は残ります。' : pending?.to === 'ended' ? '受付を終了すると、今後のお申し込みを受け付けなくなります。申込の履歴は残ります。' : '状態を変えます。'}
-      destructive={pending?.to === 'cancelled'} confirmLabel={pending?.label ?? '変更する'} busy={busy} error={error}
+    <ConfirmDialog open={pending !== null} title={pending?.to === 'ended' ? 'このイベントを終了しますか？' : `このイベントを${pending?.label ?? '変える'}？`}
+      description={pending?.to === 'cancelled' ? '中止にすると申込の受付は止まり、申込の履歴は残ります。元に戻すことはできません。' : pending?.to === 'paused' ? '一時停止中はお客様の画面から申込ができなくなります。申込の履歴は残ります。' : pending?.to === 'ended' ? 'イベントを終了すると、お客さまの画面から消え、今後のお申し込みを受け付けなくなります。申込の履歴は残りますが、元に戻すことはできません。' : '状態を変えます。'}
+      destructive={pendingDestructive} confirmIcon={pendingDestructive ? false : undefined} confirmLabel={pending?.label ?? '変更する'} busy={busy} error={error}
       confirmDisabled={Boolean(pending?.needsReason && reason.trim() === '')} onConfirm={runSwitch}
       onCancel={() => { if (!busy) { setPending(null); setReason(''); setError('') } }}>
       <OperationTargetSummary accounts={[{ id: accountId }]} />
