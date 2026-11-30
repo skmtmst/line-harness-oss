@@ -193,7 +193,7 @@ export type PhotoSafetyStatus = 'missing' | 'pending' | 'ready' | 'reupload' | '
 
 export type PhotoSafetyEvent = {
   actor_id: string | null
-  action: 'start' | 'recheck' | 'decision' | 'interrupt' | string
+  action: 'start' | 'recheck' | 'decision' | 'interrupt' | 'preview' | string
   outcome: string | null
   reason: string | null
   interrupted_actor_id: string | null
@@ -214,9 +214,8 @@ export type PhotoSafetyHistory = {
   checkingAt?: string | null
   checkingBy?: string | null
   events: PhotoSafetyEvent[]
-  /** 判断する人が写真を見る口があるか（仮の印）。true のときだけ previewUrl を写真の欄に出す。 */
+  /** 審査用の画像を認証つきで取得できる状態か。true のときだけ画像を取得して表示する。 */
   previewAvailable?: boolean
-  previewUrl?: string | null
 }
 
 export type PhotoSafetyResult = { status: PhotoSafetyStatus; revision: number }

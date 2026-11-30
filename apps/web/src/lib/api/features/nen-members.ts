@@ -205,6 +205,11 @@ export const nenMembersMethods = {
       `/api/nen-members/photos/${encodeURIComponent(id)}/safety/history?accountId=${encodeURIComponent(accountId)}`,
       { cache: 'no-store' },
     ),
+    /** 判断待ち写真の審査用画像を認証つきで取得する。公開 URL は使わない。 */
+    photoSafetyPreview: (id: string, accountId: string, revision: number, init?: { signal?: AbortSignal }) => fetchApiBlob(
+      `/api/nen-members/photos/${encodeURIComponent(id)}/safety/preview?accountId=${encodeURIComponent(accountId)}&revision=${encodeURIComponent(String(revision))}`,
+      { accountId, cache: 'no-store', signal: init?.signal },
+    ),
     /** 再確認。結果が良くても掲載はせず、人の判断を待つ。 */
     recheckPhotoSafety: (id: string, data: { accountId: string; revision: number }) => fetchApi<ApiResponse<PhotoSafetyResult>>(
       `/api/nen-members/photos/${encodeURIComponent(id)}/safety/recheck`,

@@ -58,14 +58,27 @@ export function safetyCheckStalled(history: Pick<PhotoSafetyHistory, 'checking' 
   return Number.isFinite(started) && now - started >= SAFETY_INTERRUPT_AFTER_MS
 }
 
+export type SafetyPreviewStatus = 'unavailable' | 'loading' | 'loaded' | 'conflict' | 'error'
+
 /**
  * 状態から押せる操作を決める。権限は別に判定する（ここは状態だけ）。
  * 分からない状態は、どの操作も押せないほうへ倒す。
  */
-/** 写真を見る口ができるまでの理由。写真を見ないまま掲載を認めない。 */
+/** 審査用の画像が無いときの理由。写真を見ないまま掲載を認めない。 */
 export const SAFETY_PREVIEW_REQUIRED_REASON = '写真を確かめられるようになるまで、掲載の判断はできません'
+/** 審査用の画像を読み込んでいる間の理由。表示が終わるまで掲載を認めない。 */
+export const SAFETY_PREVIEW_LOADING_REASON = '確認用の写真を読み込んでいます。表示が終わってから判断できます'
+/** 審査用の画像を読み込めなかったときの理由。読み直しが終わるまで掲載を認めない。 */
+export const SAFETY_PREVIEW_ERROR_REASON = '確認用の写真を読み込めなかったため、掲載の判断はできません。読み直してください'
+/** 審査用の画像の版が合わなかったときの理由。最新の版を読み直すまで掲載を認めない。 */
+export const SAFETY_PREVIEW_CONFLICT_REASON = '画像の版が変わったため、読み直して写真を確かめてから判断できます'
 
-export function safetyActionState(history: PhotoSafetyHistory, action: SafetyAction, now: number, options: { previewAvailable?: boolean } = {}): SafetyActionState {
+export function safetyActionState(
+  history: PhotoSafetyHistory,
+  action: SafetyAction,
+  now: number,
+  options: { previewStatus?: SafetyPreviewStatus } = {},
+): SafetyActionState {
   if (action === 'interrupt') {
     return safetyCheckStalled(history, now) ? { available: true } : { available: false, reason: '11分以上止まった確認だけ隔離できます' }
   }
@@ -76,7 +89,14 @@ export function safetyActionState(history: PhotoSafetyHistory, action: SafetyAct
     return { available: false, reason: '判断済みの写真は再確認できません' }
   }
   if (status === 'ready') {
-    if (action === 'approve' && !options.previewAvailable) return { available: false, reason: SAFETY_PREVIEW_REQUIRED_REASON }
+    if (action === 'approve') {
+      const previewStatus = options.previewStatus ?? 'unavailable'
+      if (previewStatus === 'loaded') return { available: true }
+      if (previewStatus === 'loading') return { available: false, reason: SAFETY_PREVIEW_LOADING_REASON }
+      if (previewStatus === 'conflict') return { available: false, reason: SAFETY_PREVIEW_CONFLICT_REASON }
+      if (previewStatus === 'error') return { available: false, reason: SAFETY_PREVIEW_ERROR_REASON }
+      return { available: false, reason: SAFETY_PREVIEW_REQUIRED_REASON }
+    }
     return { available: true }
   }
   if (status === 'reupload') return { available: false, reason: '元の画像を確かめられないため、掲載の判断はできません。出し直しが必要です' }
@@ -124,6 +144,7 @@ const ACTION_LABEL: Record<string, string> = {
   recheck: '再確認',
   decision: '判断',
   interrupt: '止まった確認を隔離',
+  preview: '写真を確認',
 }
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -134,6 +155,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   rejected: '掲載しない',
   external_flagged: '外部の検査で止めた',
   check_interrupted: '隔離した',
+  loaded: '表示した',
 }
 
 export function safetyEventLabel(event: PhotoSafetyEvent): string {

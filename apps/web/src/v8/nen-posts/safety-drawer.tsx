@@ -20,7 +20,7 @@ import { formatDateTime } from '@/lib/format'
 import {
   SAFETY_PREVIEW_REQUIRED_REASON, SAFETY_STATUS_TONE, classifySafetyFailure, latestFingerprint, safetyActionState,
   safetyEventLabel, safetyFailureMessage, safetyStatusExplanation, safetyStatusLabel, shortFingerprint,
-  type SafetyAction, type SafetyFailure,
+  type SafetyAction, type SafetyFailure, type SafetyPreviewStatus,
 } from './safety-model'
 
 /** 結果が分からない・重なったあとに、読み直すまで操作を止める理由。 */
@@ -38,7 +38,8 @@ const CONFIRM_TEXT: Record<SafetyAction, { title: string; description: string; l
   interrupt: { title: '止まった確認を隔離しますか？', description: '11分以上止まっている確認を打ち切り、この写真を隔離します。隔離した写真はどこにも出ません。', label: '隔離する', busy: '隔離しています…' },
 }
 
-type LoadState = { kind: 'loading' } | { kind: 'ready'; history: PhotoSafetyHistory } | { kind: 'forbidden' } | { kind: 'missing' } | { kind: 'error' }
+type LoadState = { kind: 'loading' } | { kind: 'ready'; history: PhotoSafetyHistory; loadId: number } | { kind: 'forbidden' } | { kind: 'missing' } | { kind: 'error' }
+type PreviewState = { kind: 'idle' } | { kind: 'loading'; key: string } | { kind: 'loaded'; key: string; url: string } | { kind: 'conflict'; key: string } | { kind: 'error'; key: string }
 
 export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel, scanStatus, canDecide, onClose, onChanged, now = Date.now }: {
   open: boolean
@@ -56,6 +57,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   now?: () => number
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
+  const [preview, setPreview] = useState<PreviewState>({ kind: 'idle' })
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<SafetyFailure | null>(null)
@@ -73,13 +75,13 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   const reload = useCallback(async () => {
     const ticket = ++generation.current
     setFailure(null)
-    if (!open || !photoId || !accountId) return
+    if (!open || !photoId || !accountId) { setLoad({ kind: 'loading' }); return }
     if (canDecide !== true) { setLoad({ kind: 'forbidden' }); return }
     setLoad({ kind: 'loading' })
     try {
       const response = await api.nenMembers.photoSafetyHistory(photoId, accountId)
       if (ticket !== generation.current) return
-      setLoad(response.success ? { kind: 'ready', history: response.data } : { kind: 'error' })
+      setLoad(response.success ? { kind: 'ready', history: response.data, loadId: ticket } : { kind: 'error' })
       if (response.success) setStale(false)
     } catch (error) {
       if (ticket !== generation.current) return
@@ -87,7 +89,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
     }
   }, [open, photoId, accountId, canDecide])
 
-  // 別の写真・別の店を開いたら、前の写真の「読み直してください」を持ち越さない（読み直しで最新を読むため）。
+  // 別の写真・別の店を開いたら、確認待ちの停止状態を持ち越さない（読み直しで最新を読むため）。
   useEffect(() => { setStale(false) }, [photoId, accountId])
   useEffect(() => { void reload() }, [reload])
   useEffect(() => {
@@ -102,15 +104,69 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   useEffect(() => { if (!open) { setConfirming(null); setReason(''); setReasonError('') } }, [open])
 
   const history = load.kind === 'ready' ? load.history : null
-  /** 写真を見る口の仮の印。印と URL がそろったときだけ写真を出し、［掲載してよい］を押せるようにする。 */
-  const previewSrc = history?.previewAvailable === true && history.previewUrl ? history.previewUrl : null
+  const loadId = load.kind === 'ready' ? load.loadId : null
+  const previewRevision = history && Number.isSafeInteger(history.revision) && history.revision >= 1 ? history.revision : null
+  const previewKey = open && photoId && accountId && canDecide === true && loadId !== null && history
+    && history.status === 'ready' && history.previewAvailable === true && !history.checking && previewRevision !== null
+    ? `${loadId}:${accountId}:${photoId}:${previewRevision}`
+    : null
+
+  useEffect(() => {
+    if (!previewKey || !photoId || !accountId || previewRevision === null) {
+      setPreview({ kind: 'idle' })
+      return
+    }
+    let active = true
+    let objectUrl: string | null = null
+    const controller = new AbortController()
+    setPreview({ kind: 'loading', key: previewKey })
+    void api.nenMembers.photoSafetyPreview(photoId, accountId, previewRevision, { signal: controller.signal })
+      .then(blob => {
+        if (!active) return
+        if (blob.size === 0 || (blob.type && !blob.type.startsWith('image/'))) {
+          setPreview({ kind: 'error', key: previewKey })
+          return
+        }
+        objectUrl = URL.createObjectURL(blob)
+        setPreview({ kind: 'loaded', key: previewKey, url: objectUrl })
+      })
+      .catch((error: unknown) => {
+        if (!active || controller.signal.aborted) return
+        if (error instanceof ApiError && error.status === 403) {
+          setLoad({ kind: 'forbidden' })
+          setPreview({ kind: 'idle' })
+          return
+        }
+        setPreview({ kind: error instanceof ApiError && error.status === 409 ? 'conflict' : 'error', key: previewKey })
+      })
+    return () => {
+      active = false
+      controller.abort()
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+        objectUrl = null
+      }
+    }
+  }, [previewKey, photoId, accountId, previewRevision])
+
+  const previewStatus: SafetyPreviewStatus = !previewKey
+    ? 'unavailable'
+    : preview.kind === 'loaded' && preview.key === previewKey
+      ? 'loaded'
+      : preview.kind === 'conflict' && preview.key === previewKey
+        ? 'conflict'
+        : preview.kind === 'error' && preview.key === previewKey
+          ? 'error'
+          : 'loading'
+  const previewUrl = previewStatus === 'loaded' && preview.kind === 'loaded' ? preview.url : null
+  useEffect(() => { if (confirming === 'approve' && previewStatus !== 'loaded') setConfirming(null) }, [confirming, previewStatus])
   const at = now()
   const allowed = canDecide === true && history !== null
   const lockedReason = canDecide === false || load.kind === 'forbidden' ? SAFETY_PERMISSION_REASON : undefined
 
   const state = (action: SafetyAction) => !history ? { available: false, reason: undefined }
     : stale ? { available: false, reason: SAFETY_RELOAD_REQUIRED_REASON }
-      : safetyActionState(history, action, at, { previewAvailable: Boolean(previewSrc) })
+      : safetyActionState(history, action, at, { previewStatus })
   const actionButton = (action: SafetyAction, props: { variant?: 'primary' | 'secondary' | 'text'; danger?: boolean } = {}) => {
     const { available, reason: stateReason } = state(action)
     return <Button type="button" variant={props.variant ?? 'secondary'} textTone={props.danger ? 'danger' : undefined}
@@ -157,6 +213,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
 
   async function run(action: SafetyAction) {
     if (inFlight.current || !history || !photoId || !accountId || canDecide !== true) return
+    if (action === 'approve' && previewStatus !== 'loaded') return
     if (action === 'interrupt' && !reason.trim()) { setReasonError('隔離する理由を入力してください'); return }
     inFlight.current = true
     setBusy(true)
@@ -212,7 +269,16 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       </DetailContent> : null}
       {history ? <DetailContent>
         <DetailSection title="写真">
-          {previewSrc ? <MediaThumbnail kind="image" src={previewSrc} alt={photoLabel ? `${photoLabel}の写真` : '確認する写真'} />
+          {previewUrl ? <MediaThumbnail kind="image" src={previewUrl} alt={photoLabel ? `${photoLabel}の写真` : '確認する写真'} />
+            : previewStatus === 'loading' ? <Notice tone="info">確認用の写真を読み込んでいます。表示が終わってから判断できます。</Notice>
+            : previewStatus === 'conflict' ? <Notice tone="warn" role="alert"
+              action={<Button type="button" variant="secondary" size="compact" onClick={() => void reload()}>読み直す</Button>}>
+              画像の版が変わったため、写真を表示できませんでした。読み直してから確かめてください。
+            </Notice>
+            : previewStatus === 'error' ? <Notice tone="warn" role="alert"
+              action={<Button type="button" variant="secondary" size="compact" onClick={() => void reload()}>読み直す</Button>}>
+              確認用の写真を読み込めませんでした。読み直してから確かめてください。
+            </Notice>
             : <Notice tone="info">{history.status === 'ready' ? `${SAFETY_PREVIEW_REQUIRED_REASON}。いまは写真をここに出せません。` : '安全確認が済むまで、写真はここに出せません。'}</Notice>}
         </DetailSection>
         <DetailSection title="状態">
