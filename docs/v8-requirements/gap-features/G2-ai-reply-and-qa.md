@@ -1,4 +1,4 @@
-> 文書：G2 AI の要約・返信案 → 登録 Q&A の自動応答｜区分：今の正本｜最終確認：2026-10-19（日本時間）
+> 文書：G2 AI の要約・返信案 → 登録 Q&A の自動応答｜区分：今の正本｜最終確認：2026-11-30（日本時間）
 
 # G2 AI の要約・返信案 → 登録 Q&A の自動応答
 
@@ -84,13 +84,23 @@
 - 「要約」「返信案」「元にした Q&A」「自動で答える」「人へ回した」「AI が使えません」。使わない：「ボット」「生成」「プロンプト」「信頼度」（「？」の中では「当たっている見込み」）。
 - 要約と会話の食い違い（l1i3v）：要約は「10:12 時点」を必ず付け、その後に受信があれば「新しいメッセージがあります［作り直す］」。
 
-### 2-8. MCP が作った一斉配信の承認（2026-11-19 暫定案・再確認待ち）
+### 2-8. MCP が作った一斉配信の承認（2026-11-30 設計案・実装未承認）
 
-G2 の会話 AI 見送りは維持し、MCP が作る一斉配信の下書きだけを別に扱う。AI は承認や直接送信を行えない。対象店舗で操作権限のある owner/admin が、既存の重要操作の本人確認をして承認する。依頼から24時間固定、未承認のまま予約時刻を過ぎれば、その依頼は承認できない状態にして送らず再依頼する。宛先は承認時に固定し、送信時は同意取消などによる減少だけを許す。AI 接続の停止・期限切れ後は未送信分を止める。
+G2 の会話 AI 見送りは維持し、MCP が作る一斉配信の下書きだけを別に扱う。AI は承認や直接送信を行えない。対象店舗で操作権限のあるオーナー・管理者（`owner` / `admin`・`access_level='full'`）が、既存の重要操作の本人確認（step-up）をして承認する。依頼から24時間固定とし、未承認のまま予約時刻を過ぎた依頼は承認できない状態にして送らず再依頼する。宛先は承認時に固定し、送信時は同意取消などによる減少だけを許す。AI 接続の停止・期限切れ後は未送信分を止める。
 
-承認できる人へ期限2時間前と期限切れに管理画面で1回ずつ知らせ、Push は設定がある人のみ。承認できる人が0人なら送信を止める。送信結果が不明な場合は自動再送せず、店舗の権限者が台帳の証拠で照合・判断する。判断者を承認できる owner/admin と同じにする案は再確認する。検証の送信先は登録済み `test_recipients` だけに限る。環境フラグは運営管理者が管理し、変更を記録する案。監査記録は1年の仮案で、保持・削除の詳細は要確認。
+次の2つは認めない。
 
-細かな権限・通知・試験は [G9 §2-3-A](G9-mcp-connect.md) を正とする。**これは改訂版の再確認であり、実装・migration・検証送信・本番有効化は未承認。**
+- **結果が分からないものを自動で送り直すこと**（送信結果が不明な宛先は自動再送しない）
+- **予約時刻を過ぎた依頼を自動で送ること**（未承認のまま予約時刻を過ぎた依頼は自動で送らず停止する）
+
+運用上の4点は既存の権限・通知・保存期限・配備ゲートと照合して次の案で確定する。
+
+1. **結果が分からないものの判断者**：承認できる人と同じ、対象店舗の有効なオーナー・管理者（`owner` / `admin`・`access_level='full'`）に限る。送信台帳の証拠を見て人が照合・判断する（根拠：`packages/db/src/broadcast-send-claims.ts`・`apps/worker/src/services/mcp-broadcast-request.ts`・`apps/worker/src/routes/broadcasts-lifecycle.ts`・`docs/v8-requirements/behavior/06-broadcast.md`）。
+2. **予約時刻を過ぎて止めたときの知らせ方**：定期処理の条件付き更新で停止（`expired`）を確定した際に、管理画面の通知センター（`notifications`、`channel='dashboard'`）へ1回だけ記録することを正本とし、Push は本人の設定・有効購読があるときのみ補助送信する（根拠：`apps/worker/src/features/broadcasts/broadcast-approval.ts`・`packages/db/src/notifications.ts`・`apps/worker/src/services/operator-push.ts`）。承認期限の2時間前・期限切れ・承認可能者0人の通知も同じ仕組みで重複なく行う。
+3. **監査と宛先固定の記録の保存期間と削除時期**：監査記録は **1年（365日）残す案を今は仮の案**とし、通常の自動削除対象外（`retain`）として保持する（自動削除は専門家・運営の確認後に別途実装）。宛先固定の記録は `purge` 区分とし、通常運用中は既定365日を上限目安（未完了・結果不明ありは照合完了まで保護）、顧客個人削除／ブロック後期限切れ時（`personal-data-retention.ts`、既定365日）、統括退会・体験終了後90日（`DATA_RETENTION_DAYS = 90`）、未送信のまま期限切れ・取消・却下された分は猶予90日後に定期処理で削除する（根拠：`packages/db/src/data-retention-tables.json`・`packages/shared/src/data-retention.json`・`packages/db/src/tenant-data-retention.ts`・`apps/worker/src/services/personal-data-retention.ts`・`apps/worker/src/services/customer-data-relations.json`・`docs/security/step-up-and-retention.md`）。
+4. **環境フラグの運用手順**：実装は既定オフ（`DEPLOY_ENV` と `'true'` 一致のみ許可のフェイルクローズ）とし、検証は登録済みのテスト送信先（`test_recipients`）だけに限定する。フラグ変更は運営管理者が `apps/worker/wrangler.staging.toml` / `wrangler.toml` を PR で変更し、`scripts/security/deployment-safety.ts` と共通 GitHub Actions（検証は `codex/development` の `dry-run` → `apply`、本番は `main` で `skmtmst` 明示承認＋承認記録 URL）を経て配備・記録する（根拠：`apps/worker/src/lib/environment-features.ts`・`apps/worker/wrangler.staging.toml`・`apps/worker/wrangler.toml`・`scripts/security/deployment-safety.ts`・`docs/DEPLOY-GATE.md`）。
+
+細かな権限・通知・保存・配備手順・試験と根拠の詳細は [G9 §2-3-A](G9-mcp-connect.md) を正とする。**これは設計案の整理であり、実装・migration・検証送信・本番有効化は未承認。**
 
 ## 3. データと API の形（案・Codex）
 

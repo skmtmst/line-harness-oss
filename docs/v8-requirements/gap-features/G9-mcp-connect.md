@@ -1,4 +1,4 @@
-> 文書：G9 AI とつなぐ（MCP）｜区分：今の正本｜最終確認：2026-10-19（日本時間）
+> 文書：G9 AI とつなぐ（MCP）｜区分：今の正本｜最終確認：2026-11-30（日本時間）
 
 # G9 AI とつなぐ（MCP）
 
@@ -49,17 +49,44 @@
 | つなぎ方 | MCP の Streamable HTTP（URL＋鍵のヘッダ）。OAuth は次の段 | 決定：おすすめ |
 | 記録の保存 | 1 年（⚖ 仮・専門家に確かめる） | 仮・専門家に確かめる |
 
-### 2-3-A. MCP が作った一斉配信の承認後送信（2026-11-19 暫定案・再確認待ち）
+### 2-3-A. MCP が作った一斉配信の承認後送信（2026-11-30 設計案・実装未承認）
 
-**実装・migration・検証送信・本番有効化は未承認。** この節は、まさとさんの暫定案を正本へ反映し、改訂版の再確認を受けるためのもの。対象は MCP が作る一斉配信の下書きに限る。受信箱の1対1返信・Q&A の自動応答は対象外。AI は送信の依頼までで、承認や直接送信はできない。人数が少なくても必ず人の承認を通す。
+**実装・migration・検証送信・本番有効化は未承認。** この節は、MCP が作る一斉配信の下書きを承認後に送信する場合の設計案を、既存の権限・通知・保存期限・配備の決まりと照合して確定したものである。対象は MCP が作る一斉配信の下書きに限る。受信箱の1対1返信・Q&A の自動応答は対象外。AI は送信の依頼までで、承認や直接送信はできない。人数が少なくても必ず人の承認を通す。
 
-1. **承認する人**：指定された対象店舗に操作権限のある、有効なオーナー・管理者だけ。個別権限のあるスタッフも、この機能の承認者には含めない。MCP 接続を作った本人が条件を満たす場合は、自分の AI の依頼も承認できる。本人確認には既存の重要操作の基準を使う。代理ログイン・閲覧のみ・対象店舗の権限がない人は承認できない。
-2. **承認期限と予定時刻**：依頼から24時間を当初は固定し、期限ちょうど以降の承認は拒否する。未承認のまま予約時刻を過ぎたものは送らず、予約し直して再依頼する。予約時刻を過ぎた依頼は承認できない状態とし、24時間内でも承認済みにしない。承認済みの予約が承認期限後の時刻に届くこと自体は妨げない。
+次の2つは安全上の絶対条件として**認めない**。
+
+- **結果が分からないものを自動で送り直すこと**（送信結果が不明な宛先は自動再送しない。at-most-once を徹底する）
+- **予約時刻を過ぎた依頼を自動で送ること**（未承認のまま予約時刻を過ぎた依頼は承認不可・停止とし、自動で送らない）
+
+1. **承認する人**：指定された対象店舗に操作権限のある、有効なオーナー・管理者（`owner` / `admin`・`access_level='full'`）だけ。個別権限のあるスタッフも、この機能の承認者には含めない。MCP 接続を作った本人が条件を満たす場合は、自分の AI の依頼も承認できる。本人確認には既存の重要操作の基準（step-up）を使う。代理ログイン・閲覧のみ・対象店舗の権限がない人は承認できない。
+2. **承認期限と予定時刻**：依頼から24時間を当初は固定し、期限ちょうど以降の承認は拒否する。未承認のまま予約時刻を過ぎたものは**自動で送らず**、予約し直して再依頼する。予約時刻を過ぎた依頼は承認できない状態（`expired`）とし、24時間内でも承認済みにしない。承認済みの予約が承認期限後の時刻に届くこと自体は妨げない。
 3. **宛先の固定**：承認時に本文・版・店舗・対象条件・送信予定と宛先集合を固定する。送信直前は同意取消・ブロック・所属変更などで除くことだけ許す。増えた宛先を後から足さず、本文や対象を変える場合は再承認する。件数だけが同じでも別の人に入れ替わってはならない。
 4. **接続停止**：AI 接続が停止・期限切れになった後の未送信分は止める。送信途中は新しい送信を始めず、送信済み・結果不明の分は取り消したと表示しない。再開は状態と権限を確認し、再依頼・再承認する。
-5. **お知らせ**：承認承認期限（依頼から24時間）の2時間前と期限切れに、それぞれ承認できる人へ管理画面で1回ずつ知らせる。予約時刻を過ぎた依頼は再依頼が必要と示し、その時点ですでに承認できなくなった依頼に古い予告を出さない。予約時刻による停止のお知らせの方式は再確認する。Push は本人の設定と有効な購読がある場合だけ。承認できる人が0人なら送信を止め、管理者が対応できる状態にする。承認済み・取消済みへの古い予告、定期処理の重複で同じお知らせを増やさない。画面内の通知を正本とし、Push の端末到達を保証したと見せない。
-6. **二重送信と結果不明**：承認と送信予定は一体で確定し、同じ依頼・同じ宛先の重複送信を防ぐ。送信した可能性がある結果不明分は自動再送しない。対象店舗の権限者が送信台帳の証拠を見て照合し、再送の要否を判断する。判断できる人は承認できる人と同じ owner/admin とする案を再確認する。
-7. **環境と記録**：実装は機能をオフで始める。環境フラグの変更は運営管理者が管理し、本人確認・変更者・時刻・理由を記録する案とする。検証環境ではサーバ側で `test_recipients` に登録された対象店舗の相手だけに送る。空・不正・判定不能なら送らない。本番への有効化は別途承認する。承認・送信・通知の監査記録は G9 の既存方針に合わせ **1年を仮案**とし、保存期間と個人情報の削除は専門家・運営が確定するまで未決とする。宛先の固定記録の保存範囲と削除時期も別途確定する。
+5. **お知らせ（予約時刻経過で止めたときの知らせ方を含む）**：
+   - 承認期限（依頼から24時間）の2時間前と期限切れに、それぞれ承認できる人へ管理画面で1回ずつ知らせる。
+   - **予約時刻を過ぎて止めたときの知らせ方（確定案）**：定期処理（cron）の期限切れ走査が条件付き更新で未承認の予約を停止（`expired`）へ確定した時点で、**管理画面の通知センター（`notifications`、`channel='dashboard'`、`category='update'`、`eventType='broadcast.approval.expired'` 等）へ 1 回だけ記録する**ことを正本とする。通知には「承認されないまま予約時刻を過ぎたため送らずに停止したこと」と「送るには日時を決め直して再依頼が必要なこと」を明記し、停止確定後に古い予告（2時間前予告など）は出さない。
+   - Push 通知（Web Push）は補助経路とし、本人の通知設定（`operator_push_preferences`）と有効な購読（`operator_push_subscriptions`・`revoked_at IS NULL`）がある場合のみ、静かな時間（既定 22:00〜08:00 JST）と対象店舗の権限再確認を守って送る。画面内の通知を正本とし、Push の端末到達を保証したと見せない。
+   - 承認できる人が0人なら送信を止め、同じ管理画面の通知センターへ1回知らせて管理者が対応できる状態にする。承認済み・取消済みへの古い予告や、定期処理の重複による通知増加は起こさない。
+   - **根拠ファイル**：`apps/worker/src/features/broadcasts/broadcast-approval.ts`（`expireOverdueBroadcastApprovals`・`sweepBroadcastApprovalExpiry`・`notifyBroadcastApproval` が条件付き `UPDATE` 後に `dashboard` 通知を1回作成）、`packages/db/src/notifications.ts`（`createNotification`・`getNotificationCenter`）、`apps/worker/src/services/operator-push.ts`（`deliverOperatorPush`・`sweepOperatorPush` の購読・静かな時間・権限再確認と通知センター正本方針）、`docs/v6-requirements/v6-06-broadcast-requirements-draft.md`（§13-1・§13-3）、`docs/v8-requirements/behavior/06-broadcast.md`（BC-12・決定 B-337 Q-16）。
+6. **二重送信と結果不明（判断者の確定）**：
+   - 承認と送信予定は一体で確定し、同じ依頼・同じ宛先の重複送信を防ぐ。**送信した可能性がある結果不明分（台帳 `state='unknown'`）は自動で送り直さない（自動再送禁止）。**
+   - **結果が分からないものの判断者（確定案）**：承認できる人と同じ、**対象店舗に操作権限のある有効なオーナー・管理者（`owner` / `admin`・`access_level='full'`）**に限定する（個別権限のスタッフ・閲覧のみ・代理ログイン・別店舗の権限者は不可）。判断者は送信台帳の証拠（宛先ごとの状態・`dispatched_at`・`error_code`・`line_request_id`）と LINE 側の状況を目視で照合し、必要なら対象者を絞った新規配信または手動対応として別途判断する（再送・送信操作には既存の step-up 本人確認 `broadcast.send` と不可逆確認を通す）。
+   - **根拠ファイル**：`packages/db/src/broadcast-send-claims.ts`（`unknown` は at-most-once で再送除外、`getBlockedRecipientIds`・`getRetryableRecipientIds`・`reopenFailedClaims`）、`apps/worker/src/routes/broadcasts-lifecycle.ts`（`retry-failed` で `unknown` を対象外化）・`apps/worker/src/routes/broadcasts.ts`（`requireIrreversibleConfirmation('broadcast-send')`）、`apps/worker/src/services/mcp-broadcast-request.ts`（MCP 承認者を対象店舗の有効な `owner` / `admin`・`access_level='full'` に限定）、`docs/security/step-up-and-retention.md`（`broadcast.send` の本人確認契約）、`docs/v8-requirements/behavior/06-broadcast.md`（BC-21・BC-45）、`docs/v8-requirements/gap-features/U1-unsend-and-send-confirm.md`。
+7. **環境フラグの運用手順と記録の保持・削除**：
+   - **環境フラグの運用手順（確定案）**：
+     - 実装は機能を**既定オフ**で始め、環境フラグ（例：`MCP_BROADCAST_LIVE_SEND_ENABLED` 相当）は `DEPLOY_ENV` と文字列 `'true'` の完全一致のみを有効とする安全側判定（フェイルクローズ。未設定・空・不正値・環境不一致はすべて無効）にする。
+     - 検証環境ではサーバ側で登録済みのテスト送信先（`test_recipients`）に登録された対象店舗の相手だけに送る。空・不正・判定不能なら送らない。
+     - フラグの変更は**運営管理者**（検証は共同開発者・本番は `skmtmst` の明示承認必須）が対象環境の `apps/worker/wrangler.staging.toml` または `apps/worker/wrangler.toml` を専用ブランチ・PR で変更し、変更者・変更理由・対象環境・承認記録 URL を PR と反映履歴に残す（手元 `wrangler` やダッシュボードでの直接変更は禁止）。
+     - 配備前に `scripts/security/deployment-safety.ts`（`DEPLOY_ENV`・試験用フラグ・候補と実配備設定の一致・必須 secret・R2 非公開）と `scripts/deploy/preflight.ts` を通し、検証は最新 `codex/development` から `.github/workflows/deploy-cloudflare-staging.yml` の `dry-run` → `apply`（共有キュー＋`refs/deploy-locks/staging` ロック）、本番は `main` から `skmtmst` 承認（`--approved-by skmtmst`・`--approval-ref <承認URL>`）＋検証成功 run ID を添えて配備する。
+     - 配備後に公開 SHA と設定実効値を確認する。異常時は運営側の緊急停止（`broadcast_dispatch`、理由4文字以上＋本人確認＋`platform_audit_logs` 記録）およびフラグを `false` へ戻す PR・配備で即時遮断する。
+     - **根拠ファイル**：`apps/worker/src/lib/environment-features.ts`、`apps/worker/wrangler.staging.toml`、`apps/worker/wrangler.toml`、`scripts/security/deployment-safety.ts`、`docs/security/step-up-and-retention.md`、`docs/DEPLOY-GATE.md`、`AGENTS.md`（§8・§11）、`apps/worker/src/routes/ops.ts`、`apps/worker/src/routes/broadcasts-delivery.ts`（`isOperationCapabilityStopped`）。
+   - **監査記録と宛先固定記録の保存期間・削除時期（確定案）**：
+     - **監査記録**（承認・差し戻し・取消・期限切れ・送信・停止・MCP 呼び出し・環境フラグ変更の記録：`broadcast_approval_events`・`audit_events`・`platform_audit_logs`・`mcp_call_logs` 等）：G9 §2-3 の既存方針に合わせ、**「監査記録は 1 年（365日）残す」を今は仮の案**とする（最終の保持期間と法的確認は専門家・運営の判断後に確定）。`data-retention-tables.json` の `retain` 区分として扱い、顧客削除・退会後90日パージでは自動物理削除しない。監査記録へ顧客の氏名・電話・本文など生の個人情報は書かず、1年経過後の自動削除処理は正式確定後に別途承認を得て実装する。
+     - **宛先固定の記録**（承認時に固定した宛先集合・送達台帳：`broadcast_send_claims` および未採番 migration で導入する宛先スナップショット表）：個人情報残存を抑えるため生の `line_user_id` や氏名・本文を重複保存せず、`friend_id` 参照と集合照合ハッシュ（`broadcastAudienceToken` 方式）を用いる。`data-retention-tables.json` は `purge` 区分とし、通常運用中の保持は**既定 365日（1年）を上限目安**（未送信・送信中・`unknown` 未照合が残る配信は完了・照合終了まで保護し途中削除しない）、削除時期は次の3経路に統一する。
+       1. 顧客個人削除・ブロック後保存期限切れ時：既存の顧客データ削除処理（`customer-data-deletion.ts`・`personal-data-retention.ts`、店舗設定 `enabled=true`・`hold=false`、既定 365日・6時間毎 cron）で当該友だち行を削除。
+       2. 統括の退会・無料体験終了時：退会・体験終了から **90日（`DATA_RETENTION_DAYS = 90`）経過後**（または早期削除要請時）に 6時間毎 cron（`tenant-data-purge.ts`）で子テーブルから順に削除。
+       3. 未送信のまま承認期限切れ・取消・却下された分：調査用の猶予 **90日**経過後（または配信削除時）に 6時間毎 cron で削除し、件数・ハッシュの証跡だけを監査記録へ残す。
+     - **根拠ファイル**：`packages/db/src/data-retention-tables.json`（監査系は `retain`、配信・`broadcast_send_claims`・`broadcast_execution_contexts` は `purge`）、`packages/shared/src/data-retention.json`・`packages/shared/src/data-retention.ts`（`DATA_RETENTION_DAYS = 90`）、`packages/db/src/tenant-data-retention.ts`、`apps/worker/src/services/tenant-data-purge.ts`、`docs/security/step-up-and-retention.md`（既定案 365日・監査保護）、`apps/worker/src/services/retention-policy.ts`、`apps/worker/src/services/personal-data-retention.ts`、`apps/worker/src/services/customer-data-relations.json`、`apps/worker/src/features/broadcasts/broadcast-audience-snapshot.ts`（`broadcastAudienceToken`）、`packages/db/src/access-audit.ts`（`SENSITIVE_KEY`・`retention_class`）、`docs/v6-requirements/v6-06-broadcast-requirements-draft.md`（§12）。
 
 送信開始前に接続・店舗・権限・版・宛先・同意と送信枠をサーバで再確認する。承認・取消・期限切れの同時操作は片方だけ確定し、処理途中で停止しても通知・送信予定を取りこぼさない。詳細の移行・復旧案は実装前に設計レビューを通す。
 
@@ -117,11 +144,11 @@
 | MCP-06 | 読む＋下書き | 1 `request_broadcast_send` | 断る・記録「断った」 | 承認待ちに入る（hqhj5 の食い違い） | Worker |
 | MCP-07 | 読む＋下書き＋送る依頼・対象 300 人 | 1 `request_broadcast_send` | 承認待ちに入る（1,000 人未満でも）。管理画面に「AI の接続からの依頼」。承認されるまで送らない | すぐ送る | Worker（approvals） |
 | MCP-08 | MCP-07 | 1 人が承認 | 送る。記録に承認者と AI の依頼の両方 | — | Worker |
-| MCP-G2-01 | 対象店舗の owner/admin・AI の下書き | 1 本人確認して承認 | 固定した版と宛先だけが送信待ちに進む。作成者本人も権限があれば可 | AI や別店舗・スタッフが承認 | Worker・画面 |
-| MCP-G2-02 | 未承認の予約と24時間期限 | 1 予約時刻または承認期限を過ぎる | 送らず、予約時刻経過は再依頼。期限の2時間前と切れた時に対象者へ1回ずつ通知 | 時刻経過後の自動送信・通知の重複 | Worker・固定時計 |
+| MCP-G2-01 | 対象店舗のオーナー・管理者（owner/admin）・AI の下書き | 1 本人確認して承認 | 固定した版と宛先だけが送信待ちに進む。作成者本人も権限があれば可 | AI や別店舗・スタッフが承認 | Worker・画面 |
+| MCP-G2-02 | 未承認の予約と24時間期限 | 1 予約時刻または承認期限を過ぎる | 送らず停止（予約時刻経過は再依頼）。管理画面の通知センターへ1回だけ通知（Push は設定者のみ） | 時刻経過後の自動送信・通知の重複 | Worker・固定時計 |
 | MCP-G2-03 | 承認後に宛先・接続が変化 | 1 同意取消または接続停止 | 固定宛先から除外だけを許し、接続停止・期限切れなら未送信分を止める | 新しい相手の追加・停止後の送信 | Worker・台帳 |
-| MCP-G2-04 | 検証環境・送信結果不明 | 1 承認して送信 2 結果を照合 | 登録済み test_recipients だけへ送り、不明分は自動再送せず権限者が台帳で判断 | 通常の相手への送信・不明分の再送 | Worker・検証環境 |
-| MCP-G2-05 | 承認できる人が0人 | 1 送信を依頼 | 送信せず、管理者が対応できる状態を示す | 承認なしで送信 | Worker・画面 |
+| MCP-G2-04 | 検証環境・送信結果不明 | 1 承認して送信 2 結果を照合 | 登録済みのテスト送信先（test_recipients）だけへ送り、不明分は自動再送せず対象店舗のオーナー・管理者が台帳で判断 | 通常の相手への送信・不明分の自動再送・スタッフによる判断 | Worker・検証環境 |
+| MCP-G2-05 | 承認できる人が0人 | 1 送信を依頼 | 送信せず、管理画面通知で管理者が対応できる状態を示す | 承認なしで送信 | Worker・画面 |
 | MCP-09 | 渋谷店だけの接続 | 1 池袋店の数を読む | 断る・記録 | 読める | Worker（account scope） |
 | MCP-10 | 1 分に 61 回 | 1 呼ぶ | 61 回目は 429・記録「回数の上限」 | 通る | Worker（rate limit） |
 | MCP-11 | 接続を止める | 1「…」→［止める］→確かめ | すぐ使えなくなる（次の呼び出しは 401）。記録に止めた人 | 止めても動く | Worker |
@@ -148,8 +175,9 @@
 
 ## 6. 決まっていない所（B-337 おすすめ）
 
-- 2-3 の既存の「決定：おすすめ」に加え、2-3-A の暫定案は改訂版の再確認待ち。記録の具体的な保持・削除、環境フラグの運用手順、宛先集合の保存上限・移行手順は実装前に確定する。
-- AI の依頼を作った本人が承認してよいか：対象店舗で操作権限のある owner/admin ならよい（AI が作った物を人が確かめる形のため）。ただし本人確認つき。→ 決定：おすすめ。
+- 2-3 の「決定：おすすめ」と、記録の保存期間（監査記録の 1 年保持は今は仮の案であり、最終確定と自動削除実装は専門家・運営の確認後）。
+- 2-3-A の運用4点（結果不明の判断者、予約時刻経過停止の通知、監査・宛先固定記録の保存と削除、環境フラグの運用手順）は 2026-11-30 に既存コード・文書と照合して設計案を確定済み。宛先集合の保存上限・移行手順の詳細は実装前に設計レビューを通し、実装・migration・検証送信・本番有効化は別途承認を得る。
+- AI の依頼を作った本人が承認してよいか：対象店舗で操作権限のあるオーナー・管理者（`owner` / `admin`・`access_level='full'`）ならよい（AI が作った物を人が確かめる形のため）。ただし本人確認つき。→ 決定：おすすめ。
 - 統括の接続・予約や友だちのタグを書く道具・OAuth：次の段。→ 決定：おすすめ。
 - 運用者向けの AI の案内（B-334 追記）とは別の機能。混ぜない。
 
@@ -157,5 +185,5 @@
 
 1. 最小：読むだけの接続（表・作る・止める・記録・MCP の口と読む道具 5 つ）。API＝Codex（Worker の MCP サーバー・Cloudflare の agents-sdk の MCP を使う案）。画面＝Claude（`v8/webhooks` 付近の外部連携「API 接続」の区画・記録の表）。
 2. 次：読む＋下書き。
-3. あと：送る依頼（承認とつなぐ）・鍵の作り直し・統括。2-3-A の実装・migration・検証送信・本番有効化は、設計の再確認とは別の承認を得るまで行わない。
-- Pen：hqhj5・Xb0yc の権限の言い方を 3 段にそろえ、読むだけの接続に「送る（承認待ち）4,050 人」の行を描かない（範囲外は「断った」の行）、作る前後の状態と本人確認を描いてから実装。
+3. あと：送る依頼（承認とつなぐ）・鍵の作り直し・統括。2-3-A の実装・migration・検証送信・本番有効化は、別の承認を得るまで行わない。
+- Pen：hqhj5・Xb0yc の権限の言い方を 3 段にそろえ、読むだけの接続に「送る（承認待ち）4,050 人」の行を描かない（範囲外は「断った」の行）、作る前後の状態と本人確認を描いてから実装（当面の Pen 停止期間中の画面確認は `AGENTS.md` §15 に従う）。
