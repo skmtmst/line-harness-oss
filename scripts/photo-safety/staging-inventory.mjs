@@ -24,7 +24,7 @@ export function inventory(rows, head) {
  const result = [];
  for (const row of rows) {
   if (row.scans === 1 && row.clean === 1 && row.pending === 0 && row.blocked === 0) continue;
-  if (!/^[0-9a-f-]{36}$/i.test(row.id)) throw new Error('invalid photo id');
+  if (typeof row.id !== 'string' || !row.id) throw new Error('invalid photo id');
   const versions = {};
   for (const [name, key, url] of [['original', row.r2_key, null], ['review', row.review_r2_key || legacyKey(row.review_image_url), row.review_image_url], ['public', row.public_r2_key || legacyKey(row.public_image_url), row.public_image_url]]) {
    versions[name] = key ? head(key) : url ? { unresolved: true } : null;
@@ -47,6 +47,13 @@ function command(name, args) {
 export function verifyControl(key, head) {
  if (!key || !head(key)) throw new Error('R2 control object unavailable');
 }
+export function objectHeadArgs(endpoint, key) {
+ return ['--endpoint-url',endpoint,'s3api','head-object','--bucket','nen-line-stg-images',`--key=${key}`,'--output','json'];
+}
+export function normalizeVersion(data) {
+ if (typeof data.ETag !== 'string' || !Number.isSafeInteger(data.ContentLength)) throw new Error('R2 metadata unavailable');
+ return { etag: data.ETag.replace(/^"|"$/g, ''), size: data.ContentLength };
+}
 export function encryptInventory(output, key, iv = randomBytes(12)) {
  if (key.length !== 32 || iv.length !== 12) throw new Error('inventory encryption key unavailable');
  const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -60,14 +67,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
  const rows = body?.result;
  if (body?.success !== true || !Array.isArray(rows) || rows.length !== 1 || rows[0].success !== true || !Array.isArray(rows[0].results)) throw new Error('D1 read failed');
  const endpoint = `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`;
- const readObject = key => command('aws', ['--endpoint-url',endpoint,'s3api','head-object','--bucket','nen-line-stg-images','--key',key,'--output','json']);
+ const readObject = key => command('aws', objectHeadArgs(endpoint,key));
  const controlKey = process.env.PHOTO_INVENTORY_R2_CONTROL_KEY;
  verifyControl(controlKey, readObject);
  const output = inventory(rows[0].results, key => {
   const data = readObject(key);
   if (data === null) return { missing: true };
-  if (typeof data.ETag !== 'string' || !Number.isSafeInteger(data.ContentLength)) throw new Error('R2 metadata unavailable');
-  return { etag: data.ETag, size: data.ContentLength };
+  return normalizeVersion(data);
  });
  const secret = Buffer.from(process.env.PHOTO_INVENTORY_ENCRYPTION_KEY || '', 'base64');
  if (secret.length !== 32) throw new Error('inventory encryption key unavailable');

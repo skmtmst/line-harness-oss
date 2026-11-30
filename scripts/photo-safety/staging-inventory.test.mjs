@@ -1,8 +1,13 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { inventory, SQL, parseCommandResult, encryptInventory, verifyControl } from './staging-inventory.mjs';
+import { inventory, SQL, parseCommandResult, encryptInventory, verifyControl, objectHeadArgs, normalizeVersion } from './staging-inventory.mjs';
 const id = '12345678-1234-1234-1234-123456789abc';
 const head = () => ({ etag: 'v1', size: 42 });
+test('legacy IDs, quoted etags and option-like keys remain readable', () => {
+ assert.equal(inventory([{id:'legacy-photo-1',scans:0}],head).photos[0].id,'legacy-photo-1');
+ assert.deepEqual(normalizeVersion({ETag:'"abc"',ContentLength:12}),{etag:'abc',size:12});
+ assert.ok(objectHeadArgs('https://example.test','--not-an-option').includes('--key=--not-an-option'));
+});
 test('missing and failed scans are listed without storage keys', () => {
  const result = inventory([{ id, r2_key:'secret/key', review_r2_key:null, public_r2_key:null, scans:0, clean:0, pending:0, blocked:0 }], head);
  assert.equal(result.count, 1);
