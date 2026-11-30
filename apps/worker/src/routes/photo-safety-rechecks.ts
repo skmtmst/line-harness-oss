@@ -6,6 +6,8 @@ import { hasStaffPermission } from '../middleware/role-guard.js';
 import { UNLOCKED_SCAN_SQL } from '../services/file-deletion-lock.js';
 import { builtinFileScan, getFileScanConfig, resolveExternalScanner } from '../services/file-scan.js';
 import { stripImageMetadata, imageDimensions } from '../features/media/media-metadata/index.js';
+import { getPinnedMediaObject } from '../services/media-upload-storage.js';
+import { publicDeliveryContentType } from '../services/image-access.js';
 
 export const photoSafetyRechecks = new Hono<Env>();
 const blocked = { success: false, code: 'PHOTO_SAFETY_PENDING', error: '写真の安全性を確認中です' };
@@ -17,9 +19,9 @@ async function access(c: Context<Env>, account: string) {
  return !!staff && !staff.readOnly && (staff.role === 'owner' || staff.role === 'admin') && hasStaffPermission(c, 'photo.publication.manage') && await canAccessAllLineAccounts(c.env.DB, staff, [account]);
 }
 
-type Photo = { id:string; line_account_id:string; r2_key:string; content_type:string; content_hash:string|null; review_r2_key:string|null; public_r2_key:string|null; status:string; revision:number; review_version:number; image_byte_size:number|null; scan_id:string|null; lock_token:string|null; lock_acquired_at:string|null; lock_actor_id:string|null };
+type Photo = { id:string; line_account_id:string; r2_key:string; content_type:string; content_hash:string|null; review_r2_key:string|null; public_r2_key:string|null; status:string; revision:number; review_version:number; image_byte_size:number|null; scan_id:string|null; review_etag:string|null; original_etag:string|null; checked_review_key:string|null; checked_public_key:string|null; checked_original_key:string|null; checked_hash:string|null; lock_token:string|null; lock_acquired_at:string|null; lock_actor_id:string|null };
 async function load(db:D1Database,id:string,account:string) {
- return db.prepare(`SELECT p.id,p.line_account_id,p.r2_key,p.content_type,p.content_hash,p.review_r2_key,p.public_r2_key,p.review_version,p.image_byte_size,r.status,r.revision,r.scan_id,r.lock_token,r.lock_acquired_at,r.lock_actor_id FROM nen_photo_submissions p JOIN photo_safety_rechecks r ON r.photo_id=p.id AND r.line_account_id=p.line_account_id WHERE p.id=? AND p.line_account_id=?`).bind(id,account).first<Photo>();
+ return db.prepare(`SELECT p.id,p.line_account_id,p.r2_key,p.content_type,p.content_hash,p.review_r2_key,p.public_r2_key,p.review_version,p.image_byte_size,r.status,r.revision,r.scan_id,r.review_etag,r.original_etag,r.review_key AS checked_review_key,r.public_key AS checked_public_key,r.original_key AS checked_original_key,r.original_sha256 AS checked_hash,r.lock_token,r.lock_acquired_at,r.lock_actor_id FROM nen_photo_submissions p JOIN photo_safety_rechecks r ON r.photo_id=p.id AND r.line_account_id=p.line_account_id WHERE p.id=? AND p.line_account_id=?`).bind(id,account).first<Photo>();
 }
 async function blockedScan(db:D1Database,photo:Photo, includePending = false) {
  return !!await db.prepare("SELECT 1 FROM media_file_scans WHERE subject_kind='photo' AND subject_id=? AND line_account_id=? AND (status IN ('rejected','quarantined') OR (?=1 AND status='pending')) LIMIT 1").bind(photo.id,photo.line_account_id,includePending ? 1 : 0).first();
@@ -38,12 +40,14 @@ async function snapshot(env:Env['Bindings'], photo:Photo, deadline:number) {
  if (hash !== photo.content_hash) return null;
  const expected = await digest(stripImageMetadata(bytes,photo.content_type));
  const checked = [];
+ let reviewBytes:Uint8Array|null = null;
  for (const key of [photo.review_r2_key,photo.public_r2_key]) {
   const object = await bucket.get(key);
   if (!object || object.size > 8 * 1024 * 1024) return null;
   const derivative = new Uint8Array(await object.arrayBuffer());
   checkDeadline();
   if (await digest(derivative) !== expected) return null;
+  if (!reviewBytes) reviewBytes=derivative;
   checked.push(object.etag);
  }
  const dimensions = imageDimensions(bytes,photo.content_type);
@@ -55,8 +59,9 @@ async function snapshot(env:Env['Bindings'], photo:Photo, deadline:number) {
  const remaining = deadline - Date.now();
  if (remaining < 1000) throw new Error('check timed out');
  const external = resolveExternalScanner(env as unknown as Record<string, string | undefined>, config ? { ...config, external_timeout_ms: Math.min(config.external_timeout_ms, 30_000, remaining) } : null);
- if (config?.external_provider && !external) throw new Error('scanner unavailable');
- if (external && await external.scan(bytes.subarray(0, 256 * 1024), { filename:`photo.${extension}`, mimeType:photo.content_type, sizeBytes:bytes.length }) !== 'clean') throw new ExternalFlagged(bytes.length);
+ if (!external) throw new Error('scanner unavailable');
+ if (!reviewBytes) throw new Error('review image unavailable');
+ if (await external.scan(reviewBytes, { filename:`photo.${extension}`, mimeType:photo.content_type, sizeBytes:reviewBytes.length }) !== 'clean') throw new ExternalFlagged(bytes.length);
  checkDeadline();
  return { hash, size:bytes.length, originalEtag:original.etag, reviewEtag:checked[0], publicEtag:checked[1] };
 }
@@ -160,6 +165,12 @@ photoSafetyRechecks.post('/api/nen-members/photos/:id/safety/decision', async c 
   return c.json({success:true,data:{status:'rejected',revision:photo.revision+1}});
  }
  if (await blockedScan(c.env.DB,photo)) return c.json(blocked,409);
+ const previewed = await c.env.DB.prepare(`SELECT 1 FROM photo_safety_rechecks r JOIN photo_safety_recheck_events e
+   ON e.photo_id=r.photo_id AND e.line_account_id=r.line_account_id AND e.revision=r.revision AND e.review_etag=r.review_etag
+   WHERE r.photo_id=? AND r.line_account_id=? AND r.status='ready' AND r.revision=?
+     AND e.action='preview' AND e.outcome='loaded' AND e.actor_id=? AND e.review_etag IS NOT NULL LIMIT 1`)
+   .bind(photo.id,account,photo.revision,c.get('staff').id).first().catch(()=>null);
+ if (!previewed) return c.json(blocked,409);
  const lockToken = await claimCheck(c.env.DB,photo,c.get('staff').id);
  if (!lockToken) return c.json(blocked,409);
  const saved = await c.env.DB.prepare(`SELECT original_etag,original_sha256,review_etag,public_etag,scan_id,scan_revision FROM photo_safety_rechecks WHERE photo_id=? AND line_account_id=?`).bind(photo.id,account).first<{original_etag:string;original_sha256:string;review_etag:string;public_etag:string;scan_id:string|null;scan_revision:number|null}>();
@@ -172,7 +183,7 @@ photoSafetyRechecks.post('/api/nen-members/photos/:id/safety/decision', async c 
  const newScanId = body!.decision === 'approved' && !saved.scan_id && countRow.count === 0 ? crypto.randomUUID() : null;
  const now = new Date().toISOString();
  const result = await c.env.DB.batch([
-  c.env.DB.prepare(`UPDATE photo_safety_rechecks SET status=?,revision=revision+1,lock_token=NULL,lock_acquired_at=NULL,lock_actor_id=NULL,scan_id=COALESCE(scan_id,?),scan_revision=CASE WHEN ? IS NOT NULL THEN 1 ELSE scan_revision END,updated_at=? WHERE photo_id=? AND line_account_id=? AND revision=? AND lock_token=? AND julianday('now') < julianday(lock_acquired_at) + (60.0/86400.0) AND status='ready' AND EXISTS (SELECT 1 FROM nen_photo_submissions p WHERE p.id=photo_safety_rechecks.photo_id AND p.line_account_id=photo_safety_rechecks.line_account_id AND p.r2_key=photo_safety_rechecks.original_key AND p.review_r2_key IS photo_safety_rechecks.review_key AND p.public_r2_key IS photo_safety_rechecks.public_key AND p.content_hash=photo_safety_rechecks.original_sha256 AND p.content_hash IS NOT NULL) AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id)=? AND NOT EXISTS (SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status IN ('rejected','quarantined')) AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status='pending')=? AND (? IS NULL OR EXISTS (SELECT 1 FROM media_file_scans s WHERE s.id=? AND s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status='pending' AND s.confirmation_revision=?))`).bind(body!.decision,newScanId,newScanId,now,photo.id,account,photo.revision,lockToken,countRow.count,saved.scan_id ? 1 : 0,saved.scan_id,saved.scan_id,saved.scan_revision),
+  c.env.DB.prepare(`UPDATE photo_safety_rechecks SET status=?,revision=revision+1,lock_token=NULL,lock_acquired_at=NULL,lock_actor_id=NULL,scan_id=COALESCE(scan_id,?),scan_revision=CASE WHEN ? IS NOT NULL THEN 1 ELSE scan_revision END,updated_at=? WHERE photo_id=? AND line_account_id=? AND revision=? AND lock_token=? AND julianday('now') < julianday(lock_acquired_at) + (60.0/86400.0) AND status='ready' AND EXISTS (SELECT 1 FROM photo_safety_recheck_events e WHERE e.photo_id=photo_safety_rechecks.photo_id AND e.line_account_id=photo_safety_rechecks.line_account_id AND e.action='preview' AND e.outcome='loaded' AND e.actor_id=? AND e.revision=photo_safety_rechecks.revision AND e.review_etag=photo_safety_rechecks.review_etag AND e.review_etag IS NOT NULL) AND EXISTS (SELECT 1 FROM nen_photo_submissions p WHERE p.id=photo_safety_rechecks.photo_id AND p.line_account_id=photo_safety_rechecks.line_account_id AND p.r2_key=photo_safety_rechecks.original_key AND p.review_r2_key IS photo_safety_rechecks.review_key AND p.public_r2_key IS photo_safety_rechecks.public_key AND p.content_hash=photo_safety_rechecks.original_sha256 AND p.content_hash IS NOT NULL) AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id)=? AND NOT EXISTS (SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status IN ('rejected','quarantined')) AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status='pending')=? AND (? IS NULL OR EXISTS (SELECT 1 FROM media_file_scans s WHERE s.id=? AND s.subject_kind='photo' AND s.subject_id=photo_safety_rechecks.photo_id AND s.line_account_id=photo_safety_rechecks.line_account_id AND s.status='pending' AND s.confirmation_revision=?))`).bind(body!.decision,newScanId,newScanId,now,photo.id,account,photo.revision,lockToken,c.get('staff').id,countRow.count,saved.scan_id ? 1 : 0,saved.scan_id,saved.scan_id,saved.scan_revision),
   ...(newScanId ? [
     c.env.DB.prepare(`INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status,scanned_at,released_at,released_by,release_reason,created_at,updated_at)
       SELECT ?,?,'photo',?,?,?,?,'clean',?,?,?,'photo_safety_recheck',?,? WHERE changes()=1 AND NOT EXISTS(SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=? AND s.line_account_id=?)`).bind(newScanId,account,photo.id,`photo.${photo.content_type === 'image/jpeg' ? 'jpg' : photo.content_type.split('/')[1]}`,photo.content_type,checked.size,now,now,c.get('staff').id,now,now,photo.id,account),
@@ -208,6 +219,37 @@ photoSafetyRechecks.post('/api/nen-members/photos/:id/safety/interrupt', async c
  ]).catch(() => null);
  if (!result || result[0]?.meta.changes !== 1) return c.json(blocked,409);
  return c.json({success:true,data:{status:'rejected',revision:photo.revision+1}});
+});
+
+photoSafetyRechecks.get('/api/nen-members/photos/:id/safety/preview', async c => {
+ const account=c.req.query('accountId')?.trim() ?? '';
+ if (!account || !await access(c,account)) return c.json({success:false},403);
+ const rawRevision=c.req.query('revision') ?? '';
+ if (!/^[1-9]\d*$/.test(rawRevision) || !Number.isSafeInteger(Number(rawRevision))) return c.json(blocked,409);
+ const id=c.req.param('id'), revision=Number(rawRevision);
+ const saved=await c.env.DB.prepare(`SELECT r.review_key,r.review_etag,r.original_key,r.original_etag,r.original_sha256,p.content_type
+   FROM photo_safety_rechecks r JOIN nen_photo_submissions p ON p.id=r.photo_id AND p.line_account_id=r.line_account_id
+   WHERE r.photo_id=? AND r.line_account_id=? AND r.status='ready' AND r.revision=? AND r.lock_token IS NULL
+     AND r.review_key IS NOT NULL AND r.review_etag IS NOT NULL AND r.review_etag<>'' AND r.original_etag IS NOT NULL AND r.original_etag<>''
+     AND r.review_key=p.review_r2_key AND r.public_key=p.public_r2_key AND r.original_key=p.r2_key AND r.original_sha256=p.content_hash
+     AND NOT EXISTS (SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status IN ('rejected','quarantined'))`).bind(id,account,revision).first<{review_key:string;review_etag:string;original_key:string;original_etag:string;original_sha256:string;content_type:string}>().catch(()=>null);
+ if (!saved || !saved.content_type.startsWith('image/') || !publicDeliveryContentType(saved.content_type)) return c.json(blocked,409);
+ const original=await c.env.IMAGES.head(saved.original_key).catch(()=>null);
+ if (!original || original.etag !== saved.original_etag) return c.json(blocked,409);
+ const object=await getPinnedMediaObject(c.env.IMAGES,saved.review_key,saved.review_etag).catch(()=>null);
+ if (!object || object.etag !== saved.review_etag || object.size > 8*1024*1024) return c.json(blocked,409);
+ const bytes=await object.arrayBuffer().catch(()=>null);
+ if (!bytes || bytes.byteLength !== object.size) return c.json(blocked,409);
+ const recorded=await c.env.DB.prepare(`INSERT INTO photo_safety_recheck_events(id,photo_id,line_account_id,actor_id,action,outcome,revision,original_etag,original_sha256,review_etag,created_at)
+   SELECT ?,r.photo_id,r.line_account_id,?,'preview','loaded',r.revision,r.original_etag,r.original_sha256,r.review_etag,?
+   FROM photo_safety_rechecks r JOIN nen_photo_submissions p ON p.id=r.photo_id AND p.line_account_id=r.line_account_id
+   WHERE r.photo_id=? AND r.line_account_id=? AND r.status='ready' AND r.revision=? AND r.lock_token IS NULL
+     AND r.review_key=? AND r.review_etag=? AND r.original_key=? AND r.original_etag=? AND r.original_sha256=?
+     AND p.review_r2_key=r.review_key AND p.public_r2_key=r.public_key AND p.r2_key=r.original_key AND p.content_hash=r.original_sha256
+     AND NOT EXISTS (SELECT 1 FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status IN ('rejected','quarantined'))`)
+   .bind(crypto.randomUUID(),c.get('staff').id,new Date().toISOString(),id,account,revision,saved.review_key,saved.review_etag,saved.original_key,saved.original_etag,saved.original_sha256).run().catch(()=>null);
+ if (!recorded || recorded.meta.changes !== 1) return c.json(blocked,409);
+ return new Response(bytes,{headers:{'Content-Type':saved.content_type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 });
 
 photoSafetyRechecks.get('/api/nen-members/photos/safety', async c => {
@@ -252,8 +294,8 @@ photoSafetyRechecks.get('/api/nen-members/photos/:id/safety/history', async c =>
  const photo = await load(c.env.DB,c.req.param('id'),account);
  if (!photo) {
   const missing = await c.env.DB.prepare(`SELECT p.id FROM nen_photo_submissions p WHERE p.id=? AND p.line_account_id=? AND NOT ((SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id)=1 AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status='clean')=1)`).bind(c.req.param('id'),account).first();
-  return missing ? c.json({success:true,data:{status:'missing',revision:0,events:[]}}) : c.json({success:false},404);
+  return missing ? c.json({success:true,data:{status:'missing',revision:0,previewAvailable:false,events:[]}}) : c.json({success:false},404);
  }
  const events = await c.env.DB.prepare(`SELECT actor_id,action,outcome,reason,interrupted_actor_id,interrupted_at,revision,scan_id,scan_revision,original_etag,original_sha256,review_etag,public_etag,created_at FROM photo_safety_recheck_events WHERE photo_id=? AND line_account_id=? ORDER BY created_at,id`).bind(photo.id,account).all();
- return c.json({success:true,data:{status:photo.status,revision:photo.revision,reviewVersion:photo.review_version,checking:!!photo.lock_token,checkingAt:photo.lock_acquired_at,checkingBy:photo.lock_actor_id,events:events.results}});
+ return c.json({success:true,data:{status:photo.status,revision:photo.revision,previewAvailable:photo.status==='ready' && !photo.lock_token && !!photo.review_r2_key && !!photo.public_r2_key && !!photo.review_etag && !!photo.original_etag && !!photo.content_hash && photo.review_r2_key===photo.checked_review_key && photo.public_r2_key===photo.checked_public_key && photo.r2_key===photo.checked_original_key && photo.content_hash===photo.checked_hash && !await blockedScan(c.env.DB,photo),reviewVersion:photo.review_version,checking:!!photo.lock_token,checkingAt:photo.lock_acquired_at,checkingBy:photo.lock_actor_id,events:events.results}});
 });

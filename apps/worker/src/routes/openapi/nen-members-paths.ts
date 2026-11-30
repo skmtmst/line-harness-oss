@@ -191,11 +191,19 @@ export const nenMembersPaths = {
       responses: { '200': { description: 'data.items に ID、状態、revision、確認中の担当者・時刻、作成日時、ペット名、検査状態と件数を返す' }, '400': { description: 'ページ指定が不正' }, '403': { description: '対象アカウントの掲載管理権限が必要' } },
     },
   },
+  '/api/nen-members/photos/{id}/safety/preview': {
+    get: {
+      tags: ['NEN Members'], summary: '人の最終判断のため審査用画像を取得する',
+      description: 'ready の写真について、指定した revision と検査済み ETag に一致する審査用画像のみを返し、担当者・版・時刻を記録する。承認には同じ担当者による同じ版の画像確認が必要。',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'accountId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'revision', in: 'query', required: true, schema: { type: 'integer', minimum: 1 } }],
+      responses: { '200': { description: '審査用画像。Cache-Control: private, no-store', content: { 'image/png': { schema: { type:'string',format:'binary' } }, 'image/jpeg': { schema: { type:'string',format:'binary' } }, 'image/gif': { schema: { type:'string',format:'binary' } }, 'image/webp': { schema: { type:'string',format:'binary' } } } }, '403': { description: '掲載管理権限が必要' }, '409': { description: '画像・版・検査結果を確認できない' } },
+    },
+  },
   '/api/nen-members/photos/{id}/safety/history': {
     get: {
       tags: ['NEN Members'], summary: '写真の安全確認の状態と履歴を取得する', description: '記録がない対象は status=missing、revision=0 を返す。accountId がない場合も 403。',
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'accountId', in: 'query', required: true, schema: { type: 'string' } }],
-      responses: { '200': { description: '状態、revision、画像の版、確認中の担当者と時刻、操作履歴' }, '403': { description: '掲載管理権限が必要' }, '404': { description: '対象なし' } },
+      responses: { '200': { description: '状態、revision、previewAvailable、画像の版、確認中の担当者と時刻、操作履歴' }, '403': { description: '掲載管理権限が必要' }, '404': { description: '対象なし' } },
     },
   },
   '/api/nen-members/photos/{id}/safety/recheck': {
