@@ -138,6 +138,13 @@ test('admin without individual permission keys reaches the actual photo safety r
   expect(response.status).toBe(404);
   const other = await target.request('/api/nen-members/photos/nonexistent/safety/history?accountId=b', { headers: { Authorization: 'Bearer staff-key' } }, env({DB:db.db}));
   expect(other.status).toBe(403);
+  expect(permissionForApiPath('/api/nen-members/photos/safety')).toBe('photo.publication.manage');
+  const list = await target.request('/api/nen-members/photos/safety?accountId=a', { headers: { Authorization: 'Bearer staff-key' } }, env({DB:db.db}));
+  expect(list.status).toBe(200);
+  const otherList = await target.request('/api/nen-members/photos/safety?accountId=b', { headers: { Authorization: 'Bearer staff-key' } }, env({DB:db.db}));
+  expect(otherList.status).toBe(403);
+  const viewer = await target.request('/api/nen-members/photos/safety?accountId=a', { headers: { Authorization: 'Bearer viewer-key' } }, env({DB:db.db}));
+  expect(viewer.status).toBe(403);
 });
 
 // セッション発行は既知端末も記録するため、成功するログインの fixture には実スキーマと外部キー先の staff 行を用意する。

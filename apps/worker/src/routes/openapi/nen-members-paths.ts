@@ -183,6 +183,14 @@ export const nenMembersPaths = {
       responses: { '200': { description: '30-day summary (records, weight, heart/respiratory averages, stool/appetite/skin/tear counts, notes, logs)' }, '401': { description: 'LIFF identity required' }, '404': { description: 'Pet not found' } },
     },
   },
+  '/api/nen-members/photos/safety': {
+    get: {
+      tags: ['NEN Members'], summary: '安全確認の対象と結果の一覧',
+      description: 'オーナーまたは管理者が対象アカウント内の写真を取得する。人の判断待ちを先に返し、判断済みも含む。再確認の記録がない写真は status=missing、revision=0。scanStatus は quarantined、rejected、pending、clean、missing の順に優先する。',
+      parameters: [{ name: 'accountId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } }, { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } }],
+      responses: { '200': { description: 'data.items に ID、状態、revision、確認中の担当者・時刻、作成日時、ペット名、検査状態と件数を返す' }, '400': { description: 'ページ指定が不正' }, '403': { description: '対象アカウントの掲載管理権限が必要' } },
+    },
+  },
   '/api/nen-members/photos/{id}/safety/history': {
     get: {
       tags: ['NEN Members'], summary: '写真の安全確認の状態と履歴を取得する', description: '記録がない対象は status=missing、revision=0 を返す。accountId がない場合も 403。',
