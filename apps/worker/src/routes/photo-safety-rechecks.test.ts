@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Hono } from 'hono';
 import { createTestD1, insertFriend } from '../test-utils/d1-sqlite.js';
 import { photoSafetyRechecks } from './photo-safety-rechecks.js';
@@ -10,23 +10,137 @@ import { stripImageMetadata } from '../features/media/media-metadata/index.js';
 
 vi.mock('../services/account-access.js', () => ({canAccessAllLineAccounts: async (_db:unknown,_staff:unknown,ids:string[]) => ids.every(id => id === 'a')}));
 const bytes = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
-async function setup(role='owner', permissions:string[] = []) {
+beforeEach(()=>vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({verdict:'clean'})))));
+afterEach(()=>vi.unstubAllGlobals());
+async function setup(role='owner', permissions:string[] = [], external=true, readOnly=false, photoBytes:Uint8Array=bytes) {
  const d = createTestD1();
  d.raw.exec("INSERT INTO line_accounts (id,channel_id,name,channel_access_token,channel_secret) VALUES ('a','a','a','x','x')");
  insertFriend(d.raw,'f',{line_account_id:'a'});
  d.raw.exec("INSERT INTO nen_pet_profiles (id,friend_id,name,animal_type,created_at,updated_at) VALUES ('p','f','pet','dog','2026','2026')");
- const hash = Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+ const hash = Buffer.from(await crypto.subtle.digest('SHA-256',photoBytes as unknown as BufferSource)).toString('hex');
  const original='nen-photo-originals/f/x.png', derivative='nen-photo-public/f/x.png';
  d.raw.prepare(`INSERT INTO nen_photo_submissions(id,friend_id,pet_id,line_account_id,r2_key,image_url,review_image_url,public_image_url,content_type,content_hash,created_at,updated_at) VALUES ('x','f','p','a',?,'https://x/images/nen-photo-public/f/x.png','https://x/images/nen-photo-public/f/x.png','https://x/images/nen-photo-public/f/x.png','image/png',?,'2026','2026')`).run(original,hash);
  d.raw.exec("INSERT INTO photo_safety_rechecks(photo_id,line_account_id,status,updated_at) VALUES('x','a','pending','2026')");
- const content = new Map([[original,bytes],[derivative,stripImageMetadata(bytes,'image/png')]]); let version='v1'; let fail=false;
- const store={ get: async (key:string, opts?:{onlyIf?:{etagMatches?:string}}) => {if(fail) throw Error('storage unavailable'); const data=content.get(key); if (!data || (opts?.onlyIf?.etagMatches && opts.onlyIf.etagMatches!==version)) return null; return {etag:version,size:data.length,arrayBuffer:async()=>data.slice().buffer,body:new ReadableStream(),httpMetadata:{contentType:'image/png'}};}, head: async (key:string)=>content.has(key)?{etag:version}:null };
+ const content = new Map([[original,photoBytes],[derivative,stripImageMetadata(photoBytes,'image/png')]]); let version='v1'; let reviewVersion:string|null=null; let fail=false;
+ const store={ get: async (key:string, opts?:{onlyIf?:{etagMatches?:string}}) => {if(fail) throw Error('storage unavailable'); const data=content.get(key),etag=key===original ? version : reviewVersion ?? version; if (!data || (opts?.onlyIf?.etagMatches && opts.onlyIf.etagMatches!==etag)) return null; return {etag,size:data.length,arrayBuffer:async()=>data.slice().buffer,body:new ReadableStream(),httpMetadata:{contentType:'image/png'}};}, head: async (key:string)=>content.has(key)?{etag:version}:null };
  const env={DB:d.db,IMAGES:store,FILE_SCAN_ALLOWED_PAIRS:'scan.example.com=FILE_SCAN_SECRET_PRIMARY',FILE_SCAN_SECRET_PRIMARY:'test-only'};
- const app=new Hono(); app.use('*', async(c,next)=>{c.set('staff' as never,{id:'u',role,permissionKeys:permissions} as never); c.env=env as never; await next();}); app.route('/',photoSafetyRechecks); app.route('/',images);
- const post=(path:string,body:object)=>app.request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- return {d,app,post,env,change:()=>{version='v2';}, fail:()=>{fail=true;}};
+ let staffId='u';
+ const app=new Hono(); app.use('*', async(c,next)=>{c.set('staff' as never,{id:staffId,role,readOnly,permissionKeys:permissions} as never); c.env=env as never; await next();}); app.route('/',photoSafetyRechecks); app.route('/',images);
+ const post=(path:string,body:object)=>{
+  if (external && path.endsWith('/recheck') && !d.raw.prepare("SELECT 1 FROM file_scan_configs WHERE line_account_id='a'").get()) d.raw.exec("INSERT INTO file_scan_configs(line_account_id,external_provider,external_endpoint_url,external_secret_ref) VALUES ('a','test','https://scan.example.com/scan','FILE_SCAN_SECRET_PRIMARY')");
+  return app.request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ };
+ const preview=(revision:number)=>app.request(`/api/nen-members/photos/x/safety/preview?accountId=a&revision=${revision}`);
+ return {d,app,post,preview,env,asActor:(id:string)=>{staffId=id;},change:()=>{version='v2';},changeReview:()=>{reviewVersion='v2';}, fail:()=>{fail=true;}};
 }
 describe('photo safety',()=>{
+ it('never reaches ready when the external scanner is not configured',async()=>{
+  const t=await setup('owner',[],false);
+  expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(409);
+  expect(t.d.raw.prepare("SELECT status FROM photo_safety_rechecks WHERE photo_id='x'").get()).toEqual({status:'pending'});
+  expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
+  t.d.raw.close();
+ });
+ it.each(['failed','unknown'])('keeps the photo pending when the external result is %s',async failure=>{
+  const t=await setup();
+  const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>failure==='failed' ? new Response('',{status:503}) : new Response(JSON.stringify({verdict:'unknown'})));
+  try {
+   expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(409);
+   expect(t.d.raw.prepare("SELECT status FROM photo_safety_rechecks WHERE photo_id='x'").get()).toEqual({status:'pending'});
+   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
+  } finally {fetchMock.mockRestore();t.d.raw.close();}
+ });
+ it('sends the complete review image to the external scanner even when larger than 256 KiB',async()=>{
+  const chunk=Buffer.alloc(270_000+12,65);
+  chunk.writeUInt32BE(270_000,0);chunk.write('IDAT',4,'ascii');chunk.writeUInt32BE(0,chunk.length-4);
+  const large=Uint8Array.from(Buffer.concat([Buffer.from(bytes.subarray(0,bytes.length-12)),chunk,Buffer.from(bytes.subarray(bytes.length-12))]));
+  const t=await setup('owner',[],true,false,large);
+  const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+   expect(init?.body).toEqual(stripImageMetadata(large,'image/png'));
+   return new Response(JSON.stringify({verdict:'clean'}));
+  });
+  try { expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(200); }
+  finally {fetchMock.mockRestore();t.d.raw.close();}
+ });
+ it('sends the derived image without original text metadata to the external scanner',async()=>{
+  const text=Buffer.from('private-location'); const chunk=Buffer.alloc(text.length+12);
+  chunk.writeUInt32BE(text.length,0);chunk.write('tEXt',4,'ascii');text.copy(chunk,8);
+  const original=Uint8Array.from(Buffer.concat([Buffer.from(bytes.subarray(0,bytes.length-12)),chunk,Buffer.from(bytes.subarray(bytes.length-12))]));
+  const t=await setup('owner',[],true,false,original);
+  const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+   expect(Buffer.from(init?.body as Uint8Array).includes(text)).toBe(false);
+   return new Response(JSON.stringify({verdict:'clean'}));
+  });
+  try {expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(200);}
+  finally {fetchMock.mockRestore();t.d.raw.close();}
+ });
+ it('requires the same actor to preview the same revision before approval',async()=>{
+  const t=await setup(); const path='/api/nen-members/photos/x/safety/';
+  expect((await t.preview(1)).status).toBe(409);
+  expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
+  const history=await (await t.app.request(path+'history?accountId=a')).json() as {data:{previewAvailable:boolean}};
+  expect(history.data.previewAvailable).toBe(true);
+  t.d.raw.exec("UPDATE photo_safety_rechecks SET original_etag=NULL WHERE photo_id='x'");
+  const incomplete=await (await t.app.request(path+'history?accountId=a')).json() as {data:{previewAvailable:boolean}};
+  expect(incomplete.data.previewAvailable).toBe(false);
+  t.d.raw.exec("UPDATE photo_safety_rechecks SET original_etag='v1' WHERE photo_id='x'");
+  expect((await t.preview(1)).status).toBe(409);
+  expect((await t.app.request(path+'preview?accountId=other&revision=2')).status).toBe(403);
+  const response=await t.preview(2);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.get('content-type')).toBe('image/png');
+  expect(response.headers.get('location')).toBeNull();
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(stripImageMetadata(bytes,'image/png'));
+  expect(t.d.raw.prepare("SELECT actor_id,action,revision,review_etag FROM photo_safety_recheck_events WHERE action='preview'").get()).toEqual({actor_id:'u',action:'preview',revision:2,review_etag:'v1'});
+  t.asActor('other-admin');
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
+  t.asActor('u');
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+  t.d.raw.close();
+ });
+ it('does not preview if the object etag changed or the user lacks permission',async()=>{
+  const t=await setup();
+  expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(200);
+  t.changeReview(); expect((await t.preview(2)).status).toBe(409);
+  expect(t.d.raw.prepare("SELECT COUNT(*) AS n FROM photo_safety_recheck_events WHERE action='preview'").get()).toEqual({n:0});
+  t.d.raw.close();
+  const staff=await setup('staff',['photo.publication.manage']);
+  expect((await staff.preview(2)).status).toBe(403); staff.d.raw.close();
+  const viewer=await setup('admin',[],true,true);
+  expect((await viewer.preview(2)).status).toBe(403); viewer.d.raw.close();
+ });
+ it('fails closed if image bytes or the audit record cannot be read or saved',async()=>{
+  const t=await setup();
+  expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(200);
+  const originalGet=t.env.IMAGES.get.bind(t.env.IMAGES);
+  const read=vi.spyOn(t.env.IMAGES,'get').mockImplementation(async(...args)=>{
+   const object=await originalGet(...args);
+   return object ? {...object,arrayBuffer:async()=>{throw new Error('read failed');}} : null;
+  });
+  expect((await t.preview(2)).status).toBe(409); read.mockRestore();
+  const prepare=t.d.db.prepare.bind(t.d.db);
+  const audit=vi.spyOn(t.d.db,'prepare').mockImplementation(sql=>{
+   const statement=prepare(sql);
+   if (!sql.includes("'preview','loaded'")) return statement;
+   return {bind:()=>({run:async()=>{throw new Error('D1 unavailable');}})} as never;
+  });
+  expect((await t.preview(2)).status).toBe(409); audit.mockRestore();
+  expect(t.d.raw.prepare("SELECT COUNT(*) AS n FROM photo_safety_recheck_events WHERE action='preview'").get()).toEqual({n:0});
+  expect((await t.post('/api/nen-members/photos/x/safety/decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
+  t.d.raw.close();
+ });
+ it('requires a fresh preview after rechecking creates a new revision',async()=>{
+  const t=await setup(); const path='/api/nen-members/photos/x/safety/';
+  expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
+  expect((await t.post(path+'recheck',{accountId:'a',revision:2})).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:3,decision:'approved'})).status).toBe(409);
+  expect((await t.preview(3)).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:3,decision:'approved'})).status).toBe(200);
+  t.d.raw.close();
+ });
  it('lists recovery and missing records in priority order without storage data',async()=>{
   const t=await setup('admin');
   t.d.raw.exec(`INSERT INTO line_accounts (id,channel_id,name,channel_access_token,channel_secret) VALUES ('b','b','b','x','x');
@@ -106,6 +220,7 @@ describe('photo safety',()=>{
  it('keeps rechecked photos blocked until a human decides; changed version is blocked',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   t.d.raw.exec("INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('auto','a','photo','x','x.png','image/png',1,'clean')");
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
   t.change(); expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
@@ -115,10 +230,11 @@ describe('photo safety',()=>{
  it('records the decision and only then returns the pinned image',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(200);
   const history=await (await t.app.request(path+'history?accountId=a')).json() as {data:{events:unknown[]}};
-  expect(history.data.events).toHaveLength(2);
+  expect(history.data.events).toHaveLength(3);
   expect(t.d.raw.prepare("SELECT status,released_by FROM media_file_scans WHERE subject_kind='photo' AND subject_id='x'").get()).toEqual({status:'clean',released_by:'u'});
   expect((await t.post(path+'recheck',{accountId:'a',revision:3})).status).toBe(409);
   const oldHash = (t.d.raw.prepare("SELECT content_hash FROM nen_photo_submissions WHERE id='x'").get() as {content_hash:string}).content_hash;
@@ -133,6 +249,7 @@ describe('photo safety',()=>{
  it('only reopens an approval when the operator explicitly gives a reason',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
   expect((await t.post(path+'recheck',{accountId:'a',revision:3,reopen:true})).status).toBe(409);
   expect((await t.post(path+'recheck',{accountId:'a',revision:3,reopen:true,reason:'changed evidence'})).status).toBe(200);
@@ -142,6 +259,7 @@ describe('photo safety',()=>{
  it('keeps a later quarantined scan from being bypassed',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
   t.d.raw.exec("INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('s','a','photo','x','x.png','image/png',1,'quarantined')");
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409); t.d.raw.close();
@@ -189,6 +307,7 @@ describe('photo safety',()=>{
  it('rejects approval after the stored original key changes',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   t.d.raw.exec("UPDATE nen_photo_submissions SET r2_key='different' WHERE id='x'");
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
   t.d.raw.close();
@@ -196,6 +315,7 @@ describe('photo safety',()=>{
  it.each(['r2_key','review_r2_key','public_r2_key','content_hash'])('rejects approval when %s changes during the final check',async column=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   const batch=t.d.db.batch.bind(t.d.db);
   const spy=vi.spyOn(t.d.db,'batch').mockImplementationOnce(async statements=>{
    t.d.raw.prepare(`UPDATE nen_photo_submissions SET ${column}=? WHERE id='x'`).run('changed');
@@ -210,6 +330,7 @@ describe('photo safety',()=>{
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
   expect(t.d.raw.prepare("SELECT status FROM media_file_scans WHERE id='pending'").get()).toEqual({status:'pending'});
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
+  expect((await t.preview(2)).status).toBe(200);
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
   expect(t.d.raw.prepare("SELECT status,released_by FROM media_file_scans WHERE id='pending'").get()).toEqual({status:'clean',released_by:'u'});
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(200); t.d.raw.close();
@@ -217,6 +338,7 @@ describe('photo safety',()=>{
  it('blocks approval when a new pending scan appears after rechecking',async()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   t.d.raw.exec("INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('new','a','photo','x','x.png','image/png',1,'pending')");
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
   expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409); t.d.raw.close();
@@ -239,6 +361,7 @@ describe('photo safety',()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   t.d.raw.exec("INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('pending','a','photo','x','x.png','image/png',1,'pending')");
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   t.d.raw.exec("UPDATE media_file_scans SET confirmation_revision=confirmation_revision+1 WHERE id='pending'");
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
   expect(t.d.raw.prepare("SELECT status FROM media_file_scans WHERE id='pending'").get()).toEqual({status:'pending'});
@@ -258,7 +381,8 @@ describe('photo safety',()=>{
    expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
    const cron=processDueFileScans(t.env as unknown as Env['Bindings']);
    await entered;
-   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+   expect((await t.preview(2)).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
    release(); await cron;
    expect(t.d.raw.prepare("SELECT status FROM media_file_scans WHERE id='pending'").get()).toEqual({status:'clean'});
   } finally { release(); fetchMock.mockRestore(); t.d.raw.close(); }
@@ -267,6 +391,7 @@ describe('photo safety',()=>{
   const t=await setup(); const path='/api/nen-members/photos/x/safety/';
   t.d.raw.exec("INSERT INTO media_file_scans(id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status) VALUES ('pending','a','photo','x','x.png','image/png',1,'pending')");
   expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
   await markFileScanPendingRetry(t.d.db,'pending',0,undefined,1);
   expect(await markFileScanClean(t.d.db,'pending',1)).toBe(false);
@@ -351,7 +476,8 @@ describe('photo safety',()=>{
   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async () => new Response(JSON.stringify({verdict:'clean'}),{headers:{'content-type':'application/json'}}));
   try {
    expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
-   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+   expect((await t.preview(2)).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
    expect(fetchMock).toHaveBeenCalledTimes(2);
   } finally { fetchMock.mockRestore(); t.d.raw.close(); }
  });
@@ -383,6 +509,7 @@ describe('photo safety',()=>{
   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async () => new Response(JSON.stringify({verdict:++calls === 1 ? 'clean' : 'quarantined'}),{headers:{'content-type':'application/json'}}));
   try {
    expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+   expect((await t.preview(2)).status).toBe(200);
    expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
    expect(t.d.raw.prepare("SELECT status,reason_code FROM media_file_scans WHERE subject_id='x'").get()).toEqual({status:'quarantined',reason_code:'external_flagged'});
    expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
@@ -430,7 +557,8 @@ describe('photo safety',()=>{
   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({verdict:flagged ? 'quarantined' : 'clean'})));
   try {
    expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
-   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+   expect((await t.preview(2)).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
    flagged=true;
    expect((await t.post(path+'recheck',{accountId:'a',revision:3,reopen:true,reason:'new concern'})).status).toBe(409);
    expect(t.d.raw.prepare("SELECT COUNT(*) AS n FROM media_file_scans WHERE subject_id='x' AND status='quarantined'").get()).toEqual({n:1});
@@ -444,7 +572,8 @@ describe('photo safety',()=>{
   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({verdict:flagged ? 'quarantined' : 'clean'})));
   try {
    expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
-   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+   expect((await t.preview(2)).status).toBe(200);
+  expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
    flagged=true; const batchSpy=vi.spyOn(t.d.db,'batch').mockRejectedValueOnce(new Error('database unavailable'));
    expect((await t.post(path+'recheck',{accountId:'a',revision:3,reopen:true,reason:'new concern'})).status).toBe(409); batchSpy.mockRestore();
    expect((await t.app.request('/images/nen-photo-public/f/x.png')).status).toBe(409);
