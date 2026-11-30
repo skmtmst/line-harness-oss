@@ -105,28 +105,16 @@ export async function processBroadcastSend(
   }
 
   const storedParts = parseBroadcastMessageParts({
-    messageType: broadcast.message_type,
-    messageContent: broadcast.message_content,
-    messageBubblesJson: broadcast.message_bubbles_json,
-    messageOptionsJson: broadcast.message_options_json,
-    altText: broadcast.alt_text,
+    messageType: broadcast.message_type, messageContent: broadcast.message_content,
+    messageBubblesJson: broadcast.message_bubbles_json, messageOptionsJson: broadcast.message_options_json, altText: broadcast.alt_text,
   });
-
   const unsupportedVariables = unsupportedMessageVariables(storedParts);
   if (unsupportedVariables.length > 0) {
-    throw new Error(
-      `Unsupported broadcast variables: ${unsupportedVariables.map((v) => `{{${v}}}`).join(', ')}`,
-    );
+    throw new Error(`Unsupported broadcast variables: ${unsupportedVariables.map((v) => `{{${v}}}`).join(', ')}`);
   }
-
   // 下書きへ戻す事前検査（一時対象者の期限・上限配信の枠）は、予約の固定を外す前に済ませる。
-  if (broadcast.target_type === 'segment' && broadcast.segment_conditions) {
-    const storedSegment = parseStoredConditions(broadcast.segment_conditions);
-    if (storedSegment) {
-      await assertAnalyticsAudiencesUsable(db, storedSegment, broadcast.line_account_id ?? null);
-    }
-  }
-
+  const storedSegment = broadcast.target_type === 'segment' ? parseStoredConditions(broadcast.segment_conditions) : null;
+  if (storedSegment) await assertAnalyticsAudiencesUsable(db, storedSegment, broadcast.line_account_id ?? null);
   if (storedDeliveryLimit(broadcast)) {
     const plan = await limitedDeliveryPlan(db, broadcast);
     if (hasRecipientVariablesInParts(storedParts)) await assertLimitedAudienceNames(db, plan!.query);
@@ -134,12 +122,7 @@ export async function processBroadcastSend(
     await freezeLimitedAudience(db, broadcast, Math.min(plan!.recipientCount, delivery?.recipientLimitCount ?? plan!.recipientCount));
     return (await getBroadcastById(db, broadcastId))!;
   }
-
-  const commonVarSnapshot = await prepareBroadcastCommonVarSnapshot(
-    db,
-    broadcast,
-    combinedMessageContent(storedParts),
-  );
+  const commonVarSnapshot = await prepareBroadcastCommonVarSnapshot(db, broadcast, combinedMessageContent(storedParts));
 
   let fixedHqAudience: ReturnType<typeof confirmedHqAudience>;
   try { fixedHqAudience=confirmedHqAudience(broadcast); }

@@ -480,7 +480,7 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     });
   });
 
-  it('送る口で予約し直したとき本文に共通情報が無ければ古い予約の固定を消し、開始済みの固定は残す', async () => {
+  it('送る口で再予約したとき本文に共通情報が無ければ予約の固定を消し、開始済みの固定は残す', async () => {
     seedDraft(store, 'bc-clear-pin');
     store.raw.prepare(`
       UPDATE broadcasts
