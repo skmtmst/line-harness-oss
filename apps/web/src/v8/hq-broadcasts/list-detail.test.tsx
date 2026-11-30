@@ -290,3 +290,23 @@ it('統括の一覧と詳細で結果不明の配信を失敗や送信済みと�
     mediaSpy.mockRestore()
   }
 })
+
+it('統括一覧の上の「届いた人数」には確認が必要な配信の確定分も含め、確認が必要な人数は別に出す', async () => {
+  const needsCheckTarget = {
+    ...target('shop-a', 'needs_confirmation', 100, null),
+    totalCount: 101,
+    unknownCount: 1,
+    failureReasons: [{ code: 'delivery_unknown', label: 'LINEの応答なし（届いたか確認が必要）', count: 1, retryable: false }],
+  }
+  const sentTarget = target('shop-b', 'sent', 50, null)
+  hq.list.mockResolvedValue({
+    data: [
+      run('r-needs-check', '100人確定＋1人不明', [needsCheckTarget]),
+      run('r-sent', '通常の送信済み', [sentTarget]),
+    ],
+  })
+  render(<HqBroadcastList />)
+  await screen.findByText('100人確定＋1人不明')
+  expect(screen.getByText('150人に届いた・確認が必要 1人')).toBeTruthy()
+  expect(screen.getByText('失敗したアカウント 0件・確認が必要 1件')).toBeTruthy()
+})
