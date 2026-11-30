@@ -145,6 +145,16 @@ test('admin without individual permission keys reaches the actual photo safety r
   expect(otherList.status).toBe(403);
   const viewer = await target.request('/api/nen-members/photos/safety?accountId=a', { headers: { Authorization: 'Bearer viewer-key' } }, env({DB:db.db}));
   expect(viewer.status).toBe(403);
+  expect(permissionForApiPath('/api/nen-members/photos/nonexistent/safety/preview')).toBe('photo.publication.manage');
+  const previewPath='/api/nen-members/photos/nonexistent/safety/preview?accountId=a&revision=1';
+  const adminPreview=await target.request(previewPath,{headers:{Authorization:'Bearer staff-key'}},env({DB:db.db}));
+  expect(adminPreview.status).toBe(409); // 権限は通過し、対象の版がないため停止。
+  const viewerPreview=await target.request(previewPath,{headers:{Authorization:'Bearer viewer-key'}},env({DB:db.db}));
+  expect(viewerPreview.status).toBe(403);
+  const staffPreview=await target.request(previewPath,{headers:{Authorization:'Bearer photo-view-key'}},env({DB:db.db}));
+  expect(staffPreview.status).toBe(403);
+  const otherPreview=await target.request('/api/nen-members/photos/nonexistent/safety/preview?accountId=b&revision=1',{headers:{Authorization:'Bearer staff-key'}},env({DB:db.db}));
+  expect(otherPreview.status).toBe(403);
 });
 
 // セッション発行は既知端末も記録するため、成功するログインの fixture には実スキーマと外部キー先の staff 行を用意する。

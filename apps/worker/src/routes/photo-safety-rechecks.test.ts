@@ -90,6 +90,7 @@ describe('photo safety',()=>{
   const response=await t.preview(2);
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   expect(response.headers.get('content-type')).toBe('image/png');
   expect(response.headers.get('location')).toBeNull();
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(stripImageMetadata(bytes,'image/png'));
@@ -98,6 +99,50 @@ describe('photo safety',()=>{
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
   t.asActor('u');
   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(200);
+  t.d.raw.close();
+ });
+ it('rejects approval without a preview before locking or contacting storage or scanner',async()=>{
+  const t=await setup(); const path='/api/nen-members/photos/x/safety/';
+  expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  const get=vi.spyOn(t.env.IMAGES,'get'),head=vi.spyOn(t.env.IMAGES,'head');
+  const scanner=vi.mocked(globalThis.fetch); scanner.mockClear();
+  const prepare=vi.spyOn(t.d.db,'prepare');
+  try {
+   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
+   expect(get).not.toHaveBeenCalled(); expect(head).not.toHaveBeenCalled(); expect(scanner).not.toHaveBeenCalled();
+   expect(prepare.mock.calls.some(([sql])=>sql.includes('SET lock_token=?'))).toBe(false);
+   expect(t.d.raw.prepare("SELECT lock_token,status FROM photo_safety_rechecks WHERE photo_id='x'").get()).toEqual({lock_token:null,status:'ready'});
+  } finally {prepare.mockRestore();get.mockRestore();head.mockRestore();t.d.raw.close();}
+ });
+ it('does not treat an unsuccessful preview as loaded even during a concurrent change',async()=>{
+  const t=await setup(); const path='/api/nen-members/photos/x/safety/';
+  expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
+  const batch=t.d.db.batch.bind(t.d.db);
+  const spy=vi.spyOn(t.d.db,'batch').mockImplementationOnce(async statements=>{
+   t.d.raw.exec("UPDATE photo_safety_recheck_events SET outcome='failed' WHERE action='preview'");
+   return batch(statements);
+  });
+  try {
+   expect((await t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})).status).toBe(409);
+   expect(t.d.raw.prepare("SELECT status FROM photo_safety_rechecks WHERE photo_id='x'").get()).toEqual({status:'ready'});
+  } finally {spy.mockRestore();t.d.raw.close();}
+ });
+ it('accepts only one of two simultaneous approvals',async()=>{
+  const t=await setup(); const path='/api/nen-members/photos/x/safety/';
+  expect((await t.post(path+'recheck',{accountId:'a',revision:1})).status).toBe(200);
+  expect((await t.preview(2)).status).toBe(200);
+  const responses=await Promise.all([t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'}),t.post(path+'decision',{accountId:'a',revision:2,decision:'approved'})]);
+  expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
+  expect(t.d.raw.prepare("SELECT COUNT(*) AS n FROM photo_safety_recheck_events WHERE action='decision' AND outcome='approved'").get()).toEqual({n:1});
+  t.d.raw.close();
+ });
+ it('refuses preview when the original etag changes',async()=>{
+  const t=await setup();
+  expect((await t.post('/api/nen-members/photos/x/safety/recheck',{accountId:'a',revision:1})).status).toBe(200);
+  t.change();
+  expect((await t.preview(2)).status).toBe(409);
+  expect(t.d.raw.prepare("SELECT COUNT(*) AS n FROM photo_safety_recheck_events WHERE action='preview'").get()).toEqual({n:0});
   t.d.raw.close();
  });
  it('does not preview if the object etag changed or the user lacks permission',async()=>{
