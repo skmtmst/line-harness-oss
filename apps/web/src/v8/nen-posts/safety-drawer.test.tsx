@@ -1,0 +1,228 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, api, type PhotoSafetyHistory } from '@/lib/api'
+import PhotoSafetyDrawer, { SAFETY_PERMISSION_REASON } from './safety-drawer'
+import { SAFETY_PREVIEW_REQUIRED_REASON } from './safety-model'
+
+vi.mock('@/lib/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return { ...actual, api: { ...actual.api, nenMembers: {
+    ...actual.api.nenMembers,
+    photoSafetyHistory: vi.fn(), recheckPhotoSafety: vi.fn(), decidePhotoSafety: vi.fn(), interruptPhotoSafety: vi.fn(),
+  }, staff: { ...actual.api.staff, list: vi.fn().mockResolvedValue({ success: true, data: [{ id: 'staff-1', name: '山田' }] }) } } }
+})
+
+const history = vi.mocked(api.nenMembers.photoSafetyHistory)
+const recheck = vi.mocked(api.nenMembers.recheckPhotoSafety)
+const decide = vi.mocked(api.nenMembers.decidePhotoSafety)
+const interrupt = vi.mocked(api.nenMembers.interruptPhotoSafety)
+const NOW = Date.parse('2026-11-30T03:00:00.000Z')
+
+function safety(patch: Partial<PhotoSafetyHistory> = {}): PhotoSafetyHistory {
+  return { status: 'ready', revision: 3, reviewVersion: 2, checking: false, checkingAt: null, checkingBy: null, events: [
+    { actor_id: 'staff-1', action: 'recheck', outcome: 'ready', reason: null, interrupted_actor_id: null, interrupted_at: null, revision: 3,
+      original_etag: 'e1', original_sha256: 'abcdef0123456789abcdef', review_etag: 'r1', public_etag: 'p1', created_at: '2026-11-30T02:00:00.000Z' },
+  ], ...patch }
+}
+
+function show(canDecide: boolean | null = true, previewSrc: string | null = 'https://example.test/preview.jpg') {
+  const onChanged = vi.fn()
+  render(<PhotoSafetyDrawer open photoId="photo-1" accountId="account-1" photoLabel="ポチ" canDecide={canDecide} previewSrc={previewSrc} onClose={vi.fn()} onChanged={onChanged} now={() => NOW} />)
+  return { onChanged }
+}
+
+const footer = () => screen.getByRole('dialog', { name: /安全確認の判断/ }).querySelector('[data-window-actions]') as HTMLElement
+const action = (name: string) => within(footer()).getByRole('button', { name }) as HTMLButtonElement
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  history.mockResolvedValue({ success: true, data: safety() })
+})
+afterEach(cleanup)
+
+describe('権限ごとのボタン', () => {
+  it('判断できる人には、判断待ちの写真で［掲載してよい］［掲載しない］が押せる', async () => {
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    expect(action('掲載しない').disabled).toBe(false)
+    expect(action('掲載しない').getAttribute('aria-disabled')).not.toBe('true')
+    expect(history).toHaveBeenCalledWith('photo-1', 'account-1')
+  })
+
+  it('閲覧のみ・一般スタッフには、ボタンを隠さず灰色にして理由を付け、履歴も読まない', async () => {
+    show(false)
+    await waitFor(() => expect(within(footer()).getByRole('button', { name: '掲載してよい' })).toBeTruthy())
+    for (const name of ['掲載してよい', '掲載しない']) {
+      const button = action(name)
+      // 隠さず、灰色（権限の鍵）にして、理由を読み上げ・吹き出しへ結ぶ。
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.hasAttribute('data-permission-locked')).toBe(true)
+      const describedBy = (button.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+      expect(describedBy.map(id => document.getElementById(id)?.textContent).join(' ')).toContain(SAFETY_PERMISSION_REASON)
+      fireEvent.click(button)
+    }
+    expect(screen.queryByRole('dialog', { name: /判断しますか/ })).toBeNull()
+    expect(history).not.toHaveBeenCalled()
+    expect(decide).not.toHaveBeenCalled()
+  })
+
+  it('写真を見る口が無い間は［掲載してよい］を灰色にして理由を出し、［掲載しない］は押せる', async () => {
+    show(true, null)
+    await waitFor(() => expect(action('掲載しない').disabled).toBe(false))
+    const approve = action('掲載してよい')
+    expect(approve.disabled).toBe(true)
+    expect(approve.getAttribute('aria-description')).toBe(SAFETY_PREVIEW_REQUIRED_REASON)
+    expect(approve.getAttribute('title')).toBe(SAFETY_PREVIEW_REQUIRED_REASON)
+    expect(document.body.textContent).toContain(SAFETY_PREVIEW_REQUIRED_REASON)
+    fireEvent.click(approve)
+    expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
+  })
+
+  it('権限を確かめている間（null）も押させない', async () => {
+    show(null)
+    await waitFor(() => expect(within(footer()).getByRole('button', { name: '掲載してよい' })).toBeTruthy())
+    fireEvent.click(action('掲載してよい'))
+    expect(screen.queryByRole('dialog', { name: /判断しますか/ })).toBeNull()
+    expect(history).not.toHaveBeenCalled()
+  })
+
+  it('出し直しの写真は［掲載してよい］を押せず、理由を分かる言葉で出す', async () => {
+    history.mockResolvedValue({ success: true, data: safety({ status: 'reupload' }) })
+    show(true)
+    await waitFor(() => expect(screen.getAllByText(/元の画像が変わっていないと確かめられない/).length).toBeGreaterThan(0))
+    expect(action('掲載してよい').disabled).toBe(true)
+    expect(within(footer()).queryByRole('button', { name: '掲載しない' })).toBeNull()
+  })
+
+  it('確認中のまま11分を過ぎたときだけ［隔離する］が出る', async () => {
+    history.mockResolvedValue({ success: true, data: safety({ status: 'pending', checking: true, checkingAt: new Date(NOW - 5 * 60_000).toISOString() }) })
+    show(true)
+    await waitFor(() => expect(action('再確認する').disabled).toBe(true))
+    expect(within(footer()).queryByRole('button', { name: '隔離する' })).toBeNull()
+    cleanup()
+    history.mockResolvedValue({ success: true, data: safety({ status: 'pending', checking: true, checkingAt: new Date(NOW - 12 * 60_000).toISOString() }) })
+    show(true)
+    await waitFor(() => expect(action('隔離する').disabled).toBe(false))
+  })
+})
+
+describe('履歴', () => {
+  it('担当は名前で出し、内部の ID は見せない', async () => {
+    show(true)
+    expect(await screen.findByText(/再確認：問題なし（判断待ち）（山田）/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('staff-1')
+    expect(document.body.textContent).toContain('abcdef012345')
+  })
+})
+
+describe('確かめる窓', () => {
+  it('押すとすぐには送らず、窓で確かめてから判断を送る', async () => {
+    decide.mockResolvedValue({ success: true, data: { status: 'approved', revision: 4 } })
+    const { onChanged } = show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載してよい'))
+    const dialog = await screen.findByRole('dialog', { name: 'この写真を掲載してよいと判断しますか？' })
+    expect(decide).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '掲載してよい' }))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('photo-1', { accountId: 'account-1', revision: 3, decision: 'approved' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(history).toHaveBeenCalledTimes(2)
+  })
+
+  it('［掲載しない］の窓は、最後のボタンがキャンセルと同じ大きさの赤い塗り', async () => {
+    show(true)
+    await waitFor(() => expect(action('掲載しない').disabled).toBe(false))
+    fireEvent.click(action('掲載しない'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'この写真を掲載しないと判断しますか？' })
+    const confirm = within(dialog).getByRole('button', { name: '掲載しない' })
+    const cancel = within(dialog).getByRole('button', { name: 'キャンセル' })
+    // 赤い塗り（danger）で、キャンセルと同じ並び・同じ大きさの指定。
+    expect(confirm.getAttribute('data-variant')).toBe('danger')
+    expect(confirm.className.split(' ').filter(name => !/danger|primary|secondary/.test(name)).sort())
+      .toEqual(cancel.className.split(' ').filter(name => !/danger|primary|secondary/.test(name)).sort())
+    expect(confirm.parentElement).toBe(cancel.parentElement)
+    fireEvent.click(cancel)
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: /掲載しないと判断/ })).toBeNull())
+    expect(decide).not.toHaveBeenCalled()
+  })
+
+  it('隔離は理由が無いと送らない', async () => {
+    history.mockResolvedValue({ success: true, data: safety({ status: 'pending', checking: true, checkingAt: new Date(NOW - 12 * 60_000).toISOString() }) })
+    interrupt.mockResolvedValue({ success: true, data: { status: 'rejected', revision: 4 } })
+    show(true)
+    await waitFor(() => expect(action('隔離する').disabled).toBe(false))
+    fireEvent.click(action('隔離する'))
+    const dialog = await screen.findByRole('alertdialog', { name: '止まった確認を隔離しますか？' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '隔離する' }))
+    expect(await within(dialog).findByText('隔離する理由を入力してください')).toBeTruthy()
+    expect(interrupt).not.toHaveBeenCalled()
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '担当が席を外したまま' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '隔離する' }))
+    await waitFor(() => expect(interrupt).toHaveBeenCalledWith('photo-1', { accountId: 'account-1', revision: 3, reason: '担当が席を外したまま' }))
+  })
+})
+
+describe('失敗のときの出し方', () => {
+  it('409 は「ほかの人が操作しました」と出し、読み直しを促す', async () => {
+    decide.mockRejectedValue(new ApiError(409, '写真の安全性を確認中です', 'PHOTO_SAFETY_PENDING'))
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載してよい'))
+    const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
+    fireEvent.click(within(dialog).getByRole('button', { name: '掲載してよい' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('ほかの人が操作しました。読み直して')
+    history.mockResolvedValue({ success: true, data: safety({ status: 'approved', revision: 4 }) })
+    fireEvent.click(within(alert).getByRole('button', { name: '読み直す' }))
+    await waitFor(() => expect(screen.getAllByText('掲載してよいと判断済みです。').length).toBe(1))
+  })
+
+  it('結果が分からないとき（通信の切断・500）は、成功にも失敗にもせず読み直しを促す', async () => {
+    for (const error of [new TypeError('Failed to fetch'), new ApiError(500, 'server')]) {
+      cleanup()
+      decide.mockRejectedValueOnce(error)
+      const { onChanged } = show(true)
+      await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+      fireEvent.click(action('掲載してよい'))
+      const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
+      fireEvent.click(within(dialog).getByRole('button', { name: '掲載してよい' }))
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toContain('結果を確かめられませんでした')
+      expect(alert.textContent).not.toContain('失敗しました')
+      expect(within(alert).getByRole('button', { name: '読み直す' })).toBeTruthy()
+      expect(onChanged).not.toHaveBeenCalled()
+      expect(screen.getAllByText('判断待ち').length).toBeGreaterThan(0)
+    }
+  })
+
+  it('再確認で出し直しになったら、状態を読み直して理由を出す', async () => {
+    recheck.mockRejectedValue(new ApiError(409, '写真の安全性を確認中です', 'PHOTO_REUPLOAD_REQUIRED'))
+    history.mockResolvedValueOnce({ success: true, data: safety({ status: 'pending' }) }).mockResolvedValue({ success: true, data: safety({ status: 'reupload', revision: 4 }) })
+    show(true)
+    await waitFor(() => expect(action('再確認する').disabled).toBe(false))
+    fireEvent.click(action('再確認する'))
+    const dialog = await screen.findByRole('dialog', { name: '安全確認をやり直しますか？' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '再確認する' }))
+    await waitFor(() => expect(screen.getAllByRole('alert').some(node => node.textContent?.includes('この写真は掲載できません'))).toBe(true))
+    expect(action('掲載してよい').disabled).toBe(true)
+  })
+})
+
+describe('二重押し', () => {
+  it('送っている間に何度押しても、判断は1回だけ送る', async () => {
+    let resolve!: (value: { success: true; data: { status: 'approved'; revision: number } }) => void
+    decide.mockImplementation(() => new Promise(done => { resolve = done }))
+    show(true)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+    fireEvent.click(action('掲載してよい'))
+    const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
+    const confirm = within(dialog).getByRole('button', { name: '掲載してよい' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(1))
+    await act(async () => { resolve({ success: true, data: { status: 'approved', revision: 4 } }) })
+    expect(decide).toHaveBeenCalledTimes(1)
+  })
+})

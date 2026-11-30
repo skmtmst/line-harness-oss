@@ -23,6 +23,7 @@
 - 審査：`reviewPhoto`（採用・見送り。見送りは理由・補足・もう一度お願い・次の投稿は人が見る）、まとめて `bulkReviewPhotos`、通知の再送 `retryPhotoReviewNotification`
 - 掲載：`photo`→`publishPhoto`、掲載先から外す `withdrawPhotoPublication`、使う場所 `updatePhotoPublicationPlacements`、並び順 `photoPublicationOrder`・`savePhotoPublicationOrder`
 - 版の履歴：`createPhotoRewardPolicyVersion`（使い始めを入れると予約）・`revertPhotoRewardPolicyVersion`
+- 安全確認：`photoSafetyQueue`（安全確認が要る写真の一覧）・`photoSafetyHistory`（状態・画像の版・履歴）・`recheckPhotoSafety`・`decidePhotoSafety`（掲載してよい／掲載しない）・`interruptPhotoSafety`（11分止まった確認の隔離）。オーナーと管理者だけが判断でき、ほかの人には帯と灰色のボタンに理由を出す
 - 1枚ずつ：`photoAssetStatus`・`photoDerivatives`・`savePhotoRotation`・`processPhotoAssets`・`photoPointRetry`・`photoPointReconcile`・原本の保存（再認証のあと1回だけ）
 
 ## 今の画面と違うところ（見せ方だけ）
@@ -34,3 +35,5 @@
 - 見送る窓の「この人の次の投稿は、必ず人が見る」は、「もう一度 送ってもらえるようお願いする」と同じ行の右（絵に無いので行を増やさない）。届く文章は2行で切り、全文は title
 - 版の履歴の日時は「9/20 10:00」の短い形（全文は title）、内容は「採用 100・公式サイト掲載 さらに 200」（掲載の追加が0なら「なし」）。保存の主ボタンは「版を保存する」、使い始めを入れると「版を予約する」
 - 閲覧のみの人：タブの下に「閲覧のみで見ています」の帯。押せない操作（見送る・採用する・選ぶ・まとめて・公式サイトに出す・LINE通知を再送・掲載先から外す・並び順・使う場所・向きの保存・作り直し・マイルの手続き・新しい版を作る・この版に戻す）は置かない。カードのボタンの場所だけ空けて並びをそろえる
+- 安全確認が要る写真：数の帯の上に「安全確認が要る写真 N枚」の帯。［確認する］で一覧の右パネル、［判断する］で判断の右パネル（写真・状態・画像の版・履歴）。0枚なら帯を出さない。読めなければ「無い」と見せず読み直しを出す
+- 判断の右パネル：押す前に必ず確かめる窓。［掲載しない］は赤い文字、窓の最後は赤い塗り。写真を見る口ができるまで［掲載してよい］は灰色で理由を出す。出し直しの写真は判断できない理由を出す。409 は「ほかの人が操作しました」、結果が分からない失敗は成功にも失敗にもせず読み直しを促す。送っている間の二重押しは送らない
