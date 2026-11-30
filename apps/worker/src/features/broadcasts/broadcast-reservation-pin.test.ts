@@ -806,13 +806,9 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     });
   }
 
-  function seedGoogleBusinessHours(open: string, close: string): void {
-    store.raw.prepare(`
-      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
-      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '手入力の時間', 1)
-    `).run();
-    store.raw.prepare(`INSERT INTO rt_organizations (id, account_id, name, status) VALUES ('org-a', 'account-a', '店舗A', 'active')`).run();
-    store.raw.prepare(`INSERT INTO rt_stores (id, organization_id, name, code, line_account_id) VALUES ('store-a', 'org-a', '店舗A', 'SA', 'account-a')`).run();
+  function connectGoogleBusinessHours(open: string, close: string): void {
+    store.raw.prepare(`INSERT OR IGNORE INTO rt_organizations (id, account_id, name, status) VALUES ('org-a', 'account-a', '店舗A', 'active')`).run();
+    store.raw.prepare(`INSERT OR IGNORE INTO rt_stores (id, organization_id, name, code, line_account_id) VALUES ('store-a', 'org-a', '店舗A', 'SA', 'account-a')`).run();
     store.raw.prepare(`
       INSERT INTO rt_google_connections (id, store_id, line_account_id, location_name, status)
       VALUES ('gconn-a', 'store-a', 'account-a', 'accounts/1/locations/2', 'connected')
@@ -821,6 +817,14 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       INSERT INTO rt_google_profiles (store_id, location_name, profile_json, fingerprint, fetched_at)
       VALUES ('store-a', 'accounts/1/locations/2', ?, 'fp-1', '2026-09-16T00:00:00.000Z')
     `).run(googleProfileJson(open, close));
+  }
+
+  function seedGoogleBusinessHours(open: string, close: string): void {
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '手入力の時間', 1)
+    `).run();
+    connectGoogleBusinessHours(open, close);
   }
 
   it('Google連携の営業時間だけを使う予約では固定を作らず、送る時のGoogle営業時間で送る', async () => {
@@ -896,5 +900,96 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     await processScheduledBroadcasts(store.db, {} as never);
 
     expect(sentText()).toBe('営業時間=予約時の手入力時間');
+  });
+
+  it('予約の確定直前にGoogle連携へ切り替わったら409で止め、やり直し後は送信時のGoogle営業時間で送る', async () => {
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '手入力の時間', 1)
+    `).run();
+    const db = racingDb(store, () => connectGoogleBusinessHours('11:00', '20:00'));
+    const conflicted = await app(db).request('/api/broadcasts', json('POST', {
+      title: '営業時間案内', messageType: 'text', messageContent: '営業時間\n{{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(conflicted.status).toBe(409);
+    expect(await conflicted.json()).toMatchObject({ success: false, code: 'COMMON_VAR_VERSION_CONFLICT' });
+    expect(row(store, CREATED_ID)).toBeUndefined();
+
+    const retried = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '営業時間案内', messageType: 'text', messageContent: '営業時間\n{{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(retried.status).toBe(201);
+    expect(row(store, CREATED_ID)).toEqual({
+      status: 'scheduled',
+      scheduled_at: SCHEDULED_AT,
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+
+    store.raw.prepare(`
+      UPDATE rt_google_profiles SET profile_json = ?, fingerprint = 'fp-2', fetched_at = '2026-09-16T02:00:00.000Z'
+       WHERE store_id = 'store-a'
+    `).run(googleProfileJson('13:00', '21:00'));
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toContain('月：13:00〜21:00');
+    expect(sentText()).not.toContain('手入力の時間');
+  });
+
+  it('手入力の営業時間を固定した予約で、送り始め確定直前にGoogle連携へ切り替わったら止めて次回はGoogle営業時間で送る', async () => {
+    store.raw.prepare(`
+      INSERT INTO common_vars (id, line_account_id, name, var_key, type, value, version)
+      VALUES ('var-hours', 'account-a', '営業時間', 'business_hours', 'text', '予約時の手入力時間', 1)
+    `).run();
+    const created = await app(store.db).request('/api/broadcasts', json('POST', {
+      title: '手入力からGoogle切替', messageType: 'text', messageContent: '営業時間\n{{var.business_hours}}',
+      targetType: 'all', lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
+    }, { 'Idempotency-Key': CREATED_ID }));
+    expect(created.status).toBe(201);
+    const beforeSnapshot = row(store, CREATED_ID)!.common_var_snapshot;
+    expect(JSON.parse(beforeSnapshot!).accounts['account-a'].values.business_hours).toBe('予約時の手入力時間');
+
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    const db = racingDb(store, () => connectGoogleBusinessHours('11:00', '20:00'));
+    await processScheduledBroadcasts(db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, CREATED_ID)).toMatchObject({
+      status: 'scheduled',
+      common_var_snapshot: beforeSnapshot,
+    });
+
+    await processScheduledBroadcasts(store.db, {} as never);
+    expect(sentText()).toContain('月：11:00〜20:00');
+    expect(sentText()).not.toContain('予約時の手入力時間');
+    expect(row(store, CREATED_ID)?.status).toBe('sent');
+  });
+
+  it('有効期間が不正でも使える代替値があれば、予約時と同じく送り始めでも代替値のまま送る', async () => {
+    store.raw.prepare(`
+      UPDATE common_vars
+         SET valid_from = '2026-09-16T05:00:00.000Z',
+             valid_until = '2026-09-16T01:00:00.000Z',
+             expiry_behavior = 'fallback',
+             fallback_value = '期間不正時の代替店名'
+       WHERE id = 'var-shop'
+    `).run();
+
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    const saved = row(store, reserved.id)!;
+    expect(JSON.parse(saved.common_var_snapshot!).accounts['account-a']).toMatchObject({
+      values: { shop_name: '期間不正時の代替店名' },
+      entries: [{ id: 'var-shop', source: 'fallback', value: '期間不正時の代替店名' }],
+    });
+
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+
+    expect(sentText()).toBe('店舗=期間不正時の代替店名');
+    expect(row(store, reserved.id)?.status).toBe('sent');
   });
 });
