@@ -786,3 +786,94 @@ describe('友だちの配信停止・同意を送信前に参照',()=>{
   fixture.raw.close();
  });
 });
+
+describe('成功数は台帳の sent だけを数える（経路ごと）', () => {
+  // 前の試行で送達不明になった1人を置く。その人には送らず、成功数にも入れない。
+  function markFirstUnknown(raw: Database.Database): void {
+    raw.prepare(`UPDATE broadcast_send_claims SET state='unknown',error_code='interrupted_dispatch',dispatched_at='2026-11-30T09:00:00.000'
+      WHERE broadcast_id='b1' AND friend_id='f0000'`).run();
+  }
+  function seedTagWithLedger(raw: Database.Database): void {
+    raw.prepare(`INSERT INTO tags (id, name, line_account_id) VALUES ('tag1', '見込み', 'acc1')`).run();
+    raw.prepare(`INSERT INTO friend_tags (friend_id, tag_id) SELECT id, 'tag1' FROM friends`).run();
+    raw.prepare(
+      `INSERT INTO broadcasts
+         (id, title, message_type, message_content, target_type, target_tag_id,
+          status, batch_offset, track_links, line_account_id, lock_version, total_count, created_at)
+       VALUES ('b1', '案内', 'text', 'こんにちは', 'tag', 'tag1', 'sending', 0, 0, 'acc1', 1, 3, '2026-09-11T10:00:00.000')`,
+    ).run();
+    raw.prepare(`INSERT INTO broadcast_send_claims(broadcast_id,friend_id,line_account_id,attempt_no,state) SELECT 'b1',id,'acc1',1,'claimed' FROM friends`).run();
+    markFirstUnknown(raw);
+  }
+  function seedQueuedWithLedger(raw: Database.Database, personalized: boolean): void {
+    seedSendingSegmentBroadcast(raw);
+    if (personalized) raw.prepare(`UPDATE broadcasts SET message_content='{{name}} さん' WHERE id='b1'`).run();
+    markFirstUnknown(raw);
+  }
+
+  it('その場送信を送り切ったとき', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 3); seedTagWithLedger(raw);
+      const { client, sentUserIds } = makeLineClient();
+      await processBroadcastSend(db, client, 'b1');
+      expect(sentUserIds()).toEqual(['Uf0001', 'Uf0002']);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('その場送信が束の途中で止められたとき', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 3); seedTagWithLedger(raw);
+      const { client, sentUserIds } = makeLineClient({
+        onMulticast: async () => { await requestBroadcastStop(db, { id: 'b1', expectedVersion: 1 }); },
+      });
+      await processBroadcastSend(db, client, 'b1');
+      expect(sentUserIds()).toEqual(['Uf0001', 'Uf0002']);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sending', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('キュー送信が束の途中で止められたとき', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 3); seedQueuedWithLedger(raw, false);
+      const { client, sentUserIds } = makeLineClient({
+        onMulticast: async () => { await requestBroadcastStop(db, { id: 'b1', expectedVersion: 1 }); },
+      });
+      await processQueuedBroadcasts(db, client);
+      expect(sentUserIds()).toEqual(['Uf0001', 'Uf0002']);
+      expect(broadcastRow(raw)).toMatchObject({ stopped_at: expect.any(String), success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('名前入りのキュー送信を送り切ったとき', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 3); seedQueuedWithLedger(raw, true);
+      const { client, sentUserIds } = makeLineClient();
+      await processQueuedBroadcasts(db, client);
+      expect(sentUserIds()).toEqual(['Uf0001', 'Uf0002']);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sent', success_count: 2 });
+    } finally { raw.close(); }
+  });
+
+  it('名前入りのキュー送信が1人に断られたとき', async () => {
+    const { db, raw } = createTestD1();
+    try {
+      seedAccount(raw); seedFriends(raw, 3); seedQueuedWithLedger(raw, true);
+      const calls: string[] = [];
+      const client = {
+        async pushMessageWithRequestId(userId: string) {
+          calls.push(userId);
+          if (userId === 'Uf0002') throw rejectedByLine(400);
+          return { requestId: 'req-1' };
+        },
+      } as unknown as LineClient;
+      await processQueuedBroadcasts(db, client);
+      expect(calls).toEqual(['Uf0001', 'Uf0002']);
+      expect(broadcastRow(raw)).toMatchObject({ status: 'sending', success_count: 1 });
+    } finally { raw.close(); }
+  });
+});

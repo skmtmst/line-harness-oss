@@ -352,6 +352,7 @@ function makeSendDb(opts: {
   // 拾えるようにする (現在の実装は db.batch 経由のため、run フックだと取れない)。
   const progressUpdates: Array<{ progress: unknown; successCount: unknown }> = [];
   const batches: unknown[][] = [];
+  const ledgerSent = new Set<string>();
   const db = {
     prepare(sql: string) {
       const isSelectedCount = sql.includes('SELECT line_account_id, COUNT(*) AS cnt');
@@ -361,17 +362,20 @@ function makeSendDb(opts: {
       const isProgressUpdate =
         sql.includes('UPDATE broadcasts SET dedup_progress') &&
         sql.includes('success_count');
+      const isLedgerSentCount = sql.includes("COUNT(*) AS n FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent'");
       return {
         bind(...params: unknown[]) {
-          if (isProgressUpdate) {
-            progressUpdates.push({ progress: params[0], successCount: params[1] });
-          }
           return {
             // batch に載った文を後から見分けるための印。どの文が
             // どの batch に入ったか（= 何と何が同時に確定するか）を
             // 試験が読めるようにする。
             __sql: sql,
-            async first<T>(): Promise<T | null> { return sql.includes('SELECT send_attempt_no FROM broadcasts') ? {send_attempt_no: 1} as T : null; },
+            __params: params,
+            __isProgressUpdate: isProgressUpdate,
+            async first<T>(): Promise<T | null> {
+              if (isLedgerSentCount) return { n: ledgerSent.size } as T;
+              return sql.includes('SELECT send_attempt_no FROM broadcasts') ? {send_attempt_no: 1} as T : null;
+            },
             async all<T>(): Promise<{ results: T[] }> {
               if (isSelectedCount) return { results: (opts.selectedCounts ?? []) as unknown as T[] };
               if (isRanked) return { results: withIdentKey(opts.rankedRows ?? []) as unknown as T[] };
@@ -388,6 +392,15 @@ function makeSendDb(opts: {
     },
     async batch(stmts: D1PreparedStatement[]) {
       batches.push(stmts as unknown as unknown[]);
+      // 本物と同じく先頭から順に流す。台帳の決着の後に成功数を台帳から数える。
+      for (const stmt of stmts as unknown as Array<{ __sql: string; __params: unknown[]; __isProgressUpdate: boolean }>) {
+        if (stmt.__sql.includes('UPDATE broadcast_send_claims') && stmt.__params[0] === 'sent') {
+          ledgerSent.add(String(stmt.__params[stmt.__params.length - 1]));
+        }
+        if (stmt.__isProgressUpdate) {
+          progressUpdates.push({ progress: stmt.__params[0], successCount: Number(stmt.__params[1]) + ledgerSent.size });
+        }
+      }
       return Array(stmts.length).fill({ success: true, meta: {changes:1} });
     },
   } as unknown as D1Database;

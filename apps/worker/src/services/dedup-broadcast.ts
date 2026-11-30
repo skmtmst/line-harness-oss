@@ -290,6 +290,9 @@ export async function processMultiAccountDedupBroadcast(
     .bind(broadcast.id).all<{friend_id:string}>();
   for (const row of ineligible.results ?? []) blocked.add(row.friend_id);
   const attemptNo = Number(broadcast.send_attempt_no ?? 1) || 1;
+  // 成功数の正本は台帳の sent。台帳に行が無い既送キー（台帳より前に送った分）だけを足す。
+  const preLedgerSent = await countPreLedgerSentKeys(db, broadcast.id, progress.sentIdentKeys, preview);
+  const confirmedSentCount = async () => preLedgerSent + await countLedgerSent(db, broadcast.id);
 
   // totalCount は「この broadcast の意図した audience 全体」= 既送 identKey ∪
   // active アカウントの preview 当選者 identKey。母集団変動 (unfollow / tag 喪失) で
@@ -556,11 +559,6 @@ export async function processMultiAccountDedupBroadcast(
                VALUES (?, ?, 'outgoing', ?, ?, ?, NULL, 'broadcast', ?, ?)`,
             ).bind(crypto.randomUUID(), r.friendId, messageType, content, broadcast.id, account.id, now),
           ),
-          // success_count は absolute (`= ?`) で書いて double-counting を防ぐ。
-          db.prepare(
-            `UPDATE broadcasts SET dedup_progress = ?, success_count = MAX(success_count, ?)
-              WHERE id = ? AND send_attempt_no=? AND (? IS NULL OR lock_version=?)`,
-          ).bind(JSON.stringify(nextProgress), nextProgress.sentIdentKeys.length, broadcast.id, attemptNo, broadcast.lock_version ?? null, broadcast.lock_version ?? null),
           // 台帳の決着を**同じ batch** に載せる。分けて流すと、送達の記録だけ
           // 残って台帳が押さえたままの窓ができ、その相手が「届いたのに
           // 送達不明」になる。
@@ -569,6 +567,12 @@ export async function processMultiAccountDedupBroadcast(
             friendIds: deliveredIds,
             state: 'sent',
           }),
+          // 成功数は決着の後に台帳の sent から数え直す。保存したキーの数は使わない。
+          db.prepare(
+            `UPDATE broadcasts SET dedup_progress = ?,
+                success_count = ? + (SELECT COUNT(*) FROM broadcast_send_claims WHERE broadcast_id = ? AND state = 'sent')
+              WHERE id = ? AND send_attempt_no=? AND (? IS NULL OR lock_version=?)`,
+          ).bind(JSON.stringify(nextProgress), preLedgerSent, broadcast.id, broadcast.id, attemptNo, broadcast.lock_version ?? null, broadcast.lock_version ?? null),
         ];
         await db.batch(stmts);
         progress.sentIdentKeys = nextProgress.sentIdentKeys;
@@ -603,7 +607,7 @@ export async function processMultiAccountDedupBroadcast(
 
   // 古い世代が新しい試行の進捗を上書きしない。
   const current = await db.prepare("SELECT send_attempt_no FROM broadcasts WHERE id=?").bind(broadcast.id).first<{send_attempt_no:number}>();
-  if (Number(current?.send_attempt_no) !== attemptNo) return {totalCount:allIdentKeys.size,successCount:progress.sentIdentKeys.length,failedAccountIds:[],complete:false,stopped:true};
+  if (Number(current?.send_attempt_no) !== attemptNo) return {totalCount:allIdentKeys.size,successCount:await confirmedSentCount(),failedAccountIds:[],complete:false,stopped:true};
 
   // failed_account_ids は常に上書きする。前回 stalled run で残った古い失敗リストを
   // resume 後の成功で上書きしないと「全件成功したのに UI が partial-failure 表示」に
@@ -612,9 +616,7 @@ export async function processMultiAccountDedupBroadcast(
     `UPDATE broadcasts SET failed_account_ids = ? WHERE id = ? AND send_attempt_no=? AND (? IS NULL OR lock_version=?)`,
   ).bind(failedAccountIds.length > 0 ? JSON.stringify(failedAccountIds) : null, broadcast.id, attemptNo, broadcast.lock_version ?? null, broadcast.lock_version ?? null).run();
 
-  const ledgerCount = await db.prepare("SELECT COUNT(*) AS n FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent'")
-    .bind(broadcast.id).first<{n:number}>();
-  const successCount = Math.max(progress.sentIdentKeys.length, Number(ledgerCount?.n ?? 0));
+  const successCount = await confirmedSentCount();
   const totalCount = allIdentKeys.size;
 
   // aggregation_unit を保存して fetch-insight が LINE Insight API を叩けるようにする。
@@ -635,4 +637,33 @@ export async function processMultiAccountDedupBroadcast(
     complete: !timeExceeded && !stopRequested && heldAccountIds.length === 0,
     stopped: stopRequested,
   };
+}
+
+async function countLedgerSent(db: D1Database, broadcastId: string): Promise<number> {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM broadcast_send_claims WHERE broadcast_id=? AND state='sent'")
+    .bind(broadcastId).first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
+/** 既送キーのうち、宛先台帳に行が無いもの（台帳ができる前に送った分）を数える。 */
+async function countPreLedgerSentKeys(
+  db: D1Database,
+  broadcastId: string,
+  sentIdentKeys: string[],
+  audience: DedupPreviewResult,
+): Promise<number> {
+  if (sentIdentKeys.length === 0) return 0;
+  const friendByKey = new Map<string, string>();
+  for (const account of audience.perAccount) {
+    for (const r of account.recipients) friendByKey.set(r.identKey, r.friendId);
+  }
+  const rows = await db.prepare('SELECT friend_id FROM broadcast_send_claims WHERE broadcast_id=?')
+    .bind(broadcastId).all<{ friend_id: string }>();
+  const inLedger = new Set((rows.results ?? []).map((row) => row.friend_id));
+  let count = 0;
+  for (const key of new Set(sentIdentKeys)) {
+    const friendId = friendByKey.get(key);
+    if (!friendId || !inLedger.has(friendId)) count += 1;
+  }
+  return count;
 }
