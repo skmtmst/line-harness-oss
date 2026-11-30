@@ -848,7 +848,7 @@
 - [kenta-owners-1010.md](release-log/drafts/kenta-owners-1010.md)
 - [kenta-pendec-1010.md](release-log/drafts/kenta-pendec-1010.md)
 - [kenta-skeleton-1010.md](release-log/drafts/kenta-skeleton-1010.md)
-- [LINEアカウント登録の事前確認の反映履歴案](release-log/drafts/masato-line-registration-precheck.md)
+- [#313 LINEアカウント登録の事前確認と途中保存](release-log/unreleased/313-masato-line-registration-precheck.md)
 - [kenta-v8-folderapi-1009.md](release-log/drafts/kenta-v8-folderapi-1009.md)
 - [unreleased.md](release-log/unreleased.md)
 - [1781-kenta-cleanup-U01.md](release-log/unreleased/1781-kenta-cleanup-U01.md)
