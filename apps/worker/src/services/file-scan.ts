@@ -69,6 +69,7 @@ export const FILE_SCAN_REASON_LABELS: Record<string, string> = {
   office_macro: 'マクロが見つかりました',
   executable_signature: '実行ファイルの印があります',
   external_flagged: '外部の検査で問題が見つかりました',
+  photo_safety_rejected: '担当者が確認して却下しました',
   scan_attempts_exhausted: '検査が終わらなかったため、使えません',
   scan_unavailable: '検査が止まっています',
   check_interrupted: '確認が途中で止まりました',

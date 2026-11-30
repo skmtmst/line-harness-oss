@@ -124,6 +124,7 @@ export const get__api_nen_members_photos_publications_3 = async (c: Context<Env,
         WHERE pub.line_account_id = ? AND pub.status = 'published'
           AND ps.status = 'adopted' AND ps.publication_consent_at IS NOT NULL
           AND ps.publication_withdrawn_at IS NULL
+          AND ${photoSafetySql('ps')}
         ORDER BY pub.sort_order, pub.published_at DESC, pub.id LIMIT 200`,
     ).bind(staleCutoff, accountId).all<Record<string, unknown>>();
     /*
@@ -151,6 +152,7 @@ export const get__api_nen_members_photos_publications_3 = async (c: Context<Env,
          JOIN friends f ON f.id = ps.friend_id AND f.line_account_id = pub.line_account_id
          LEFT JOIN staff_members sm ON sm.id = pub.withdrawn_by
         WHERE pub.line_account_id = ?
+          AND ${photoSafetySql('ps')}
           AND NOT (pub.status = 'published' AND ps.status = 'adopted'
                    AND ps.publication_consent_at IS NOT NULL
                    AND ps.publication_withdrawn_at IS NULL)

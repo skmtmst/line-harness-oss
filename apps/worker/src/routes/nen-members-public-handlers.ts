@@ -1,4 +1,4 @@
-import { photoSafetySql } from '../services/photo-safety-state.js';
+import { photoSafetyAllowed, photoSafetySql } from '../services/photo-safety-state.js';
 import { jstDate as japanDate, jstDateOffset as japanDateOffset } from '@line-crm/shared';
 import { tracedFetch as fetch, logger } from '@line-crm/shared/server';
 import { sqlIdSet } from '@line-crm/db/id-queries';
@@ -108,6 +108,7 @@ export const get__api_public_nen_adopted_photos_2 = async (c: Context<Env, "/api
     JOIN nen_pet_profiles p ON p.id = ps.pet_id
     JOIN friends f ON f.id = ps.friend_id
     WHERE ps.status = 'adopted'
+      AND ${photoSafetySql('ps')}
       AND ps.line_account_id = ? AND f.line_account_id = ?
       AND ps.publication_consent_at IS NOT NULL
       AND ps.publication_withdrawn_at IS NULL
@@ -559,7 +560,8 @@ export const put__api_liff_nen_photos_id_publication_consent_11 = async (c: Cont
   const now = jstNow();
   if (body.consent) {
     if (photo.status === 'adopted') {
-      await ensureConsentedPhotoSitePublication(c.env.DB, {
+      if (!await photoSafetyAllowed(c.env.DB, photo.id, String(friend.line_account_id))) return c.json({success:false,code:'PHOTO_SCAN_PENDING',error:'写真の安全性を確認中です'},409);
+      const published = await ensureConsentedPhotoSitePublication(c.env.DB, {
         photoId: photo.id,
         friendId: friend.id,
         lineAccountId: String(friend.line_account_id),
@@ -568,6 +570,7 @@ export const put__api_liff_nen_photos_id_publication_consent_11 = async (c: Cont
         siteUrl: c.env.NEN_EC_BASE_URL || 'https://nen-petfood.com',
         now,
       });
+      if (!published) return c.json({success:false,code:'PHOTO_SCAN_PENDING',error:'写真の安全性を確認中です'},409);
     } else {
       await c.env.DB.prepare(
         `UPDATE nen_photo_submissions
