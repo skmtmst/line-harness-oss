@@ -55,4 +55,11 @@ describe('開店準備の札', () => {
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByText(/開店準備/)).toBeNull()
   })
+  it('標準の店では「はじめの設定」、飲食店では「開店準備」を札に出す', () => {
+    const view = render(<GuideSharedProvider value={{ ...value(2, 6, false), style: 'standard' }}><SetupChip /></GuideSharedProvider>)
+    expect(screen.getByRole('link', { name: 'はじめの設定 2/6。はじめの設定を開く' })).toBeTruthy()
+    expect(screen.queryByText(/開店準備/)).toBeNull()
+    view.rerender(<GuideSharedProvider value={{ ...value(2, 8, false), style: 'restaurant' }}><SetupChip /></GuideSharedProvider>)
+    expect(screen.getByRole('link', { name: '開店準備 2/8。開店準備を開く' })).toBeTruthy()
+  })
 })
