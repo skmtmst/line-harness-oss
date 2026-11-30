@@ -85,7 +85,7 @@ export type NenColumnUpdateInput = {
   articleUrl: string
   imageUrl?: string | null
   publishedAt?: string | null
-  expectedUpdatedAt?: string | null
+  expectedUpdatedAt: string
 }
 
 export type NenPetProfile = {

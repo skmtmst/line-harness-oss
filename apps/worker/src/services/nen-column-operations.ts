@@ -140,7 +140,7 @@ export async function updateDraftNenColumn(
     throw new NenColumnOperationError('column_not_draft', '配信予約済み・送信済みのコラムは編集できません', 409);
   }
   const currentUpdatedAt = String(existing.updated_at ?? '');
-  if (input.patch.expectedUpdatedAt && currentUpdatedAt !== input.patch.expectedUpdatedAt) {
+  if (currentUpdatedAt !== input.patch.expectedUpdatedAt) {
     throw new NenColumnOperationError('version_conflict', 'ほかの人が先にこのコラムを変更しました。画面を読み直して確認してください。', 409);
   }
   const slugTaken = await db.prepare(

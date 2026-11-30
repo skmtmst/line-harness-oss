@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { Hono } from 'hono';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Env } from '../worker-env.js';
 
 function asD1(sqlite: Database.Database): D1Database {
@@ -45,6 +45,7 @@ const ACCOUNT_B = 'account-b';
 let sqlite: Database.Database;
 let db: D1Database;
 let nenCampaigns: Awaited<typeof import('./nen-campaigns.js')>['nenCampaigns'];
+let pendingTasks: Promise<unknown>[] = [];
 
 function makeApp(role: 'owner' | 'admin' | 'staff' = 'owner', readOnly = false) {
   const instance = new Hono<Env>();
@@ -63,19 +64,27 @@ function makeApp(role: 'owner' | 'admin' | 'staff' = 'owner', readOnly = false) 
   return instance;
 }
 
-function request(
-  method: 'POST' | 'PUT' | 'DELETE',
+async function request(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
   role: 'owner' | 'admin' | 'staff' | 'viewer' = 'owner',
 ) {
   const env = { DB: db } as unknown as Env['Bindings'];
   const actualRole = role === 'viewer' ? 'staff' : role;
-  return makeApp(actualRole, role === 'viewer').request(path, {
+  const execCtx = {
+    waitUntil(promise: Promise<unknown>) {
+      pendingTasks.push(promise);
+    },
+    passThroughOnException() {},
+  } as unknown as ExecutionContext;
+  const response = await makeApp(actualRole, role === 'viewer').request(path, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
-  }, env);
+  }, env, execCtx);
+  await Promise.all(pendingTasks.splice(0));
+  return response;
 }
 
 async function createDraft(title = '鹿肉の選び方', slug = 'venison-guide') {
@@ -91,7 +100,21 @@ async function createDraft(title = '鹿肉の選び方', slug = 'venison-guide')
   return { id: json.data.id, updatedAt: String(row.updated_at) };
 }
 
+function seedColumnDeliveryFixture() {
+  sqlite.prepare(
+    `INSERT INTO nen_campaign_settings (campaign_key, label, category, title, body_text, is_enabled, created_at, updated_at)
+     VALUES ('column', 'NENコラム', 'column', '見出し', '本文', 1, '2026-01-01', '2026-01-01')`,
+  ).run();
+  for (const id of ['friend-1', 'friend-2']) {
+    sqlite.prepare(
+      `INSERT INTO friends (id, line_user_id, display_name, line_account_id, is_following, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, '2026-01-01', '2026-01-01')`,
+    ).run(id, `U-${id}`, `友だち ${id}`, ACCOUNT_A);
+  }
+}
+
 beforeEach(async () => {
+  pendingTasks = [];
   sqlite = new Database(':memory:');
   sqlite.exec(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'db', 'bootstrap.sql'), 'utf8'));
   sqlite.pragma('foreign_keys = OFF');
@@ -106,7 +129,7 @@ beforeEach(async () => {
 });
 
 describe('PUT /api/nen-campaigns/columns/:id — 下書きコラムの編集', () => {
-  test('下書きの題名・カテゴリ・抜粋・記事URL・画像URL・公開日を更新でき、auditLogが残る', async () => {
+  test('下書きの題名・カテゴリ・抜粋・記事URL・画像URL・公開日を更新でき、監査記録（誰が・何を・どのコラムを）が残る', async () => {
     const draft = await createDraft();
     const res = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`, {
       title: '鹿肉と馬肉の選び方',
@@ -138,6 +161,50 @@ describe('PUT /api/nen-campaigns/columns/:id — 下書きコラムの編集', (
       published_at: '2026-10-01T01:00:00.000Z',
       delivery_status: 'draft',
     });
+
+    const audit = sqlite.prepare(
+      `SELECT tenant_id, line_account_id, actor_principal_id, actor_role, action, target_kind, target_id, result, before_json, after_json
+         FROM audit_events WHERE action = 'nen.column.update'`,
+    ).all() as Array<Record<string, unknown>>;
+    expect(audit).toEqual([{
+      tenant_id: TENANT_ID,
+      line_account_id: ACCOUNT_A,
+      actor_principal_id: 'staff-owner',
+      actor_role: 'owner',
+      action: 'nen.column.update',
+      target_kind: 'nen_column',
+      target_id: draft.id,
+      result: 'success',
+      before_json: null,
+      after_json: null,
+    }]);
+  });
+
+  test('expectedUpdatedAt を省いたり null・空文字で送ったときは 400 で上書きしない', async () => {
+    const draft = await createDraft();
+
+    const omitted = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`, {
+      title: '更新日時なしの更新',
+      articleUrl: 'https://example.com/columns/venison-guide',
+    });
+    expect(omitted.status).toBe(400);
+
+    const nulled = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`, {
+      title: 'null更新日時の更新',
+      articleUrl: 'https://example.com/columns/venison-guide',
+      expectedUpdatedAt: null,
+    });
+    expect(nulled.status).toBe(400);
+
+    const blank = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`, {
+      title: '空文字更新日時の更新',
+      articleUrl: 'https://example.com/columns/venison-guide',
+      expectedUpdatedAt: '   ',
+    });
+    expect(blank.status).toBe(400);
+
+    const row = sqlite.prepare(`SELECT title FROM nen_columns WHERE id = ?`).get(draft.id) as { title: string };
+    expect(row.title).toBe('鹿肉の選び方');
   });
 
   test('expectedUpdatedAt が古いときは 409 version_conflict で上書きしない', async () => {
@@ -182,25 +249,44 @@ describe('PUT /api/nen-campaigns/columns/:id — 下書きコラムの編集', (
     const viewerRes = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`, {
       title: '閲覧のみが変更',
       articleUrl: 'https://example.com/columns/venison-guide',
+      expectedUpdatedAt: draft.updatedAt,
     }, 'viewer');
     expect(viewerRes.status).toBe(403);
 
     const otherAccountRes = await request('PUT', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_B}`, {
       title: '別アカウントが変更',
       articleUrl: 'https://example.com/columns/venison-guide',
+      expectedUpdatedAt: draft.updatedAt,
     });
     expect(otherAccountRes.status).toBe(404);
   });
 });
 
-describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除', () => {
-  test('未配信の下書きコラムを削除でき、行が無くなる', async () => {
+describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除と配信との競合', () => {
+  test('未配信の下書きコラムを削除でき、行が無くなり監査記録（誰が・何を・どのコラムを）が残る', async () => {
     const draft = await createDraft();
     const res = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { id: draft.id } });
     const row = sqlite.prepare(`SELECT * FROM nen_columns WHERE id = ?`).get(draft.id);
     expect(row).toBeUndefined();
+
+    const audit = sqlite.prepare(
+      `SELECT tenant_id, line_account_id, actor_principal_id, actor_role, action, target_kind, target_id, result, before_json, after_json
+         FROM audit_events WHERE action = 'nen.column.delete'`,
+    ).all() as Array<Record<string, unknown>>;
+    expect(audit).toEqual([{
+      tenant_id: TENANT_ID,
+      line_account_id: ACCOUNT_A,
+      actor_principal_id: 'staff-owner',
+      actor_role: 'owner',
+      action: 'nen.column.delete',
+      target_kind: 'nen_column',
+      target_id: draft.id,
+      result: 'success',
+      before_json: null,
+      after_json: null,
+    }]);
   });
 
   test('予約済み・送信済みコラム、または配信履歴・既読記録のあるコラムは 409 column_not_draft で削除しない', async () => {
@@ -230,6 +316,82 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除'
     expect(resWithRead.status).toBe(409);
     expect(await resWithRead.json()).toMatchObject({ success: false, code: 'column_not_draft' });
     expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(withRead.id)).toBeDefined();
+  });
+
+  test('確認情報を省いた配信予約の直前に削除が割り込んだ場合、削除だけ通り配信の仕事は1件も作られない', async () => {
+    seedColumnDeliveryFixture();
+    const draft = await createDraft('競合テスト下書き', 'race-unconfirmed');
+    const originalBatch = db.batch.bind(db);
+    let deleteStatus = 0;
+    const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
+      if (!deleteStatus) {
+        const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+        deleteStatus = delRes.status;
+      }
+      return originalBatch(statements);
+    });
+    try {
+      const deliverRes = await request('POST', `/api/nen-campaigns/columns/${draft.id}/deliver`, {
+        accountId: ACCOUNT_A,
+      });
+      expect(deleteStatus).toBe(200);
+      expect(deliverRes.status).toBe(404);
+      expect(await deliverRes.json()).toMatchObject({ success: false, code: 'column_not_found' });
+      expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_delivery_jobs`).get()).toEqual({ n: 0 });
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('確認情報つき配信予約の直前に削除が割り込んだ場合、削除だけ通り配信の仕事は1件も作られない', async () => {
+    seedColumnDeliveryFixture();
+    const draft = await createDraft('競合テスト確認つき', 'race-confirmed');
+    const previewRes = await request('GET', `/api/nen-campaigns/columns/${draft.id}/send-preview?lineAccountId=${ACCOUNT_A}`);
+    expect(previewRes.status).toBe(200);
+    const preview = await previewRes.json() as { data: { recipientCount: number; confirmationToken: string } };
+    const originalBatch = db.batch.bind(db);
+    let deleteStatus = 0;
+    const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
+      if (!deleteStatus) {
+        const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+        deleteStatus = delRes.status;
+      }
+      return originalBatch(statements);
+    });
+    try {
+      const deliverRes = await request('POST', `/api/nen-campaigns/columns/${draft.id}/deliver`, {
+        accountId: ACCOUNT_A,
+        recipientCount: preview.data.recipientCount,
+        confirmationToken: preview.data.confirmationToken,
+      });
+      expect(deleteStatus).toBe(200);
+      expect(deliverRes.status).toBe(409);
+      expect(await deliverRes.json()).toMatchObject({ success: false, code: 'COLUMN_CONFIRMATION_CHANGED' });
+      expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_delivery_jobs`).get()).toEqual({ n: 0 });
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('配信予約が先に確定したあとの削除は 409 で拒否され、仕事もコラムも残る', async () => {
+    seedColumnDeliveryFixture();
+    const draft = await createDraft('先に予約された下書き', 'deliver-first');
+    const deliverRes = await request('POST', `/api/nen-campaigns/columns/${draft.id}/deliver`, {
+      accountId: ACCOUNT_A,
+    });
+    expect(deliverRes.status).toBe(200);
+    expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_delivery_jobs`).get()).toEqual({ n: 2 });
+
+    const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+    expect(delRes.status).toBe(409);
+    expect(await delRes.json()).toMatchObject({ success: false, code: 'column_not_draft' });
+    expect(sqlite.prepare(`SELECT id, delivery_status FROM nen_columns WHERE id = ?`).get(draft.id)).toEqual({
+      id: draft.id,
+      delivery_status: 'queued',
+    });
+    expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_delivery_jobs`).get()).toEqual({ n: 2 });
   });
 
   test('閲覧のみ（viewer）は 403、別アカウントは 404 で削除しない', async () => {

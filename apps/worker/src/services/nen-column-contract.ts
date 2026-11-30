@@ -58,7 +58,7 @@ export type NenColumnUpdateInput = {
   imageUrl: string | null;
   publishedAt: string | null;
   slug: string;
-  expectedUpdatedAt: string | null;
+  expectedUpdatedAt: string;
 };
 
 type UpdateValidationResult =
@@ -272,12 +272,10 @@ export function validateNenColumnUpdateBody(body: Record<string, unknown>): Upda
   if (Object.keys(body).some((key) => !UPDATE_KEYS.has(key))) {
     return { ok: false, error: 'request_invalid' };
   }
-  const expectedUpdatedAt = body.expectedUpdatedAt === undefined || body.expectedUpdatedAt === null
-    ? null
-    : typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt.trim()
-      ? body.expectedUpdatedAt.trim()
-      : undefined;
-  if (expectedUpdatedAt === undefined) {
+  const expectedUpdatedAt = typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt.trim()
+    ? body.expectedUpdatedAt.trim()
+    : null;
+  if (!expectedUpdatedAt) {
     return { ok: false, error: 'request_invalid' };
   }
   const baseBody = { ...body };

@@ -24,6 +24,7 @@ import {
   getNenBirthdayCouponSetting,
   getNenCampaign,
   nenCampaignFormIssue,
+  NenColumnQueueConflictError,
   queueColumnDelivery,
   saveNenBirthdayCouponSetting,
   saveNenCampaignAccountSetting,
@@ -947,6 +948,7 @@ nenCampaigns.post('/api/nen-campaigns/columns/:id/deliver', requireDeliveryAcces
       : await queueColumnDelivery(c.env.DB, c.req.param('id'), body.accountId, when);
   } catch (error) {
     if (error instanceof NenColumnConfirmationConflict) return c.json({ success: false, code: 'COLUMN_CONFIRMATION_CHANGED', error: error.message, data: { recipientCount: error.current?.recipientCount ?? null } }, 409);
+    if (error instanceof NenColumnQueueConflictError) return c.json({ success: false, code: error.code, error: error.message }, error.status);
     if (error instanceof NenColumnOperationError) return columnOperationError(c, error);
     throw error;
   }
