@@ -217,7 +217,7 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
 
     expect(line.broadcasts).toHaveLength(0);
     expect(row(store, reserved.id)).toEqual({
-      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: SCHEDULED_AT,
+      status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
     });
     expect(store.raw.prepare(`
       SELECT var_key, reason, execution_at FROM common_var_resolution_failures WHERE source_id = ?
@@ -536,6 +536,95 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     expect(row(store, reserved.id)).toMatchObject({
       status: 'scheduled',
       common_var_snapshot: beforeSnapshot,
+    });
+  });
+
+  it('予約済みの配信をすぐ送ろうとして送信準備が失敗したら、予約と固定を元に戻し予約時刻に予約時の値で送る', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    const pinnedBefore = row(store, reserved.id)!;
+    store.raw.prepare(`UPDATE common_vars SET value = '予約後の店名', version = 4 WHERE id = 'var-shop'`).run();
+
+    // 送信権を取った直後の送信準備（updateBroadcastStatus）で失敗させる。
+    let failOnce = true;
+    const failingDb = new Proxy(store.db, {
+      get(target, property, receiver) {
+        if (property === 'prepare') {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            if (failOnce && sql.trim() === 'UPDATE broadcasts SET status = ? WHERE id = ?') {
+              failOnce = false;
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === 'bind') {
+                    return (...args: unknown[]) => {
+                      const bound = sTarget.bind(...args);
+                      return new Proxy(bound, {
+                        get(bTarget, bProp, bReceiver) {
+                          if (bProp === 'run') return async () => { throw new Error('send prep failed'); };
+                          const bv = Reflect.get(bTarget, bProp, bReceiver);
+                          return typeof bv === 'function' ? bv.bind(bTarget) : bv;
+                        },
+                      });
+                    };
+                  }
+                  const sv = Reflect.get(sTarget, sProp, sReceiver);
+                  return typeof sv === 'function' ? sv.bind(sTarget) : sv;
+                },
+              });
+            }
+            return stmt;
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    const failed = await app(failingDb).request(`/api/broadcasts/${reserved.id}/send`, json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(failed.status).toBe(500);
+    expect(failOnce).toBe(false);
+    expect(row(store, reserved.id)).toEqual(pinnedBefore);
+
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+    expect(sentText()).toBe('店舗=予約時の店名');
+    expect(row(store, reserved.id)?.status).toBe('sent');
+  });
+
+  it('予約の共通情報が止まって下書きに戻ったあと、再開してすぐ送ると今の時刻の値で送る', async () => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    store.raw.prepare(`UPDATE common_vars SET status = 'stopped' WHERE id = 'var-shop'`).run();
+
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+    await processScheduledBroadcasts(store.db, {} as never);
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toEqual({
+      status: 'draft',
+      scheduled_at: null,
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+
+    // 再開後の値は 04:00 以降だけ有効。予約時の 03:00 が残っていると解決に失敗し送れない。
+    store.raw.prepare(`
+      UPDATE common_vars
+         SET status = 'active', value = '再開後の店名', valid_from = '2026-09-16T04:00:00.000Z', version = 4
+       WHERE id = 'var-shop'
+    `).run();
+    vi.setSystemTime(new Date('2026-09-16T05:00:00.000Z'));
+
+    const resent = await app(store.db).request(`/api/broadcasts/${reserved.id}/send`, json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(resent.status).toBe(200);
+    expect(sentText()).toBe('店舗=再開後の店名');
+    expect(row(store, reserved.id)).toMatchObject({
+      status: 'sent',
+      common_var_snapshot_at: '2026-09-16T05:00:00.000Z',
     });
   });
 });

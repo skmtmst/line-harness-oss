@@ -516,9 +516,22 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
   try {
     await processBroadcastSend(c.env.DB, lineClient, id, c.env.WORKER_URL, quotaCheck.recipientLimitCount === undefined ? undefined : {recipientLimitCount:quotaCheck.recipientLimitCount});
   } catch (err) {
-    await c.env.DB.prepare(
-      `UPDATE broadcasts SET status = ? WHERE id = ? AND status = 'sending'`
-    ).bind(claimedStatus, id).run();
+    if (claimedStatus === 'scheduled') {
+      await c.env.DB.prepare(
+        `UPDATE broadcasts
+            SET status = 'scheduled', common_var_snapshot = ?, common_var_snapshot_at = ?
+          WHERE id = ? AND status = 'sending'`,
+      ).bind(existing.common_var_snapshot ?? null, existing.common_var_snapshot_at ?? null, id).run();
+    } else {
+      const clearUnstartedPin = !existing.common_var_snapshot || isReservationPinnedSnapshot(existing.common_var_snapshot) ? 1 : 0;
+      await c.env.DB.prepare(
+        `UPDATE broadcasts
+            SET status = 'draft',
+                common_var_snapshot = CASE WHEN ? THEN NULL ELSE common_var_snapshot END,
+                common_var_snapshot_at = CASE WHEN ? THEN NULL ELSE common_var_snapshot_at END
+          WHERE id = ? AND status = 'sending'`,
+      ).bind(clearUnstartedPin, clearUnstartedPin, id).run();
+    }
     throw err;
   }
 

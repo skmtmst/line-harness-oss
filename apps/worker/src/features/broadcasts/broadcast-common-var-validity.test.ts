@@ -346,7 +346,7 @@ describe('N-188 予約配信の共通情報snapshot', () => {
         FROM broadcasts WHERE id = 'broadcast-rebook'
     `).get()).toEqual({
       status: 'draft', scheduled_at: null, common_var_snapshot: null,
-      common_var_snapshot_at: '2026-09-16T02:00:00.000Z',
+      common_var_snapshot_at: null,
     });
 
     store.raw.prepare(`
@@ -405,7 +405,7 @@ describe('N-188 予約配信の共通情報snapshot', () => {
       status: 'draft',
       scheduled_at: null,
       common_var_snapshot: null,
-      common_var_snapshot_at: '2026-09-16T02:00:00.000Z',
+      common_var_snapshot_at: null,
     });
     expect(store.raw.prepare(`
       SELECT line_account_id, source_kind, source_id, var_key, reason, execution_at

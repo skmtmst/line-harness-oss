@@ -162,7 +162,7 @@ export async function planReservationCommonVarPin(
  * 送り始めた試行の固定は残す。SET の右辺はどれも更新前の行を読む。
  */
 export const RELEASE_RESERVATION_PIN_SQL = `common_var_snapshot = CASE WHEN ${reservationPinnedSql()} THEN NULL ELSE common_var_snapshot END,
-  common_var_snapshot_at = CASE WHEN ${reservationPinnedSql()} THEN NULL ELSE common_var_snapshot_at END`;
+  common_var_snapshot_at = CASE WHEN common_var_snapshot IS NULL OR ${reservationPinnedSql()} THEN NULL ELSE common_var_snapshot_at END`;
 
 function reservationPinnedSql(): string {
   return `(CASE WHEN json_valid(common_var_snapshot) THEN json_extract(common_var_snapshot, '$.fixedAt') END) = 'reservation'`;
@@ -183,7 +183,7 @@ async function stopBroadcastForCommonVarFailures(
   await db.batch([
     db.prepare(
       `UPDATE broadcasts
-          SET status = 'draft', scheduled_at = NULL, common_var_snapshot = NULL
+          SET status = 'draft', scheduled_at = NULL, common_var_snapshot = NULL, common_var_snapshot_at = NULL
         WHERE id = ? AND common_var_snapshot IS ? AND common_var_snapshot_at = ?
           AND status IN ('scheduled', 'sending')`,
     ).bind(broadcastId, storedSnapshot, executionAt),
@@ -194,11 +194,11 @@ async function stopBroadcastForCommonVarFailures(
         WHERE EXISTS (
           SELECT 1 FROM broadcasts
            WHERE id = ? AND status = 'draft' AND common_var_snapshot IS NULL
-             AND common_var_snapshot_at = ?
+             AND common_var_snapshot_at IS NULL
         )`,
     ).bind(
       crypto.randomUUID(), failure.accountId, broadcastId, failure.varKey,
-      failure.reason, executionAt, now, broadcastId, executionAt,
+      failure.reason, executionAt, now, broadcastId,
     )),
   ]);
   throw new BroadcastCommonVarResolutionError(failures);
