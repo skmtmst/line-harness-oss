@@ -148,6 +148,17 @@ it('送信開始時に固定した配信を、変更が反映される件数に�
   expect(screen.getByText(/送信開始時に固定した配信と届いた文は変わりません/)).toBeTruthy()
 })
 
+it('予約して値を固定した配信は、反映される件数から外して別に言う', async () => {
+  state.impact.mockResolvedValue({ success: true, data: {
+    variable: { id: 'var-1', name: '営業時間', varKey: 'hours' }, total: 3, blockingTotal: 3,
+    historicalTotal: 0, sendingFixedTotal: 0, reservationFixedTotal: 2, unscopedFormTotal: 0, canDelete: false,
+    byKind: {}, items: [], unavailableReferences: [], checkedAt: '2026-10-14T00:00:00+09:00', recommendedAction: 'review_references',
+  } })
+  render(<Editor />)
+  expect(await screen.findByRole('button', { name: '1か所に反映して保存' })).toBeTruthy()
+  expect(screen.getByText(/1か所に次に送る・動くときから新しい値が入ります。予約した配信2か所は、予約したときの値で送ります。/)).toBeTruthy()
+})
+
 it('所属不明の使用先があるときは反映先の数を断定しない', async () => {
   state.impact.mockResolvedValue({ success: true, data: {
     variable: { id: 'var-1', name: '営業時間', varKey: 'hours' }, total: 2, blockingTotal: 2,
