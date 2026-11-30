@@ -42,6 +42,12 @@ function show(canDecide: boolean | null = true, scanStatus?: 'quarantined' | 're
 const footer = () => screen.getByRole('dialog', { name: /安全確認の判断/ }).querySelector('[data-window-actions]') as HTMLElement
 const action = (name: string) => within(footer()).getByRole('button', { name }) as HTMLButtonElement
 
+async function loadPreviewImage() {
+  const image = await screen.findByRole('img', { name: 'ポチの写真' }) as HTMLImageElement
+  fireEvent.load(image)
+  return image
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   createdUrls = []
@@ -65,15 +71,17 @@ it('写真が見つからないとき、読み直して状態を再取得でき�
   show(true)
   expect(await screen.findByText('この写真は見つかりませんでした')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
-  expect(await screen.findByRole('img', { name: 'ポチの写真' })).toBeTruthy()
+  expect(await loadPreviewImage()).toBeTruthy()
   expect(history).toHaveBeenCalledTimes(2)
 })
 
 describe('権限ごとのボタン', () => {
-  it('判断できる人には、確認用の画像を読み込んだあとに［掲載してよい］［掲載しない］が押せる', async () => {
+  it('判断できる人には、確認用の画像の表示成功後に［掲載してよい］［掲載しない］が押せる', async () => {
     show(true)
     const image = await screen.findByRole('img', { name: 'ポチの写真' }) as HTMLImageElement
     expect(image.getAttribute('src')).toBe('blob:photo-safety-1')
+    expect(action('掲載してよい').disabled).toBe(true)
+    fireEvent.load(image)
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     expect(action('掲載しない').disabled).toBe(false)
     expect(action('掲載しない').getAttribute('aria-disabled')).not.toBe('true')
@@ -168,7 +176,7 @@ describe('権限ごとのボタン', () => {
 })
 
 describe('審査用画像の読み込みと操作制御', () => {
-  it('画像の読み込み中は［掲載してよい］を隠さず灰色＋理由にし、読み込み成功後に押せる', async () => {
+  it('画像の取得中と表示完了まで［掲載してよい］を隠さず灰色＋理由にし、表示成功後に押せる', async () => {
     let resolveBlob!: (blob: Blob) => void
     preview.mockImplementationOnce(() => new Promise(resolve => { resolveBlob = resolve }))
     show(true)
@@ -180,8 +188,41 @@ describe('審査用画像の読み込みと操作制御', () => {
     expect(action('掲載しない').disabled).toBe(false)
     fireEvent.click(approve)
     expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
+
     await act(async () => { resolveBlob(SAMPLE_BLOB) })
-    expect(await screen.findByRole('img', { name: 'ポチの写真' })).toBeTruthy()
+    const image = await screen.findByRole('img', { name: 'ポチの写真' })
+    expect(action('掲載してよい').disabled).toBe(true)
+    expect(action('掲載してよい').getAttribute('title')).toBe(SAFETY_PREVIEW_LOADING_REASON)
+    fireEvent.click(action('掲載してよい'))
+    expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
+
+    fireEvent.load(image)
+    await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
+  })
+
+  it('画像の表示に失敗したあとは承認できず、灰色＋理由と［読み直す］を出して再表示成功で押せるようになる', async () => {
+    show(true)
+    const brokenImage = await screen.findByRole('img', { name: 'ポチの写真' })
+    expect(action('掲載してよい').disabled).toBe(true)
+    fireEvent.error(brokenImage)
+
+    const alert = await screen.findByRole('alert')
+    const approve = action('掲載してよい')
+    expect(approve.disabled).toBe(true)
+    expect(approve.getAttribute('title')).toBe(SAFETY_PREVIEW_ERROR_REASON)
+    expect(approve.getAttribute('aria-description')).toBe(SAFETY_PREVIEW_ERROR_REASON)
+    expect(action('掲載しない').disabled).toBe(false)
+    expect(revokedUrls).toEqual(['blob:photo-safety-1'])
+    expect(screen.queryByRole('img', { name: 'ポチの写真' })).toBeNull()
+    fireEvent.click(approve)
+    expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
+    expect(decide).not.toHaveBeenCalled()
+
+    fireEvent.click(within(alert).getByRole('button', { name: '読み直す' }))
+    const reloadedImage = await screen.findByRole('img', { name: 'ポチの写真' }) as HTMLImageElement
+    expect(reloadedImage.getAttribute('src')).toBe('blob:photo-safety-2')
+    expect(action('掲載してよい').disabled).toBe(true)
+    fireEvent.load(reloadedImage)
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
   })
 
@@ -200,13 +241,13 @@ describe('審査用画像の読み込みと操作制御', () => {
     expect(screen.queryByRole('img', { name: 'ポチの写真' })).toBeNull()
     const reloadButton = within(alert).getByRole('button', { name: '読み直す' })
     fireEvent.click(reloadButton)
-    expect(await screen.findByRole('img', { name: 'ポチの写真' })).toBeTruthy()
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     expect(history).toHaveBeenCalledTimes(2)
     expect(preview).toHaveBeenCalledTimes(2)
   })
 
-  it('版が変わると前の object URL を片づけ、新しい版の読み込みが終わるまで［掲載してよい］を押せなくする', async () => {
+  it('版が変わると前の object URL を片づけ、新しい版の表示が終わるまで［掲載してよい］を押せなくする', async () => {
     let resolveNextBlob!: (blob: Blob) => void
     preview.mockResolvedValueOnce(SAMPLE_BLOB).mockImplementationOnce(() => new Promise(resolve => { resolveNextBlob = resolve }))
     recheck.mockResolvedValueOnce({ success: true, data: { status: 'ready', revision: 4 } })
@@ -214,6 +255,7 @@ describe('審査用画像の読み込みと操作制御', () => {
       .mockResolvedValue({ success: true, data: safety({ revision: 4 }) })
 
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     expect(createdUrls).toEqual(['blob:photo-safety-1'])
 
@@ -231,12 +273,14 @@ describe('審査用画像の読み込みと操作制御', () => {
     await act(async () => { resolveNextBlob(SAMPLE_BLOB) })
     const nextImage = await screen.findByRole('img', { name: 'ポチの写真' }) as HTMLImageElement
     expect(nextImage.getAttribute('src')).toBe('blob:photo-safety-2')
+    expect(action('掲載してよい').disabled).toBe(true)
+    fireEvent.load(nextImage)
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
   })
 
   it('パネルを閉じると object URL を片づける', async () => {
     const { rerender, onChanged } = show(true)
-    await screen.findByRole('img', { name: 'ポチの写真' })
+    await loadPreviewImage()
     expect(createdUrls).toEqual(['blob:photo-safety-1'])
     expect(revokedUrls).toEqual([])
     rerender(<PhotoSafetyDrawer open={false} photoId="photo-1" accountId="account-1" photoLabel="ポチ" canDecide onClose={vi.fn()} onChanged={onChanged} now={() => NOW} />)
@@ -277,6 +321,7 @@ describe('確かめる窓', () => {
   it('押すとすぐには送らず、窓で確かめてから判断を送る', async () => {
     decide.mockResolvedValue({ success: true, data: { status: 'approved', revision: 4 } })
     const { onChanged } = show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     const dialog = await screen.findByRole('dialog', { name: 'この写真を掲載してよいと判断しますか？' })
@@ -324,6 +369,7 @@ describe('失敗のときの出し方', () => {
   it('409 は「ほかの人が操作しました」と出し、読み直しを促す', async () => {
     decide.mockRejectedValue(new ApiError(409, '写真の安全性を確認中です', 'PHOTO_SAFETY_PENDING'))
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
@@ -340,6 +386,7 @@ describe('失敗のときの出し方', () => {
       cleanup()
       decide.mockRejectedValueOnce(error)
       const { onChanged } = show(true)
+      await loadPreviewImage()
       await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
       fireEvent.click(action('掲載してよい'))
       const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
@@ -375,6 +422,7 @@ describe('読み直すまで止める', () => {
     if (error) decide.mockRejectedValueOnce(error)
     else decide.mockResolvedValueOnce({ success: false, error: '保存できませんでした' })
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
@@ -393,10 +441,11 @@ describe('読み直すまで止める', () => {
     expect(recheckItem.disabled).toBe(true)
     expect(recheckItem.getAttribute('aria-description')).toBe(SAFETY_RELOAD_REQUIRED_REASON)
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    // 読み直しのボタンは押せる。読み直しと画像の再取得が成功したら、また押せるようになる。
+    // 読み直しのボタンは押せる。読み直しと画像の表示が成功したら、また押せるようになる。
     const reload = within(alert).getByRole('button', { name: '読み直す' }) as HTMLButtonElement
     expect(reload.disabled).toBe(false)
     fireEvent.click(reload)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     expect(preview).toHaveBeenCalledTimes(2)
     expect(decide).toHaveBeenCalledTimes(1)
@@ -405,6 +454,7 @@ describe('読み直すまで止める', () => {
   it('読み直しが失敗したら、止めたままにする', async () => {
     decide.mockRejectedValueOnce(new ApiError(409, 'conflict', 'PHOTO_SAFETY_PENDING'))
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     fireEvent.click(within(await screen.findByRole('dialog', { name: /掲載してよいと判断/ })).getByRole('button', { name: '掲載してよい' }))
@@ -414,6 +464,7 @@ describe('読み直すまで止める', () => {
     await screen.findByText('安全確認の状態を読み込めませんでした')
     history.mockResolvedValue({ success: true, data: safety() })
     fireEvent.click(screen.getByRole('button', { name: /もう一度|再読み込み|読み込む/ }))
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
   })
 })
@@ -422,6 +473,7 @@ describe('処理中の表示', () => {
   it('成功のあとの読み直しが済んだら、処理中を外す', async () => {
     decide.mockResolvedValue({ success: true, data: { status: 'approved', revision: 4 } })
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載しない'))
     fireEvent.click(within(await screen.findByRole('alertdialog', { name: /掲載しないと判断/ })).getByRole('button', { name: '掲載しない' }))
@@ -437,6 +489,7 @@ describe('二重押し', () => {
     let resolve!: (value: { success: true; data: { status: 'approved'; revision: number } }) => void
     decide.mockImplementation(() => new Promise(done => { resolve = done }))
     show(true)
+    await loadPreviewImage()
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })

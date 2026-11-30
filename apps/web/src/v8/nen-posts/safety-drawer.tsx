@@ -39,7 +39,13 @@ const CONFIRM_TEXT: Record<SafetyAction, { title: string; description: string; l
 }
 
 type LoadState = { kind: 'loading' } | { kind: 'ready'; history: PhotoSafetyHistory; loadId: number } | { kind: 'forbidden' } | { kind: 'missing' } | { kind: 'error' }
-type PreviewState = { kind: 'idle' } | { kind: 'loading'; key: string } | { kind: 'loaded'; key: string; url: string } | { kind: 'conflict'; key: string } | { kind: 'error'; key: string }
+type PreviewState =
+  | { kind: 'idle' }
+  | { kind: 'loading'; key: string }
+  | { kind: 'rendering'; key: string; url: string }
+  | { kind: 'loaded'; key: string; url: string }
+  | { kind: 'conflict'; key: string }
+  | { kind: 'error'; key: string }
 
 export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel, scanStatus, canDecide, onClose, onChanged, now = Date.now }: {
   open: boolean
@@ -71,6 +77,13 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
   const inFlight = useRef(false)
   /** 写真・アカウントを切り替えたあとに、古い読み込みの結果を書き込まない。 */
   const generation = useRef(0)
+  /** 表示中の object URL を1か所で管理し、切替・失敗・閉鎖で確実に片づける。 */
+  const activePreviewUrl = useRef<string | null>(null)
+  const revokePreviewUrl = useCallback(() => {
+    if (!activePreviewUrl.current) return
+    URL.revokeObjectURL(activePreviewUrl.current)
+    activePreviewUrl.current = null
+  }, [])
 
   const reload = useCallback(async () => {
     const ticket = ++generation.current
@@ -113,11 +126,11 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
 
   useEffect(() => {
     if (!previewKey || !photoId || !accountId || previewRevision === null) {
+      revokePreviewUrl()
       setPreview({ kind: 'idle' })
       return
     }
     let active = true
-    let objectUrl: string | null = null
     const controller = new AbortController()
     setPreview({ kind: 'loading', key: previewKey })
     void api.nenMembers.photoSafetyPreview(photoId, accountId, previewRevision, { signal: controller.signal })
@@ -127,8 +140,10 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
           setPreview({ kind: 'error', key: previewKey })
           return
         }
-        objectUrl = URL.createObjectURL(blob)
-        setPreview({ kind: 'loaded', key: previewKey, url: objectUrl })
+        revokePreviewUrl()
+        const objectUrl = URL.createObjectURL(blob)
+        activePreviewUrl.current = objectUrl
+        setPreview({ kind: 'rendering', key: previewKey, url: objectUrl })
       })
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted) return
@@ -142,12 +157,9 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
     return () => {
       active = false
       controller.abort()
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl)
-        objectUrl = null
-      }
+      revokePreviewUrl()
     }
-  }, [previewKey, photoId, accountId, previewRevision])
+  }, [previewKey, photoId, accountId, previewRevision, revokePreviewUrl])
 
   const previewStatus: SafetyPreviewStatus = !previewKey
     ? 'unavailable'
@@ -158,7 +170,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
         : preview.kind === 'error' && preview.key === previewKey
           ? 'error'
           : 'loading'
-  const previewUrl = previewStatus === 'loaded' && preview.kind === 'loaded' ? preview.url : null
+  const previewUrl = (preview.kind === 'rendering' || preview.kind === 'loaded') && preview.key === previewKey ? preview.url : null
   useEffect(() => { if (confirming === 'approve' && previewStatus !== 'loaded') setConfirming(null) }, [confirming, previewStatus])
   const at = now()
   const allowed = canDecide === true && history !== null
@@ -269,7 +281,12 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       </DetailContent> : null}
       {history ? <DetailContent>
         <DetailSection title="写真">
-          {previewUrl ? <MediaThumbnail kind="image" src={previewUrl} alt={photoLabel ? `${photoLabel}の写真` : '確認する写真'} />
+          {previewUrl ? <MediaThumbnail key={previewKey ?? previewUrl} kind="image" src={previewUrl} alt={photoLabel ? `${photoLabel}の写真` : '確認する写真'}
+            onLoad={() => setPreview(current => (current.kind === 'rendering' || current.kind === 'loaded') && current.key === previewKey ? { kind: 'loaded', key: current.key, url: current.url } : current)}
+            onError={() => {
+              revokePreviewUrl()
+              setPreview(current => (current.kind === 'rendering' || current.kind === 'loaded') && current.key === previewKey ? { kind: 'error', key: current.key } : current)
+            }} />
             : previewStatus === 'loading' ? <Notice tone="info">確認用の写真を読み込んでいます。表示が終わってから判断できます。</Notice>
             : previewStatus === 'conflict' ? <Notice tone="warn" role="alert"
               action={<Button type="button" variant="secondary" size="compact" onClick={() => void reload()}>読み直す</Button>}>
