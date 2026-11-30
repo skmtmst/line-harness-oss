@@ -30,11 +30,15 @@ export async function styleWindow(
   query: Record<string, string | undefined>,
   now = Date.now(),
 ) {
-  const timezones = await db.prepare(
-    `SELECT (SELECT timezone FROM booking_settings WHERE line_account_id=?) AS booking_timezone,
-            (SELECT timezone FROM line_accounts WHERE id=?) AS account_timezone`,
-  ).bind(account, account).first<{ booking_timezone: string | null; account_timezone: string | null }>();
-  const timeZone = timezones?.booking_timezone ?? timezones?.account_timezone ?? 'Asia/Tokyo';
+  const setting = await db
+    .prepare('SELECT timezone FROM booking_settings WHERE line_account_id=?')
+    .bind(account)
+    .first<{ timezone: string }>();
+  const accountRow = await db
+    .prepare('SELECT timezone FROM line_accounts WHERE id=?')
+    .bind(account)
+    .first<{ timezone: string }>();
+  const timeZone = setting?.timezone ?? accountRow?.timezone ?? 'Asia/Tokyo';
   return {
     ...readWindow(query, timeZone, now),
     timeZone,
@@ -67,18 +71,19 @@ export async function styleSnapshot(
     !['previous', 'last_week', 'last_year'].includes(query.compare)
   )
     throw new StyleError('invalid_comparison');
-  const [window, raw, holidaysResult, config] = await Promise.all([
-    styleWindow(liveDb, account, query, now),
-    styleRows(liveDb, account, style, access.kinds),
-    liveDb.prepare('SELECT date,name FROM style_holidays WHERE line_account_id=?')
-      .bind(account).all<{ date: string; name: string }>(),
-    liveDb.prepare('SELECT settings_json,answers_json FROM account_styles WHERE line_account_id=?')
-      .bind(account).first<{ settings_json: string; answers_json: string }>(),
-  ]);
-  const timeZone = window.timeZone, from = instant(window.from), to = instant(window.to);
+  const window = await styleWindow(liveDb, account, query, now),
+    timeZone = window.timeZone,
+    from = instant(window.from),
+    to = instant(window.to);
+  const raw = await styleRows(liveDb, account, style, access.kinds);
   if (query.holidays && !['all', 'exclude', 'only'].includes(query.holidays))
     throw new StyleError('invalid_holiday_filter');
-  const holidays = holidaysResult.results;
+  const holidays = (
+    await liveDb
+      .prepare('SELECT date,name FROM style_holidays WHERE line_account_id=?')
+      .bind(account)
+      .all<{ date: string; name: string }>()
+  ).results;
   const rows = raw.filter(
     (r) =>
       (!staffId || r.staffId === staffId) &&
@@ -94,6 +99,12 @@ export async function styleSnapshot(
             (h) => h.date === civilDate(instant(r.startsAt), timeZone),
           )),
   );
+  const config = await liveDb
+    .prepare(
+      'SELECT settings_json,answers_json FROM account_styles WHERE line_account_id=?',
+    )
+    .bind(account)
+    .first<{ settings_json: string; answers_json: string }>();
   const settings: Record<string, number> = JSON.parse(
     config?.settings_json ?? '{}',
   );

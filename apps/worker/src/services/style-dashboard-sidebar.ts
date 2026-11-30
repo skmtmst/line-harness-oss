@@ -23,27 +23,23 @@ export async function styleDashboardSidebar(
   );
   const attention = [];
   if (style === 'restaurant') {
-    const reservations = todayRows.filter((r) => r.kind === 'restaurant');
-    const statements: D1PreparedStatement[] = [];
-    const indices = reservations.map((r) => {
-      const detail = statements.length;
-      statements.push(db.prepare(
-        `SELECT allergy_note allergy FROM rt_reservations WHERE id=? AND store_id IN(SELECT id FROM rt_stores WHERE line_account_id=?)`,
-      ).bind(r.id, account));
-      const fields = r.friendId ? statements.length : null;
-      if (r.friendId) statements.push(db.prepare(
-        `SELECT k.fixed_key,COALESCE(v.value,v.value_text,v.value_date) value FROM friend_field_values v JOIN friend_fixed_fields k ON k.field_id=v.field_id JOIN friends f ON f.id=v.friend_id WHERE f.line_account_id=? AND f.id=? AND k.fixed_key IN('allergy','anniversary')`,
-      ).bind(account, r.friendId));
-      return { detail, fields };
-    });
-    const results: D1Result[] = [];
-    for (let offset = 0; offset < statements.length; offset += 80) {
-      results.push(...await db.batch(statements.slice(offset, offset + 80)));
-    }
-    for (const [index, r] of reservations.entries()) {
-      const lookup = indices[index]!;
-      const detail = results[lookup.detail]?.results[0] as { allergy: string | null } | undefined;
-      const fields = lookup.fields === null ? [] : results[lookup.fields]!.results as Array<{ fixed_key: string; value: string | null }>;
+    for (const r of todayRows.filter((r) => r.kind === 'restaurant')) {
+      const detail = await db
+        .prepare(
+          `SELECT allergy_note allergy FROM rt_reservations WHERE id=? AND store_id IN(SELECT id FROM rt_stores WHERE line_account_id=?)`,
+        )
+        .bind(r.id, account)
+        .first<{ allergy: string | null }>();
+      const fields = r.friendId
+        ? (
+            await db
+              .prepare(
+                `SELECT k.fixed_key,COALESCE(v.value,v.value_text,v.value_date) value FROM friend_field_values v JOIN friend_fixed_fields k ON k.field_id=v.field_id JOIN friends f ON f.id=v.friend_id WHERE f.line_account_id=? AND f.id=? AND k.fixed_key IN('allergy','anniversary')`,
+              )
+              .bind(account, r.friendId)
+              .all<{ fixed_key: string; value: string | null }>()
+          ).results
+        : [];
       const allergy =
         detail?.allergy ||
         fields.find((f) => f.fixed_key === 'allergy')?.value ||
