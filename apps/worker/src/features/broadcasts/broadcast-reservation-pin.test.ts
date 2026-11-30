@@ -388,4 +388,126 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       status: 'draft', scheduled_at: null, common_var_snapshot: null, common_var_snapshot_at: null,
     });
   });
+
+  const STALE_PIN = JSON.stringify({
+    executionAt: '2026-09-15T03:00:00.000Z',
+    fixedAt: 'reservation',
+    accounts: {
+      'account-a': {
+        values: { shop_name: '古い予約の店名' },
+        entries: [{ id: 'var-shop', varKey: 'shop_name', version: 1, value: '古い予約の店名', source: 'primary' }],
+      },
+    },
+  });
+
+  it.each(['draft', 'scheduled'] as const)('すぐ送る（全員・%s）では予約の固定を使わず今の値で送る', async (initialStatus) => {
+    seedDraft(store, 'bc-now');
+    store.raw.prepare(`
+      UPDATE broadcasts
+         SET status = ?, scheduled_at = ?, common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z'
+       WHERE id = 'bc-now'
+    `).run(initialStatus, initialStatus === 'scheduled' ? SCHEDULED_AT : null, STALE_PIN);
+    store.raw.prepare(`UPDATE common_vars SET value = '今の店名', version = 4 WHERE id = 'var-shop'`).run();
+
+    const res = await app(store.db).request('/api/broadcasts/bc-now/send', json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(res.status).toBe(200);
+    expect(sentText()).toBe('店舗=今の店名');
+    expect(JSON.parse(row(store, 'bc-now')!.common_var_snapshot!).accounts['account-a'].values.shop_name).toBe('今の店名');
+  });
+
+  it.each([
+    ['絞り込み', (id: string) => {
+      const cond = JSON.stringify({ operator: 'AND', rules: [{ type: 'is_following', value: true }] });
+      store.raw.prepare(`UPDATE broadcasts SET target_type = 'segment', segment_conditions = ? WHERE id = ?`).run(cond, id);
+    }],
+    ['差し込み個人化', (id: string) => {
+      store.raw.prepare(`UPDATE friends SET display_name = '太郎' WHERE id = 'friend-1'`).run();
+      store.raw.prepare(`UPDATE broadcasts SET message_content = '{{name}}さん {{var.shop_name}}' WHERE id = ?`).run(id);
+    }],
+    ['複数アカウント重複排除', (id: string) => {
+      store.raw.prepare(`UPDATE broadcasts SET target_type = 'multi-account-dedup', account_ids = '["account-a"]', dedup_priority = '["account-a"]' WHERE id = ?`).run(id);
+    }],
+    ['タグ500人超', (id: string) => {
+      store.raw.prepare(`INSERT INTO tags (id, name, line_account_id) VALUES ('tag-big', '大勢', 'account-a')`).run();
+      const insertF = store.raw.prepare(`INSERT INTO friends (id, line_user_id, display_name, is_following, line_account_id) VALUES (?, ?, '客', 1, 'account-a')`);
+      const insertFT = store.raw.prepare(`INSERT INTO friend_tags (friend_id, tag_id) VALUES (?, 'tag-big')`);
+      for (let i = 0; i < 501; i++) {
+        insertF.run(`f-big-${i}`, `U-big-${i}`);
+        insertFT.run(`f-big-${i}`);
+      }
+      store.raw.prepare(`UPDATE broadcasts SET target_type = 'tag', target_tag_id = 'tag-big' WHERE id = ?`).run(id);
+    }],
+  ] as const)('すぐ送る（%s）のキュー登録時に予約の固定を捨てる', async (_label, configure) => {
+    const id = 'bc-queue-now';
+    seedDraft(store, id);
+    configure(id);
+    store.raw.prepare(`
+      UPDATE broadcasts SET common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z' WHERE id = ?
+    `).run(STALE_PIN, id);
+
+    const res = await app(store.db).request(`/api/broadcasts/${id}/send`, json('POST', {}, {
+      'X-Confirm-Irreversible': 'broadcast-send',
+    }));
+    expect(res.status).toBe(202);
+    expect(row(store, id)).toMatchObject({
+      status: 'sending',
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+  });
+
+  it('send-segment で送り始めるときも予約の固定を捨てる', async () => {
+    seedDraft(store, 'bc-send-seg');
+    store.raw.prepare(`
+      UPDATE broadcasts SET common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z' WHERE id = 'bc-send-seg'
+    `).run(STALE_PIN);
+
+    const res = await app(store.db).request('/api/broadcasts/bc-send-seg/send-segment', json('POST', {
+      conditions: { operator: 'AND', rules: [{ type: 'is_following', value: true }] },
+    }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
+    expect(res.status).toBe(202);
+    expect(row(store, 'bc-send-seg')).toMatchObject({
+      status: 'sending',
+      common_var_snapshot: null,
+      common_var_snapshot_at: null,
+    });
+  });
+
+  it('送る口で予約し直したとき本文に共通情報が無ければ古い予約の固定を消し、開始済みの固定は残す', async () => {
+    seedDraft(store, 'bc-clear-pin');
+    store.raw.prepare(`
+      UPDATE broadcasts
+         SET message_content = '共通情報なし', common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z'
+       WHERE id = 'bc-clear-pin'
+    `).run(STALE_PIN);
+
+    const cleared = await app(store.db).request('/api/broadcasts/bc-clear-pin/send', json('POST', {
+      expectedVersion: 1, confirmedRecipientCount: 1, scheduledAt: SCHEDULED_AT,
+    }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
+    expect(cleared.status).toBe(200);
+    expect(row(store, 'bc-clear-pin')).toEqual({
+      status: 'scheduled', scheduled_at: SCHEDULED_AT, common_var_snapshot: null, common_var_snapshot_at: null,
+    });
+
+    const startedSnapshot = JSON.stringify({
+      executionAt: '2026-09-15T03:00:00.000Z',
+      accounts: { 'account-a': { values: { shop_name: '開始時の店名' }, entries: [] } },
+    });
+    seedDraft(store, 'bc-keep-started');
+    store.raw.prepare(`
+      UPDATE broadcasts
+         SET message_content = '共通情報なし', common_var_snapshot = ?, common_var_snapshot_at = '2026-09-15T03:00:00.000Z'
+       WHERE id = 'bc-keep-started'
+    `).run(startedSnapshot);
+
+    const kept = await app(store.db).request('/api/broadcasts/bc-keep-started/send', json('POST', {
+      expectedVersion: 1, confirmedRecipientCount: 1, scheduledAt: SCHEDULED_AT,
+    }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
+    expect(kept.status).toBe(200);
+    expect(row(store, 'bc-keep-started')).toEqual({
+      status: 'scheduled', scheduled_at: SCHEDULED_AT, common_var_snapshot: startedSnapshot, common_var_snapshot_at: '2026-09-15T03:00:00.000Z',
+    });
+  });
 });
