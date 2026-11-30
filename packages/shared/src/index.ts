@@ -4,6 +4,7 @@ export * from './api-errors.js';
 export * from './client-logger.js';
 export * from "./sticker";
 export * from "./interpolation";
+export * from "./template-sample-variable-labels";
 export * from "./japanese-holidays";
 export * from "./response-window";
 export * from "./reminder-timing";
@@ -138,7 +139,7 @@ export { zonedWallTime } from './zoned-time.js';
 export { parseAutomationWait, nextDayWaitAt, automationWaitLabel } from './automation-wait.js';
 export type { AutomationWait } from './automation-wait.js';
 
-export type { RestaurantSetupProgress } from './restaurant-setup-progress.js';
+export type { RestaurantBookingExposure, RestaurantSetupProgress } from './restaurant-setup-progress.js';
 export * from './initial-rich-menu.js';
 export { initialMenuImageDataUri, initialMenuPng } from './initial-rich-menu-images.js';
 export { RESTAURANT_GUIDE_MENUS, RESTAURANT_GUIDE_MENU_IDS, restaurantGuideMenu, type RestaurantGuideMenu } from './restaurant-guide-menu.js';
@@ -152,3 +153,5 @@ export { lineMessagePreview } from './line-message-preview.js';
 export { HOURS_WEEKDAYS, HOURS_SERVICE_LABELS, emptyHoursWorkspace, hoursDateAdd, hoursWeekday, validHoursDate, hoursDateRange, hoursPeriodsProblem, effectiveOpeningDate, upcomingHolidayGroups } from './google-hours-workspace.js';
 export type { HoursWeekday, OpeningPeriod, OpeningWeek, OpeningDate, HolidayHoursRule, HoursServiceKind, HoursService, HoursWorkspace, HoursWorkspaceEvent, HoursWorkspaceData } from './google-hours-workspace.js';
 export { RESTAURANT_COURSE_PHOTO_LIMIT, parseRestaurantCoursePhotos, readRestaurantCoursePhotos, type RestaurantCoursePhoto } from './restaurant-course-photos.js';
+
+export * from './line-message-parts.js';
