@@ -1,5 +1,5 @@
 import { assertLimitedAudienceNames, LimitedBroadcastError, storedDeliveryLimit, limitedDeliveryPlan, optionsWithDeliveryConfirmation } from '../features/broadcasts/broadcast-delivery-limit/index.js';
-import { BroadcastCommonVarResolutionError, reservationCommonVarPin, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
+import { BroadcastCommonVarResolutionError, isCommonVarGuardError, reservationCommonVarPin, reservationPinConflictErrorBody, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
 import { isReservationPinnedSnapshot, RELEASE_RESERVATION_PIN_SQL } from '../services/common-var-snapshot.js';
 import { scopeSegmentQuery, scopedFriendIds } from '../services/segment-query-scope.js';
 import { getVisibleLineAccountScope } from '../services/account-access.js';
@@ -143,7 +143,13 @@ export const post__api_broadcasts_id_send_2 = async (c: Context<Env, "/api/broad
             ? ',common_var_snapshot=NULL,common_var_snapshot_at=NULL'
             : '';
         const schedule=c.env.DB.prepare(`UPDATE broadcasts SET status='scheduled',scheduled_at=?,message_options_json=?,lock_version=lock_version+1${pinSql} WHERE id=? AND status='draft' AND lock_version=? AND COALESCE(approval_status,'none')=?`).bind(scheduled,scheduledOptions,...(pin?[pin.snapshot,pin.executionAt]:[]),id,sendBody.expectedVersion,broadcastDefinitionGuardArgs(existing)[1]);
-        const result=pin?(await c.env.DB.batch([pin.guard,schedule]))[1]:await schedule.run();
+        let result: D1Result;
+        try {
+          result=pin?(await c.env.DB.batch([pin.guard,schedule]))[1]:await schedule.run();
+        } catch(scheduleError) {
+          if(pin&&isCommonVarGuardError(scheduleError))return c.json(reservationPinConflictErrorBody(),409);
+          throw scheduleError;
+        }
         if(!result.meta.changes)return c.json({success:false,error:'version_conflict'},409);
         return c.json({success:true,data:{scheduled:true,scheduledAt:scheduled,quietHoursShiftTo:shifted}});
       }

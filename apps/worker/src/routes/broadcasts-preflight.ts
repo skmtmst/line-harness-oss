@@ -4,7 +4,7 @@ import { sqlIdSet } from '@line-crm/db/id-queries';
 import { inputError } from '../lib/input-errors.js';
 import { fail } from '../lib/fail.js';
 import { getBroadcastById, createBroadcast } from '@line-crm/db';
-import { BroadcastCommonVarResolutionError, reservationCommonVarPin, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
+import { BroadcastCommonVarResolutionError, isCommonVarGuardError, reservationCommonVarPin, reservationPinConflictErrorBody, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
 import type { Broadcast as DbBroadcast } from '@line-crm/db';
 import { MAX_BROADCAST_MESSAGES, parseBroadcastMessageParts, unsupportedMessageVariables } from '../features/broadcasts/broadcast-message-set/index.js';
 import { parseBroadcastDeliveryLimit, type SegmentCondition } from '@line-crm/shared';
@@ -363,6 +363,9 @@ export const post__api_broadcasts_2 = async (c: Context<Env, "/api/broadcasts">)
       commonVarPin,
     });
   } catch (createError) {
+    if (commonVarPin && isCommonVarGuardError(createError)) {
+      return c.json(reservationPinConflictErrorBody(), 409);
+    }
     // 同時再送は主キーで1件だけ確定し、負けた要求も保存済みの同じ結果を返す。
     const existing = idempotencyKey
       ? await getBroadcastById(c.env.DB, idempotencyKey)

@@ -70,13 +70,13 @@ function seedDraft(store: SqliteD1, id: string): void {
 }
 
 /** 経路ごとに予約する。作るときは新しい配信のIDを返す。 */
-async function reserve(db: D1Database, store: SqliteD1, route: Route): Promise<{ status: number; id: string }> {
+async function reserve(db: D1Database, store: SqliteD1, route: Route): Promise<{ status: number; id: string; body: unknown }> {
   if (route === 'create') {
     const res = await app(db).request('/api/broadcasts', json('POST', {
       title: '案内', messageType: 'text', messageContent: CONTENT, targetType: 'all',
       lineAccountId: 'account-a', trackLinks: false, scheduledAt: SCHEDULED_AT,
     }, { 'Idempotency-Key': CREATED_ID }));
-    return { status: res.status, id: CREATED_ID };
+    return { status: res.status, id: CREATED_ID, body: await res.json().catch(() => null) };
   }
   seedDraft(store, `broadcast-${route}`);
   const id = `broadcast-${route}`;
@@ -84,12 +84,12 @@ async function reserve(db: D1Database, store: SqliteD1, route: Route): Promise<{
     const res = await app(db).request(`/api/broadcasts/${id}`, json('PUT', {
       scheduledAt: SCHEDULED_AT, expectedVersion: 1,
     }));
-    return { status: res.status, id };
+    return { status: res.status, id, body: await res.json().catch(() => null) };
   }
   const res = await app(db).request(`/api/broadcasts/${id}/send`, json('POST', {
     expectedVersion: 1, confirmedRecipientCount: 1, scheduledAt: SCHEDULED_AT,
   }, { 'X-Confirm-Irreversible': 'broadcast-send' }));
-  return { status: res.status, id };
+  return { status: res.status, id, body: await res.json().catch(() => null) };
 }
 
 function row(store: SqliteD1, id: string) {
@@ -169,12 +169,17 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
     expect(started.accounts['account-a'].entries).toEqual([expect.objectContaining({ version: 3 })]);
   });
 
-  it.each<Route>(['create', 'edit', 'send'])('%s: 固定の確認が保存の直前に落ちたら予約も固定も残らない', async (route) => {
+  it.each<Route>(['create', 'edit', 'send'])('%s: 固定の確認が保存の直前に落ちたら409を返し予約も固定も残らない', async (route) => {
     const db = racingDb(store, () => {
       store.raw.prepare(`UPDATE common_vars SET version = 9 WHERE id = 'var-shop'`).run();
     });
-    const reserved = await reserve(db, store, route).catch(() => ({ status: 500, id: `broadcast-${route}` }));
-    expect(reserved.status).toBeGreaterThanOrEqual(400);
+    const reserved = await reserve(db, store, route);
+    expect(reserved.status).toBe(409);
+    expect(reserved.body).toMatchObject({
+      success: false,
+      code: 'COMMON_VAR_VERSION_CONFLICT',
+      error: '共通情報がほかの人に変えられました。確かめ直してください。',
+    });
     const saved = row(store, route === 'create' ? CREATED_ID : reserved.id);
     if (route === 'create') {
       expect(saved).toBeUndefined();
