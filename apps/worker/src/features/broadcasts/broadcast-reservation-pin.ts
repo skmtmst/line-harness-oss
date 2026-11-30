@@ -56,4 +56,18 @@ export function reservationPinErrorBody(error: BroadcastCommonVarResolutionError
   };
 }
 
+/** 予約の保存と同じ batch に入れた版の照合（guard）が落ちたエラーか。 */
+export function isCommonVarGuardError(error: unknown): boolean {
+  return error instanceof Error && /malformed JSON/i.test(error.message);
+}
+
+/** 予約の保存と版の固定のあいだに共通情報が書き換わったときの 409 応答。 */
+export function reservationPinConflictErrorBody() {
+  return {
+    success: false as const,
+    code: 'COMMON_VAR_VERSION_CONFLICT',
+    error: '共通情報がほかの人に変えられました。確かめ直してください。',
+  };
+}
+
 export { BroadcastCommonVarResolutionError };
