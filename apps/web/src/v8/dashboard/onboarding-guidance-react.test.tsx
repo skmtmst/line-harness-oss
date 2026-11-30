@@ -365,6 +365,10 @@ it('閲覧のみの人が全画面の入れ物の中でダッシュボードを�
   expect(net.progressEnabled.mock.calls.filter(([enabled]) => enabled === true)).toHaveLength(0)
   expect(guide().textContent).toContain('この操作の権限がありません')
   expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+  /* 閲覧のみの人のカードには、押せる物（行の入口・畳む・説明の「？」）を置かない。 */
+  expect(within(guide()).queryAllByRole('button')).toHaveLength(0)
+  expect(within(guide()).queryAllByRole('link')).toHaveLength(0)
+  expect(within(guide()).queryByRole('list')).toBeNull()
 })
 
 it('管理できる人は全画面の入れ物の中でダッシュボードを開くと、開店準備の進み具合を1回だけ読む', async () => {

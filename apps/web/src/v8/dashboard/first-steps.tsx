@@ -63,7 +63,8 @@ export function FirstStepsCard({ summary, folded, onToggle, onRecheck, onRetry, 
     <Card as="section" className={styles.card} layout="vertical" contentPadding="var(--step-card-pad-block) var(--step-card-pad-inline)" gap="var(--step-card-gap)" aria-labelledby="first-steps-title" data-design-node="r3X34">
       <div className={styles.head}>
         <h2 id="first-steps-title" className={styles.title}>はじめにやること</h2>
-        <HelpTip label="はじめにやることのチェックについて">チェックは設定の実データで自動判定。ガイドを使わなくても付きます</HelpTip>
+        {/* 閲覧のみの人には一覧を見せないので、一覧のチェックの説明も出さない（カードの中に押せる物を置かない）。 */}
+        {readOnly ? null : <HelpTip label="はじめにやることのチェックについて">チェックは設定の実データで自動判定。ガイドを使わなくても付きます</HelpTip>}
         {summary ? <>
           <span className={styles.count}>{`${summary.done} / ${summary.total} 済み`}</span>
           <span className={styles.pips}><ProgressBar appearance="onboarding" value={summary.done} max={summary.total} label="はじめにやることの進み" /></span>

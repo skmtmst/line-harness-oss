@@ -55,7 +55,7 @@ vi.mock('@/lib/restaurant-google-api', () => ({
 }))
 
 import { SetupChip } from '@/components/shell/setup-chip'
-import { API_MUTATION_SUCCEEDED } from '@/lib/api/transport/mutation-events'
+import { announceApiMutation, API_MUTATION_SUCCEEDED } from '@/lib/api/transport/mutation-events'
 import { markLineAccountEntryReady } from '@/lib/line-account-entry'
 import { clearCommonCaches } from '@/lib/common-caches'
 import { writeGuideEngineState } from './guide-engine'
@@ -474,5 +474,69 @@ describe('失敗の札から再開する時は、読み直しの成功を待つ'
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
     expect(net.guideSave).not.toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active' }))
     expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+  })
+})
+
+describe('進み具合に関わる保存の時だけ札を変える', () => {
+  const refreshing = () => screen.queryByText('開店準備 確認中…')
+  const saveAt = (path: string) => act(() => { announceApiMutation(path, 'acc-1') })
+
+  it.each([
+    '/api/tags', '/api/friend-add-rules/rule-1', '/api/scenarios/scn-1/test', '/api/rich-menu-groups/group-1',
+    '/api/restaurant-test/tables?storeId=s', '/api/restaurant-test/opening-hours', '/api/restaurant-test/menus/m-1',
+    '/api/restaurant-test/google/connection', '/api/dashboard/style', '/api/getting-started/first-message/send',
+  ])('%s の保存のあとは前の数を出さずに確認中にし、読み直しが終わると新しい数を出す', async (path) => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    accounts['acc-1'] = 3
+    saveAt(path)
+    expect(refreshing()).toBeTruthy()
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+    expect(await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })).toBeTruthy()
+  })
+
+  it.each([
+    '/api/chats/friend-1/messages', '/api/chats/read-all', '/api/broadcasts', '/api/restaurant-test/reservations/r-1', '/api/booking/admin/bookings/b-1',
+  ])('%s の保存（進み具合が見ていない）では札も控えも変えず、読み直さない', async (path) => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    const stored = Object.keys(window.sessionStorage).filter(key => key.includes('acc-1'))
+    expect(stored.length).toBeGreaterThan(0)
+    saveAt(path)
+    expect(refreshing()).toBeNull()
+    expect(screen.getByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 700)) })
+    expect(net.gettingStarted).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+    expect(Object.keys(window.sessionStorage).filter(key => key.includes('acc-1'))).toEqual(stored)
+  })
+
+  it('関わる保存のあとに読み直しが失敗したら、前の数ではなく「読み込めません」にする', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    net.gettingStarted.mockRejectedValueOnce(new Error('通信エラー'))
+    saveAt('/api/tags')
+    expect(await screen.findByRole('button', { name: '開店準備の進み具合を読み込めませんでした。もう一度読み込む' })).toBeTruthy()
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
+  })
+
+  it('一時停止中に関わる保存をしても、確認中の札から再開できる', async () => {
+    writeGuideEngineState('acc-1', { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 } })
+    render(<Shell />)
+    await screen.findByRole('button', { name: '開店準備 1/6。ガイドを再開する' })
+    net.gettingStarted.mockImplementationOnce(() => new Promise(() => {}))
+    saveAt('/api/tags')
+    fireEvent.click(screen.getByRole('button', { name: '開店準備の進み具合を確認しています。ガイドを再開する' }))
+    await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
+  })
+
+  it('一時停止中に関係の無い保存をしても、再開のボタンと数はそのまま', async () => {
+    writeGuideEngineState('acc-1', { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 } })
+    render(<Shell />)
+    await screen.findByRole('button', { name: '開店準備 1/6。ガイドを再開する' })
+    saveAt('/api/chats/friend-1/messages')
+    expect(screen.getByRole('button', { name: '開店準備 1/6。ガイドを再開する' })).toBeTruthy()
   })
 })
