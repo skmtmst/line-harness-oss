@@ -183,6 +183,37 @@ export const nenMembersPaths = {
       responses: { '200': { description: '30-day summary (records, weight, heart/respiratory averages, stool/appetite/skin/tear counts, notes, logs)' }, '401': { description: 'LIFF identity required' }, '404': { description: 'Pet not found' } },
     },
   },
+  '/api/nen-members/photos/{id}/safety/history': {
+    get: {
+      tags: ['NEN Members'], summary: '写真の安全確認の状態と履歴を取得する', description: '記録がない対象は status=missing、revision=0 を返す。accountId がない場合も 403。',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'accountId', in: 'query', required: true, schema: { type: 'string' } }],
+      responses: { '200': { description: '状態、revision、画像の版、確認中の担当者と時刻、操作履歴' }, '403': { description: '掲載管理権限が必要' }, '404': { description: '対象なし' } },
+    },
+  },
+  '/api/nen-members/photos/{id}/safety/recheck': {
+    post: {
+      tags: ['NEN Members'], summary: '画像の版を照合して安全確認をやり直す（掲載には人の判断が必要）', description: 'revision=0 は記録のない対象の開始。承認済みや隔離解除済みの再確認には reopen=true と理由が必要。理由は先頭500文字を記録する。accountId がない場合も 403。',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['accountId', 'revision'], properties: { accountId: { type: 'string' }, revision: { type: 'integer', minimum: 0 }, reopen: { type: 'boolean' }, reason: { type: 'string' } } } } } },
+      responses: { '200': { description: '再確認が完了。状態と revision を返す' }, '403': { description: '掲載管理権限が必要' }, '409': { description: '版の不一致、確認失敗、再提出が必要、または操作不可' } },
+    },
+  },
+  '/api/nen-members/photos/{id}/safety/decision': {
+    post: {
+      tags: ['NEN Members'], summary: '再確認済みの画像を人が承認または却下する',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['accountId', 'revision', 'decision'], properties: { accountId: { type: 'string' }, revision: { type: 'integer' }, decision: { type: 'string', enum: ['approved', 'rejected'] } } } } } },
+      responses: { '200': { description: '判断後の状態と revision' }, '403': { description: '掲載管理権限が必要' }, '409': { description: '画像・検査記録の版が一致しない、確認失敗、または操作不可' } },
+    },
+  },
+  '/api/nen-members/photos/{id}/safety/interrupt': {
+    post: {
+      tags: ['NEN Members'], summary: '長時間中断した確認を隔離し、理由とともに記録する', description: '理由は先頭500文字を記録する。accountId がない場合も 403。',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['accountId', 'revision', 'reason'], properties: { accountId: { type: 'string' }, revision: { type: 'integer' }, reason: { type: 'string', minLength: 1 } } } } } },
+      responses: { '200': { description: '隔離後の状態と revision' }, '400': { description: '理由が必要' }, '403': { description: '掲載管理権限が必要' }, '409': { description: '版の不一致、確認中でない、または11分経過前' } },
+    },
+  },
   // ── NEN Photo Rewards（採用写真のポイント手続き・） ──────────────
   '/api/nen-members/photos/{id}/point-retry': {
     post: {
