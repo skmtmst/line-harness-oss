@@ -205,6 +205,30 @@ async function stopBroadcastForCommonVarFailures(
 }
 
 /**
+ * 予約時に固定した共通情報が、送り始めの確定の瞬間まで停止中・下書き・アーカイブ済みに
+ * なっていないかを確かめる文。確定の UPDATE と同じ batch に入れ、直前の割り込みを防ぐ。
+ */
+function commonVarPinnedEntriesUsableGuard(
+  db: D1Database,
+  entries: Array<{ accountId: string; id: string; varKey: string }>,
+): D1PreparedStatement {
+  return db.prepare(
+    `WITH pinned_entries AS (
+       SELECT value AS entry FROM json_each(?)
+     )
+     SELECT CASE WHEN NOT EXISTS (
+       SELECT 1
+         FROM pinned_entries pe
+         LEFT JOIN common_vars cv ON cv.id = json_extract(pe.entry, '$.id')
+        WHERE cv.id IS NULL OR cv.archived_at IS NOT NULL
+           OR cv.line_account_id != json_extract(pe.entry, '$.accountId')
+           OR cv.var_key != json_extract(pe.entry, '$.varKey')
+           OR cv.status IN ('stopped', 'draft')
+     ) THEN 1 ELSE json('') END AS pinned_entries_are_usable`,
+  ).bind(JSON.stringify(entries));
+}
+
+/**
  * 予約したときに固定した版で送り始める。
  *
  * 値と版は予約時のまま使う。ただし停止中・アーカイブ済みの共通情報は送らない。
@@ -264,6 +288,10 @@ async function startFromReservationPin(
   }
   const encoded = JSON.stringify(started);
   await db.batch([
+    commonVarPinnedEntriesUsableGuard(
+      db,
+      usedEntries.map(({ accountId, entry }) => ({ accountId, id: entry.id, varKey: entry.varKey })),
+    ),
     commonVarSnapshotVersionGuard(db, additions),
     db.prepare(
       `UPDATE broadcasts SET common_var_snapshot = ?

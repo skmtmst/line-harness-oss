@@ -515,4 +515,27 @@ describe('予約配信の共通情報は予約したときの版で送る', () =
       status: 'scheduled', scheduled_at: SCHEDULED_AT, common_var_snapshot: startedSnapshot, common_var_snapshot_at: '2026-09-15T03:00:00.000Z',
     });
   });
+
+  it.each([
+    ['停止中', () => {
+      store.raw.prepare(`UPDATE common_vars SET status = 'stopped' WHERE id = 'var-shop'`).run();
+    }],
+    ['アーカイブ済み', () => {
+      store.raw.prepare(`UPDATE common_vars SET archived_at = '2026-09-16T03:00:30.000Z' WHERE id = 'var-shop'`).run();
+    }],
+  ] as const)('送り始めの確定直前に共通情報が%sへ変わったら batch の守りで止め、送信しない', async (_label, interrupt) => {
+    const reserved = await reserve(store.db, store, 'edit');
+    expect(reserved.status).toBe(200);
+    const beforeSnapshot = row(store, reserved.id)!.common_var_snapshot;
+    vi.setSystemTime(new Date('2026-09-16T03:01:00.000Z'));
+
+    const db = racingDb(store, interrupt);
+    await processScheduledBroadcasts(db, {} as never);
+
+    expect(line.broadcasts).toHaveLength(0);
+    expect(row(store, reserved.id)).toMatchObject({
+      status: 'scheduled',
+      common_var_snapshot: beforeSnapshot,
+    });
+  });
 });
