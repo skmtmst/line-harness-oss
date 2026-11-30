@@ -17,6 +17,7 @@ import { ReviewDraft, ReviewsBoard } from './reviews'
 import ProfileBoard from './profile'
 import type { GoogleConnectionData } from '@/lib/restaurant-google-api'
 import { ApiError } from '@/lib/api'
+import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 
 const review = {
   id: 'rv-2', reviewName: 'r', reviewerDisplayName: 'Kenji', starRating: 2, comment: '待ちました。', createTime: '2026-09-30T11:12:00Z', updateTime: null,
@@ -322,10 +323,18 @@ it('検証環境では最後の送信だけを灰色にして理由を出す', a
   const send = screen.getByRole('button', { name: 'この内容で返信する' })
   expect(send.getAttribute('aria-disabled')).toBe('true')
   expect(describedText(send)).toContain('検証環境ではGoogleへ送信できません。')
+  expect(screen.getByText('この環境ではGoogleへの返信が許可されていません。内容の確認まではできます。')).toBeTruthy()
   fireEvent.click(send)
   expect(fixture.publishReply).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '修正する' }))
   expect(await screen.findByRole('button', { name: '返信する' })).toBeTruthy()
+})
+
+it('送れる環境の確かめる画面には、送れない理由の文を出さない', async () => {
+  render(<ReviewDraft accountId="a" reviewId="rv-2" data={connection(true, true)} go={vi.fn()} onPublished={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: '返信する' }))
+  await screen.findByText('この返信をGoogleに公開しますか？')
+  expect(screen.queryByText('この環境ではGoogleへの返信が許可されていません。内容の確認まではできます。')).toBeNull()
 })
 
 it('送れる設定では、確かめた後の送信は灰色にしない', async () => {
@@ -361,6 +370,6 @@ it('公開の権限がない担当者には、返信するに公開の権限の�
   render(<ReviewDraft accountId="a" reviewId="rv-2" data={connection(true, false)} go={vi.fn()} onPublished={vi.fn()} />)
   const reply = await screen.findByRole('button', { name: '返信する' })
   expect(reply.getAttribute('aria-disabled')).toBe('true')
-  expect(describedText(reply).trim()).not.toBe('')
+  expect(describedText(reply)).toContain(PERMISSION_LOCK_REASON.manager)
   expect(screen.getByRole('button', { name: '下書きを保存' }).getAttribute('aria-disabled')).not.toBe('true')
 })

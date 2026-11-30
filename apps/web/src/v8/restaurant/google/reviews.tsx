@@ -370,6 +370,7 @@ export function ReviewDraft({ accountId, reviewId, data, go, onPublished }: { ac
           <SectionHeader size="small" title="公開前の確認" />
           <SaveErrorField names={["checked"]}><Checkbox checked={checked} onCheckedChange={setChecked}>返信先・内容・個人情報の有無を確認しました</Checkbox></SaveErrorField>
           <p className={styles.checklist}>{'・予約内容や来店履歴などを追記していません\n・返信は店舗を代表して公開されます\n・通信結果が不明な場合はGoogle側を先に確認します'}</p>
+          {!data.writeEnabled ? <Notice tone="warn">この環境ではGoogleへの返信が許可されていません。内容の確認まではできます。</Notice> : null}
           {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
           <Button onClick={() => setConfirming(false)} disabled={busy !== null} className={styles.fullButton}>修正する</Button>
           <Button variant="primary" onClick={() => void publish()} disabled={!checked || busy !== null || !data.writeEnabled} lockedReason={data.writeEnabled ? undefined : '検証環境ではGoogleへ送信できません。'} busy={busy === 'publish'} busyLabel="送信中…" className={styles.fullButton}>この内容で返信する</Button>
