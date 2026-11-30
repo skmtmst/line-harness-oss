@@ -87,7 +87,12 @@ export function useFirstMessageArrived(accountId: string | null, steps: Readonly
   return { arrived, dismiss: useCallback(() => setArrived(false), []) }
 }
 
-export function useFirstSteps(accountId: string | null, role: string | null, options: { qrOpen?: boolean; style?: AccountStyle | null; storeId?: string | null; enabled?: boolean; watchFirstMessage?: boolean; watchWaiting?: boolean; cacheScope?: string } = {}) {
+/**
+ * はじめにやることの状態と案内。
+ * - `storedMaxAgeMs`：同じタブで新しく読んだ結果をこの長さまで使い回し、開いた時の読み込みを省く（札だけを出す画面向け）。
+ * - `progressOnlyWhenShown`：開店準備を閉じている人には、業種の設定（札の数のための実測）を読まない。
+ */
+export function useFirstSteps(accountId: string | null, role: string | null, options: { qrOpen?: boolean; style?: AccountStyle | null; storeId?: string | null; enabled?: boolean; watchFirstMessage?: boolean; watchWaiting?: boolean; cacheScope?: string; storedMaxAgeMs?: number; progressOnlyWhenShown?: boolean } = {}) {
   const enabled = options.enabled !== false && Boolean(accountId) && role !== null
   const [folded, setFolded] = useState(false)
   const [waiting, setWaiting] = useState(false)
@@ -101,9 +106,10 @@ export function useFirstSteps(accountId: string | null, role: string | null, opt
     sharedSetup.setWatch(id, ownWatch)
     return () => sharedSetup.setWatch(id, false)
   }, [sharedSetup?.setWatch, ownWatch])
-  const ownRun = useFirstRun(accountId, enabled && !sharedSetup, ownWatch, options.cacheScope)
+  const ownRun = useFirstRun(accountId, enabled && !sharedSetup, ownWatch, options.cacheScope, options.storedMaxAgeMs)
   const style = options.style === undefined ? 'standard' : options.style
-  const ownProgress = useStyleSetupProgress(accountId, style, enabled && !sharedSetup, options.storeId, options.cacheScope)
+  const progressWanted = !options.progressOnlyWhenShown || ownRun.dismissed !== true
+  const ownProgress = useStyleSetupProgress(accountId, style, enabled && !sharedSetup && progressWanted, options.storeId, options.cacheScope, options.storedMaxAgeMs)
   const state = sharedSetup?.run ?? ownRun
   const progress = sharedSetup?.progress ?? ownProgress
   const displaySteps = stepsForStyle(state.steps, style, progress.progress)

@@ -81,6 +81,7 @@ let clearEntry: (() => void) | undefined
 beforeEach(() => {
   clearEntry = markLineAccountEntryReady('acc-1')
   window.localStorage.clear()
+  window.sessionStorage.clear()
   nav.path = '/tags'
   nav.push.mockClear()
   nav.replace.mockClear()

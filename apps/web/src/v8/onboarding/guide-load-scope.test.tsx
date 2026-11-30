@@ -1,0 +1,261 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/*
+  開店準備の札と途中からの再開はどの画面でも出し、ガイドの中身を出す画面だけで毎回読み直す。
+  札だけの画面をもう一度開いた時は、同じタブで少し前に読んだ値を使い、開いた時の読み込みを省く。
+*/
+
+const nav = vi.hoisted(() => ({ path: '/tags', accountId: 'acc-1', push: vi.fn(), replace: vi.fn() }))
+const net = vi.hoisted(() => ({
+  gettingStarted: vi.fn(),
+  guideGet: vi.fn(),
+  guideSave: vi.fn(),
+  styleGet: vi.fn(),
+  googleConnection: vi.fn(),
+  googleProfile: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.path,
+  useRouter: () => ({ push: nav.push, replace: nav.replace }),
+  useSearchParams: () => new URLSearchParams(),
+}))
+vi.mock('@/contexts/account-context', () => ({
+  useAccount: () => ({ selectedAccountId: nav.accountId, loading: false }),
+  useOptionalAccount: () => ({ selectedAccountId: nav.accountId, selectedAccount: { basicId: '@test' }, refreshAccounts: vi.fn() }),
+}))
+vi.mock('@/lib/staff-role', async (original) => ({
+  ...await original<typeof import('@/lib/staff-role')>(),
+  useStaffRole: () => 'owner',
+  useStaffIdentity: () => ({ id: 'staff-1', role: 'owner', readOnly: false }),
+}))
+vi.mock('@/lib/staff-identity-state', async (original) => ({
+  ...await original<typeof import('@/lib/staff-identity-state')>(),
+  readStaffIdentity: () => ({ id: 'staff-1', role: 'owner' }),
+}))
+vi.mock('@/lib/api', async (original) => {
+  const actual = await original<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      gettingStarted: {
+        ...actual.api.gettingStarted,
+        get: net.gettingStarted,
+        guide: { ...actual.api.gettingStarted.guide, get: net.guideGet, save: net.guideSave },
+      },
+    },
+  }
+})
+vi.mock('@/lib/api/helpers/styles', () => ({ styleApi: { get: net.styleGet } }))
+vi.mock('@/lib/restaurant-google-api', () => ({
+  restaurantGoogleApi: { connection: net.googleConnection, profile: net.googleProfile },
+}))
+
+import { SetupChip } from '@/components/shell/setup-chip'
+import { API_MUTATION_SUCCEEDED } from '@/lib/api/transport/mutation-events'
+import { markLineAccountEntryReady } from '@/lib/line-account-entry'
+import { clearCommonCaches } from '@/lib/common-caches'
+import { writeGuideEngineState } from './guide-engine'
+import { GuideHost, SETUP_SNAPSHOT_MAX_AGE_MS } from './guide-host'
+
+/** 6段のうち済みの数を決めて返す。accounts と featureSet は常に済み。 */
+function stepsPayload(done: number, dismissed = false) {
+  const keys = ['accounts', 'featureSet', 'attributes', 'friendAdd', 'scenario', 'firstMessage']
+  return {
+    success: true,
+    data: {
+      dismissed,
+      steps: keys.map((key, index) => ({ key, state: index < done ? 'done' : 'todo', href: key === 'firstMessage' ? '/chats' : `/${key}`, reason: null })),
+    },
+  }
+}
+
+const accounts: Record<string, number> = {}
+let clearEntries: Array<() => void> = []
+
+function Shell() {
+  return <GuideHost><SetupChip /><div>作業画面</div></GuideHost>
+}
+
+/** 店を切り替える（入室の確認が済んだ店だけが進み具合を読める）。 */
+function switchTo(accountId: string) {
+  nav.accountId = accountId
+  act(() => { clearEntries.push(markLineAccountEntryReady(accountId)) })
+}
+
+/** 同じタブで画面を開き直す（モジュールの控えは残し、画面は作り直す）。 */
+function reopen(path: string) {
+  cleanup()
+  nav.path = path
+  return render(<Shell />)
+}
+
+beforeEach(() => {
+  vi.useRealTimers()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  clearEntries = [markLineAccountEntryReady('acc-1')]
+  nav.path = '/tags'
+  nav.accountId = 'acc-1'
+  nav.push.mockClear()
+  nav.replace.mockClear()
+  accounts['acc-1'] = 2
+  accounts['acc-2'] = 4
+  net.gettingStarted.mockReset().mockImplementation(async (accountId: string) => stepsPayload(accounts[accountId]))
+  net.guideGet.mockReset().mockResolvedValue({ success: true, data: { phase: 'idle', stepKey: null, procedureIndex: 1 } })
+  net.guideSave.mockReset().mockImplementation(async (_accountId: string, input: unknown) => ({ success: true, data: input }))
+  net.styleGet.mockReset().mockResolvedValue({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+  net.googleConnection.mockReset().mockImplementation(async (accountId: string) => ({ success: true, store: { lineAccountId: accountId }, connection: { status: 'disconnected', locationName: null } }))
+  net.googleProfile.mockReset().mockResolvedValue(null)
+})
+
+afterEach(() => {
+  cleanup()
+  for (const clear of clearEntries) clear()
+  vi.useRealTimers()
+})
+
+describe('札だけの画面では同じタブの前の読み込みを使う', () => {
+  it('札だけの画面を開き直しても数は出し、進み具合と業種の設定を読み直さない', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    expect(net.gettingStarted).toHaveBeenCalledTimes(1)
+    expect(net.googleConnection).toHaveBeenCalledTimes(1)
+
+    reopen('/friends')
+    expect(await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+    expect(net.gettingStarted).toHaveBeenCalledTimes(1)
+    expect(net.googleConnection).toHaveBeenCalledTimes(1)
+  })
+
+  it('ガイドの中身を出す画面では開くたびに読み直す', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    accounts['acc-1'] = 3
+
+    for (const [index, path] of ['/', '/getting-started', '/accounts'].entries()) {
+      reopen(path)
+      await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(index + 2))
+      await waitFor(() => expect(net.googleConnection).toHaveBeenCalledTimes(index + 2))
+    }
+  })
+
+  it('前の読み込みから時間がたっていたら読み直す', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    const now = Date.now()
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now + SETUP_SNAPSHOT_MAX_AGE_MS + 1)
+    try {
+      accounts['acc-1'] = 3
+      reopen('/friends')
+      await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })
+      expect(net.gettingStarted).toHaveBeenCalledTimes(2)
+    } finally { spy.mockRestore() }
+  })
+
+  it('保存した直後は控えを捨て、読み直しの結果の数を札に出し、もう一度開いても新しい数のまま', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    accounts['acc-1'] = 3
+    act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId: 'acc-1' } })) })
+    /* 保存の合図を受けたその場で控えを捨てる（読み直しの前に開き直しても古い数を使わない）。 */
+    expect(Object.keys(window.sessionStorage).filter(key => key.includes('acc-1'))).toEqual([])
+    await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })
+
+    reopen('/friends')
+    expect(await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })).toBeTruthy()
+    expect(net.gettingStarted).toHaveBeenCalledTimes(2)
+  })
+
+  it('保存の合図の直後にもう一度開いた時は、読み直しが終わる前でも古い数を使わない', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    accounts['acc-1'] = 3
+    act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId: 'acc-1' } })) })
+    reopen('/friends')
+    await screen.findByRole('link', { name: '開店準備 2/6。開店準備を開く' })
+    expect(screen.queryByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeNull()
+  })
+
+  it('店を切り替えた直後に前の店の数を出さず、その店の数だけを出す', async () => {
+    const view = render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    let resolveSecond!: (value: unknown) => void
+    net.gettingStarted.mockImplementationOnce(() => new Promise(resolve => { resolveSecond = resolve }))
+
+    switchTo('acc-2')
+    view.rerender(<Shell />)
+    expect(screen.queryByRole('link', { name: /開店準備 1\/6/ })).toBeNull()
+    await act(async () => { resolveSecond(stepsPayload(4)) })
+    await screen.findByRole('link', { name: '開店準備 3/6。開店準備を開く' })
+
+    /* 前の店へ戻した直後も、その店の控えの数だけを出す。 */
+    switchTo('acc-1')
+    view.rerender(<Shell />)
+    expect(screen.queryByRole('link', { name: /開店準備 3\/6/ })).toBeNull()
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+  })
+
+  it('ログアウトなどで共通の控えを捨てたら、次に開いた時は読み直す', async () => {
+    render(<Shell />)
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
+    clearCommonCaches()
+    reopen('/friends')
+    await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('途中からの再開', () => {
+  it('一時停止中は札だけの画面でも札から再開でき、再開したら進み具合を読み直す', async () => {
+    writeGuideEngineState('acc-1', { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'paused', stepKey: 'attributes', procedureIndex: 1 } })
+    render(<Shell />)
+    await screen.findByRole('button', { name: '開店準備 1/6。ガイドを再開する' })
+    reopen('/friends')
+    const resume = await screen.findByRole('button', { name: '開店準備 1/6。ガイドを再開する' })
+    expect(net.gettingStarted).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(resume)
+    await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
+    await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(2))
+    expect(nav.push).toHaveBeenCalledWith('/attributes')
+  })
+})
+
+describe('開店準備を閉じている人', () => {
+  it('札だけの画面では業種の設定を読まず、ダッシュボードでは読む', async () => {
+    net.gettingStarted.mockImplementation(async (accountId: string) => stepsPayload(accounts[accountId] ?? 2, true))
+    let releaseStyle!: () => void
+    net.styleGet.mockImplementation(() => new Promise(resolve => {
+      releaseStyle = () => resolve({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+    }))
+    switchTo('acc-3')
+    nav.path = '/friends'
+    render(<Shell />)
+    await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(1))
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    /* 閉じていると分かってから業種が分かっても、札だけの画面では業種の設定を読まない。 */
+    await act(async () => { releaseStyle(); await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(net.googleConnection).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: /開店準備/ })).toBeNull()
+
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+    reopen('/')
+    await waitFor(() => expect(net.googleConnection).toHaveBeenCalledTimes(1))
+  })
+
+  it('最初から閉じていると分かっている時は、札だけの画面で業種の設定を一度も読まない', async () => {
+    net.gettingStarted.mockImplementation(async (accountId: string) => stepsPayload(accounts[accountId], true))
+    nav.path = '/getting-started'
+    render(<Shell />)
+    await waitFor(() => expect(net.googleConnection).toHaveBeenCalledTimes(1))
+    net.googleConnection.mockClear()
+    reopen('/friends')
+    reopen('/tags')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(net.googleConnection).not.toHaveBeenCalled()
+  })
+})

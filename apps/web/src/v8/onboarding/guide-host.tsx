@@ -28,7 +28,21 @@ import { useSetupMutationRefresh } from './use-setup-mutation-refresh'
   それぞれの設定画面にあるので、重ね表示はダッシュボードではなくアプリ全体に1つ置く。
 
   進み具合は全画面で共有する。
+
+  札（開店準備 N/M）と途中からの再開はどの画面でも出すので、進み具合はどの画面でも持つ。
+  ただし、ガイドの中身を出す画面（ダッシュボード・はじめの設定・LINEアカウントの一覧）と、
+  案内中・最初の1通を待っている間だけは毎回読み直す。それ以外の画面では、同じタブで
+  少し前に読んだ値を使い回して開いた時の読み込みを省く。保存した時・タブへ戻った時・店を切り替えた時は今までどおり読み直す。
+  開店準備を閉じている人には、札の数のための業種の設定は読まない。
 */
+
+/** 札だけを出す画面で、同じタブの前の読み込みを使い回す長さ。 */
+export const SETUP_SNAPSHOT_MAX_AGE_MS = 5 * 60_000
+
+/** ガイドの中身（はじめにやること・ポップアップ・手順の確認）を出す画面。 */
+export function isGuideDetailScreen(pathname: string): boolean {
+  return pathname === '/' || pathname === '/getting-started' || pathname.startsWith('/getting-started/') || pathname === '/accounts'
+}
 
 export function GuideHost({ children }: { children: ReactNode }) {
   const account = useOptionalAccount()
@@ -40,13 +54,13 @@ export function GuideHost({ children }: { children: ReactNode }) {
    * 控えが変わった合図でも見直す（ダッシュボードで「開始」を押した直後もここで気づく）。
    */
   const [remembered, setRemembered] = useState<{
-    accountId: string | null; staffId?: string; armed: boolean; watch: boolean; checkingAccount: boolean
+    accountId: string | null; staffId?: string; armed: boolean; active: boolean; watch: boolean; checkingAccount: boolean
   } | null>(null)
 
   useEffect(() => {
     const read = () => {
       const { phase, stepKey } = readGuideEngineState(accountId, staffId)
-      setRemembered({ accountId, staffId, armed: phase === 'active' || phase === 'paused',
+      setRemembered({ accountId, staffId, armed: phase === 'active' || phase === 'paused', active: phase === 'active',
         watch: phase === 'active' && stepKey === 'firstMessage', checkingAccount: phase === 'active' && stepKey === 'accounts' })
     }
     read()
@@ -60,7 +74,7 @@ export function GuideHost({ children }: { children: ReactNode }) {
   }, [accountId, staffId])
 
   const current = remembered?.accountId === accountId && remembered.staffId === staffId ? remembered : null
-  return <GuideSession accountId={accountId} staffId={staffId} role={role} armed={current?.armed ?? false}
+  return <GuideSession accountId={accountId} staffId={staffId} role={role} armed={current?.armed ?? false} active={current?.active ?? false}
     watchFirstMessage={current?.watch ?? false} checkingAccount={current?.checkingAccount ?? false} rememberedReady={current !== null}>{children}</GuideSession>
 }
 
@@ -85,8 +99,8 @@ function matchesGuideLocation(pathname: string, query: Pick<URLSearchParams, 'ge
   return pathname === path && Array.from(new URLSearchParams(search)).every(([key, value]) => query.get(key) === value)
 }
 
-function GuideSession({ accountId, staffId, role, armed, watchFirstMessage, checkingAccount, rememberedReady, children }: {
-  accountId: string | null; staffId?: string; role: string | null; armed: boolean; watchFirstMessage: boolean; checkingAccount: boolean; rememberedReady: boolean; children: ReactNode
+function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessage, checkingAccount, rememberedReady, children }: {
+  accountId: string | null; staffId?: string; role: string | null; armed: boolean; active: boolean; watchFirstMessage: boolean; checkingAccount: boolean; rememberedReady: boolean; children: ReactNode
 }) {
   const account = useOptionalAccount()
   const style = useAccountStyle(accountId)
@@ -109,7 +123,11 @@ function GuideSession({ accountId, staffId, role, armed, watchFirstMessage, chec
   const [sharedWatch, setSharedWatch] = useState(false)
   const setWatch = useCallback((id: symbol, enabled: boolean) => { if (enabled) watchers.current.add(id); else watchers.current.delete(id); setSharedWatch(watchers.current.size > 0) }, [])
   const cacheScope = JSON.stringify([staffId, role])
-  const first = useFirstSteps(accountId, role, { style: style.data?.style ?? null, enabled: canLoadSetup, watchWaiting: false, watchFirstMessage: watchFirstMessage || sharedWatch, cacheScope })
+  const needsFreshSetup = isGuideDetailScreen(pathname) || active || watchFirstMessage || sharedWatch || entryStep !== null
+  const first = useFirstSteps(accountId, role, {
+    style: style.data?.style ?? null, enabled: canLoadSetup, watchWaiting: false, watchFirstMessage: watchFirstMessage || sharedWatch, cacheScope,
+    storedMaxAgeMs: needsFreshSetup ? 0 : SETUP_SNAPSHOT_MAX_AGE_MS, progressOnlyWhenShown: !needsFreshSetup && !armed,
+  })
   const retained = useRef<{ scope: string; summary: typeof first.summary; dismissed: boolean | null; style: typeof style.data extends infer T ? T extends { style: infer S } ? S : null : null }>({ scope: '', summary: null, dismissed: null, style: null })
   const retainedScope = JSON.stringify([accountId, staffId, role])
   if (retained.current.scope !== retainedScope || role === null || first.status === 'error' || style.status === 'error') {
