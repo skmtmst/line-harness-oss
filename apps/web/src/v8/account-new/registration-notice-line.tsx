@@ -5,6 +5,7 @@ import { api, type HqLineRegistration } from '@/lib/api'
 import { qrToDataURL } from '@/lib/qr-image'
 import Button from '@/components/shared/button'
 import Card from '@/components/shared/card'
+import Notice from '@/components/shared/notice'
 import StatusBadge from '@/components/shared/status-badge'
 import styles from './register.module.css'
 
@@ -75,7 +76,8 @@ export default function RegistrationNoticeLine() {
         onClick={() => setOpen(value => !value)}>{open ? '閉じる' : '連携する'}</Button> : null}
     </div>
     {open && !linked ? <div id="registration-notice-line" className={styles.connectionStack}>
-      {failed ? <div role="alert">案内を読み込めませんでした。 <Button type="button" onClick={() => setAttempt(value => value + 1)}>もう一度読み込む</Button></div>
+      {failed ? <Notice tone="danger" role="alert" message="案内を読み込めませんでした。"
+        action={<Button type="button" onClick={() => setAttempt(value => value + 1)}>もう一度読み込む</Button>} />
         : !info ? <p role="status">案内を読み込んでいます…</p>
           : !info.available ? <p>通知専用LINEは現在準備中です。</p>
             : <div className={styles.qrBlock}>
