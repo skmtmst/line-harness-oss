@@ -1,5 +1,6 @@
-import { jstNow } from '@line-crm/db';
-import { isNenQuietHours, nenQuietHoursResumeAt } from './nen-engagement.js';
+import { jstNow, nextVersionToken } from '@line-crm/db';
+import { buildDefaultColumnIntro, isNenQuietHours, nenQuietHoursResumeAt } from './nen-engagement.js';
+import { isNenColumnSlugConflict, type NenColumnUpdateInput } from './nen-column-contract.js';
 
 export class NenColumnOperationError extends Error {
   constructor(public readonly code: string, message: string, public readonly status: 400 | 404 | 409 = 400) {
@@ -125,4 +126,91 @@ export async function sendPendingNenDeliveriesNow(
       resumesAt: quiet ? nenQuietHoursResumeAt(at) : null,
     },
   };
+}
+
+export async function updateDraftNenColumn(
+  db: D1Database,
+  input: { id: string; lineAccountId: string; patch: NenColumnUpdateInput },
+) {
+  const existing = await db.prepare(
+    `SELECT * FROM nen_columns WHERE id = ? AND line_account_id = ?`,
+  ).bind(input.id, input.lineAccountId).first<Record<string, unknown>>();
+  if (!existing) throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
+  if (existing.delivery_status !== 'draft') {
+    throw new NenColumnOperationError('column_not_draft', '配信予約済み・送信済みのコラムは編集できません', 409);
+  }
+  const currentUpdatedAt = String(existing.updated_at ?? '');
+  if (input.patch.expectedUpdatedAt && currentUpdatedAt !== input.patch.expectedUpdatedAt) {
+    throw new NenColumnOperationError('version_conflict', 'ほかの人が先にこのコラムを変更しました。画面を読み直して確認してください。', 409);
+  }
+  const slugTaken = await db.prepare(
+    `SELECT id FROM nen_columns WHERE slug = ? AND id != ?`,
+  ).bind(input.patch.slug, input.id).first<{ id: string }>();
+  if (slugTaken) throw new NenColumnOperationError('column_already_exists', '同じ記事のコラムがすでにあります', 409);
+
+  const oldDefaultIntro = buildDefaultColumnIntro(String(existing.title ?? ''), String(existing.excerpt ?? ''));
+  const currentIntro = typeof existing.intro_text === 'string' ? existing.intro_text.trim() : '';
+  const nextIntro = !currentIntro || currentIntro === oldDefaultIntro
+    ? buildDefaultColumnIntro(input.patch.title, input.patch.excerpt)
+    : existing.intro_text;
+  const stamped = nextVersionToken(currentUpdatedAt || jstNow());
+
+  let result: D1Result;
+  try {
+    result = await db.prepare(
+      `UPDATE nen_columns
+          SET slug = ?, title = ?, category = ?, excerpt = ?, intro_text = ?,
+              article_url = ?, image_url = ?, published_at = ?, updated_at = ?
+        WHERE id = ? AND line_account_id = ? AND delivery_status = 'draft' AND updated_at = ?`,
+    ).bind(
+      input.patch.slug, input.patch.title, input.patch.category, input.patch.excerpt, nextIntro,
+      input.patch.articleUrl, input.patch.imageUrl, input.patch.publishedAt, stamped,
+      input.id, input.lineAccountId, currentUpdatedAt,
+    ).run();
+  } catch (error) {
+    if (isNenColumnSlugConflict(error)) {
+      throw new NenColumnOperationError('column_already_exists', '同じ記事のコラムがすでにあります', 409);
+    }
+    throw error;
+  }
+  if (!result.meta.changes) {
+    throw new NenColumnOperationError('version_conflict', 'ほかの人が先にこのコラムを変更しました。画面を読み直して確認してください。', 409);
+  }
+  const saved = await db.prepare(
+    `SELECT * FROM nen_columns WHERE id = ? AND line_account_id = ?`,
+  ).bind(input.id, input.lineAccountId).first<Record<string, unknown>>();
+  if (!saved) throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
+  return saved;
+}
+
+export async function deleteDraftNenColumn(
+  db: D1Database,
+  input: { id: string; lineAccountId: string },
+) {
+  const existing = await db.prepare(
+    `SELECT id, delivery_status FROM nen_columns WHERE id = ? AND line_account_id = ?`,
+  ).bind(input.id, input.lineAccountId).first<{ id: string; delivery_status: string }>();
+  if (!existing) throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
+  if (existing.delivery_status !== 'draft') {
+    throw new NenColumnOperationError('column_not_draft', '配信予約済み・送信済みのコラムは削除できません', 409);
+  }
+  const removed = await db.prepare(
+    `DELETE FROM nen_columns
+      WHERE id = ?
+        AND line_account_id = ?
+        AND delivery_status = 'draft'
+        AND NOT EXISTS (SELECT 1 FROM nen_column_read_events WHERE column_id = nen_columns.id)
+        AND NOT EXISTS (SELECT 1 FROM nen_delivery_jobs WHERE campaign_key = 'column' AND source_key = 'column:' || nen_columns.id)`,
+  ).bind(input.id, input.lineAccountId).run();
+  if ((removed.meta.changes ?? 0) < 1) {
+    const stillThere = await db.prepare(
+      `SELECT id FROM nen_columns WHERE id = ? AND line_account_id = ?`,
+    ).bind(input.id, input.lineAccountId).first<{ id: string }>();
+    if (stillThere) {
+      throw new NenColumnOperationError('column_not_draft', '配信や閲覧の記録があるコラムは削除できません', 409);
+    }
+    throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
+  }
+  await db.prepare(`DELETE FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).bind(input.id).run().catch(() => undefined);
+  return { id: input.id };
 }

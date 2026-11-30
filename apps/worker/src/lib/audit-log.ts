@@ -105,6 +105,8 @@ export type AuditAction =
   | 'nen.campaign.stop'
   | 'nen.birthday_coupon.save'
   | 'nen.column.create'
+  | 'nen.column.update'
+  | 'nen.column.delete'
   | 'nen.column.save'
   | 'nen.pet.archive'
   | 'nen.column.schedule'
