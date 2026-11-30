@@ -340,3 +340,60 @@ html:root .precheckVerifyLink[data-shared-button] { align-self: flex-start; widt
 /* ②の入力は縦に積む（正本 v07 の AC入力）。横2列にしない。 */
 .acInputs { display: flex; flex-direction: column; gap: var(--tpl-htn6-ac-input-gap); min-width: 0; }
 .acField { display: flex; flex-direction: column; gap: var(--tpl-htn6-ac-field-gap); min-width: 0; }
+
+.receiptPanel {
+  width: min(100%, var(--tpl-htn7-pre-col));
+  margin-inline: auto;
+}
+.receiptSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tpl-htn-gap-s);
+}
+.receiptSummary .receiptState { flex: 1 1 auto; }
+.receiptCheck { color: var(--color-accent-deep); width: var(--space-32); height: var(--space-32); }
+.receiptCountdown { display: grid; gap: var(--tpl-htn-gap-xs); }
+.receiptCountdown p { margin: 0; color: var(--color-ink-secondary); }
+.receiptTrack {
+  height: var(--space-4);
+  background: var(--color-canvas-sunken);
+  overflow: hidden;
+  border-radius: var(--polish-radius-pill);
+}
+.receiptTrack > span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent-deep);
+  transform-origin: left;
+  animation: lineReceiptProgress var(--line-receipt-duration) linear both;
+}
+@keyframes lineReceiptProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .receiptTrack > span { animation: none; } }
+
+.connectionStack { display: grid; gap: var(--tpl-htn-panel-gap); }
+.connectionSummary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.connectionSummaryValue { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connectionCheck { display: inline-flex; color: var(--color-accent-deep); }
+.connectionInstructions {
+  display: grid;
+  gap: var(--space-8);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.connectionInstructions li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.connectionInstructions li > :nth-child(2) { flex: 1; }
+.connectionInstructions .webhookUrlRow { width: 100%; }
+.stepDot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: var(--space-24);
+  height: var(--space-24);
+  border-radius: var(--polish-radius-pill);
+  background: var(--color-canvas-sunken);
+  color: var(--color-ink-secondary);
+}
+.connectionHelp { margin: 0; padding-inline-start: var(--space-16); }
+.connectionError { margin: 0; color: var(--color-danger); }
