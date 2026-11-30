@@ -526,6 +526,7 @@
 - [列車1130 の反映履歴](release-log/unreleased/304-kenta-train-1130.md)
 
 - [2個目以降のLINE追加で先に追加料金を確認する](release-log/unreleased/308-masato-line-addition-entry.md) — 反映履歴、確認 2026-11-30。
+- [#312 の反映履歴](release-log/unreleased/312-kenta-guide-load.md)
 
 - [見回りの画面の直し（写真の代わり表示・紹介案件の必須）の反映履歴](release-log/unreleased/282-kenta-qa-fix-screens-1129.md)
 
