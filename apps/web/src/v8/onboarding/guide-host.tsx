@@ -44,6 +44,11 @@ export function isGuideDetailScreen(pathname: string): boolean {
   return pathname === '/' || pathname === '/getting-started' || pathname.startsWith('/getting-started/') || pathname === '/accounts'
 }
 
+/** 最初の1通を、ダッシュボードの上の窓で受け取る店の使い方。 */
+export function opensFirstMessageWindow(style: string | null | undefined): boolean {
+  return style === 'restaurant' || style === 'standard'
+}
+
 export function GuideHost({ children }: { children: ReactNode }) {
   const account = useOptionalAccount()
   const accountId = account?.selectedAccountId ?? null
@@ -147,7 +152,9 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   /** 9項目の済みは実データ計測の値のまま渡す（ガイドで済みにしない）。 */
   const segments = useMemo(() => summary?.steps.map(item => item.done) ?? [], [summary])
 
-  const scripted = (style.data?.style ?? retained.current.style) === 'restaurant'
+  const currentStyle = style.data?.style ?? retained.current.style
+  const scripted = currentStyle === 'restaurant'
+  const firstMessageWindow = opensFirstMessageWindow(currentStyle)
   const procedure = scripted ? guideProcedure(guide.stepKey, guide.procedureIndex) : null
   const next = summary?.steps.slice(index + 1).find(item => !item.done && item.href)
   const advance = guide.advanceProcedure
@@ -182,7 +189,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   const stepHref = step?.href ?? null
   const procedureHref = procedure?.href ?? null
   /** この手順の対象がある画面。手順の指定が無ければ段の行き先。 */
-  const firstMessageStep = scripted && step?.key === 'firstMessage'
+  const firstMessageStep = firstMessageWindow && step?.key === 'firstMessage'
   const menuPickerStep = scripted && step?.key === 'richMenu'
   const targetHref = firstMessageStep || menuPickerStep ? '/' : procedureHref ?? stepHref
   const needsPublishReview = scripted && step?.key === 'scenario' && step.done &&

@@ -373,6 +373,7 @@ export default function DashboardV8({ usageStyle, accountStyle = usageStyle ?? '
       {starterRetry}
       {showOnboarding ? <FirstStepsCard
         onRetry={start.reload} summary={onboardingSummary} keepVisible={keepOnboarding} readOnly={role === 'viewer'} folded={start.folded} onToggle={start.toggle} guide={start.guide}
+        firstMessageInline={(setup.data?.state.style ?? accountStyle) === 'standard'}
         onRecheck={start.watchExpired ? start.rewatch : undefined}
         feedback={<>
           {start.error ? <FirstStepsFeedback error={start.error} onRetry={start.reload} /> : null}

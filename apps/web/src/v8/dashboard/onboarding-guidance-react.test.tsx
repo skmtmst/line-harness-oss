@@ -7,6 +7,16 @@ const net = vi.hoisted(() => ({
   routes: vi.fn(), progress: vi.fn(), style: vi.fn(), warnings: vi.fn(), items: vi.fn(), features: vi.fn(),
   save: vi.fn(), activate: vi.fn(), starterSet: vi.fn(),
   role: 'owner' as string | null, search: '', replace: vi.fn(), push: vi.fn(), googleHoursComplete: false,
+  linkNavigate: vi.fn(),
+}))
+/* 行のリンクを押した時に、画面側が移動を止めたかを見分ける（止めなければ移動として記録する）。 */
+vi.mock('next/link', () => ({
+  default: ({ href, onClick, children, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean }) => (
+    <a href={href} {...{ ...rest, prefetch: undefined }} onClick={(event) => {
+      onClick?.(event)
+      if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey) { event.preventDefault(); net.linkNavigate(href) }
+    }}>{children}</a>
+  ),
 }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(net.search), usePathname: () => '/', useRouter: () => ({ replace: net.replace, push: net.push }) }))
 vi.mock('@/components/shared/list-navigation', async original => ({ ...await original<typeof import('@/components/shared/list-navigation')>(), useListNavigationRouter: () => ({ replace: net.replace, push: net.push }) }))
@@ -317,4 +327,26 @@ it('標準の案内、集計期間、数の帯はこの順に並ぶ', async () =
   const band = view.container.querySelector('[data-design="TodayTasks"]')!
   expect(card.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(controls.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('標準の店の「最初の1通を受け取る」はページへ移らず、その場でガイドの窓を始める', async () => {
+  render(<DashboardV8 />)
+  await pendingSetup()
+  const link = await within(guide()).findByRole('link', { name: '最初の1通を受け取るを確かめる' })
+  /* 押しても移らない（窓は全画面に1つの入れ物がダッシュボードの上に出す）。 */
+  fireEvent.click(link)
+  expect(net.linkNavigate).not.toHaveBeenCalled()
+  /* 修飾キー付きは新しいタブで案内のページを開ける。 */
+  expect(fireEvent.click(link, { metaKey: true })).toBe(true)
+})
+
+it('EC の店の「最初の1通を受け取る」は今までどおり案内のページへ移る', async () => {
+  net.style.mockResolvedValue(ok({ ...style().data, style: 'ec' }))
+  render(<DashboardV8 usageStyle="ec" />)
+  await pendingSetup()
+  const link = await within(guide()).findByRole('link', { name: '最初の1通を受け取るを確かめる' })
+  expect(link.getAttribute('href')).toBe('/getting-started#first-message')
+  fireEvent.click(link)
+  expect(net.linkNavigate).toHaveBeenCalledTimes(1)
+  expect(String(net.linkNavigate.mock.calls[0][0])).toContain('/getting-started')
 })
