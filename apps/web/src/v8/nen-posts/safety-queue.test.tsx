@@ -101,6 +101,20 @@ describe('安全確認が要る写真の入口', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('店を A→B→A と戻しても、前に開いていた一覧・右パネルを自動で開き直さない', async () => {
+    const { rerender } = render(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    fireEvent.click(await screen.findByRole('button', { name: '確認する' }))
+    const list = await screen.findByRole('dialog', { name: /安全確認が要る写真/ })
+    fireEvent.click(within(list).getAllByRole('button', { name: '判断する' })[0])
+    await screen.findByRole('dialog', { name: /安全確認の判断/ })
+    rerender(<PhotoSafetyQueue accountId="account-2" canDecide />)
+    await waitFor(() => expect(queue).toHaveBeenCalledWith('account-2', expect.anything()))
+    rerender(<PhotoSafetyQueue accountId="account-1" canDecide />)
+    await screen.findByText(/安全確認が要る写真 2枚/)
+    expect(screen.queryByRole('dialog', { name: /安全確認の判断/ })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: /安全確認が要る写真/ })).toBeNull()
+  })
+
   it('判断済みの写真だけなら帯を出さない', async () => {
     queue.mockResolvedValue({ success: true, data: { items: [row({ status: 'approved' }), row({ id: 'x', status: 'rejected', scanStatus: 'quarantined' })], limit: 100, offset: 0 } })
     const { container } = render(<PhotoSafetyQueue accountId="account-1" canDecide />)

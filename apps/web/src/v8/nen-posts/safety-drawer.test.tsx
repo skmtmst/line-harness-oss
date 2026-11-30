@@ -236,14 +236,17 @@ describe('読み直すまで止める', () => {
   it.each([
     ['409', new ApiError(409, '写真の安全性を確認中です', 'PHOTO_SAFETY_PENDING')],
     ['結果が分からない', new TypeError('Failed to fetch')],
+    ['正常な応答の success: false', null],
   ])('%s のあとは、読み直しが成功するまで判断と再確認を押せない', async (_name, error) => {
-    decide.mockRejectedValueOnce(error)
+    if (error) decide.mockRejectedValueOnce(error)
+    else decide.mockResolvedValueOnce({ success: false, error: '保存できませんでした' })
     show(true)
     await waitFor(() => expect(action('掲載してよい').disabled).toBe(false))
     fireEvent.click(action('掲載してよい'))
     const dialog = await screen.findByRole('dialog', { name: /掲載してよいと判断/ })
     fireEvent.click(within(dialog).getByRole('button', { name: '掲載してよい' }))
     const alert = await screen.findByRole('alert')
+    if (!error) expect(alert.textContent).toContain('結果を確かめられませんでした')
     for (const name of ['掲載してよい', '掲載しない']) {
       expect(action(name).disabled).toBe(true)
       expect(action(name).getAttribute('title')).toBe(SAFETY_RELOAD_REQUIRED_REASON)

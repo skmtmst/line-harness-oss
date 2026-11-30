@@ -172,7 +172,8 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
       if (ticket !== generation.current) return
       setConfirming(null)
       setReason('')
-      if (!response.success) { setFailure({ kind: 'unknown' }); return }
+      // 正常な HTTP で success: false が返っても、結果は分からない。読み直しが成功するまで止める。
+      if (!response.success) { setFailure({ kind: 'unknown' }); setStale(true); return }
       notifySaved(action === 'recheck' ? '再確認しました。掲載するかは判断してください' : action === 'interrupt' ? '確認を隔離しました' : '判断を記録しました')
       onChanged?.()
       await reload()

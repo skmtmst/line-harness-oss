@@ -67,6 +67,8 @@ export default function PhotoSafetyQueue({ accountId, canDecide, bandClassName }
   }, [accountId, canDecide])
 
   useEffect(() => { void load() }, [load])
+  // 店を切り替えたら、開いていた一覧・右パネル・選んだ写真を消す（A→B→A と戻っても自動では開き直さない）。
+  useEffect(() => { setListOpen(null); setSelected(null) }, [accountId])
 
   // 一覧・選んだ写真は店に結びつける。店を切り替えた直後の最初の描画から、前の店の分は出さない。
   const current = state.kind !== 'idle' && state.accountId === accountId ? state : null
