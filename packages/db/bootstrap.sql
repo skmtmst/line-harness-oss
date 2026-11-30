@@ -11119,6 +11119,8 @@ CREATE INDEX idx_media_account_created
 CREATE INDEX idx_media_file_scans_account_status
   ON media_file_scans(line_account_id, status, updated_at DESC);
 
+CREATE INDEX idx_media_file_scans_account_subject ON media_file_scans(line_account_id, subject_kind, subject_id);
+
 CREATE INDEX idx_media_file_scans_media
   ON media_file_scans(media_id, status) WHERE media_id IS NOT NULL;
 
