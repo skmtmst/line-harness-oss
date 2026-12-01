@@ -146,7 +146,7 @@ const RULE_TYPE_LABEL: Record<string, string> = Object.assign(Object.create(null
 
 /* 編集画面で扱えない子処理は読み取り専用で残す。消さない。 */
 function readonlyStepSummary(step: CommonActionStep): string {
-  const label = knownValue(ACTION_LABELS, step.type, step.type)
+  const label = knownValue(ACTION_LABELS, step.type, 'この手順の種類は表示できません')
   if (step.type === 'wait') {
     return automationWaitLabel(step.params)
   }
