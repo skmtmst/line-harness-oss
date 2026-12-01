@@ -63,6 +63,19 @@ describe('InboxEmptyGuide', () => {
     expect(screen.getByText('未対応 1 件・期限超過 0 件')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'いちばん古い会話を開く' })).toBeNull()
   })
+
+  test('期限なしの一覧で未読込の続きがある時は読み込み済み一覧から古い未返信を開く範囲を説明する', () => {
+    render(<InboxEmptyGuide {...base} slaEnabled={false} unread={3} overdue={1} hasMore />)
+    expect(screen.getByText(/未対応 3 件・1時間以上待ち 1 件/)).not.toBeNull()
+    expect(screen.getByText(/読み込み済みの会話の中でいちばん古い未返信を開きます/)).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'いちばん古い会話を開く' })).not.toBeNull()
+  })
+
+  test('期限なしの一覧で未読込の続きがあり読み込み済みに未返信が無い時は追加読み込みを案内する', () => {
+    render(<InboxEmptyGuide {...base} slaEnabled={false} chats={[]} unread={3} overdue={0} hasMore />)
+    expect(screen.getByText(/読み込み済みの会話に未返信がありません/)).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'いちばん古い会話を開く' })).toBeNull()
+  })
 })
 
 describe('InboxChannelSetupGuide', () => {
