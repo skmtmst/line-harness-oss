@@ -192,7 +192,7 @@ export async function sendFirstMessageTest(db: D1Database, scope: Scope, depende
   const client = dependencies.createClient?.(account.channel_access_token) ?? new LineClient(account.channel_access_token, {
     transport: (url, init) => tracedFetch(url, { ...init, signal: AbortSignal.timeout(12_000) }),
   });
-  const setupName = current.account.style === 'standard' || current.account.style === 'ec' ? 'はじめの設定' : '開店準備';
+  const setupName = current.account.style === 'standard' ? 'はじめの設定' : '開店準備';
   const message = buttonsTemplate({
     altText: `${setupName}のテストメッセージです`,
     text: `${setupName}のテストメッセージです。届いたら下のボタンを押してください。`,
