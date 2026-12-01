@@ -1,6 +1,6 @@
 import { logger } from '@line-crm/shared/server';
 import type { Context } from 'hono';
-import { auditDeviceFamily, maskAuditIp, recordAuditEvent } from '@line-crm/db';
+import { auditDeviceFamily, auditEventStatement, maskAuditIp, recordAuditEvent } from '@line-crm/db';
 import type { Env } from '../worker-env.js';
 
 /**
@@ -221,6 +221,52 @@ function commonAuditWriter(): typeof recordAuditEvent | null {
     // 一部のroute単体テストはDB packageを必要な関数だけに絞ってmockする。
     return null;
   }
+}
+
+function commonAuditStatementBuilder(): typeof auditEventStatement | null {
+  try {
+    return typeof auditEventStatement === 'function' ? auditEventStatement : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 業務更新と同じ db.batch へ原子的に組み込むための監査イベント INSERT 文を組み立てる。
+ * 成功後に markAuditRecorded(c) を呼ぶことで、ミドルウェア側の重複記録を防ぐ。
+ */
+export function buildAuditLogStatement(
+  c: Context<Env>,
+  action: AuditAction,
+  target?: { id?: string | null; kind?: string },
+  opts?: { result?: 'success' | 'denied' | 'failed'; lineAccountId?: string | null },
+): D1PreparedStatement | null {
+  const db = c.env?.DB;
+  const builder = commonAuditStatementBuilder();
+  if (!db || typeof db.prepare !== 'function' || !builder) return null;
+  const staff = c.get('staff');
+  const actorRole = staff?.role ?? 'unknown';
+  const lineAccountId = opts?.lineAccountId
+    ?? c.req.query('lineAccountId') ?? c.req.query('account_id') ?? null;
+  return builder(db, {
+    tenantId: staff?.tenantId,
+    lineAccountId,
+    category: 'business',
+    actorPrincipalId: staff?.id,
+    actorRole,
+    action,
+    targetKind: target?.kind ?? null,
+    targetId: target?.id ?? null,
+    result: opts?.result ?? 'success',
+    requestTraceId: c.req.header('cf-ray') ?? c.req.header('x-request-id') ?? null,
+    ipPrefix: maskAuditIp(c.req.header('cf-connecting-ip')),
+    deviceFamily: auditDeviceFamily(c.req.header('user-agent')),
+  });
+}
+
+export function markAuditRecorded(c: Context<Env>): void {
+  c.set('auditRecorded', true);
+  logger.log('audit.recorded');
 }
 
 /**

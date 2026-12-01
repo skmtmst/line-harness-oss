@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../worker-env.js';
-import { auditLog } from './audit-log.js';
+import { auditLog, buildAuditLogStatement, markAuditRecorded } from './audit-log.js';
 
 /**
  * お金が動く操作の記録。
@@ -87,6 +87,49 @@ describe('auditLog', () => {
     expect(row[11]).toBe('denied');
     // URLや秘密値は残さない。残るのは誰が・何に・何をしたかだけ。
     expect(JSON.stringify(row)).not.toContain('http');
+    spy.mockRestore();
+  });
+
+  it('buildAuditLogStatement はバッチ用の監査INSERT文を組み立て、markAuditRecorded で重複記録を防ぐ', async () => {
+    const bound: unknown[][] = [];
+    const fakeDb = {
+      prepare: () => ({
+        bind: (...args: unknown[]) => ({
+          run: async () => {
+            bound.push(args);
+            return { success: true, meta: { changes: 1 } };
+          },
+        }),
+      }),
+    };
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const app = new Hono<Env>();
+    let recordedFlag = false;
+    app.delete('/x', async (c) => {
+      c.set('staff', { id: 'staff-2', name: '秘密の担当者名', role: 'owner', readOnly: false });
+      const stmt = buildAuditLogStatement(
+        c,
+        'nen.column.delete',
+        { kind: 'nen_column', id: 'col-1' },
+        { lineAccountId: 'account-1' },
+      );
+      expect(stmt).not.toBeNull();
+      await stmt!.run();
+      markAuditRecorded(c);
+      recordedFlag = Boolean(c.get('auditRecorded'));
+      return c.json({ ok: true });
+    });
+    await app.request('/x', { method: 'DELETE' }, { DB: fakeDb } as unknown as Env['Bindings']);
+    expect(recordedFlag).toBe(true);
+    expect(bound).toHaveLength(1);
+    const row = bound[0] as unknown[];
+    expect(row[4]).toBe('account-1');
+    expect(row[6]).toBe('staff-2');
+    expect(row[8]).toBe('nen.column.delete');
+    expect(row[9]).toBe('nen_column');
+    expect(row[10]).toBe('col-1');
+    expect(row[11]).toBe('success');
+    expect(JSON.stringify([row, spy.mock.calls])).not.toContain('秘密の担当者名');
     spy.mockRestore();
   });
 });
