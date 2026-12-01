@@ -79,7 +79,7 @@ export default function RegistrationNoticeLine() {
       {failed ? <Notice tone="danger" role="alert" message="案内を読み込めませんでした。"
         action={<Button type="button" onClick={() => setAttempt(value => value + 1)}>もう一度読み込む</Button>} />
         : !info ? <p role="status">案内を読み込んでいます…</p>
-          : !info.available ? <p>通知専用LINEは現在準備中です。</p>
+          : !info.available ? <p>通知専用LINEはまだ運営側で設定されていません。設定できしだい、この画面からご案内します。</p>
             : <div className={styles.qrBlock}>
               {qr ? <div className={styles.qrFrame}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- その場で生成したQR画像。 */}

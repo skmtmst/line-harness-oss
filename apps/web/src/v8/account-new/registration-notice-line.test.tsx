@@ -34,4 +34,13 @@ describe('登録完了後の通知専用LINE', () => {
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
     expect(screen.queryByText('123456')).toBeNull()
   })
+
+  it('運営側で未設定なら、友だち追加やコードの案内を出さない', async () => {
+    requests.issue.mockResolvedValue({ success: true, data: { available: false } })
+    render(<RegistrationNoticeLine />)
+    fireEvent.click(screen.getByRole('button', { name: '連携する' }))
+    await screen.findByText(/通知専用LINEはまだ運営側で設定されていません/)
+    expect(screen.queryByRole('img', { name: '通知専用LINEの友だち追加QRコード' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'もう一度読み込む' })).toBeNull()
+  })
 })
