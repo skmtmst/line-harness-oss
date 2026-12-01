@@ -67,3 +67,17 @@ it('丸卓の座席図も椅子を円周に沿って配置する',()=>{
  expect(chairs).toHaveLength(4)
  expect([...chairs].map(chair=>chair.getAttribute('transform'))).toEqual(expect.arrayContaining([expect.stringContaining('rotate(0 '),expect.stringContaining('rotate(90 '),expect.stringContaining('rotate(180 '),expect.stringContaining('rotate(270 ')]))
 })
+it('初期表示は卓と設備の全体を含み、保存した配置を変えない',async()=>{
+ const wide={...floor,width:660,height:420,fixtures:[{id:'toilet',kind:'toilet' as const,x:16,y:16,width:80,height:60},{id:'kitchen',kind:'kitchen' as const,x:470,y:16,width:170,height:90}],tables:[{...floor.tables[0],x:130,y:110},{...floor.tables[0],id:'t2',x:500,y:190}]}
+ const original=JSON.stringify(wide)
+ api.floors.mockResolvedValue({data:[wide]})
+ render(<RestaurantFloorEditor {...props} resources={[...props.resources,{id:'t2',label:'T2',active:true,capacity:2}]}/> )
+ const map=await screen.findByRole('group',{name:'1階の座席表'})
+ const [x,y,width,height]=(map.getAttribute('viewBox')??'').split(' ').map(Number)
+ for(const item of [...wide.fixtures,...wide.tables]){
+  expect(x).toBeLessThanOrEqual(item.x);expect(y).toBeLessThanOrEqual(item.y)
+  expect(x+width).toBeGreaterThanOrEqual(item.x+item.width);expect(y+height).toBeGreaterThanOrEqual(item.y+item.height)
+ }
+ expect(JSON.stringify(wide)).toBe(original)
+ expect(api.saveFloor).not.toHaveBeenCalled()
+})

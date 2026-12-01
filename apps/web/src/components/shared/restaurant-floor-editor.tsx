@@ -32,9 +32,9 @@ function panFloorViewport(base:Viewport,zoom:number,floor:RestaurantFloor,dx:num
  const moved=clampViewport({...visible,x:visible.x-dx,y:visible.y-dy},floor)
  return {...base,x:moved.x-(base.size-moved.size)/2,y:moved.y-(base.size-moved.size)/2}
 }
-/** 卓を読める大きさで見せ、離れた卓も最初の表示に含める。保存座標は変更しない。 */
+/** 卓と設備を最初の表示に含める。保存座標は変更しない。 */
 export function initialFloorViewport(floor:RestaurantFloor):Viewport {
- const points=floor.tables.filter(t=>t.visibleOnMap!==false).flatMap(floorBoxCorners)
+ const points=[...floor.tables.filter(t=>t.visibleOnMap!==false),...floor.fixtures].flatMap(floorBoxCorners)
  if(!points.length)return clampViewport({x:0,y:0,size:Math.min(600,Math.max(floor.width,floor.height))},floor)
  const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
