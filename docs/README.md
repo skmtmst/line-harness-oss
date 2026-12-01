@@ -1523,4 +1523,4 @@
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
-- [撮影・確認用の見本の店名を修正](release-log/unreleased/later-fixtures-folder.md) — 反映履歴、確認 2026-12-02。
+- [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
