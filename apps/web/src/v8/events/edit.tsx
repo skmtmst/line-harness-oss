@@ -218,7 +218,7 @@ export function LifecycleSection({
   useEffect(() => {
     onInvalidEndTimeChange?.(hasInvalidEndTime)
   }, [hasInvalidEndTime, onInvalidEndTimeChange])
-  const statusBadge = waitingForSlots || !lifecycle
+  const lifecycleDisplay = waitingForSlots || !lifecycle
     ? null
     : lifecycle === 'published'
       ? slotState === 'ended'
@@ -234,7 +234,7 @@ export function LifecycleSection({
   const pendingDestructive = isIrreversibleLifecycle(pending?.to)
   return <SaveErrorScope errors={saveErrors}><span className={styles.lifecycle}>
     {waitingForSlots ? slotsFailed ? <Notice tone="warn" action={<Button onClick={() => setSlotsSeq(value => value + 1)}>予約枠を読み直す</Button>}>予約枠を読み込めないため、公開状態を確認できません。</Notice> : <span role="status">予約枠を確認しています…</span> : null}
-    {statusBadge ? <StatusBadge tone={statusBadge.tone}>{statusBadge.label}</StatusBadge> : null}
+    {lifecycleDisplay ? <StatusBadge tone={lifecycleDisplay.tone}>{lifecycleDisplay.label}</StatusBadge> : null}
     {actions[0] ? <Button variant={isIrreversibleLifecycle(actions[0].to) ? 'danger-outline' : 'secondary'} disabled={busy} onClick={() => choose(actions[0])}>{actions[0].label}</Button> : null}
     {actions.length > 1 ? <RowMenu label="公開状態の操作" items={actions.slice(1).map(option => ({ id: option.to, label: option.label, tone: isIrreversibleLifecycle(option.to) ? 'danger' as const : undefined, disabled: busy, onSelect: () => choose(option) }))} /> : null}
     {!onInvalidEndTimeChange && hasInvalidEndTime ? <Notice tone="warn" role="status">{INVALID_END_TIME_NOTICE}</Notice> : null}
