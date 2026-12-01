@@ -114,13 +114,18 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   const entryReady = useSyncExternalStore(subscribeLineAccountEntry, () => isLineAccountEntryReady(targetAccountId), () => false)
   const setupScopeKey = setupEligible && targetAccountId && staffId ? JSON.stringify([targetAccountId, staffId]) : null
   const verifiedSetupScope = useRef<string | null>(null)
+  const verifiedGuideScope = useRef<string | null>(null)
+  const [resumedScope, setResumedScope] = useState<string | null>(null)
   if (!setupScopeKey || verifiedSetupScope.current !== setupScopeKey) {
     verifiedSetupScope.current = null
   }
+  if (!setupScopeKey || verifiedGuideScope.current !== setupScopeKey) {
+    verifiedGuideScope.current = null
+  }
+  useEffect(() => { setResumedScope(null) }, [setupScopeKey])
   const accountsScope = setupEligible && pathname === '/accounts' && accountId && staffId && canManageRole(role)
     ? JSON.stringify([accountId, staffId]) : null
   const accountsGuideReady = useAccountsGuideEntry(targetAccountId, accountsScope, checkingAccount)
-  const canOpenGuide = setupEligible && (accountsGuideReady || (entryReady && !isAccountIndependentRoute(pathname)))
   const alreadyVerifiedSetup = Boolean(setupScopeKey && verifiedSetupScope.current === setupScopeKey)
   const independentScope = setupEligible && rememberedReady && !alreadyVerifiedSetup && pathname !== '/accounts' && isAccountIndependentRoute(pathname) && accountId && staffId
     ? JSON.stringify([accountId, staffId]) : null
@@ -128,8 +133,14 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   if (setupScopeKey && (entryReady || accountsGuideReady || independentReady)) {
     verifiedSetupScope.current = setupScopeKey
   }
+  if (setupScopeKey && (entryReady || accountsGuideReady)) {
+    verifiedGuideScope.current = setupScopeKey
+  }
   const verifiedSetup = Boolean(setupScopeKey && verifiedSetupScope.current === setupScopeKey)
+  const resumedVerifiedGuide = Boolean(setupScopeKey && verifiedSetup && resumedScope === setupScopeKey)
+  const verifiedGuide = Boolean(setupScopeKey && (verifiedGuideScope.current === setupScopeKey || resumedVerifiedGuide))
   const canLoadSetup = setupEligible && (entryReady || accountsGuideReady || independentReady || verifiedSetup)
+  const canOpenGuide = setupEligible && (accountsGuideReady || verifiedGuide || (entryReady && !isAccountIndependentRoute(pathname)))
   const search = useSearchParams()
   const query = search.toString()
   const qrOpen = search.has('qr')
@@ -169,11 +180,16 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
   const setupActions = useRef(first)
   setupActions.current = first
   const refresh = useMemo(() => refreshState ? { state: refreshState, retry: () => { setupActions.current.markStale(); setupActions.current.refresh() } } : null, [refreshState])
+  const resumeGuide = useCallback(() => {
+    if (setupScopeKey) setResumedScope(setupScopeKey)
+    setupActions.current.guide.resume()
+  }, [setupScopeKey])
+  const sharedGuide = useMemo(() => ({ ...guide, resume: resumeGuide }), [guide, resumeGuide])
   /* 読まない人には進み具合を貸さない（画面側が自分で持つ形に戻る）。 */
   const shared = useMemo<SharedGuide>(() => ({
-    guide, summary, dismissed, refresh,
+    guide: sharedGuide, summary, dismissed, refresh,
     ...(setupEligible ? { setup: { accountId, run: first.runState, progress: first.styleProgress, setWatch } } : {}),
-  }), [guide, summary, dismissed, refresh, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
+  }), [sharedGuide, summary, dismissed, refresh, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
 
   const index = summary?.steps.findIndex(step => step.key === guide.stepKey) ?? -1
   const step = index >= 0 ? summary?.steps[index] ?? null : null
