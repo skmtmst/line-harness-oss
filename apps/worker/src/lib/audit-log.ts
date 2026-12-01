@@ -300,6 +300,11 @@ export function canonicalDenyAuditFor(
   return null;
 }
 
+/**
+ * 監査台帳へ記録をできる限り残す（waitUntil で非同期書き込み）。
+ * 書き込み自体が失敗した場合は例外を投げず、個人情報や本文を含まない固定コードのログ
+ * （`audit_log.write_failed` と依頼 ID）を残す。
+ */
 export function auditLog(
   c: Context<Env>,
   action: AuditAction,
