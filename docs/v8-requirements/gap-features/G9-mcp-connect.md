@@ -122,6 +122,299 @@
 
 送信開始前に接続・店舗・権限・版・宛先・同意と送信枠をサーバで再確認する。承認・取消・期限切れの同時操作は片方だけ確定し、処理途中で停止しても通知・送信予定を取りこぼさない。詳細の移行・復旧案は実装前に設計レビューを通す。
 
+#### 2-3-B. 移行前の読み取り調査と隔離通知の照合・復元手順（2026-12-01 理人さん指示・実装・移行前ゲート）
+
+2026-12-01 に理人さんから、承認者が 0 人のときの方針 (a) と、出どころを確かめられない既存通知を隔離する安全方針の両方が了承された。実装・移行へ進む前に、**検証環境の D1（`nen-line-stg`）への読み取りだけの調査**で「隔離される件数」「影響する利用者数」「照らし合わせて戻す手順」を確定する（**本番 D1 には流さない**）。
+
+1. **件数と影響する利用者を数える読み取り専用 SQL（個人情報なし・件数のみ）**：
+   - 対象テーブル：`notifications`・`broadcasts`・`broadcast_execution_contexts`・`mcp_call_logs`・`staff_notification_reads`・`staff_members`・`line_accounts`・`staff_account_scopes`・`tenants`。
+   - 氏名・メールアドレス・LINE ユーザー ID・通知本文・`metadata` 原文などの個人情報は一切 `SELECT` せず、区分・店舗 ID・役割・件数のみを集計する。なお、環境変数ログインの `env-owner` は `staff_members` に DB 行を持たないため SQL 2 の人数には含めない（別途運用者枠として確認）。
+
+   - **SQL 1：区分ごとの件数（MCP・通常の配信・隔離の内訳と関連既読件数）**：
+     ```sql
+     WITH approval_rows AS (
+       SELECT
+         n.id,
+         n.line_account_id,
+         n.channel,
+         CASE
+           WHEN n.metadata IS NOT NULL
+             AND json_valid(n.metadata) = 1
+             AND json_type(n.metadata) = 'object'
+             AND json_type(n.metadata, '$.broadcastId') = 'text'
+             AND trim(json_extract(n.metadata, '$.broadcastId')) <> ''
+           THEN trim(json_extract(n.metadata, '$.broadcastId'))
+           ELSE NULL
+         END AS broadcast_id
+       FROM notifications n
+       WHERE n.event_type LIKE 'broadcast.approval.%'
+          OR (n.category = 'update' AND lower(n.event_type) LIKE '%approval%')
+     ),
+     evaluated AS (
+       SELECT
+         a.id,
+         a.line_account_id,
+         a.channel,
+         a.broadcast_id,
+         CASE WHEN a.broadcast_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM broadcasts b WHERE b.id = a.broadcast_id)
+           THEN 1 ELSE 0 END AS has_broadcast,
+         (SELECT bec.created_via FROM broadcast_execution_contexts bec
+           WHERE bec.broadcast_id = a.broadcast_id) AS ctx_created_via,
+         CASE WHEN a.broadcast_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1 FROM mcp_call_logs l
+             WHERE l.target_type = 'broadcast'
+               AND l.target_id = a.broadcast_id
+               AND l.result = 'ok'
+           ) THEN 1 ELSE 0 END AS has_mcp_log
+       FROM approval_rows a
+     ),
+     classified AS (
+       SELECT
+         e.id,
+         e.line_account_id,
+         e.channel,
+         CASE
+           WHEN e.line_account_id IS NULL THEN 'quarantined_unknown_approval'
+           WHEN e.broadcast_id IS NULL THEN 'quarantined_unknown_approval'
+           WHEN e.has_broadcast = 0 THEN 'quarantined_unknown_approval'
+           WHEN e.ctx_created_via = 'manual' AND e.has_mcp_log = 1 THEN 'quarantined_unknown_approval'
+           WHEN e.ctx_created_via = 'mcp' OR e.has_mcp_log = 1 THEN 'mcp_broadcast_approvers'
+           WHEN e.ctx_created_via = 'manual' AND e.has_mcp_log = 0 THEN 'broadcast_approvers'
+           ELSE 'quarantined_unknown_approval'
+         END AS target_scope,
+         CASE
+           WHEN e.line_account_id IS NULL THEN 'missing_line_account_id'
+           WHEN e.broadcast_id IS NULL THEN 'missing_or_invalid_broadcast_id'
+           WHEN e.has_broadcast = 0 THEN 'broadcast_not_found'
+           WHEN e.ctx_created_via = 'manual' AND e.has_mcp_log = 1 THEN 'conflicting_manual_and_mcp_log'
+           WHEN e.ctx_created_via = 'mcp' THEN 'context_mcp'
+           WHEN e.has_mcp_log = 1 THEN 'mcp_call_log_only'
+           WHEN e.ctx_created_via = 'manual' THEN 'context_manual'
+           WHEN e.ctx_created_via IS NULL THEN 'missing_execution_context'
+           ELSE 'unexpected_created_via'
+         END AS classification_reason
+       FROM evaluated e
+     ),
+     read_counts AS (
+       SELECT notification_id, COUNT(*) AS read_rows
+       FROM staff_notification_reads
+       GROUP BY notification_id
+     )
+     SELECT
+       c.target_scope,
+       c.classification_reason,
+       COUNT(*) AS notification_count,
+       SUM(CASE WHEN c.channel IN ('dashboard', 'center') THEN 1 ELSE 0 END) AS center_visible_count,
+       COUNT(DISTINCT c.line_account_id) AS affected_account_count,
+       COALESCE(SUM(rc.read_rows), 0) AS read_record_count
+     FROM classified c
+     LEFT JOIN read_counts rc ON rc.notification_id = c.id
+     GROUP BY c.target_scope, c.classification_reason
+     ORDER BY c.target_scope, c.classification_reason;
+     ```
+
+   - **SQL 2：隔離される行を今見られる担当者の数（店ごと・役割ごと・`access_level`・`broadcast.approve` の有無別）**：
+     ```sql
+     WITH approval_rows AS (
+       SELECT
+         n.id,
+         n.line_account_id,
+         n.channel,
+         CASE
+           WHEN n.metadata IS NOT NULL
+             AND json_valid(n.metadata) = 1
+             AND json_type(n.metadata) = 'object'
+             AND json_type(n.metadata, '$.broadcastId') = 'text'
+             AND trim(json_extract(n.metadata, '$.broadcastId')) <> ''
+           THEN trim(json_extract(n.metadata, '$.broadcastId'))
+           ELSE NULL
+         END AS broadcast_id
+       FROM notifications n
+       WHERE n.event_type LIKE 'broadcast.approval.%'
+          OR (n.category = 'update' AND lower(n.event_type) LIKE '%approval%')
+     ),
+     evaluated AS (
+       SELECT
+         a.id,
+         a.line_account_id,
+         a.channel,
+         a.broadcast_id,
+         CASE WHEN a.broadcast_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM broadcasts b WHERE b.id = a.broadcast_id)
+           THEN 1 ELSE 0 END AS has_broadcast,
+         (SELECT bec.created_via FROM broadcast_execution_contexts bec
+           WHERE bec.broadcast_id = a.broadcast_id) AS ctx_created_via,
+         CASE WHEN a.broadcast_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1 FROM mcp_call_logs l
+             WHERE l.target_type = 'broadcast'
+               AND l.target_id = a.broadcast_id
+               AND l.result = 'ok'
+           ) THEN 1 ELSE 0 END AS has_mcp_log
+       FROM approval_rows a
+     ),
+     classified AS (
+       SELECT
+         e.id,
+         e.line_account_id,
+         e.channel,
+         CASE
+           WHEN e.line_account_id IS NULL THEN 'quarantined_unknown_approval'
+           WHEN e.broadcast_id IS NULL THEN 'quarantined_unknown_approval'
+           WHEN e.has_broadcast = 0 THEN 'quarantined_unknown_approval'
+           WHEN e.ctx_created_via = 'manual' AND e.has_mcp_log = 1 THEN 'quarantined_unknown_approval'
+           WHEN e.ctx_created_via = 'mcp' OR e.has_mcp_log = 1 THEN 'mcp_broadcast_approvers'
+           WHEN e.ctx_created_via = 'manual' AND e.has_mcp_log = 0 THEN 'broadcast_approvers'
+           ELSE 'quarantined_unknown_approval'
+         END AS target_scope
+       FROM evaluated e
+     ),
+     quarantined AS (
+       SELECT id, line_account_id, channel
+       FROM classified
+       WHERE target_scope = 'quarantined_unknown_approval'
+         AND line_account_id IS NOT NULL
+     ),
+     quarantined_accounts AS (
+       SELECT
+         q.line_account_id,
+         COUNT(*) AS quarantined_notification_count,
+         SUM(CASE WHEN q.channel IN ('dashboard', 'center') THEN 1 ELSE 0 END) AS quarantined_center_visible_count
+       FROM quarantined q
+       GROUP BY q.line_account_id
+     ),
+     quarantined_reads_by_staff AS (
+       SELECT DISTINCT q.line_account_id, r.staff_id
+       FROM quarantined q
+       JOIN staff_notification_reads r ON r.notification_id = q.id
+     ),
+     visible_staff AS (
+       SELECT
+         qa.line_account_id,
+         qa.quarantined_notification_count,
+         qa.quarantined_center_visible_count,
+         sm.id AS staff_id,
+         sm.role,
+         sm.access_level,
+         CASE
+           WHEN sm.permission_keys IS NOT NULL
+             AND json_valid(sm.permission_keys) = 1
+             AND json_type(sm.permission_keys) = 'array'
+             AND EXISTS (SELECT 1 FROM json_each(sm.permission_keys) j WHERE j.value = 'broadcast.approve')
+           THEN 1 ELSE 0
+         END AS has_broadcast_approve
+       FROM quarantined_accounts qa
+       LEFT JOIN line_accounts la ON la.id = qa.line_account_id
+       LEFT JOIN staff_members sm
+         ON la.id IS NOT NULL
+        AND sm.is_active = 1
+        AND sm.invite_status = 'active'
+        AND COALESCE(sm.tenant_id, '00000000-0000-4000-8000-000000000001')
+            = COALESCE(la.tenant_id, '00000000-0000-4000-8000-000000000001')
+        AND (
+          COALESCE(sm.tenant_id, '00000000-0000-4000-8000-000000000001') = '00000000-0000-4000-8000-000000000001'
+          OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = sm.tenant_id AND t.status = 'active')
+        )
+        AND (
+          COALESCE(sm.account_scope, 'all') = 'all'
+          OR EXISTS (
+            SELECT 1 FROM staff_account_scopes sas
+            WHERE sas.staff_id = sm.id AND sas.line_account_id = la.id
+          )
+        )
+     )
+     SELECT
+       vs.line_account_id,
+       vs.quarantined_notification_count,
+       vs.quarantined_center_visible_count,
+       COALESCE(vs.role, '(none)') AS role,
+       COALESCE(vs.access_level, '(none)') AS access_level,
+       COALESCE(vs.has_broadcast_approve, 0) AS has_broadcast_approve,
+       COUNT(DISTINCT vs.staff_id) AS visible_staff_count,
+       COUNT(DISTINCT qrs.staff_id) AS staff_with_read_count
+     FROM visible_staff vs
+     LEFT JOIN quarantined_reads_by_staff qrs
+       ON qrs.line_account_id = vs.line_account_id
+      AND qrs.staff_id = vs.staff_id
+     GROUP BY
+       vs.line_account_id,
+       vs.quarantined_notification_count,
+       vs.quarantined_center_visible_count,
+       COALESCE(vs.role, '(none)'),
+       COALESCE(vs.access_level, '(none)'),
+       COALESCE(vs.has_broadcast_approve, 0)
+     ORDER BY vs.line_account_id, role, access_level, has_broadcast_approve DESC;
+     ```
+
+   - **SQL の根拠ファイル**：`packages/db/schema.sql`（`notifications`・`staff_notification_reads`・`staff_members`・`broadcasts`・`line_accounts`）、`packages/db/migrations/195_staff_account_scope.sql`（`account_scope`・`staff_account_scopes`）、`packages/db/migrations/715_ai_mcp_management.sql`（`mcp_call_logs`）、`packages/db/migrations/725_broadcast_execution_contexts.sql`（`broadcast_execution_contexts`）、`packages/shared/src/tenant.ts`（`DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001'`）、`packages/db/src/staff.ts`（`STAFF_WITH_TENANT_STATUS`）、`apps/worker/src/services/account-access.ts`（`resolveVisibleLineAccountScope`）、`apps/worker/src/features/broadcasts/broadcast-approval.ts`（`notifyBroadcastApproval`・`canApproveBroadcast`）。
+
+2. **検証 D1（`nen-line-stg`）へ読み取りだけで流す手順（既存確認結果と新設 workflow 案）**：
+   - **既存 workflow の確認結果**：現在の `origin/codex/development` の `.github/workflows/` にある D1 関連 workflow（`.github/workflows/migrate-d1.yml`・`.github/workflows/deploy-cloudflare-staging.yml`・`.github/workflows/migrate-d1-production.yml`・`.github/workflows/migrate-line-credentials.yml`）は、いずれも用途固定であり、**任意の読み取り専用 `SELECT` を検証 D1 へ流せる既存の口は無い**。
+   - **参考にする既存の読み取り専用の型**：別枝 `origin/codex/kenta-photo-safety-ui-1130` の `.github/workflows/photo-safety-staging-readonly.yml` および `scripts/photo-safety/staging-inventory.mjs` は、`workflow_dispatch` のみ・`permissions: contents: read`・`github.ref == 'refs/heads/codex/development'`・`environment: staging`・**書き込み権限のない D1 読み取り専用トークン**を用い、任意入力を受けず固定の `SELECT` 文だけを検証 D1 の REST API（`POST https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/00bd7aca-950b-4d67-b865-fd7427b9c43f/query`、`apps/worker/wrangler.staging.toml` の `nen-line-stg`）へ投げる安全な型になっている。
+   - **新設 workflow 案（作成は別工程・この文書 PR では作らない）**：
+     - ファイル案：`.github/workflows/approval-notifications-staging-readonly.yml`、固定 SELECT スクリプト `scripts/verification/approval-notifications-staging-readonly.mjs`、単体テスト `scripts/verification/approval-notifications-staging-readonly.test.mjs`。
+     - 安全条件：
+       - `on: workflow_dispatch`（任意 SQL の入力欄は設けない）、`permissions: { contents: read }`。
+       - `if: github.repository == 'skmtmst/musubo' && github.ref == 'refs/heads/codex/development'` かつ `environment: staging` に固定（**本番環境には絶対に流さない**）。
+       - 対象 DB は検証 D1 `nen-line-stg`（`00bd7aca-950b-4d67-b865-fd7427b9c43f`）に固定し、認証情報は **D1 読み取り専用トークン**（`D1:Read` 限定シークレット。デプロイ用の書き込みトークンは渡さない）を使う。
+       - 実行前に `node --test` で「固定 SQL が `WITH` / `SELECT` のみであること（`INSERT`/`UPDATE`/`DELETE`/`ALTER`/`DROP` 禁止）」「氏名・メール・本文等の PII 列を含まないこと」を検証してから実行し、件数集計の JSON / Markdown 表だけを `GITHUB_STEP_SUMMARY` と短期間（7日）の artifact へ出力する。
+     - **別工程で workflow 導入後の実行手順（司令塔が実行）**：
+       1. `codex/development` へ上記 workflow PR を統合したあと、`gh workflow run approval-notifications-staging-readonly.yml --ref codex/development` を実行する。
+       2. 完了した run のサマリー／artifact から件数だけを確認し、下の「事前調査結果の記入欄」へ転記して理人さんへ報告する。
+
+3. **事前調査結果の記入欄（調べたあとに書き込む）**：
+   - 対象環境：`nen-line-stg`（検証 D1 のみ・本番は対象外）
+   - 調査日時（JST）：`（調査後に記入）`
+   - 実行 run URL：`（調査後に記入）`
+
+   **表 1：区分ごとの通知件数（SQL 1 の結果・調べたあとに書き込む）**
+
+   | 振り分け区分（`target_scope`） | 理由（`classification_reason`） | 通知件数 | うち通知センター表示件数 | 対象店舗数 | 関連既読件数 |
+   |---|---|---:|---:|---:|---:|
+   | `mcp_broadcast_approvers` | `context_mcp` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `mcp_broadcast_approvers` | `mcp_call_log_only` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `broadcast_approvers` | `context_manual` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `quarantined_unknown_approval` | `missing_execution_context` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `quarantined_unknown_approval` | `missing_or_invalid_broadcast_id` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `quarantined_unknown_approval` | `broadcast_not_found` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `quarantined_unknown_approval` | `conflicting_manual_and_mcp_log` | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `quarantined_unknown_approval` | `missing_line_account_id` / その他 | （未記入） | （未記入） | （未記入） | （未記入） |
+   | **合計** | — | （未記入） | （未記入） | （未記入） | （未記入） |
+
+   **表 2：隔離される行を今見られる担当者数（SQL 2 の結果・調べたあとに書き込む）**
+
+   | 店舗 ID（`line_account_id`） | 隔離通知件数 | うち通知センター表示件数 | 役割（`role`） | 操作権限（`access_level`） | `broadcast.approve` 有無 | 現在見られる人数 | うち隔離通知の既読あり人数 |
+   |---|---:|---:|---|---|---|---:|---:|
+   | （調査後に店・役割・権限別に行を追記） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） |
+
+4. **隔離された通知を人が照らし合わせて戻す手順**：
+   - **ステップ 1：隔離行の根拠照合（読み取り）**：隔離された通知（`audience_scope = 'quarantined_unknown_approval'`）ごとに、`metadata` の `broadcastId`（欠落時は `line_account_id`・`event_type`・`created_at`）を手掛かりに、次の 4 表を人が突き合わせる。
+     1. **配信本体（`broadcasts`）**：`id`（MCP 下書きは `mcp-` 接頭辞）、`line_account_id`、`status`、`approval_status`、`approval_requested_by_staff_id`、`approval_requested_at`、`approval_approver_staff_id`、`draft_payload_json`（MCP 下書きは `{"createdVia":"mcp","mcpConnectionId":...}` を保持）。
+     2. **承認履歴（`broadcast_approval_events`）**：`broadcast_id`、`actor_staff_id`、`action`（`requested` / `approved` / `rejected` / `cancelled` / `expired` / `reminded`）、`created_at` が通知の `event_type`・作成時刻と整合するか。
+     3. **MCP 呼び出し記録（`mcp_call_logs`）**：`target_type = 'broadcast'`・`target_id = broadcast_id` の履歴（`create_broadcast_draft` / `update_broadcast_draft` / `request_broadcast_send`、`result`、`at`）。
+     4. **実行記録（`broadcast_execution_contexts`）**：行の有無、`created_via`、`mcp_connection_id`（矛盾がある場合はどちらの記録が正かを確認）。
+   - **ステップ 2：戻し先の判定基準（3 択）**：
+     - **`mcp_broadcast_approvers` へ戻す**：`mcp_call_logs` に作成・依頼記録がある、または `broadcasts.id LIKE 'mcp-%'`／`draft_payload_json` の `createdVia = 'mcp'` 等で MCP 由来と確認できた行。
+     - **`broadcast_approvers` へ戻す**：`broadcasts` と `broadcast_approval_events` に通常配信としての承認履歴が確認でき、かつ `mcp_call_logs`・`broadcasts.id`・`draft_payload_json`・`broadcast_execution_contexts` のいずれにも MCP 由来の痕跡が無いと人が確認できた行。
+     - **隔離のまま維持（戻さない）**：元配信が削除済み・`metadata` 破損で配信を特定できない・MCP と通常配信の証拠が矛盾して解消できない行。**いずれの場合も共有区分（`account_all`）へは絶対に戻さない。**
+   - **ステップ 3：更新前の控え取得と条件付き更新**：
+     - 戻し作業の前に、対象通知 ID 群の現在値（`id`・`line_account_id`・`audience_scope`）と、対応する `staff_notification_reads` の全行（`notification_id`・`staff_id`・`read_at`・総件数）を照合用に控え、D1 Time Travel のブックマークを取得する。
+     - 判定済みの通知ごとに、対象 ID・店舗 ID・現在の隔離区分を条件に付けた **条件付き `UPDATE`** で戻す（`notifications` の行を削除しないため `staff_notification_reads` の `ON DELETE CASCADE` は発火しない）：
+       ```sql
+       UPDATE notifications
+       SET audience_scope = :target_scope  -- 'mcp_broadcast_approvers' または 'broadcast_approvers'
+       WHERE id = :notification_id
+         AND line_account_id = :expected_line_account_id
+         AND audience_scope = 'quarantined_unknown_approval';
+       ```
+     - 更新結果の `changes` が想定件数（1 件指定なら `1`）と一致しない場合は即座に中止して状態を再確認する。実施者・日時・対象通知 ID・照合根拠・戻し先区分を監査記録へ残す。
+   - **ステップ 4：戻し後の件数と既読記録の照合確認**：
+     - **件数照合**：`audience_scope` 別の集計を取り、`戻し前の隔離件数 − 今回戻した件数 = 戻し後の隔離残件数` および各戻し先区分の増加数が更新件数と完全一致し、共有側（`account_all`・`NULL`・未知値）の承認系行が **0 件** であることを確認する。
+     - **既読照合**：今回戻した通知 ID 群について、更新前と更新後で `staff_notification_reads` の件数および `(notification_id, staff_id, read_at)` の全件が完全一致し、欠落・重複・孤児行が **0 件** であることを確認する。
+     - **権限別の見え方確認**：戻し先区分に応じて、権限を満たす担当者には既存の既読状態を保ったまま表示され、権限を満たさない担当者（および閲覧のみ担当者）の一覧・件数・既読には一切出ないことを確認する。
+
 ### 2-4. 道具（MCP の tool）の最初の一覧
 
 | 道具 | 段 | 中身 |
@@ -210,7 +503,7 @@
 ## 6. 決まっていない所（B-337 おすすめ）
 
 - 2-3 の「決定：おすすめ」と、記録の保存期間（監査記録の 1 年保持は今は仮の案であり、最終確定と自動削除実装は専門家・運営の確認後）。
-- 2-3-A の運用4点（結果不明の判断者、予約時刻経過停止の通知、監査・宛先固定記録の保存と削除、環境フラグの運用手順）および承認できる人が0人のときの扱い（(a) 送信を止め、承認者限定で記録して店舗に有効な承認者が戻ったあとに確認する方式）は 2026-11-30 に確定済み。宛先集合の保存上限・移行手順の詳細は実装前に設計レビューを通し、**送信機能の実装・有効化・DB（migration）の適用・検証送信・本番有効化は別途承認を得るまで行わない**。
+- 2-3-A の運用4点（結果不明の判断者、予約時刻経過停止の通知、監査・宛先固定記録の保存と削除、環境フラグの運用手順）、承認できる人が0人のときの扱い（(a) 送信を止め、承認者限定で記録して店舗に有効な承認者が戻ったあとに確認する方式）、および出どころ不明の既存承認通知を隔離する安全方針は 2026-11-30〜2026-12-01 に確定・了承済み。実装・移行の前に、2-3-B の読み取り専用調査（検証 D1 `nen-line-stg` のみ・本番対象外）で隔離件数・影響利用者数を確認して記入欄を埋め、照合・復元手順と宛先集合の保存上限を含め設計レビューを通す。**送信機能の実装・有効化・DB（migration）の適用・検証送信・本番有効化は別途承認を得るまで行わない**。
 - AI の依頼を作った本人が承認してよいか：対象店舗で操作権限のあるオーナー・管理者（`owner` / `admin`・`access_level='full'`）ならよい（AI が作った物を人が確かめる形のため）。ただし本人確認つき。→ 決定：おすすめ。
 - 統括の接続・予約や友だちのタグを書く道具・OAuth：次の段。→ 決定：おすすめ。
 - 運用者向けの AI の案内（B-334 追記）とは別の機能。混ぜない。
