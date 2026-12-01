@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {afterEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen} from '@testing-library/react'
+import {floorBoxesOverlap} from '@line-crm/shared'
 import RestaurantFloorEditor from './restaurant-floor-editor'
 import RestaurantFloorMap,{fixtureLabelPosition,floorTableTextLayout,floorTableViewBox} from './restaurant-floor-map'
 const api=vi.hoisted(()=>({floors:vi.fn(),saveFloor:vi.fn(),createFloor:vi.fn()}))
@@ -68,7 +69,7 @@ it('丸卓の座席図も椅子を円周に沿って配置する',()=>{
  expect([...chairs].map(chair=>chair.getAttribute('transform'))).toEqual(expect.arrayContaining([expect.stringContaining('rotate(0 '),expect.stringContaining('rotate(90 '),expect.stringContaining('rotate(180 '),expect.stringContaining('rotate(270 ')]))
 })
 
-it('小さい円卓の文字を円の内側1行に収め、人数をtitleで保持し、通常の卓は2行を維持する',()=>{
+it('小さい円卓・小さい四角い卓の文字を枠内1行に収め、aria-labelとtitleに人数を含め、通常の卓は2行を維持する',()=>{
  const diningFloor={
   ...floor,
   width:660,
@@ -76,23 +77,23 @@ it('小さい円卓の文字を円の内側1行に収め、人数をtitleで保�
   tables:[
    {id:'t1',x:130,y:110,width:64,height:64,rotation:0,shape:'rectangle' as const},
    {id:'c1',x:500,y:140,width:36,height:36,rotation:0,shape:'circle' as const},
-   {id:'c2',x:500,y:190,width:36,height:36,rotation:0,shape:'circle' as const},
+   {id:'s1',x:500,y:190,width:36,height:36,rotation:0,shape:'rectangle' as const},
   ],
  }
  const resources=[
   {id:'t1',label:'T1',active:true,capacity:2},
   {id:'c1',label:'C1',active:true,capacity:1},
-  {id:'c2',label:'C2',active:true,capacity:1},
+  {id:'s1',label:'S1',active:true,capacity:2},
  ]
- const smallLayout=floorTableTextLayout(diningFloor.tables[1])
- expect(smallLayout.capacityY).toBeNull()
- expect(smallLayout.x).toBeGreaterThan(0)
- expect(smallLayout.x+smallLayout.width).toBeLessThan(36)
- expect(smallLayout.labelY).toBeGreaterThanOrEqual(0)
- expect(smallLayout.labelY+18).toBeLessThanOrEqual(36)
+ const smallCircleLayout=floorTableTextLayout(diningFloor.tables[1])
+ expect(smallCircleLayout.capacityY).toBeNull()
+ expect(smallCircleLayout.x).toBeGreaterThan(0)
+ expect(smallCircleLayout.x+smallCircleLayout.width).toBeLessThan(36)
+ expect(smallCircleLayout.labelY).toBeGreaterThanOrEqual(0)
+ expect(smallCircleLayout.labelY+18).toBeLessThanOrEqual(36)
 
  render(<RestaurantFloorMap floor={diningFloor} labels={resources} onSelect={props.onSelect}/>)
- const c1=screen.getByRole('button',{name:'C1'})
+ const c1=screen.getByRole('button',{name:'C1・1人卓'})
  expect(c1.querySelectorAll('foreignObject')).toHaveLength(1)
  expect(c1.querySelector('text')).toBeNull()
  const c1Label=c1.querySelector('foreignObject div')
@@ -100,16 +101,63 @@ it('小さい円卓の文字を円の内側1行に収め、人数をtitleで保�
  expect(c1Label?.getAttribute('title')).toBe('C1・1人卓')
  expect(c1Label?.className).toContain('tableLabel')
 
- const t1=screen.getByRole('button',{name:'T1'})
+ const s1=screen.getByRole('button',{name:'S1・2人卓'})
+ expect(s1.querySelectorAll('foreignObject')).toHaveLength(1)
+ expect(s1.querySelector('foreignObject div')?.getAttribute('title')).toBe('S1・2人卓')
+
+ const t1=screen.getByRole('button',{name:'T1・2人卓'})
  expect(t1.querySelectorAll('foreignObject')).toHaveLength(2)
  expect(t1.textContent).toContain('2人卓')
 })
 
-it('細い窓のラベルを帯本体から離して配置し、重なりを防ぐ',()=>{
- const diningFloor={
+it('大きい円卓・細い四角い卓で文字が切れずに枠内へ収まる',()=>{
+ const mixedFloor={
   ...floor,
   width:660,
   height:420,
+  tables:[
+   {id:'big-round',x:40,y:40,width:80,height:80,rotation:0,shape:'circle' as const},
+   {id:'wide-narrow',x:160,y:40,width:120,height:32,rotation:0,shape:'rectangle' as const},
+   {id:'tall-narrow',x:320,y:40,width:32,height:120,rotation:0,shape:'rectangle' as const},
+  ],
+ }
+ const resources=[
+  {id:'big-round',label:'円卓A',active:true,capacity:4},
+  {id:'wide-narrow',label:'カウンター',active:true,capacity:2},
+  {id:'tall-narrow',label:'C9',active:true,capacity:1},
+ ]
+ const bigRound=floorTableTextLayout(mixedFloor.tables[0])
+ expect(bigRound.capacityY).not.toBeNull()
+ expect(bigRound.width).toBeGreaterThanOrEqual(44)
+ expect(bigRound.x).toBeGreaterThan(0)
+ expect(bigRound.x+bigRound.width).toBeLessThan(80)
+ expect(bigRound.labelY).toBeGreaterThanOrEqual(0)
+ expect((bigRound.capacityY??0)+18).toBeLessThanOrEqual(80)
+
+ const wideNarrow=floorTableTextLayout(mixedFloor.tables[1])
+ expect(wideNarrow.capacityY).toBeNull()
+ expect(wideNarrow.width).toBe(120)
+ expect(wideNarrow.labelY).toBeGreaterThanOrEqual(0)
+ expect(wideNarrow.labelY+18).toBeLessThanOrEqual(32)
+
+ const tallNarrow=floorTableTextLayout(mixedFloor.tables[2])
+ expect(tallNarrow.capacityY).toBeNull()
+ expect(tallNarrow.width).toBe(32)
+ expect(tallNarrow.labelY).toBeGreaterThanOrEqual(0)
+ expect(tallNarrow.labelY+18).toBeLessThanOrEqual(120)
+
+ render(<RestaurantFloorMap floor={mixedFloor} labels={resources} onSelect={props.onSelect}/>)
+ expect(screen.getByRole('button',{name:'円卓A・4人卓'}).querySelectorAll('foreignObject')).toHaveLength(2)
+ expect(screen.getByRole('button',{name:'カウンター・2人卓'}).querySelectorAll('foreignObject')).toHaveLength(1)
+ expect(screen.getByRole('button',{name:'C9・1人卓'}).querySelectorAll('foreignObject')).toHaveLength(1)
+})
+
+it('細い窓のラベルを帯本体・窓際の卓と重ならない位置に置き、置けないときは省略してtitleに残す',()=>{
+ const openFloor={
+  ...floor,
+  width:660,
+  height:420,
+  tables:[],
   fixtures:[
    {id:'window-top',kind:'window' as const,x:160,y:1,width:260,height:8},
    {id:'window-bottom',kind:'window' as const,x:160,y:411,width:260,height:8},
@@ -117,16 +165,51 @@ it('細い窓のラベルを帯本体から離して配置し、重なりを防�
    {id:'toilet',kind:'toilet' as const,x:16,y:16,width:80,height:60},
   ],
  }
- const topPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[0])
- expect(topPos.y).toBeGreaterThanOrEqual(1+8+12)
- const bottomPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[1])
- expect(bottomPos.y).toBeLessThanOrEqual(411-12)
- const leftPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[2])
- expect(leftPos.x).toBeGreaterThanOrEqual(1+8+12)
- const toiletPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[3])
+ const topPos=fixtureLabelPosition(openFloor,openFloor.fixtures[0],'窓')
+ expect(topPos).not.toBeNull()
+ expect(topPos!.y).toBeGreaterThanOrEqual(1+8+12)
+ const bottomPos=fixtureLabelPosition(openFloor,openFloor.fixtures[1],'窓')
+ expect(bottomPos!.y).toBeLessThanOrEqual(411-12)
+ const leftPos=fixtureLabelPosition(openFloor,openFloor.fixtures[2],'窓')
+ expect(leftPos!.x).toBeGreaterThanOrEqual(1+8+12)
+ const toiletPos=fixtureLabelPosition(openFloor,openFloor.fixtures[3],'トイレ')
  expect(toiletPos).toEqual({x:56,y:46})
 
- render(<RestaurantFloorMap floor={diningFloor} labels={props.resources} onSelect={props.onSelect}/>)
- const windowTexts=screen.getAllByText('窓')
- expect(Number(windowTexts[0].getAttribute('y'))).toBe(topPos.y)
+ // 窓の中央直下に卓があるときは、卓を避けて窓沿いの空いた位置へ移す
+ const windowSideTable={id:'wt1',x:250,y:12,width:84,height:64,rotation:0,shape:'rectangle' as const}
+ const withWindowTable={
+  ...openFloor,
+  tables:[windowSideTable],
+  fixtures:[openFloor.fixtures[0]],
+ }
+ const shiftedPos=fixtureLabelPosition(withWindowTable,openFloor.fixtures[0],'窓')
+ expect(shiftedPos).not.toBeNull()
+ const shiftedBox={x:shiftedPos!.x-10,y:shiftedPos!.y-9,width:20,height:18,rotation:0}
+ expect(floorBoxesOverlap(shiftedBox,windowSideTable)).toBe(false)
+ expect(floorBoxesOverlap(shiftedBox,{...openFloor.fixtures[0],rotation:0})).toBe(false)
+
+ // 帯の内側が卓で塞がれ、帯の外側に余白があるときは外側へ移す
+ const midWindow={id:'window-mid',kind:'window' as const,x:160,y:36,width:100,height:8}
+ const beneathTable={id:'wt2',x:140,y:46,width:140,height:64,rotation:0,shape:'rectangle' as const}
+ const outwardFloor={...openFloor,tables:[beneathTable],fixtures:[midWindow]}
+ const outwardPos=fixtureLabelPosition(outwardFloor,midWindow,'窓')
+ expect(outwardPos).not.toBeNull()
+ expect(outwardPos!.y).toBeLessThan(36)
+
+ // 外周に接した窓の周囲をすべて卓で塞がれたらラベルを省き、titleに残す
+ const boxedWindow={id:'window-boxed',kind:'window' as const,x:160,y:1,width:80,height:8}
+ const boxedFloor={
+  ...openFloor,
+  fixtures:[boxedWindow],
+  tables:[
+   {id:'b1',x:120,y:10,width:160,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'b2',x:120,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b3',x:242,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+  ],
+ }
+ expect(fixtureLabelPosition(boxedFloor,boxedWindow,'窓')).toBeNull()
+ render(<RestaurantFloorMap floor={boxedFloor} labels={[]} onSelect={props.onSelect}/>)
+ const fixtureGroup=document.querySelector('g[aria-label="窓"]')
+ expect(fixtureGroup?.querySelector('text')).toBeNull()
+ expect(fixtureGroup?.querySelector('title')?.textContent).toBe('窓')
 })
