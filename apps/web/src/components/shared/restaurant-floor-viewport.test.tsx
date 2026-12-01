@@ -3,7 +3,7 @@ import {afterEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {floorBoxesOverlap} from '@line-crm/shared'
 import RestaurantFloorEditor from './restaurant-floor-editor'
-import RestaurantFloorMap,{fixtureLabelPosition,floorTableTextLayout,floorTableViewBox} from './restaurant-floor-map'
+import RestaurantFloorMap,{fixtureLabelPosition,floorTableAccessibleLabel,floorTableTextLayout,floorTableViewBox,placeFixtureLabels} from './restaurant-floor-map'
 const api=vi.hoisted(()=>({floors:vi.fn(),saveFloor:vi.fn(),createFloor:vi.fn()}))
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn()})}))
 vi.mock('@/lib/api/helpers/reservation-board',()=>({reservationBoardApi:api}))
@@ -51,20 +51,20 @@ it('回転した卓の表示範囲の計算は維持する',()=>{
  expect(x).toBeLessThanOrEqual(60);expect(y).toBeLessThanOrEqual(40)
  expect(x+w).toBeGreaterThanOrEqual(120);expect(y+h).toBeGreaterThanOrEqual(120)
 })
-it('広いフロアの縮小表示ではマークと椅子を隠し、卓の操作名は残す',()=>{
+it('広いフロアの縮小表示ではマークと椅子を隠し、編集図のaria-label・titleに人数を残す',()=>{
  const wide={...floor,width:4000,height:4000,tables:[{...floor.tables[0],smokingPolicy:'non_smoking' as const,shoesAllowed:false,maxCapacity:2}]}
  const view=render(<RestaurantFloorMap floor={wide} labels={props.resources} onSelect={props.onSelect} viewport="0 0 4000 4000" penTableStyle/>)
- const table=screen.getByRole('button',{name:'T1'})
+ const table=screen.getByRole('button',{name:'T1・2人卓'})
  expect(table.querySelector('.lucide-cigarette-off')).toBeNull()
  expect(table.querySelector('rect[class*="chair"]')).toBeNull()
- expect(table.querySelector('title')?.textContent).toBe('T1')
+ expect(table.querySelector('title')?.textContent).toBe('T1・2人卓')
  view.rerender(<RestaurantFloorMap floor={wide} labels={props.resources} onSelect={props.onSelect} viewport="0 0 500 500" penTableStyle/>)
- expect(screen.getByRole('button',{name:'T1'}).querySelector('.lucide-cigarette-off')).toBeTruthy()
+ expect(screen.getByRole('button',{name:'T1・2人卓'}).querySelector('.lucide-cigarette-off')).toBeTruthy()
 })
 it('丸卓の座席図も椅子を円周に沿って配置する',()=>{
  const round={...floor,tables:[{...floor.tables[0],shape:'circle' as const,width:80,height:80,maxCapacity:4,chairArrangement:'all' as const}]}
  render(<RestaurantFloorMap floor={round} labels={props.resources} onSelect={props.onSelect} viewport="0 0 500 500" penTableStyle/>)
- const chairs=screen.getByRole('button',{name:'T1'}).querySelectorAll('rect[class*="chair"]')
+ const chairs=screen.getByRole('button',{name:'T1・2人卓'}).querySelectorAll('rect[class*="chair"]')
  expect(chairs).toHaveLength(4)
  expect([...chairs].map(chair=>chair.getAttribute('transform'))).toEqual(expect.arrayContaining([expect.stringContaining('rotate(0 '),expect.stringContaining('rotate(90 '),expect.stringContaining('rotate(180 '),expect.stringContaining('rotate(270 ')]))
 })
@@ -173,7 +173,7 @@ it('細い窓のラベルを帯本体・窓際の卓と重ならない位置に�
  const leftPos=fixtureLabelPosition(openFloor,openFloor.fixtures[2],'窓')
  expect(leftPos!.x).toBeGreaterThanOrEqual(1+8+12)
  const toiletPos=fixtureLabelPosition(openFloor,openFloor.fixtures[3],'トイレ')
- expect(toiletPos).toEqual({x:56,y:46})
+ expect(toiletPos).toMatchObject({x:56,y:46,text:'トイレ'})
 
  // 窓の中央直下に卓があるときは、卓を避けて窓沿いの空いた位置へ移す
  const windowSideTable={id:'wt1',x:250,y:12,width:84,height:64,rotation:0,shape:'rectangle' as const}
@@ -184,9 +184,8 @@ it('細い窓のラベルを帯本体・窓際の卓と重ならない位置に�
  }
  const shiftedPos=fixtureLabelPosition(withWindowTable,openFloor.fixtures[0],'窓')
  expect(shiftedPos).not.toBeNull()
- const shiftedBox={x:shiftedPos!.x-10,y:shiftedPos!.y-9,width:20,height:18,rotation:0}
- expect(floorBoxesOverlap(shiftedBox,windowSideTable)).toBe(false)
- expect(floorBoxesOverlap(shiftedBox,{...openFloor.fixtures[0],rotation:0})).toBe(false)
+ expect(floorBoxesOverlap({...shiftedPos!.box,rotation:0},windowSideTable)).toBe(false)
+ expect(floorBoxesOverlap({...shiftedPos!.box,rotation:0},{...openFloor.fixtures[0],rotation:0})).toBe(false)
 
  // 帯の内側が卓で塞がれ、帯の外側に余白があるときは外側へ移す
  const midWindow={id:'window-mid',kind:'window' as const,x:160,y:36,width:100,height:8}
@@ -196,15 +195,19 @@ it('細い窓のラベルを帯本体・窓際の卓と重ならない位置に�
  expect(outwardPos).not.toBeNull()
  expect(outwardPos!.y).toBeLessThan(36)
 
- // 外周に接した窓の周囲をすべて卓で塞がれたらラベルを省き、titleに残す
+ // 外周に接した窓・壁の周囲をすべて卓で塞がれたら、図の下に見える一覧「設備：窓・壁」を出す
  const boxedWindow={id:'window-boxed',kind:'window' as const,x:160,y:1,width:80,height:8}
+ const boxedWall={id:'wall-boxed',kind:'wall' as const,x:320,y:1,width:80,height:8}
  const boxedFloor={
   ...openFloor,
-  fixtures:[boxedWindow],
+  fixtures:[boxedWindow,boxedWall],
   tables:[
    {id:'b1',x:120,y:10,width:160,height:64,rotation:0,shape:'rectangle' as const},
    {id:'b2',x:120,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
    {id:'b3',x:242,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b4',x:282,y:10,width:160,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'b5',x:282,y:1,width:36,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b6',x:402,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
   ],
  }
  expect(fixtureLabelPosition(boxedFloor,boxedWindow,'窓')).toBeNull()
@@ -212,4 +215,44 @@ it('細い窓のラベルを帯本体・窓際の卓と重ならない位置に�
  const fixtureGroup=document.querySelector('g[aria-label="窓"]')
  expect(fixtureGroup?.querySelector('text')).toBeNull()
  expect(fixtureGroup?.querySelector('title')?.textContent).toBe('窓')
+ expect(screen.getByText('設備：窓・壁')).toBeTruthy()
+})
+
+it('複数の設備ラベル同士が重ならないようにずらし、長名が狭いときは先頭1文字へ縮める',()=>{
+ const closeFloor={
+  ...floor,
+  width:660,
+  height:420,
+  tables:[],
+  fixtures:[
+   {id:'w1',kind:'window' as const,x:160,y:1,width:32,height:8},
+   {id:'w2',kind:'wall' as const,x:194,y:1,width:32,height:8},
+   {id:'w3',kind:'window' as const,x:160,y:12,width:10,height:8},
+  ],
+ }
+ const {placed,unplaced}=placeFixtureLabels(closeFloor,closeFloor.fixtures,f=>f.kind==='wall'?'壁':'窓')
+ const boxes=[...placed.values()].map(p=>({...p.box,rotation:0}))
+ for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+  expect(floorBoxesOverlap(boxes[i],boxes[j])).toBe(false)
+ }
+ expect(placed.size+unplaced.length).toBe(closeFloor.fixtures.length)
+
+ // 狭い枠に3文字の「トイレ」が入らない場合は先頭1文字「ト」で図内に残す
+ const tightToilet={id:'t-tight',kind:'toilet' as const,x:100,y:1,width:24,height:8}
+ const tightFloor={
+  ...floor,
+  width:660,
+  height:420,
+  fixtures:[tightToilet],
+  tables:[
+   {id:'left-block',x:60,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'right-block',x:126,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+  ],
+ }
+ const compact=fixtureLabelPosition(tightFloor,tightToilet,'トイレ')
+ expect(compact).not.toBeNull()
+ expect(compact!.text).toBe('ト')
+ expect(floorTableAccessibleLabel({label:'2人卓',capacity:2,active:true},'t1')).toBe('2人卓')
+ expect(floorTableAccessibleLabel({label:'2人卓',capacity:2,active:false},'t1')).toBe('2人卓・停止中')
+ expect(floorTableAccessibleLabel({label:'T1',capacity:2,active:true},'t1')).toBe('T1・2人卓')
 })

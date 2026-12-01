@@ -24,7 +24,7 @@ export {ReservationSource} from './booking-presentation'
 import {DataTable,TableHeadRow,Th,Td,Tr,RowNameButton} from './table'
 import StatusBadge from './status-badge'
 import {formatDate} from '@/lib/format'
-import RestaurantFloorMap from './restaurant-floor-map'
+import RestaurantFloorMap,{floorTableAccessibleLabel} from './restaurant-floor-map'
 import ReservationMonth from './reservation-month'
 import CalendarPeriod from './calendar-period'
 import { ListToolbarFrame, ListToolbarRow, ListToolbarEnd, ListToolbarOptional } from './list-toolbar'
@@ -134,7 +134,7 @@ export default function ReservationBoard({entries,resources,axis:controlledAxis=
   </div></div>)}{date===japanDate(now)&&minutes(now.toISOString())>=from&&minutes(now.toISOString())<to?<div className={styles.nowTrack}><BookingNowLine labelPosition="above" time={hm(now.toISOString())} style={{left:`${(minutes(now.toISOString())-from)/(to-from)*100}%`}}/></div>:null}{unassigned(rows)}</div>
  }
  const selectedFloorTable=axis==='floor'?resources.find(r=>r.id===selectedFloorTableId)??null:null
- const boardBody = axis==='floor'&&floor ? <><RestaurantFloorMap floor={floor} labels={resources} selectedId={selectedFloorTable?.id} onSelect={id=>{if(!id.startsWith('fixture:'))setSelectedFloorTableId(id);const e=entries.find(e=>e.resourceIds.includes(id));if(e)onOpen(e.id)}}/>{selectedFloorTable?<p className={styles.floorSelected} role="status">{`選択中の卓：${selectedFloorTable.label}・${selectedFloorTable.capacity}人卓${selectedFloorTable.active===false?'・停止中':''}`}</p>:null}{unassigned(entries.filter(e=>renderedDays.includes(dayKey(e.startsAt))))}</> : axis==='list'||compact ? renderList?.()??list(entries) : axis==='month' ? <ReservationMonth month={renderedDays[0].slice(0,7)} entries={entries} onOpen={onOpen} readableNames={monthNamePresentation==='readable'}/> : <>{renderedDays.map(timeline)}</>
+ const boardBody = axis==='floor'&&floor ? <><RestaurantFloorMap floor={floor} labels={resources} selectedId={selectedFloorTable?.id} onSelect={id=>{if(!id.startsWith('fixture:'))setSelectedFloorTableId(id);const e=entries.find(e=>e.resourceIds.includes(id));if(e)onOpen(e.id)}}/>{selectedFloorTable?<p className={styles.floorSelected} role="status">{`選択中の卓：${floorTableAccessibleLabel(selectedFloorTable,selectedFloorTable.id)}`}</p>:null}{unassigned(entries.filter(e=>renderedDays.includes(dayKey(e.startsAt))))}</> : axis==='list'||compact ? renderList?.()??list(entries) : axis==='month' ? <ReservationMonth month={renderedDays[0].slice(0,7)} entries={entries} onOpen={onOpen} readableNames={monthNamePresentation==='readable'}/> : <>{renderedDays.map(timeline)}</>
  /* 操作が1行の台帳は［印の見方］を操作の行に置き、印の見方だけの行を作らない。 */
  const legendInToolbar=!!singleRowToolbar&&!compact&&axis!=='list'
  const contents = <>
