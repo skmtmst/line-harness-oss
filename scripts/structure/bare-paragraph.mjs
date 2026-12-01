@@ -67,8 +67,7 @@ function parseCssFontSizeClasses(rawCss) {
     }
     if (!hasFont && composedNames.length === 0) continue
     for (const rawSel of selectorList.split(',')) {
-      const cleaned = rawSel.trim().replace(/(?:::[A-Za-z0-9_-]+|:[A-Za-z0-9_-]+(?:\([^)]*\))?|\[[^\]]*\])+$/g, '').trim()
-      const clsMatch = cleaned.match(/\.([A-Za-z_][A-Za-z0-9_-]*)$/)
+      const clsMatch = rawSel.trim().match(/^\.([A-Za-z_][A-Za-z0-9_-]*)$/)
       if (!clsMatch) continue
       const clsName = clsMatch[1]
       if (hasFont) sized.add(clsName)

@@ -29,6 +29,9 @@ describe('段落の文字サイズ', () => {
           <p className={plain}>変数が余白だけ</p>
           <p className={ok ? 'text-body' : 'spacing'}>片側だけサイズなし</p>
           <p className={styles.spacing}>CSSモジュールだが余白だけ</p>
+          <p className={styles.hoverOnly}>:hover内だけの指定</p>
+          <p className={styles.beforeOnly}>::before内だけの指定</p>
+          <p className={styles.nestedOnly}>親セレクター付きの指定</p>
           <p className={styles.responsiveOnly}>@media内だけの指定</p>
           <p className={styles[keyName]}>動的なCSSモジュール名</p>
           <p className={missing.note}>読めないCSSモジュール</p>
@@ -38,6 +41,7 @@ describe('段落の文字サイズ', () => {
           <p className="text-[var(--text-body)]">任意の変数指定あり</p>
           <p className={sized}>変数にサイズあり</p>
           <p className={styles.note}>CSSモジュールにfont-sizeあり</p>
+          <p className={styles.commaB}>カンマ列挙の単体クラス</p>
           <p className={styles.composed}>composesでfont-size継承</p>
           <p className={styles.srOnly}>CSSモジュールの読み上げ専用</p>
           <p className="sr-only">読み上げ専用</p>
@@ -48,14 +52,18 @@ describe('段落の文字サイズ', () => {
       cssFiles: {
         './sample.module.css': `
           .spacing { margin-top: 8px; }
+          .hoverOnly:hover { font-size: 12px; }
+          .beforeOnly::before { font-size: 12px; }
+          .parent .nestedOnly { font-size: 12px; }
           .note { font-size: var(--text-body); }
+          .commaA, .commaB { font-size: var(--text-caption); }
           .composed { composes: note; color: var(--color-ink); }
           .srOnly { clip-path: inset(50%); position: absolute; }
           @media (max-width: 600px) { .responsiveOnly { font-size: var(--text-caption); } }
         `,
       },
     })
-    expect(hits.map(hit => hit.line)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
+    expect(hits.map(hit => hit.line)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
   })
 
   it('文字サイズの指定がない段落を新しく足さない', () => {
