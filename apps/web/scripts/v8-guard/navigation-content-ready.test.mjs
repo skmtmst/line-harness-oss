@@ -5,6 +5,7 @@ import { trackPendingApiRequests, waitForNavigationContent } from './navigation-
 
 const frame = (path = '/') => ({ url: () => `http://localhost${path}` })
 const request = (path, { navigation = false, owner } = {}) => ({ url: () => `http://localhost${path}`, isNavigationRequest: () => navigation, frame: () => owner })
+const respond = (page, req, status = 200, headers = {}) => page.emit('response', { request: () => req, status: () => status, headers: () => headers })
 const setup = () => {
   const page = new EventEmitter(), main = frame('/next#section')
   page.mainFrame = () => main
@@ -17,8 +18,10 @@ test('committed navigation drops old requests including requests started during 
   const { page, main, pending } = setup()
   const old = request('/api/old'), late = request('/api/late'), current = request('/api/current')
   page.emit('request', old)
-  page.emit('request', request('/next', { navigation: true, owner: main }))
+  const nav = request('/next', { navigation: true, owner: main })
+  page.emit('request', nav)
   page.emit('request', late)
+  respond(page, nav)
   assert.equal(pending.size, 2)
   page.emit('framenavigated', main)
   assert.equal(pending.size, 0)
@@ -58,6 +61,78 @@ test('uncommitted downloads, 204 and failed navigations preserve pending request
   }
 })
 
+test('same URL SPA navigation before document response keeps pending API requests', () => {
+  const { page, main, pending } = setup(), api = request('/api/current')
+  const nav = request('/next', { navigation: true, owner: main })
+  page.emit('request', api)
+  page.emit('request', nav)
+  page.emit('framenavigated', main)
+  assert.ok(pending.has(api))
+})
+
+test('non-document responses cannot clear pending requests', () => {
+  for (const [status, headers] of [[204, {}], [205, {}], [302, {}], [200, { 'content-disposition': 'attachment; filename=x' }]]) {
+    const { page, main, pending } = setup(), api = request('/api/current')
+    const nav = request('/next', { navigation: true, owner: main })
+    page.emit('request', api)
+    page.emit('request', nav)
+    respond(page, nav, status, headers)
+    page.emit('framenavigated', main)
+    assert.ok(pending.has(api), `status ${status}`)
+  }
+})
+
+test('child navigation cannot replace a pending main navigation', () => {
+  const { page, main, pending } = setup(), child = frame('/next'), api = request('/api/current')
+  const nav = request('/next', { navigation: true, owner: main })
+  const childNav = request('/next', { navigation: true, owner: child })
+  page.emit('request', nav)
+  page.emit('request', childNav)
+  respond(page, childNav)
+  page.emit('request', api)
+  page.emit('framenavigated', main)
+  assert.ok(pending.has(api))
+  respond(page, nav)
+  page.emit('framenavigated', main)
+  assert.equal(pending.size, 0)
+})
+
+test('child frame commit cannot clear main document requests', () => {
+  const { page, main, pending } = setup(), child = frame('/next'), api = request('/api/current')
+  const nav = request('/next', { navigation: true, owner: main })
+  page.emit('request', nav)
+  respond(page, nav)
+  page.emit('request', api)
+  page.emit('framenavigated', child)
+  assert.ok(pending.has(api))
+})
+
+test('subsequent SPA navigation preserves new requests, even at the same API URL', () => {
+  const { page, main, pending } = setup()
+  const old = request('/api/same'), current = request('/api/same')
+  const nav = request('/next', { navigation: true, owner: main })
+  page.emit('request', old)
+  page.emit('request', nav)
+  respond(page, nav)
+  page.emit('framenavigated', main)
+  page.emit('request', current)
+  page.emit('requestfinished', old)
+  page.emit('framenavigated', main)
+  assert.ok(pending.has(current))
+})
+
+test('overlapping navigations keep the response belonging to the committed document', () => {
+  const { page, main, pending } = setup(), api = request('/api/current')
+  const first = request('/next', { navigation: true, owner: main })
+  const second = request('/other', { navigation: true, owner: main })
+  page.emit('request', api)
+  page.emit('request', first)
+  page.emit('request', second)
+  respond(page, first)
+  page.emit('framenavigated', main)
+  assert.equal(pending.size, 0)
+})
+
 test('failed requests are removed', async () => {
   const { page, pending } = setup(), failed = request('/api/failure')
   page.emit('request', failed)
@@ -81,11 +156,11 @@ test('Chromium keeps new document requests after a navigation commits', async ()
     })
     await page.goto('http://guard.test/old')
     const pending = trackPendingApiRequests(page)
+    const oldStarted = page.waitForRequest(request => request.url() === 'http://guard.test/api/old')
     await page.evaluate(() => { setTimeout(() => fetch('/api/old').catch(() => {}), 200) })
     const navigationStarted = page.waitForRequest(request => request.url() === 'http://guard.test/next')
     const navigating = page.goto('http://guard.test/next', { waitUntil: 'domcontentloaded' })
     await navigationStarted
-    const oldStarted = page.waitForRequest(request => request.url() === 'http://guard.test/api/old')
     await oldStarted
     assert.equal(pending.size, 1)
     const newStarted = page.waitForRequest(request => request.url() === 'http://guard.test/api/new')
