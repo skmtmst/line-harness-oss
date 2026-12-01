@@ -1,6 +1,8 @@
 export function trackPendingApiRequests(page) {
   const pending = new Set()
   page.on('request', request => {
+    // 新しい文書への移動が始まった時点で前の文書の通信を切り離す。
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.clear()
     if (new URL(request.url()).pathname.startsWith('/api/')) pending.add(request)
   })
   page.on('requestfinished', request => pending.delete(request))
