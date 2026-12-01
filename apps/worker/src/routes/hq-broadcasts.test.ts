@@ -436,6 +436,17 @@ it('送信受付済みの古い確認は409を返し、従来の再呼出しは�
  expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:1});
 });
 
+it('予約日時に期限切れになる共通情報がある統括予約は409で止め、子配信を残さない',async()=>{
+ const expiresSoon=new Date(Date.now()+600_000).toISOString();
+ const future=new Date(Date.now()+3_600_000).toISOString();
+ f.raw.prepare("INSERT INTO common_vars(id,var_key,name,value,version,valid_until,line_account_id) VALUES('cv-exp','shop_name','店名','今の店名',1,?,'shop')").run(expiresSoon);
+ const run=await made({messageContent:'店舗={{var.shop_name}}',scheduledAt:future});
+ const res=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version},true);
+ expect(res.status).toBe(409);
+ expect(await res.json()).toMatchObject({success:false,code:'COMMON_VAR_UNRESOLVED'});
+ expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+});
+
 it('統括の一覧と詳細で送達不明の配信を送信済みや失敗に混ぜず確認が必要として集計する',async()=>{
  const run=await made({title:'結果不明の配信'});
  f.raw.prepare("INSERT INTO broadcasts(id,title,message_type,message_content,status,line_account_id,hq_run_id,sent_at,total_count,success_count) VALUES ('unknown-child','結果不明の配信','text','本文','sent','shop',?,'2026-10-01T10:00:00+09:00',2,0)").run(run.id);

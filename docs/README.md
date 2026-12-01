@@ -507,6 +507,10 @@
 
 ## 反映履歴
 
+- [共通情報の差し替え件数の直し](release-log/unreleased/129-kenta-c21-common-vars.md) — 反映履歴、確認 2026-11-20。
+
+- [#316 の反映履歴](release-log/unreleased/316-kenta-common-vars-pin.md)
+
 - [統括のデータ削除の停止を修正](release-log/unreleased/190-kenta-hq-template-purge-cycle.md) — 参照が残る設定の削除に関する修正履歴。
 - [お客さまデータ削除の漏れを修正](release-log/unreleased/149-kenta-purge-gaps.md)
 - [AI が作った配信の承認手順を整理](release-log/unreleased/124-kenta-g2-docs.md) — 反映履歴、確認 2026-11-30。
