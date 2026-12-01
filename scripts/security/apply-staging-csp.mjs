@@ -3,8 +3,8 @@
 // appends Cloudflare's cookieless beacon script origin to the built staging
 // `_headers` file right before uploading `apps/web/out` to Cloudflare Pages.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertEnforcedPolicy, securityHeaders } from './csp-policy.mjs';
 
@@ -36,15 +36,26 @@ export function allowCloudflareAnalyticsInHeaders(source) {
   return output;
 }
 
-export function applyStagingCspFile(filePath) {
-  const source = readFileSync(filePath, 'utf8');
+/** Accept either the built output directory (`apps/web/out`) or the `_headers` file path directly. */
+export function resolveStagingHeadersPath(targetPath) {
+  const fullPath = resolve(targetPath);
+  if (existsSync(fullPath) && statSync(fullPath).isDirectory()) {
+    return join(fullPath, '_headers');
+  }
+  return fullPath;
+}
+
+export function applyStagingCspFile(targetPath) {
+  const headersPath = resolveStagingHeadersPath(targetPath);
+  const source = readFileSync(headersPath, 'utf8');
   const next = allowCloudflareAnalyticsInHeaders(source);
-  writeFileSync(filePath, next, 'utf8');
+  writeFileSync(headersPath, next, 'utf8');
   return next;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const target = resolve(process.argv[2] ?? 'apps/web/out/_headers');
-  applyStagingCspFile(target);
-  console.log(`Updated staging CSP in ${target}`);
+  const target = process.argv[2] ?? 'apps/web/out';
+  const headersPath = resolveStagingHeadersPath(target);
+  applyStagingCspFile(headersPath);
+  console.log(`Updated staging CSP in ${headersPath}`);
 }

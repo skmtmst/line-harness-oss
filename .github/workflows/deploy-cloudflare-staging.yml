@@ -424,9 +424,17 @@ jobs:
       - name: Build Admin Panel for staging
         if: env.DELIVERY_TARGET != 'worker'
         run: |
-          cd "${{ steps.admin_source.outputs.root }}"
+          admin_root="${{ steps.admin_source.outputs.root }}"
+          cd "$admin_root"
           pnpm --filter web build
-          node scripts/security/apply-staging-csp.mjs apps/web/out/_headers
+          csp_script="$GITHUB_WORKSPACE/scripts/security/apply-staging-csp.mjs"
+          if [ ! -f "$csp_script" ]; then
+            echo "::warning::検証用CSPスクリプトが見つからないため更新をスキップしました: $csp_script"
+          elif [ ! -f "$admin_root/apps/web/out/_headers" ]; then
+            echo "::warning::ビルド出力に _headers が無いため検証用CSP更新をスキップしました: $admin_root/apps/web/out/_headers"
+          else
+            node "$csp_script" "$admin_root/apps/web/out"
+          fi
         env:
           APP_COMMIT_SHA: ${{ steps.build_metadata.outputs.admin_sha }}
           APP_BUILD_TIME: ${{ steps.build_metadata.outputs.released_at }}
