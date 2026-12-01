@@ -16,19 +16,43 @@ export const FIELDS = [
   ['notification_count', 'center_visible_count', 'affected_account_count', 'read_record_count'],
   ['quarantined_notification_count', 'quarantined_center_visible_count', 'visible_staff_count', 'staff_with_read_count'],
 ];
+const LABELS = [
+  { target_scope: ['quarantined_unknown_approval', 'mcp_broadcast_approvers', 'broadcast_approvers'], classification_reason: ['missing_line_account_id', 'missing_or_invalid_broadcast_id', 'broadcast_not_found', 'conflicting_manual_and_mcp_log', 'context_mcp', 'mcp_call_log_only', 'context_manual', 'missing_execution_context', 'unexpected_created_via'] },
+  { role: ['owner', 'admin', 'staff', '(none)'], access_level: ['full', 'read_only', '(none)'], has_broadcast_approve: [0, 1] },
+];
+export function formatRows(rows, index) {
+  const accounts = new Map();
+  const numeric = counts(rows, FIELDS[index]);
+  return rows.map((row, i) => {
+    const result = {};
+    if (index === 1) {
+      if (typeof row.line_account_id !== 'string' || !row.line_account_id) throw new Error('invalid_result');
+      if (!accounts.has(row.line_account_id)) accounts.set(row.line_account_id, accounts.size + 1);
+      result.account = `account_${accounts.get(row.line_account_id)}`;
+    }
+    for (const [key, allowed] of Object.entries(LABELS[index])) {
+      if (!allowed.includes(row[key])) throw new Error('invalid_result');
+      result[key] = row[key];
+    }
+    return { ...result, ...numeric[i] };
+  });
+}
 export async function run() {
   const outputs = [];
   for (let i = 0; i < SQL.length; i++) {
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/d1/database/00bd7aca-950b-4d67-b865-fd7427b9c43f/query`, {
       method: 'POST', headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ sql: SQL[i] }),
     });
-    if (!response.ok) throw new Error('D1 read failed');
+    if (!response.ok) throw new Error(`http_${response.status}`);
     const body = await response.json();
-    if (body?.success !== true || body.result?.length !== 1 || body.result[0].success !== true || !Array.isArray(body.result[0].results)) throw new Error('D1 read failed');
-    outputs.push(counts(body.result[0].results, FIELDS[i]));
+    if (body?.success !== true || body.result?.length !== 1 || body.result[0].success !== true || !Array.isArray(body.result[0].results)) throw new Error('d1_error');
+    outputs.push(formatRows(body.result[0].results, i));
   }
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `検証環境の集計（本番の影響件数ではありません）\n\n\`\`\`json\n${JSON.stringify(outputs, null, 2)}\n\`\`\`\n`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { await run(); } catch { console.error('集計に失敗しました'); process.exitCode = 1; }
+  try { await run(); } catch (error) {
+    const code = /^(http_[1-5][0-9]{2}|d1_error|invalid_result)$/.test(error?.message) ? error.message : 'read_failed';
+    console.error(`集計に失敗しました: ${code}`); process.exitCode = 1;
+  }
 }
