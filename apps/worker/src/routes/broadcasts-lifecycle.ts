@@ -17,7 +17,7 @@ import { BROADCAST_DEFINITION_EDIT_KEY } from '@line-crm/shared';
 import { canAccessBroadcast, BROADCAST_DRAFT_STEPS, validateMessageOptions, broadcastWriteBoundary, ACCOUNT_ACCESS_ERROR, unsupportedVariablesError, parseStoredSegmentConditions, rejectIfAudienceUnusable, recordLifecycle, serializeBroadcast, broadcastLedgerSummary, parseExpectedVersion, recordBroadcastControlAudit, queueMarkerFor, kickQueueProcessing } from './broadcasts-definition.js';
 import type { Context } from 'hono';
 import { isReservationPinnedSnapshot } from '../services/common-var-snapshot.js';
-import { BroadcastCommonVarResolutionError, isCommonVarGuardError, reservationCommonVarPin, reservationPinConflictErrorBody, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
+import { BroadcastCommonVarResolutionError, isCommonVarGuardError, reservationCommonVarPin, reservationPinConflictErrorBody, reservationPinErrorBody } from '../features/broadcasts/index.js';
 
 export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/:id">) => {
   const id = c.req.param('id');

@@ -19,7 +19,7 @@ import type { HqBroadcastInput, HqBroadcastDraftInput } from '@line-crm/shared';
 import { dbFor } from '../services/db-router.js';
 import { requireRole, requireIrreversibleConfirmation } from '../middleware/role-guard.js';
 import { StampError } from '../services/visit-stamps.js';
-import { BroadcastCommonVarResolutionError, reservationPinErrorBody } from '../features/broadcasts/broadcast-reservation-pin.js';
+import { BroadcastCommonVarResolutionError, reservationPinErrorBody } from '../features/broadcasts/index.js';
 import { hqBroadcastAuthority, prepareHqBroadcast, getHqBroadcastRun, readHqBroadcastResult, preflightHqBroadcast,
   excludeHqBroadcastTargets, dispatchHqBroadcast, stopHqBroadcast, retryHqBroadcastTarget, previewHqRetry, HqRetryConflict } from '../services/hq-broadcasts.js';
 export const hqBroadcasts=new Hono<Env>();
