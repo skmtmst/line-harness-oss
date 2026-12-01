@@ -1528,3 +1528,4 @@
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
 - [権限ロック理由表示と灰色表示の共通化](release-log/unreleased/night-b1.md) — 反映履歴、確認 2026-12-02。
 - [TextLink 置き換え後の未使用 CSS の整理](release-log/unreleased/night-b2.md) — 反映履歴、確認 2026-12-02。
+- [回答フォーム「予約を入れる」欄のメニュー読み込み状態表示](release-log/unreleased/night-b3.md) — 反映履歴、確認 2026-12-02。
