@@ -293,7 +293,7 @@ export default function FolderPanel({
               {/* I3L41O：選んだ行には絵どおり「…」の場所を取る。操作なしの
                   選んだ行（すべて・未分類）は空きの場所取りを置く。 */}
               {!readOnly && row.trailing}
-              {!hasActions && !row.trailing && !readOnly ? (
+              {isActive && !hasActions && !row.trailing && !readOnly ? (
                 <div className={styles.menuSlot} aria-hidden="true" />
               ) : null}
               {hasActions && (
