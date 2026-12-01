@@ -327,8 +327,11 @@ export const post__api_friend_add_rules_folders_4 = async (c: Context<Env, "/api
       data: { id, name, color: created?.color ?? null, createdAt: created?.created_at ?? null },
     }, 201);
   } catch (error) {
-    if (error instanceof Error && /unique/i.test(error.message)) {
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.name\b/i.test(String(error))) {
       return folderNameConflict(c, 'DUPLICATE_FOLDER_NAME');
+    }
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.create_idempotency_key\b/i.test(String(error))) {
+      return c.json({ success: false, code: 'IDEMPOTENCY_CONFLICT', error: '保存が重複しました。もう一度お試しください' }, 409);
     }
     throw error;
   }
@@ -353,7 +356,7 @@ export const patch__api_friend_add_rules_folders_id_5 = async (c: Context<Env, "
     const updated = await c.env.DB.prepare('SELECT id,name,color FROM friend_add_rule_folders WHERE id=? AND line_account_id=?').bind(id, accountId).first();
     return c.json({ success: true, data: updated });
   } catch (error) {
-    if (error instanceof Error && /unique/i.test(error.message)) return folderNameConflict(c, 'DUPLICATE_FOLDER_NAME');
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.name\b/i.test(String(error))) return folderNameConflict(c, 'DUPLICATE_FOLDER_NAME');
     throw error;
   }
 };

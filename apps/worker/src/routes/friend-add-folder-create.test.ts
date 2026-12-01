@@ -148,3 +148,21 @@ it('実indexで初回案内の機能が無効な店舗はFEATURE_DISABLEDで作�
   expect(await response.json()).toMatchObject({ error: { code: 'FEATURE_DISABLED' } });
   expectNoFolder();
 });
+
+it('作成時の冪等キー衝突を名前の重複と区別する', async () => {
+  fixture.raw.exec(`CREATE TRIGGER test_key_collision BEFORE INSERT ON friend_add_rule_folders BEGIN
+    SELECT RAISE(ABORT, 'UNIQUE constraint failed: friend_add_rule_folders.line_account_id, friend_add_rule_folders.create_idempotency_key'); END`);
+  const response = await create();
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ error: { code: 'IDEMPOTENCY_CONFLICT' } });
+});
+it('更新時の別の一意制約違反を名前の重複としない', async () => {
+  const created=await create(); const id=((await created.json()) as {data:{id:string}}).data.id;
+  fixture.raw.exec(`CREATE TRIGGER test_other_collision BEFORE UPDATE ON friend_add_rule_folders BEGIN
+    SELECT RAISE(ABORT, 'UNIQUE constraint failed: friend_add_rule_folders.create_idempotency_key'); END`);
+  const response=await app.request(`http://localhost/api/friend-add-rules/folders/${id}`,{
+    method:'PATCH',headers:{Authorization:'Bearer fixture-folder-admin-key','Content-Type':'application/json'},
+    body:JSON.stringify({accountId:'fixture-store',name:'別名'})
+  },{DB:fixture.db,DEPLOY_ENV:'test'} as Env['Bindings']);
+  expect(response.status).toBe(500);
+});

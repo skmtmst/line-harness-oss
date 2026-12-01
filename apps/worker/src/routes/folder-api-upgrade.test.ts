@@ -56,7 +56,7 @@ describe('新しい店の共通フォルダ',()=>{
   const b=await data(await call('/api/folders','POST',{kind,accountId:'a',name:'B'}));expect(a).toMatchObject({kind,revision:1,accountId:'a'});
   const changed=await data(await call(`/api/folders/${a.id}`,'PATCH',{name:'変更',color:'#16a34a',expectedRevision:1}));expect(changed).toMatchObject({name:'変更',color:'#16a34a',revision:2});
   expect((await call(`/api/folders/${a.id}`,'PATCH',{name:'古い',expectedRevision:1})).status).toBe(409);
-  expect((await call(`/api/folders/${a.id}/swap-order`,'POST',{withId:b.id,accountId:'a',expectedRevision:1,withExpectedRevision:1})).status).toBe(409);
+  const staleSwap=await call(`/api/folders/${a.id}/swap-order`,'POST',{withId:b.id,accountId:'a',expectedRevision:1,withExpectedRevision:1});expect(staleSwap.status).toBe(409);expect(await staleSwap.json()).toMatchObject({code:'VERSION_CONFLICT'});
   await data(await call(`/api/folders/${a.id}/swap-order`,'POST',{withId:b.id,accountId:'a',expectedRevision:2,withExpectedRevision:1}));
   expect((await call(`/api/folders/${a.id}?account_id=a&expectedRevision=2`,'DELETE')).status).toBe(409);
   await data(await call(`/api/folders/${a.id}?account_id=a&expectedRevision=3`,'DELETE'));

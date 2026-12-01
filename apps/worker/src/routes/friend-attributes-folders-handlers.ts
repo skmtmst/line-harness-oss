@@ -169,7 +169,7 @@ export const post__api_folders_id_swap_order_3 = async (c: Context<Env, "/api/fo
       return inputError(c, { success: false, error: '同じ場所のフォルダだけ並べ替えられます' }, 400, ["a","kind","account_id","parent_id"]);
     }
     for (const [folder, revision] of [[a,body.expectedRevision],[b,body.withExpectedRevision]] as const) {
-      if (revision !== undefined && revision !== folder.revision) return c.json({success:false,error:'フォルダが更新されました'},409);
+      if (revision !== undefined && revision !== folder.revision) return c.json({success:false,code:'VERSION_CONFLICT',error:'フォルダが更新されました'},409);
     }
     await swapFolderOrder(c.env.DB, a, b);
     return c.json({ success: true, data: { swapped: [id, withId] } });
