@@ -503,6 +503,7 @@
 ## 反映履歴
 
 - [お客さまデータ削除の漏れを修正](release-log/unreleased/149-kenta-purge-gaps.md)
+- [AI が作った配信の承認手順を整理](release-log/unreleased/124-kenta-g2-docs.md) — 反映履歴、確認 2026-11-30。
 
 - [運用の決まりと受けた訂正の記録を今の進め方に合わせる](release-log/unreleased/229-kenta-train-docs-1125.md) — 反映履歴、確認 2026-11-25。
 
