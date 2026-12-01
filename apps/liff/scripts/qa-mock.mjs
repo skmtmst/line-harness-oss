@@ -37,7 +37,7 @@ const qaBankSaves = new Map();
 const QA_EVENT = {
   id: 'qa-event-1',
   name: '秋のわんこ撮影会',
-  venue_name: '然 渋谷店 2F',
+  venue_name: '見本 渋谷店 2F',
   venue_url: null,
   image_url: null,
   description: 'プロのカメラマンが撮影します。おやつ付き。',
@@ -78,7 +78,7 @@ const QA_EVENT_BOOKING = {
   customer_note: null,
   event_name: '秋のわんこ撮影会',
   event_image_url: null,
-  venue_name: '然 渋谷店 2F',
+  venue_name: '見本 渋谷店 2F',
   venue_url: 'https://example.com/qa-hall',
   cancel_deadline_hours_before: 16,
   slot_starts_at: '2026-10-11T10:00:00+09:00',
@@ -105,7 +105,7 @@ const QA_EVENT_WAITLIST_MINE = {
   customer_note: null,
   event_name: '秋のわんこ撮影会',
   event_image_url: null,
-  venue_name: '然 渋谷店 2F',
+  venue_name: '見本 渋谷店 2F',
   venue_address: null,
   venue_url: null,
   cancel_deadline_hours_before: null,
@@ -890,7 +890,7 @@ const server = createServer(async (req, res) => {
         success: true,
         data: {
           waitlistId: 'qa-event-waitlist-1', eventId: 'qa-event-1', slotId: 'qa-slot-2', eventName: '秋のわんこ撮影会',
-          startsAt: '2026-10-11T11:00:00+09:00', endsAt: '2026-10-11T12:00:00+09:00', venueName: '然 渋谷店 2F',
+          startsAt: '2026-10-11T11:00:00+09:00', endsAt: '2026-10-11T12:00:00+09:00', venueName: '見本 渋谷店 2F',
           partySize: 1, status: 'offered', expiresAt: '2026-10-03T08:41:30+09:00', remainingSeconds: 23 * 3600 + 41 * 60 + 30, canAccept: true,
         },
       });

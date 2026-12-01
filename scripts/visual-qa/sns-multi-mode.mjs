@@ -44,7 +44,7 @@ export const INSTAGRAM_CONNECTION_ROWS = [
     state: 'connected',
     pageId: '100000000000001',
     instagramId: '170000000000001',
-    pageName: '然 渋谷店',
+    pageName: '見本 渋谷店',
     username: 'nen_shibuya',
     expiresAt: '2027-01-10T10:20:00+09:00',
     dataAccessExpiresAt: '2027-01-10T10:20:00+09:00',
