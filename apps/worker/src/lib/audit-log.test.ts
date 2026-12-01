@@ -91,16 +91,20 @@ describe('auditLog', () => {
   });
 
   it('buildAuditLogStatement はバッチ用の監査INSERT文を組み立て、markAuditRecorded で重複記録を防ぐ', async () => {
+    const preparedSql: string[] = [];
     const bound: unknown[][] = [];
     const fakeDb = {
-      prepare: () => ({
-        bind: (...args: unknown[]) => ({
-          run: async () => {
-            bound.push(args);
-            return { success: true, meta: { changes: 1 } };
-          },
-        }),
-      }),
+      prepare: (sql: string) => {
+        preparedSql.push(sql);
+        return {
+          bind: (...args: unknown[]) => ({
+            run: async () => {
+              bound.push(args);
+              return { success: true, meta: { changes: 1 } };
+            },
+          }),
+        };
+      },
     };
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const app = new Hono<Env>();
@@ -111,7 +115,10 @@ describe('auditLog', () => {
         c,
         'nen.column.delete',
         { kind: 'nen_column', id: 'col-1' },
-        { lineAccountId: 'account-1' },
+        {
+          lineAccountId: 'account-1',
+          guard: { sql: 'EXISTS (SELECT 1 FROM nen_columns WHERE id = ?)', params: ['col-1'] },
+        },
       );
       expect(stmt).not.toBeNull();
       await stmt!.run();
@@ -121,6 +128,7 @@ describe('auditLog', () => {
     });
     await app.request('/x', { method: 'DELETE' }, { DB: fakeDb } as unknown as Env['Bindings']);
     expect(recordedFlag).toBe(true);
+    expect(preparedSql[0]).toContain('WHERE EXISTS (SELECT 1 FROM nen_columns WHERE id = ?)');
     expect(bound).toHaveLength(1);
     const row = bound[0] as unknown[];
     expect(row[4]).toBe('account-1');
@@ -129,6 +137,7 @@ describe('auditLog', () => {
     expect(row[9]).toBe('nen_column');
     expect(row[10]).toBe('col-1');
     expect(row[11]).toBe('success');
+    expect(row.at(-1)).toBe('col-1');
     expect(JSON.stringify([row, spy.mock.calls])).not.toContain('秘密の担当者名');
     spy.mockRestore();
   });

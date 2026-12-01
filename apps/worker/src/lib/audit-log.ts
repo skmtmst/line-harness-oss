@@ -239,7 +239,11 @@ export function buildAuditLogStatement(
   c: Context<Env>,
   action: AuditAction,
   target?: { id?: string | null; kind?: string },
-  opts?: { result?: 'success' | 'denied' | 'failed'; lineAccountId?: string | null },
+  opts?: {
+    result?: 'success' | 'denied' | 'failed';
+    lineAccountId?: string | null;
+    guard?: { sql: string; params: unknown[] };
+  },
 ): D1PreparedStatement | null {
   const db = c.env?.DB;
   const builder = commonAuditStatementBuilder();
@@ -261,7 +265,7 @@ export function buildAuditLogStatement(
     requestTraceId: c.req.header('cf-ray') ?? c.req.header('x-request-id') ?? null,
     ipPrefix: maskAuditIp(c.req.header('cf-connecting-ip')),
     deviceFamily: auditDeviceFamily(c.req.header('user-agent')),
-  });
+  }, opts?.guard);
 }
 
 export function markAuditRecorded(c: Context<Env>): void {
