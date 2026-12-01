@@ -503,6 +503,8 @@
 
 ## 反映履歴
 
+- [AI が作った配信の承認手順を整理](release-log/unreleased/124-kenta-g2-docs.md) — 反映履歴、確認 2026-11-30。
+
 - [運用の決まりと受けた訂正の記録を今の進め方に合わせる](release-log/unreleased/229-kenta-train-docs-1125.md) — 反映履歴、確認 2026-11-25。
 
 - [成果地点の数えない条件の修正履歴](release-log/unreleased/280-kenta-fix278-exclusion-1129.md)（説明・2026-11-29確認）
