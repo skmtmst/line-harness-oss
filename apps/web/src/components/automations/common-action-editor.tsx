@@ -112,7 +112,7 @@ export function commonActionSummary(step: CommonActionStep, resources: CommonAct
 export function CommonActionConfig({ step, resources, resourcesFailed = false, onChange, index = 0 }: {
   index?: number; step: CommonActionStep; resources: CommonActionResources; resourcesFailed?: boolean; onChange: (next: CommonActionStep) => void
 }) {
-  if (step.type !== 'wait' && !ACTION_OPTIONS.some(item => item.value === step.type)) return <p>この手順の種類は表示できません</p>
+  if (step.type !== 'wait' && !ACTION_OPTIONS.some(item => item.value === step.type)) return <p className="text-body">この手順の種類は表示できません</p>
   return <>
     <SaveErrorField names={[`value.${index}.onFailure`,`value.${index}.on_failure`,"onFailure","step.onFailure","on_failure","step.on_failure"]}><Select aria-label="失敗したとき" value={step.onFailure} onChange={value => onChange({ ...step, onFailure: value as 'stop' | 'continue' })}
       options={[{ value: 'stop', label: 'ここで止める' }, { value: 'continue', label: '次の処理へ進む' }]} /></SaveErrorField>
