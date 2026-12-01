@@ -104,20 +104,23 @@ G2 の会話 AI 見送りは維持し、MCP が作る一斉配信の下書きだ
 
 #### 移行前の読み取り調査と隔離通知の戻し手順（2026-12-01 理人さん指示・実装・移行前ゲート）
 
-承認者が0人のときの方針 (a) と、出どころ不明の既存承認通知を隔離する方針は 2026-12-01 に理人さんの了承を得た。実装・移行の前に、検証環境 D1（`nen-line-stg`）への**読み取りだけの調査**で次を確定してから進める（本番 D1 には流さない）。
+承認者が0人のときの方針 (a) と、出どころ不明の既存承認通知を隔離する方針は 2026-12-01 に理人さんの了承を得た。実装・移行の前に、**読み取りだけの調査**で隔離件数・影響利用者数・照合復元手順を確定する。
 
-- **読み取り専用 SQL（件数のみ・個人情報なし）**：`notifications`・`broadcasts`・`broadcast_execution_contexts`・`mcp_call_logs`・`staff_notification_reads`・`staff_members`・`line_accounts`・`staff_account_scopes`・`tenants` を対象に、①区分別件数（`mcp_broadcast_approvers`・`broadcast_approvers`・`quarantined_unknown_approval` の理由別内訳と関連既読件数）、②隔離行を現在見られる担当者数（店舗ごと・役割ごと `owner`/`admin`/`staff`・`access_level`・`broadcast.approve` 有無別）を数える。SQL 全文は [G9 §2-3-B](G9-mcp-connect.md) に置く。
-- **検証 D1 への流し方**：現在の `codex/development` には任意の SELECT を検証 D1 へ流せる既存 workflow が無いため、別工程で `.github/workflows/photo-safety-staging-readonly.yml` と同じ型（`workflow_dispatch` のみ・`contents: read`・`codex/development` 限定・`environment: staging`・D1 読み取り専用トークン・固定 SELECT のみ・テスト付き）の専用 workflow（案：`.github/workflows/approval-notifications-staging-readonly.yml`）を作成し、司令塔が `gh workflow run` で実行して集計件数だけを取得する。
+- **検証と本番の切り分け・工程の分離（2026-12-01 理人さん決定）**：
+  - **検証 DB（`nen-line-stg`）の件数を、本番への影響の件数として扱わない。**
+  - **本番で移行する前には、本番 DB（`nen-line`）で、別に読み取りだけで件数と影響の範囲を確かめる**（読み取り専用トークン・手動起動 `workflow_dispatch`・任意入力なしの固定 SQL・オーナー／共同開発者 `skmtmst` の事前承認取得・保護された `environment: production` 実行）。
+  - 件数を数える読み取り専用の workflow は **別の PR で作る**。**「作ること（workflow PR の作成・レビュー・統合）」と「動かすこと（手動起動による実測・記録）」は別工程**とする。
+- **読み取り専用 SQL（件数のみ・個人情報なし）**：`notifications`・`broadcasts`・`broadcast_execution_contexts`・`mcp_call_logs`・`staff_notification_reads`・`staff_members`・`line_accounts`・`staff_account_scopes`・`tenants` を対象に、①区分別件数（`mcp_broadcast_approvers`・`broadcast_approvers`・`quarantined_unknown_approval` の理由別内訳と関連既読件数）、②隔離行を現在見られる担当者数（店舗ごと・役割ごと `owner`/`admin`/`staff`・`access_level`・`broadcast.approve` 有無別）を数える。SQL 全文と検証・本番それぞれの流し方は [G9 §2-3-B](G9-mcp-connect.md) に置く。
 - **照らし合わせて戻す手順**：隔離された行を人が `broadcasts`・`broadcast_approval_events`・`mcp_call_logs`・`broadcast_execution_contexts` と照合し、`mcp_broadcast_approvers` または `broadcast_approvers` へ戻すか隔離維持かを判定する。更新前の控えと D1 Time Travel ブックマークを取ったうえで、`id`・`line_account_id`・`audience_scope = 'quarantined_unknown_approval'` を条件にした `UPDATE` で戻し（行は削除せず `ON DELETE CASCADE` を発火させない、`account_all` へは戻さない）、戻し後に区分別件数・共有側 0 件・`staff_notification_reads` の全件一致（`(notification_id, staff_id, read_at)` と件数）を確認する（詳細手順は [G9 §2-3-B](G9-mcp-connect.md)）。
-- **事前調査結果（調べたあとに書き込む・対象：`nen-line-stg`）**：
+- **事前調査結果（現時点：検証・本番ともに「未調査」）**：
 
-| 項目 | 調査結果（調べたあとに書き込む） |
-|---|---|
-| 調査日時（JST）／実行 run URL | （未記入） |
-| `mcp_broadcast_approvers` 該当件数 | （未記入） |
-| `broadcast_approvers` 該当件数 | （未記入） |
-| `quarantined_unknown_approval`（隔離）件数／関連既読件数 | （未記入） |
-| 隔離行を現在見られる担当者数（店別・役割別・`broadcast.approve` 有無別の内訳は G9 表 2 へ記入） | （未記入） |
+| 項目 | 検証 DB（`nen-line-stg`） | 本番 DB（`nen-line`・移行前に別調査） |
+|---|---|---|
+| 調査状態／日時（JST）／実行 run URL | 未調査 | 未調査 |
+| `mcp_broadcast_approvers` 該当件数 | 未調査 | 未調査 |
+| `broadcast_approvers` 該当件数 | 未調査 | 未調査 |
+| `quarantined_unknown_approval`（隔離）件数／関連既読件数 | 未調査 | 未調査 |
+| 隔離行を現在見られる担当者数（店別・役割別・`broadcast.approve` 有無別の内訳は G9 表 2・表 3） | 未調査 | 未調査 |
 
 ## 3. データと API の形（案・Codex）
 

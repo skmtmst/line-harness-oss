@@ -124,7 +124,14 @@
 
 #### 2-3-B. 移行前の読み取り調査と隔離通知の照合・復元手順（2026-12-01 理人さん指示・実装・移行前ゲート）
 
-2026-12-01 に理人さんから、承認者が 0 人のときの方針 (a) と、出どころを確かめられない既存通知を隔離する安全方針の両方が了承された。実装・移行へ進む前に、**検証環境の D1（`nen-line-stg`）への読み取りだけの調査**で「隔離される件数」「影響する利用者数」「照らし合わせて戻す手順」を確定する（**本番 D1 には流さない**）。
+2026-12-01 に理人さんから、承認者が 0 人のときの方針 (a) と、出どころを確かめられない既存通知を隔離する安全方針の両方が了承され、本文書 PR の先行統合も了承された。実装・移行へ進む前に、**読み取りだけの調査**で「隔離される件数」「影響する利用者数」「照らし合わせて戻す手順」を確定する。
+
+- **検証と本番の切り分け原則（2026-12-01 理人さん決定）**：
+  - **検証の DB（`nen-line-stg`）の件数を、本番への影響の件数として扱わない。**
+  - **本番で移行する前には、本番の DB（`nen-line`）で、別に読み取りだけで件数と影響の範囲を確かめる**（検証調査の段階では本番 DB に流さない）。
+- **工程の分離（作成と実行を分ける）**：
+  - 件数を数える読み取り専用の workflow は **別の PR で作る**（この文書 PR では作らない）。
+  - **「作ること（workflow PR の作成・レビュー・統合）」と「動かすこと（手動起動による実測・結果の確認と記録）」は別の工程**とし、workflow を統合しただけでは自動実行しない。
 
 1. **件数と影響する利用者を数える読み取り専用 SQL（個人情報なし・件数のみ）**：
    - 対象テーブル：`notifications`・`broadcasts`・`broadcast_execution_contexts`・`mcp_call_logs`・`staff_notification_reads`・`staff_members`・`line_accounts`・`staff_account_scopes`・`tenants`。
@@ -350,44 +357,61 @@
 
    - **SQL の根拠ファイル**：`packages/db/schema.sql`（`notifications`・`staff_notification_reads`・`staff_members`・`broadcasts`・`line_accounts`）、`packages/db/migrations/195_staff_account_scope.sql`（`account_scope`・`staff_account_scopes`）、`packages/db/migrations/715_ai_mcp_management.sql`（`mcp_call_logs`）、`packages/db/migrations/725_broadcast_execution_contexts.sql`（`broadcast_execution_contexts`）、`packages/shared/src/tenant.ts`（`DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001'`）、`packages/db/src/staff.ts`（`STAFF_WITH_TENANT_STATUS`）、`apps/worker/src/services/account-access.ts`（`resolveVisibleLineAccountScope`）、`apps/worker/src/features/broadcasts/broadcast-approval.ts`（`notifyBroadcastApproval`・`canApproveBroadcast`）。
 
-2. **検証 D1（`nen-line-stg`）へ読み取りだけで流す手順（既存確認結果と新設 workflow 案）**：
-   - **既存 workflow の確認結果**：現在の `origin/codex/development` の `.github/workflows/` にある D1 関連 workflow（`.github/workflows/migrate-d1.yml`・`.github/workflows/deploy-cloudflare-staging.yml`・`.github/workflows/migrate-d1-production.yml`・`.github/workflows/migrate-line-credentials.yml`）は、いずれも用途固定であり、**任意の読み取り専用 `SELECT` を検証 D1 へ流せる既存の口は無い**。
+2. **検証 D1・本番 D1 へ読み取りだけで流す手順（既存確認結果と別 PR の新設 workflow 案）**：
+   - **既存 workflow の確認結果**：現在の `origin/codex/development` の `.github/workflows/` にある D1 関連 workflow（`.github/workflows/migrate-d1.yml`・`.github/workflows/deploy-cloudflare-staging.yml`・`.github/workflows/migrate-d1-production.yml`・`.github/workflows/migrate-line-credentials.yml`）は、いずれも用途固定であり、**任意の読み取り専用 `SELECT` を D1 へ流せる既存の口は無い**。
    - **参考にする既存の読み取り専用の型**：別枝 `origin/codex/kenta-photo-safety-ui-1130` の `.github/workflows/photo-safety-staging-readonly.yml` および `scripts/photo-safety/staging-inventory.mjs` は、`workflow_dispatch` のみ・`permissions: contents: read`・`github.ref == 'refs/heads/codex/development'`・`environment: staging`・**書き込み権限のない D1 読み取り専用トークン**を用い、任意入力を受けず固定の `SELECT` 文だけを検証 D1 の REST API（`POST https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/00bd7aca-950b-4d67-b865-fd7427b9c43f/query`、`apps/worker/wrangler.staging.toml` の `nen-line-stg`）へ投げる安全な型になっている。
-   - **新設 workflow 案（作成は別工程・この文書 PR では作らない）**：
-     - ファイル案：`.github/workflows/approval-notifications-staging-readonly.yml`、固定 SELECT スクリプト `scripts/verification/approval-notifications-staging-readonly.mjs`、単体テスト `scripts/verification/approval-notifications-staging-readonly.test.mjs`。
+   - **検証 D1（`nen-line-stg`）用の新設 workflow 案（別 PR で作成・「作る工程」と「動かす工程」を分離）**：
+     - **作る工程（別 PR）**：`.github/workflows/approval-notifications-staging-readonly.yml`、固定 SELECT スクリプト `scripts/verification/approval-notifications-staging-readonly.mjs`、単体テスト `scripts/verification/approval-notifications-staging-readonly.test.mjs` を専用 PR で作成・レビュー・統合する（この文書 PR では作らない）。
      - 安全条件：
-       - `on: workflow_dispatch`（任意 SQL の入力欄は設けない）、`permissions: { contents: read }`。
-       - `if: github.repository == 'skmtmst/musubo' && github.ref == 'refs/heads/codex/development'` かつ `environment: staging` に固定（**本番環境には絶対に流さない**）。
-       - 対象 DB は検証 D1 `nen-line-stg`（`00bd7aca-950b-4d67-b865-fd7427b9c43f`）に固定し、認証情報は **D1 読み取り専用トークン**（`D1:Read` 限定シークレット。デプロイ用の書き込みトークンは渡さない）を使う。
-       - 実行前に `node --test` で「固定 SQL が `WITH` / `SELECT` のみであること（`INSERT`/`UPDATE`/`DELETE`/`ALTER`/`DROP` 禁止）」「氏名・メール・本文等の PII 列を含まないこと」を検証してから実行し、件数集計の JSON / Markdown 表だけを `GITHUB_STEP_SUMMARY` と短期間（7日）の artifact へ出力する。
-     - **別工程で workflow 導入後の実行手順（司令塔が実行）**：
-       1. `codex/development` へ上記 workflow PR を統合したあと、`gh workflow run approval-notifications-staging-readonly.yml --ref codex/development` を実行する。
-       2. 完了した run のサマリー／artifact から件数だけを確認し、下の「事前調査結果の記入欄」へ転記して理人さんへ報告する。
+       - **手動で起動**：`on: workflow_dispatch` のみ（push・PR・cron での自動実行なし）。`permissions: { contents: read }`。
+       - **固定の SQL**：任意 SQL の入力欄は設けない。スクリプト内に SQL 1・SQL 2 を固定文字列として持ち、実行前に `node --test` で「`WITH` / `SELECT` のみ（`INSERT`/`UPDATE`/`DELETE`/`ALTER`/`DROP` 禁止）」「氏名・メール・本文等の PII 列を含まないこと」を検証してから実行する。
+       - **読み取り専用・検証固定**：`if: github.repository == 'skmtmst/musubo' && github.ref == 'refs/heads/codex/development'` かつ `environment: staging`、対象 DB を検証 D1 `nen-line-stg`（`00bd7aca-950b-4d67-b865-fd7427b9c43f`）に固定し、認証情報は **D1 読み取り専用トークン**（`D1:Read` 限定シークレット。デプロイ用の書き込みトークンは渡さない）のみを使う。件数集計の JSON / Markdown 表だけを `GITHUB_STEP_SUMMARY` と短期間（7 日）の artifact へ出力する。
+     - **動かす工程（別工程・司令塔が手動実行）**：
+       1. 上記 workflow PR が `codex/development` へ統合されたあと、別工程として `gh workflow run approval-notifications-staging-readonly.yml --ref codex/development` を手動起動する。
+       2. 完了した run のサマリー／artifact から検証環境の件数だけを確認し、下の「事前調査結果の表（検証 DB）」の「未調査」を実測値へ更新して理人さんへ報告する。**この検証件数は本番への影響件数として扱わない。**
+   - **本番移行前の本番 D1（`nen-line`）読み取り専用調査手順（検証調査とは別工程・別承認ゲート）**：
+     - **原則**：検証 DB の件数を本番への影響件数として流用せず、**本番で移行する前には、本番 DB（`apps/worker/wrangler.toml` の `nen-line`／`database_id = 5b0fcea8-e05e-42bf-9efa-f2bc4c459552`）に対して別に読み取りだけで件数と影響範囲を確かめる**。
+     - **作る工程（別 PR）**：本番移行の段階に進む前に、検証用と同じ安全な型で本番専用の読み取り workflow（案：`.github/workflows/approval-notifications-production-readonly.yml`）を別 PR で作成・レビューし、`main` へ統合する（検証用の workflow や今回の調査段階では本番へ流さない）。
+     - **必須の 4 条件**：
+       1. **読み取り専用**：本番の配備・migration 用トークンは一切渡さず、本番 D1 に対して書き込み権限のない **D1 読み取り専用トークン**（`D1:Read` 限定シークレット）のみを使う。出力は件数・店舗 ID・役割・権限区分のみとし、個人情報は一切出さない。
+       2. **手動で起動**：`on: workflow_dispatch` のみとし、自動実行（push・PR・cron）を禁止する。`permissions: { contents: read }`。
+       3. **固定の SQL**：任意 SQL の入力欄を置かず、単体テストで `WITH` / `SELECT` 限定・PII 列不在を検証した固定の SQL 1・SQL 2 だけを本番 D1（`nen-line`）へ実行する。
+       4. **承認をもらってから**：オーナー・共同開発者（`skmtmst`）から本番読み取り調査の実施承認と承認記録 URL を取得したうえで、`github.repository == 'skmtmst/musubo' && github.ref == 'refs/heads/main'` かつ保護された `environment: production`（実行前承認ゲート付き）で手動起動する。
+     - **動かす工程（承認後の別工程）**：承認を得て本番読み取り workflow を手動起動し、得られた本番の区分別件数・影響利用者数（店別・役割別・`broadcast.approve` 有無別）を下の本番結果表へ記録して隔離通知の照合・復元計画を確定してから、本番の移行・migration 承認へ進む。
 
-3. **事前調査結果の記入欄（調べたあとに書き込む）**：
-   - 対象環境：`nen-line-stg`（検証 D1 のみ・本番は対象外）
-   - 調査日時（JST）：`（調査後に記入）`
-   - 実行 run URL：`（調査後に記入）`
+3. **事前調査結果の表（現時点：検証・本番ともに「未調査」）**：
+   - **検証 DB（`nen-line-stg`）の調査状況**：`未調査`（調査日時：`未調査`／実行 run URL：`未調査`）
+   - **本番 DB（`nen-line`）の調査状況**：`未調査`（調査日時：`未調査`／承認記録 URL：`未調査`／実行 run URL：`未調査`。※検証 DB の件数を本番への影響件数として扱わない）
 
-   **表 1：区分ごとの通知件数（SQL 1 の結果・調べたあとに書き込む）**
+   **表 1：区分ごとの通知件数（SQL 1 の結果・検証 DB `nen-line-stg`）**
 
    | 振り分け区分（`target_scope`） | 理由（`classification_reason`） | 通知件数 | うち通知センター表示件数 | 対象店舗数 | 関連既読件数 |
    |---|---|---:|---:|---:|---:|
-   | `mcp_broadcast_approvers` | `context_mcp` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `mcp_broadcast_approvers` | `mcp_call_log_only` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `broadcast_approvers` | `context_manual` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `quarantined_unknown_approval` | `missing_execution_context` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `quarantined_unknown_approval` | `missing_or_invalid_broadcast_id` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `quarantined_unknown_approval` | `broadcast_not_found` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `quarantined_unknown_approval` | `conflicting_manual_and_mcp_log` | （未記入） | （未記入） | （未記入） | （未記入） |
-   | `quarantined_unknown_approval` | `missing_line_account_id` / その他 | （未記入） | （未記入） | （未記入） | （未記入） |
-   | **合計** | — | （未記入） | （未記入） | （未記入） | （未記入） |
+   | `mcp_broadcast_approvers` | `context_mcp` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `mcp_broadcast_approvers` | `mcp_call_log_only` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `broadcast_approvers` | `context_manual` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `quarantined_unknown_approval` | `missing_execution_context` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `quarantined_unknown_approval` | `missing_or_invalid_broadcast_id` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `quarantined_unknown_approval` | `broadcast_not_found` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `quarantined_unknown_approval` | `conflicting_manual_and_mcp_log` | 未調査 | 未調査 | 未調査 | 未調査 |
+   | `quarantined_unknown_approval` | `missing_line_account_id` / その他 | 未調査 | 未調査 | 未調査 | 未調査 |
+   | **合計** | — | 未調査 | 未調査 | 未調査 | 未調査 |
 
-   **表 2：隔離される行を今見られる担当者数（SQL 2 の結果・調べたあとに書き込む）**
+   **表 2：隔離される行を今見られる担当者数（SQL 2 の結果・検証 DB `nen-line-stg`）**
 
    | 店舗 ID（`line_account_id`） | 隔離通知件数 | うち通知センター表示件数 | 役割（`role`） | 操作権限（`access_level`） | `broadcast.approve` 有無 | 現在見られる人数 | うち隔離通知の既読あり人数 |
    |---|---:|---:|---|---|---|---:|---:|
-   | （調査後に店・役割・権限別に行を追記） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） | （未記入） |
+   | 未調査 | 未調査 | 未調査 | 未調査 | 未調査 | 未調査 | 未調査 | 未調査 |
+
+   **表 3：本番移行前の独立調査結果（本番 DB `nen-line`・承認後の手動実行で記入）**
+
+   | 確認項目（本番 DB `nen-line`） | 状態／件数 |
+   |---|---|
+   | 調査状態／実施承認記録 URL／実行 run URL | 未調査 |
+   | `mcp_broadcast_approvers` 該当件数 | 未調査 |
+   | `broadcast_approvers` 該当件数 | 未調査 |
+   | `quarantined_unknown_approval`（隔離）件数／関連既読件数 | 未調査 |
+   | 隔離行を現在見られる担当者数（店別・役割別・`access_level`・`broadcast.approve` 有無別） | 未調査 |
 
 4. **隔離された通知を人が照らし合わせて戻す手順**：
    - **ステップ 1：隔離行の根拠照合（読み取り）**：隔離された通知（`audience_scope = 'quarantined_unknown_approval'`）ごとに、`metadata` の `broadcastId`（欠落時は `line_account_id`・`event_type`・`created_at`）を手掛かりに、次の 4 表を人が突き合わせる。
@@ -503,7 +527,7 @@
 ## 6. 決まっていない所（B-337 おすすめ）
 
 - 2-3 の「決定：おすすめ」と、記録の保存期間（監査記録の 1 年保持は今は仮の案であり、最終確定と自動削除実装は専門家・運営の確認後）。
-- 2-3-A の運用4点（結果不明の判断者、予約時刻経過停止の通知、監査・宛先固定記録の保存と削除、環境フラグの運用手順）、承認できる人が0人のときの扱い（(a) 送信を止め、承認者限定で記録して店舗に有効な承認者が戻ったあとに確認する方式）、および出どころ不明の既存承認通知を隔離する安全方針は 2026-11-30〜2026-12-01 に確定・了承済み。実装・移行の前に、2-3-B の読み取り専用調査（検証 D1 `nen-line-stg` のみ・本番対象外）で隔離件数・影響利用者数を確認して記入欄を埋め、照合・復元手順と宛先集合の保存上限を含め設計レビューを通す。**送信機能の実装・有効化・DB（migration）の適用・検証送信・本番有効化は別途承認を得るまで行わない**。
+- 2-3-A の運用4点（結果不明の判断者、予約時刻経過停止の通知、監査・宛先固定記録の保存と削除、環境フラグの運用手順）、承認できる人が0人のときの扱い（(a) 送信を止め、承認者限定で記録して店舗に有効な承認者が戻ったあとに確認する方式）、および出どころ不明の既存承認通知を隔離する安全方針は 2026-11-30〜2026-12-01 に確定・了承済み。読み取り専用 workflow の作成（別 PR）と実行（手動起動）は別工程とし、実装・移行の前に 2-3-B の手順で検証 DB の件数・影響利用者数を確認する。**検証 DB の件数は本番への影響件数として扱わず、本番移行前には本番 DB に対して別に読み取り専用・手動起動・固定 SQL・承認取得済みの手順で件数と影響範囲を確かめる**。宛先集合の保存上限・移行手順を含め設計レビューを通し、**送信機能の実装・有効化・DB（migration）の適用・検証送信・本番有効化は別途承認を得るまで行わない**。
 - AI の依頼を作った本人が承認してよいか：対象店舗で操作権限のあるオーナー・管理者（`owner` / `admin`・`access_level='full'`）ならよい（AI が作った物を人が確かめる形のため）。ただし本人確認つき。→ 決定：おすすめ。
 - 統括の接続・予約や友だちのタグを書く道具・OAuth：次の段。→ 決定：おすすめ。
 - 運用者向けの AI の案内（B-334 追記）とは別の機能。混ぜない。
