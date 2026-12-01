@@ -40,15 +40,15 @@ test('classification and anonymous account labels are validated', async () => {
 
 test('workflow is restricted to the reviewed staging-only configuration', async () => {
   const { readFileSync } = await import('node:fs');
-  const workflow = readFileSync('.github/workflows/approval-notifications-staging-readonly.yml', 'utf8');
+  const workflow = readFileSync(new URL('../../.github/workflows/approval-notifications-staging-readonly.yml', import.meta.url), 'utf8');
   // Detect any changes to the reviewed workflow configuration.
   assert.equal(createHash('sha256').update(workflow).digest('hex'), 'e709a203cfb40b5cd191964e445287ab8f73869131d048047fc6a7af62eb619f');
 });
 
 test('the query uses the literal staging database and never production', async () => {
   const { readFileSync } = await import('node:fs');
-  const staging = readFileSync('apps/worker/wrangler.staging.toml', 'utf8').match(/^database_id\s*=\s*"([^"]+)"/m)[1];
-  const production = readFileSync('apps/worker/wrangler.toml', 'utf8').match(/^database_id\s*=\s*"([^"]+)"/m)[1];
+  const staging = readFileSync(new URL('../../apps/worker/wrangler.staging.toml', import.meta.url), 'utf8').match(/^database_id\s*=\s*"([^"]+)"/m)[1];
+  const production = readFileSync(new URL('../../apps/worker/wrangler.toml', import.meta.url), 'utf8').match(/^database_id\s*=\s*"([^"]+)"/m)[1];
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
