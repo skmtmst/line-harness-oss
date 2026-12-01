@@ -1269,7 +1269,7 @@ export function FriendPlanDialog({
               <dt className="text-ink-faint">いまの状態</dt>
               <dd className="text-ink">
                 {plan.subscription?.pauseReason === 'delivery_unconfirmed' ? <DeliveryUnconfirmedBadge /> : plan.subscription
-                  ? FRIEND_PLAN_STATUS[plan.subscription.status] ?? plan.subscription.status
+                  ? knownValue(FRIEND_PLAN_STATUS, plan.subscription.status, '状態を確認できません')
                   : 'まだ開始していません'}
               </dd>
             </div>
@@ -1293,7 +1293,7 @@ export function FriendPlanDialog({
             ) : null}
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-ink-faint">予定のもと</dt>
-              <dd className="text-ink">{FRIEND_PLAN_BASIS[plan.basis]}</dd>
+              <dd className="text-ink">{knownValue(FRIEND_PLAN_BASIS, plan.basis, '基準を確認できません')}</dd>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-ink-faint">試算した時刻</dt>
@@ -1399,7 +1399,7 @@ function FriendPlanStepRow({ step }: { step: ScenarioFriendPlanStep }) {
                   : 'border-hairline text-ink-faint'
           }`}
         >
-          {FRIEND_PLAN_OUTCOME[step.outcome]}
+          {knownValue(FRIEND_PLAN_OUTCOME, step.outcome, '結果を確認できません')}
         </span>
         {step.dynamic ? (
           <span className="text-ink-faint shrink-0 text-xs">未確定</span>

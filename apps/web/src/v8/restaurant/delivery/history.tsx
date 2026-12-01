@@ -89,8 +89,8 @@ function HistoryRow({
       </Td>
       <Td>
         {/* 絵のサービス札（OzHLO）は点なし。状態札だけが点を持つ。 */}
-        <StatusBadge tone={SERVICE_TONES[order.service]} size="compact" dot={false}>
-          {order.serviceLabel || DELIVERY_SERVICE_LABELS[order.service]}
+        <StatusBadge tone={knownValue(SERVICE_TONES, order.service, 'neutral')} size="compact" dot={false}>
+          {order.serviceLabel || knownValue(DELIVERY_SERVICE_LABELS, order.service, 'サービスを確認できません')}
         </StatusBadge>
       </Td>
       <Td data-list-number>

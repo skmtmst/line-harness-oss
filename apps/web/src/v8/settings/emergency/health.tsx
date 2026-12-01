@@ -189,7 +189,7 @@ export function OpenAlerts({
       <div className={styles.alertRows}>
         {[...alerts].sort((a, b) => {
           const rank = { danger: 0, warning: 1, unknown: 2 }
-          const priority = rank[a.severity] - rank[b.severity]
+          const priority = knownValue(rank, a.severity, 3) - knownValue(rank, b.severity, 3)
           if (priority) return priority
           const time = (value: string) => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : 0 }
           return time(b.lastDetectedAt) - time(a.lastDetectedAt)

@@ -498,3 +498,10 @@ it.each([['gurunavi', 'ぐるなび'], ['ikyu', '一休'], ['retty', 'Retty'], [
   const next = { ...schedule, entries: [{ ...entry, booking: { ...entry.booking!, source } }] }
   expect(toToday('restaurant', snapshot, next, '2026-10-21', 'today').rows[0].sub).toBe(expected)
 })
+
+it.each(['toString', 'constructor', '__proto__'])('未知の面談方法 %s を案内する', meetingMode => {
+  const { snapshot, schedule } = fixture('consult')
+  const entry = schedule.entries[0]
+  const next = { ...schedule, entries: [{ ...entry, booking: { ...entry.booking!, meetingMode } }] } as typeof schedule
+  expect(toToday('consult', snapshot, next, '2026-10-21', 'today').rows[0].meet?.label).toBe('面談方法を確認できません')
+})
