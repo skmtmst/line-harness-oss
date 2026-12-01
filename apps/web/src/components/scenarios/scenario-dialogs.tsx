@@ -987,8 +987,8 @@ export function TestSendDialog({
             {sending && <Notice tone="info">送信中です。完了までこの画面のまま待ってください。</Notice>}
             {result && (
               <Notice tone={result.ok ? 'success' : 'danger'}>
-                <p className="font-bold">{result.ok ? '送信が完了しました' : result.partial ? '一部だけ届いた可能性があります' : '送信できませんでした'}</p>
-                <p className="mt-1">{result.message}</p>
+                <p className="text-label font-bold">{result.ok ? '送信が完了しました' : result.partial ? '一部だけ届いた可能性があります' : '送信できませんでした'}</p>
+                <p className="text-label mt-1">{result.message}</p>
                 {!result.ok && (
                   <p className="mt-1 text-xs">途中で止まった場合、それまでの通は届いています。同じ送信先への連続した送信は短い間隔では実行できません。原因を解決してから、もう一度実行してください。</p>
                 )}
@@ -1306,7 +1306,7 @@ export function FriendPlanDialog({
           {plan.subscription?.pauseReason === 'delivery_unconfirmed' ? <DeliveryUnconfirmedNotice action={<Button href={`/chats?friend=${encodeURIComponent(plan.friendId)}`}>トークの送信記録を確認</Button>} /> : null}
           {plan.start.state === 'blocked' ? (
             <Notice tone="warn">
-              <p className="font-semibold">いまはこの友だちへ配信されません</p>
+              <p className="text-label font-semibold">いまはこの友だちへ配信されません</p>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
                 {plan.start.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
