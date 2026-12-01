@@ -1,12 +1,23 @@
 export function trackPendingApiRequests(page) {
   const pending = new Set()
+  let navigation = null
+  const withoutHash = url => { const parsed = new URL(url); parsed.hash = ''; return parsed.href }
   page.on('request', request => {
-    // 新しい文書への移動が始まった時点で前の文書の通信を切り離す。
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.clear()
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigation = request
     if (new URL(request.url()).pathname.startsWith('/api/')) pending.add(request)
   })
-  page.on('requestfinished', request => pending.delete(request))
-  page.on('requestfailed', request => pending.delete(request))
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame() && navigation && withoutHash(frame.url()) === withoutHash(navigation.url())) {
+      pending.clear()
+      navigation = null
+    }
+  })
+  const finish = request => {
+    pending.delete(request)
+    if (navigation === request) navigation = null
+  }
+  page.on('requestfinished', finish)
+  page.on('requestfailed', finish)
   return pending
 }
 
