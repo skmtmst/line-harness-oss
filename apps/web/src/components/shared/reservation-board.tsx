@@ -24,7 +24,7 @@ export {ReservationSource} from './booking-presentation'
 import {DataTable,TableHeadRow,Th,Td,Tr,RowNameButton} from './table'
 import StatusBadge from './status-badge'
 import {formatDate} from '@/lib/format'
-import RestaurantFloorMap from './restaurant-floor-map'
+import RestaurantFloorMap,{floorTableAccessibleLabel} from './restaurant-floor-map'
 import ReservationMonth from './reservation-month'
 import CalendarPeriod from './calendar-period'
 import { ListToolbarFrame, ListToolbarRow, ListToolbarEnd, ListToolbarOptional } from './list-toolbar'
@@ -79,7 +79,7 @@ export default function ReservationBoard({entries,resources,axis:controlledAxis=
 }) {
  const [now,setNow]=useState(()=>new Date())
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return()=>clearInterval(timer)},[])
- const [localAxis,setLocalAxis]=useState(controlledAxis),[error,setError]=useState(''),[printing,setPrinting]=useState(false),[printRows,setPrintRows]=useState<ReservationBoardEntry[]|null>(null)
+ const [localAxis,setLocalAxis]=useState(controlledAxis),[error,setError]=useState(''),[printing,setPrinting]=useState(false),[printRows,setPrintRows]=useState<ReservationBoardEntry[]|null>(null),[selectedFloorTableId,setSelectedFloorTableId]=useState('')
  const axisAnchor=useRef<HTMLButtonElement|null>(null),[axisMenu,setAxisMenu]=useState(false)
  const drag=useRef<ReservationBoardEntry|null>(null)
  const axis=onAxis?controlledAxis:localAxis
@@ -133,7 +133,8 @@ export default function ReservationBoard({entries,resources,axis:controlledAxis=
   {rows.filter(e=>e.resourceIds.includes(resource.id)&&!['completed','attention','no_show'].includes(reservationBookingState(e))).sort((a,b)=>a.startsAt.localeCompare(b.startsAt)).map((e,i,ordered)=>{const next=ordered[i+1];if(!next)return null;const gap=reservationGapMinutes(e,next);if(gap<15||ordered.some(other=>other.id!==e.id&&other.id!==next.id&&Date.parse(other.startsAt)<Date.parse(next.startsAt)&&Date.parse(other.endsAt)>Date.parse(e.endsAt)))return null;return <BookingGap key={`gap-${e.id}`} minutes={gap} style={{left:`${(minutes(e.endsAt)-from)/(to-from)*100}%`,width:`${gap/(to-from)*100}%`}}/>})}
   </div></div>)}{date===japanDate(now)&&minutes(now.toISOString())>=from&&minutes(now.toISOString())<to?<div className={styles.nowTrack}><BookingNowLine labelPosition="above" time={hm(now.toISOString())} style={{left:`${(minutes(now.toISOString())-from)/(to-from)*100}%`}}/></div>:null}{unassigned(rows)}</div>
  }
- const boardBody = axis==='floor'&&floor ? <><RestaurantFloorMap floor={floor} labels={resources} onSelect={id=>{const e=entries.find(e=>e.resourceIds.includes(id));if(e)onOpen(e.id)}}/>{unassigned(entries.filter(e=>renderedDays.includes(dayKey(e.startsAt))))}</> : axis==='list'||compact ? renderList?.()??list(entries) : axis==='month' ? <ReservationMonth month={renderedDays[0].slice(0,7)} entries={entries} onOpen={onOpen} readableNames={monthNamePresentation==='readable'}/> : <>{renderedDays.map(timeline)}</>
+ const selectedFloorTable=axis==='floor'?resources.find(r=>r.id===selectedFloorTableId)??null:null
+ const boardBody = axis==='floor'&&floor ? <><RestaurantFloorMap floor={floor} labels={resources} selectedId={selectedFloorTable?.id} onSelect={id=>{if(!id.startsWith('fixture:'))setSelectedFloorTableId(id);const e=entries.find(e=>e.resourceIds.includes(id));if(e)onOpen(e.id)}}/>{selectedFloorTable?<p className={styles.floorSelected} role="status">{`選択中の卓：${floorTableAccessibleLabel(selectedFloorTable,selectedFloorTable.id)}`}</p>:null}{unassigned(entries.filter(e=>renderedDays.includes(dayKey(e.startsAt))))}</> : axis==='list'||compact ? renderList?.()??list(entries) : axis==='month' ? <ReservationMonth month={renderedDays[0].slice(0,7)} entries={entries} onOpen={onOpen} readableNames={monthNamePresentation==='readable'}/> : <>{renderedDays.map(timeline)}</>
  /* 操作が1行の台帳は［印の見方］を操作の行に置き、印の見方だけの行を作らない。 */
  const legendInToolbar=!!singleRowToolbar&&!compact&&axis!=='list'
  const contents = <>
