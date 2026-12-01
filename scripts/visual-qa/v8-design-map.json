@@ -1614,7 +1614,7 @@
           "fill:LoginチャネルID=2007654321",
           "fill:Loginチャネルシークレット=abcdefghabcdefgh",
           "次へ",
-          "fill:表示名=然 -NEN- 吉祥寺店",
+          "fill:表示名=見本 吉祥寺店",
           "LINEから取得",
           "タグ",
           "渋谷エリア",
@@ -1666,9 +1666,9 @@
                 },
                 "followerTotal": 1284
               },
-              "displayName": "然 NEN",
+              "displayName": "見本 吉祥寺店",
               "pictureUrl": null,
-              "basicId": "@nen-kichijoji",
+              "basicId": "@example-kichijoji",
               "followerImport": {
                 "capability": "available",
                 "phase": "not_started"
@@ -2845,7 +2845,7 @@
           "リッチビデオ",
           "テンプレートを作る",
           "fill:テンプレート名=新メニュー紹介の動画",
-          "fill:リンク先URL=https://nen-petfood.jp/new-menu"
+          "fill:リンク先URL=https://example.com/new-menu"
         ]
       }
     },
@@ -7344,7 +7344,7 @@
       "state": {
         "click": [
           "秋の新商品のお知らせを配る",
-          "check:然 -NEN- 本店",
+          "check:見本 本店",
           "check:見本 渋谷店",
           "check:2025年イベント",
           "選んだ3アカウントを確かめる",
@@ -7365,7 +7365,7 @@
                 "stores": [
                   {
                     "accountId": "visual-qa-account-prod",
-                    "accountName": "然 -NEN- 本店",
+                    "accountName": "見本 本店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {
@@ -7414,7 +7414,7 @@
                 "stores": [
                   {
                     "accountId": "visual-qa-account-prod",
-                    "accountName": "然 -NEN- 本店",
+                    "accountName": "見本 本店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {

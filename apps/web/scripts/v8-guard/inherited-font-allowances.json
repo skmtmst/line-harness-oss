@@ -387,7 +387,7 @@
     "route": "/hq",
     "node": "JKjsE",
     "tag": "SPAN",
-    "text": "然",
+    "text": "見",
     "px": "14px",
     "reason": "見出し・名前・プレビュー・指定された強調文字"
   },
@@ -1059,7 +1059,7 @@
     "route": "/restaurant-test",
     "node": "JKjsE",
     "tag": "SPAN",
-    "text": "然",
+    "text": "見",
     "px": "14px",
     "reason": "見出し・名前・プレビュー・指定された強調文字"
   },
@@ -1355,7 +1355,7 @@
     "route": "/restaurant-test/stores",
     "node": "JKjsE",
     "tag": "SPAN",
-    "text": "然",
+    "text": "見",
     "px": "14px",
     "reason": "見出し・名前・プレビュー・指定された強調文字"
   },
@@ -1363,7 +1363,7 @@
     "route": "/hq/open",
     "node": "JKjsE",
     "tag": "SPAN",
-    "text": "然",
+    "text": "見",
     "px": "14px",
     "reason": "見出し・名前・プレビュー・指定された強調文字"
   },
