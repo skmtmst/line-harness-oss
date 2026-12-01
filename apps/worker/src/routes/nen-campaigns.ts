@@ -62,7 +62,7 @@ import {
   normalizeDeliveryStatus,
   retryNenDelivery,
 } from '../services/nen-campaign-metrics.js';
-import { auditLog } from '../lib/audit-log.js';
+import { auditLog, buildAuditLogStatement, markAuditRecorded } from '../lib/audit-log.js';
 import { normalizeNenPetBirthday } from '../lib/nen-pet-birthday.js';
 import { buildOffsetListResponse, listLimit, parseOffsetPaging, listQueryNumber } from '../lib/list-paging.js';
 import { fail } from '../lib/fail.js';
@@ -769,11 +769,25 @@ nenCampaigns.put('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nenCam
 nenCampaigns.delete('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nenCampaigns'), async (c) => {
   const accountId = await requireAccount(c);
   if (typeof accountId !== 'string') return accountId;
+  const columnId = c.req.param('id');
   try {
-    const data = await deleteDraftNenColumn(c.env.DB, { id: c.req.param('id'), lineAccountId: accountId });
-    auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: c.req.param('id') }, { lineAccountId: accountId });
+    const auditStatement = buildAuditLogStatement(
+      c,
+      'nen.column.delete',
+      { kind: 'nen_column', id: columnId },
+      { lineAccountId: accountId },
+    );
+    const data = await deleteDraftNenColumn(c.env.DB, { id: columnId, lineAccountId: accountId, auditStatement });
+    if (auditStatement) {
+      markAuditRecorded(c);
+    } else {
+      auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: columnId }, { lineAccountId: accountId });
+    }
     return c.json({ success: true, data });
   } catch (error) {
+    if (!(error instanceof NenColumnOperationError)) {
+      auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: columnId }, { result: 'failed', lineAccountId: accountId });
+    }
     return columnOperationError(c, error);
   }
 });

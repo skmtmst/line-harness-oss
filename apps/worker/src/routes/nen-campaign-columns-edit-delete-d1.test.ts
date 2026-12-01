@@ -1,42 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import Database from 'better-sqlite3';
+import { getMedia } from '@line-crm/db';
+import type Database from 'better-sqlite3';
 import { Hono } from 'hono';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { unhandledWorkerError } from '../lib/unhandled-error.js';
+import { mediaTabCounts } from '../services/tab-counts.js';
+import { createTestD1 } from '../test-utils/d1-sqlite.js';
 import type { Env } from '../worker-env.js';
-
-function asD1(sqlite: Database.Database): D1Database {
-  const wrap = (sql: string, params: unknown[]) => ({
-    first: async <T>() => (sqlite.prepare(sql).get(...params) as T | undefined) ?? null,
-    all: async <T>() => ({ success: true, results: sqlite.prepare(sql).all(...params) as T[], meta: {} }),
-    run: async <T>() => {
-      const info = sqlite.prepare(sql).run(...params);
-      return { success: true, results: [], meta: { changes: info.changes } } as T;
-    },
-    raw: async () => [],
-  });
-  return {
-    prepare: (sql: string) => {
-      const bound = (params: unknown[]): D1PreparedStatement => ({
-        bind: (...next: unknown[]) => bound(next),
-        ...wrap(sql, params),
-      } as unknown as D1PreparedStatement);
-      return bound([]);
-    },
-    async batch<T>(statements: D1PreparedStatement[]) {
-      const results = [];
-      sqlite.exec('BEGIN');
-      try {
-        for (const statement of statements) results.push(await statement.run());
-        sqlite.exec('COMMIT');
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
-      return results as T;
-    },
-  } as unknown as D1Database;
-}
 
 const TENANT_ID = '00000000-0000-4000-8000-000000000001';
 const ACCOUNT_A = 'account-a';
@@ -49,6 +18,7 @@ let pendingTasks: Promise<unknown>[] = [];
 
 function makeApp(role: 'owner' | 'admin' | 'staff' = 'owner', readOnly = false) {
   const instance = new Hono<Env>();
+  instance.onError(unhandledWorkerError);
   instance.use('*', async (c, next) => {
     c.set('staff', {
       id: `staff-${role}${readOnly ? '-ro' : ''}`,
@@ -87,17 +57,28 @@ async function request(
   return response;
 }
 
-async function createDraft(title = '鹿肉の選び方', slug = 'venison-guide') {
+async function createDraft(title = '鹿肉の選び方', slug = 'venison-guide', excerpt = '最初の抜粋') {
   const res = await request('POST', `/api/nen-campaigns/columns?lineAccountId=${ACCOUNT_A}`, {
     title,
     category: '食事',
-    excerpt: '最初の抜粋',
+    excerpt,
     articleUrl: `https://example.com/columns/${slug}`,
   });
   expect(res.status).toBe(201);
   const json = await res.json() as { data: { id: string } };
   const row = sqlite.prepare(`SELECT * FROM nen_columns WHERE id = ?`).get(json.data.id) as Record<string, unknown>;
   return { id: json.data.id, updatedAt: String(row.updated_at) };
+}
+
+function seedMediaUsage(columnId: string, mediaId = 'media-1') {
+  sqlite.prepare(
+    `INSERT OR IGNORE INTO media (id, line_account_id, kind, filename, mime_type, size_bytes, r2_key, created_at)
+     VALUES (?, ?, 'image', 'sample.jpg', 'image/jpeg', 1200, ?, '2026-09-01T00:00:00.000Z')`,
+  ).run(mediaId, ACCOUNT_A, `media/${mediaId}.jpg`);
+  sqlite.prepare(
+    `INSERT INTO media_usages (media_id, ref_kind, ref_id, scanned_at)
+     VALUES (?, 'nen_column', ?, '2026-09-01T00:00:00.000Z')`,
+  ).run(mediaId, columnId);
 }
 
 function seedColumnDeliveryFixture() {
@@ -115,8 +96,9 @@ function seedColumnDeliveryFixture() {
 
 beforeEach(async () => {
   pendingTasks = [];
-  sqlite = new Database(':memory:');
-  sqlite.exec(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'db', 'bootstrap.sql'), 'utf8'));
+  const testDb = createTestD1();
+  sqlite = testDb.raw;
+  db = testDb.db;
   sqlite.pragma('foreign_keys = OFF');
   for (const id of [ACCOUNT_A, ACCOUNT_B]) {
     sqlite.prepare(
@@ -124,8 +106,11 @@ beforeEach(async () => {
        VALUES (?, ?, ?, 'token', 'secret', ?)`,
     ).run(id, `channel-${id}`, id, TENANT_ID);
   }
-  db = asD1(sqlite);
   ({ nenCampaigns } = await import('./nen-campaigns.js'));
+});
+
+afterEach(() => {
+  sqlite.close();
 });
 
 describe('PUT /api/nen-campaigns/columns/:id — 下書きコラムの編集', () => {
@@ -322,9 +307,11 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
     seedColumnDeliveryFixture();
     const draft = await createDraft('競合テスト下書き', 'race-unconfirmed');
     const originalBatch = db.batch.bind(db);
+    let deleteStarted = false;
     let deleteStatus = 0;
     const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
-      if (!deleteStatus) {
+      if (!deleteStarted) {
+        deleteStarted = true;
         const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
         deleteStatus = delRes.status;
       }
@@ -351,9 +338,11 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
     expect(previewRes.status).toBe(200);
     const preview = await previewRes.json() as { data: { recipientCount: number; confirmationToken: string } };
     const originalBatch = db.batch.bind(db);
+    let deleteStarted = false;
     let deleteStatus = 0;
     const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
-      if (!deleteStatus) {
+      if (!deleteStarted) {
+        deleteStarted = true;
         const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
         deleteStatus = delRes.status;
       }
@@ -402,5 +391,190 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
     const otherRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_B}`);
     expect(otherRes.status).toBe(404);
     expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeDefined();
+  });
+
+  test('下書き削除と同時に関連する画像参照・複製元参照・監査記録を1回のbatchで片づけ、未使用件数も一致する（FK ON/OFF 両方）', async () => {
+    for (const fkMode of ['OFF', 'ON'] as const) {
+      sqlite.pragma(`foreign_keys = ${fkMode}`);
+      const mediaId = `media-${fkMode.toLowerCase()}`;
+      const draft = await createDraft(`削除元-${fkMode}`, `source-${fkMode.toLowerCase()}`);
+      const child = await createDraft(`複製先-${fkMode}`, `child-${fkMode.toLowerCase()}`);
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft.id, child.id);
+      seedMediaUsage(draft.id, mediaId);
+
+      const beforeCounts = await mediaTabCounts(db, ACCOUNT_A);
+      const beforeMedia = await getMedia(db, { lineAccountId: ACCOUNT_A });
+      expect(beforeMedia.find((item) => item.id === mediaId)?.usage_count).toBe(1);
+
+      const res = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(res.status).toBe(200);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: null,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+      expect((await mediaTabCounts(db, ACCOUNT_A)).unused).toBe(beforeCounts.unused + 1);
+      expect((await getMedia(db, { lineAccountId: ACCOUNT_A })).find((item) => item.id === mediaId)?.usage_count).toBe(0);
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft.id),
+      ).toEqual({ n: 1 });
+    }
+  });
+
+  test('画像参照（media_usages）の片づけに失敗したとき、ロールバックして件数整合と個人情報を含まない失敗記録を残し、障害解消後に再試行で片づけ直せる', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const draft = await createDraft('山田太郎の秘密コラム', 'media-rollback', '顧客メール taro@example.com の本文');
+      const child = await createDraft('複製先下書き', 'media-rollback-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft.id, child.id);
+      seedMediaUsage(draft.id, 'media-1');
+      sqlite.exec(
+        `CREATE TRIGGER fail_media_usage_delete BEFORE DELETE ON media_usages
+          WHEN OLD.ref_kind = 'nen_column'
+          BEGIN SELECT RAISE(ABORT, 'forced_media_usage_failure secret_detail'); END;`,
+      );
+
+      const res = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(res.status).toBe(500);
+      const errorBody = await res.text();
+      // 関連記録の片づけ失敗でバッチ全体が巻き戻り、コラム本体・複製元参照・画像参照と件数に食い違いが出ない
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toEqual({ id: draft.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: draft.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 1 });
+      expect((await mediaTabCounts(db, ACCOUNT_A)).unused).toBe(0);
+      expect((await getMedia(db, { lineAccountId: ACCOUNT_A }))[0]?.usage_count).toBe(1);
+
+      const auditRows = sqlite.prepare(
+        `SELECT tenant_id, line_account_id, actor_principal_id, actor_role, action, target_kind, target_id, result, before_json, after_json, reason
+           FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ?`,
+      ).all(draft.id) as Array<Record<string, unknown>>;
+      expect(auditRows).toEqual([{
+        tenant_id: TENANT_ID,
+        line_account_id: ACCOUNT_A,
+        actor_principal_id: 'staff-owner',
+        actor_role: 'owner',
+        action: 'nen.column.delete',
+        target_kind: 'nen_column',
+        target_id: draft.id,
+        result: 'failed',
+        before_json: null,
+        after_json: null,
+        reason: null,
+      }]);
+      const errorCodes = errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code);
+      expect(errorCodes).toContain('nen_column.delete_failed');
+      expect(errorCodes).toContain('unhandled_worker_error');
+      const recordedText = JSON.stringify([errorSpy.mock.calls, auditRows, errorBody]);
+      expect(recordedText).not.toMatch(/山田太郎|taro@example\.com|秘密コラム|forced_media_usage_failure|secret_detail/);
+
+      // 障害解消後は同じ削除要求の再試行で本体と関連記録を片づけ直せる
+      sqlite.exec(`DROP TRIGGER fail_media_usage_delete`);
+      const retryRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(retryRes.status).toBe(200);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: null,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+      expect((await mediaTabCounts(db, ACCOUNT_A)).unused).toBe(1);
+      expect((await getMedia(db, { lineAccountId: ACCOUNT_A }))[0]?.usage_count).toBe(0);
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft.id),
+      ).toEqual({ n: 1 });
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test('複製元参照（source_column_id）の解除に失敗したときもロールバックし、障害解消後に再試行で片づけ直せる', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const draft = await createDraft('複製元の秘密コラム', 'source-rollback', '顧客情報付き本文');
+      const child = await createDraft('複製先下書き', 'source-rollback-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft.id, child.id);
+      seedMediaUsage(draft.id, 'media-1');
+      sqlite.exec(
+        `CREATE TRIGGER fail_source_column_clear BEFORE UPDATE OF source_column_id ON nen_columns
+          WHEN NEW.source_column_id IS NULL
+          BEGIN SELECT RAISE(ABORT, 'forced_source_clear_failure'); END;`,
+      );
+
+      const res = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(res.status).toBe(500);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toEqual({ id: draft.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: draft.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 1 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'failed'`).get(draft.id),
+      ).toEqual({ n: 1 });
+      expect(errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code)).toContain('nen_column.delete_failed');
+
+      sqlite.exec(`DROP TRIGGER fail_source_column_clear`);
+      const retryRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(retryRes.status).toBe(200);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: null,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test('監査記録（audit_events）の書込みに失敗したとき、コラム削除・画像参照削除ごとロールバックし失敗ログを残して再試行できる', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const draft = await createDraft('監査失敗テスト下書き', 'audit-rollback', '秘密の本文内容');
+      const child = await createDraft('監査失敗複製先', 'audit-rollback-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft.id, child.id);
+      seedMediaUsage(draft.id, 'media-1');
+      sqlite.exec(
+        `CREATE TRIGGER fail_column_delete_audit BEFORE INSERT ON audit_events
+          WHEN NEW.action = 'nen.column.delete'
+          BEGIN SELECT RAISE(ABORT, 'forced_audit_failure'); END;`,
+      );
+
+      const res = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(res.status).toBe(500);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toEqual({ id: draft.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: draft.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 1 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+      const errorCodes = errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code);
+      expect(errorCodes).toContain('nen_column.delete_failed');
+      expect(errorCodes).toContain('audit_log.write_failed');
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toMatch(/秘密の本文内容|監査失敗テスト下書き|forced_audit_failure/);
+
+      sqlite.exec(`DROP TRIGGER fail_column_delete_audit`);
+      const retryRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(retryRes.status).toBe(200);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft.id),
+      ).toEqual({ n: 1 });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
