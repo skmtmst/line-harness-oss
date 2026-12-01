@@ -1,8 +1,8 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [座席図の設備表示の修正履歴](release-log/unreleased/night-a6.md)
+- [座席図の設備表示の修正履歴](release-log/unreleased/334-kenta-night-a6.md)
 - [吹き出し編集の折り返しと飲食店座席表の表示の修正履歴](release-log/unreleased/330-kenta-later-wrap-seat.md)
-- [受信箱の古い未返信案内の修正履歴](release-log/unreleased/night-b4.md)
-- [管理画面の深い緑の統一の修正履歴](release-log/unreleased/night-b6.md)
+- [受信箱の古い未返信案内の修正履歴](release-log/unreleased/334-kenta-night-b4.md)
+- [管理画面の深い緑の統一の修正履歴](release-log/unreleased/334-kenta-night-b6.md)
 - [復元・再試行の修正履歴](release-log/unreleased/287-kenta-qa-fix-08-empty-post-1129.md)
 - [紹介案件の公開停止の修正履歴](release-log/unreleased/281-kenta-qa-fix-01-1129.md)
 - [店ごとの AI を常にオンにした反映履歴](release-log/unreleased/277-kenta-ai-always-on-1128.md)
@@ -1528,6 +1528,6 @@
 - [V8 の見張りを4本に分けて約1時間にする（中身と基準は同じ・#244 の後）](release-log/unreleased/268-kenta-v8-guard-shards.md) — 反映履歴、確認 2026-11-27。
 - [列車13の画面の読み込み失敗・不正な値の修正](release-log/unreleased/278-kenta-train-e-1128.md) — 反映履歴、確認 2026-11-28。
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
-- [権限ロック理由表示と灰色表示の共通化](release-log/unreleased/night-b1.md) — 反映履歴、確認 2026-12-02。
-- [TextLink 置き換え後の未使用 CSS の整理](release-log/unreleased/night-b2.md) — 反映履歴、確認 2026-12-02。
-- [回答フォーム「予約を入れる」欄のメニュー読み込み状態表示](release-log/unreleased/night-b3.md) — 反映履歴、確認 2026-12-02。
+- [権限ロック理由表示と灰色表示の共通化](release-log/unreleased/334-kenta-night-b1.md) — 反映履歴、確認 2026-12-02。
+- [TextLink 置き換え後の未使用 CSS の整理](release-log/unreleased/334-kenta-night-b2.md) — 反映履歴、確認 2026-12-02。
+- [回答フォーム「予約を入れる」欄のメニュー読み込み状態表示](release-log/unreleased/334-kenta-night-b3.md) — 反映履歴、確認 2026-12-02。
