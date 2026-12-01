@@ -10,6 +10,7 @@ import { Field, FieldError } from '@/components/shared/form-controls'
 import ListState from '@/components/shared/list-state'
 import MediaThumbnail from '@/components/shared/media-thumbnail'
 import Notice from '@/components/shared/notice'
+import { isConflictResponse } from '@/components/shared/save-conflict'
 import StatusBadge from '@/components/shared/status-badge'
 import { TextArea } from '@/components/shared/text-field'
 import { notifySaved } from '@/components/shared/toast'
@@ -152,7 +153,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
           setPreview({ kind: 'idle' })
           return
         }
-        setPreview({ kind: error instanceof ApiError && error.status === 409 ? 'conflict' : 'error', key: previewKey })
+        setPreview({ kind: isConflictResponse(error) ? 'conflict' : 'error', key: previewKey })
       })
     return () => {
       active = false
