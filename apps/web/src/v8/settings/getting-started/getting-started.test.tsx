@@ -314,3 +314,17 @@ it('担当者（staff）には管理者専用の［レシピから作る］を�
   render(<GettingStarted />)
   expect(screen.getByRole('link', { name: 'レシピから作る' }).getAttribute('href')).toBe('/recipes')
 })
+
+it('標準スタイルで対象外のhoursで一時停止していた時は、5項目の未完了段を再開先として示す', async () => {
+  state.style = 'standard'
+  state.stepState = 'todo'
+  const { GuideSharedProvider } = await import('@/v8/onboarding/public/guide-shared/index')
+  const resume = vi.fn()
+  const guide = { phase: 'paused' as const, stepKey: 'hours', procedureIndex: 1, anchor: { key: 'attributes', label: '友だちの分け方を決める', href: '/tags?tab=tags' }, pausedAnchor: { key: 'attributes', label: '友だちの分け方を決める', href: '/tags?tab=tags' }, start: vi.fn(), pause: vi.fn(), resume, reset: vi.fn(), advanceProcedure: vi.fn() }
+  const summary = { steps: [{ key: 'accounts', label: 'LINEアカウントをつなぐ', href: '/accounts', done: true }, { key: 'attributes', label: '友だちの分け方を決める', href: '/tags?tab=tags', done: false }], done: 1, total: 5 }
+  render(<GuideSharedProvider value={{ guide, summary, style: 'standard' }}><GettingStarted /></GuideSharedProvider>)
+  expect(screen.getByText('③ 友だちの分け方を決めるから再開できます')).toBeTruthy()
+  expect(screen.queryByText(/営業時間/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'ガイドを再開' }))
+  expect(resume).toHaveBeenCalledOnce()
+})

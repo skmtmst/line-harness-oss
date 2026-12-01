@@ -13,6 +13,7 @@ const net = vi.hoisted(() => ({
   guideGet: vi.fn(),
   guideSave: vi.fn(),
   styleGet: vi.fn(),
+  ecConnector: vi.fn(),
   googleConnection: vi.fn(),
   googleProfile: vi.fn(),
 }))
@@ -46,6 +47,7 @@ vi.mock('@/lib/api', async (original) => {
         get: net.gettingStarted,
         guide: { ...actual.api.gettingStarted.guide, get: net.guideGet, save: net.guideSave },
       },
+      ecCommerce: { ...actual.api.ecCommerce, connector: net.ecConnector },
     },
   }
 })
@@ -110,6 +112,7 @@ beforeEach(() => {
   net.guideGet.mockReset().mockResolvedValue({ success: true, data: { phase: 'idle', stepKey: null, procedureIndex: 1 } })
   net.guideSave.mockReset().mockImplementation(async (_accountId: string, input: unknown) => ({ success: true, data: input }))
   net.styleGet.mockReset().mockResolvedValue({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+  net.ecConnector.mockReset().mockResolvedValue({ success: true, data: { configured: false, connector: null, health: null } })
   net.googleConnection.mockReset().mockImplementation(async (accountId: string) => ({ success: true, store: { lineAccountId: accountId }, connection: { status: 'disconnected', locationName: null } }))
   net.googleProfile.mockReset().mockResolvedValue(null)
 })
@@ -125,17 +128,18 @@ describe('札だけの画面では同じタブの前の読み込みを使う', (
     render(<Shell />)
     await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })
     expect(net.gettingStarted).toHaveBeenCalledTimes(1)
-    expect(net.googleConnection).toHaveBeenCalledTimes(1)
+    expect(net.googleConnection).not.toHaveBeenCalled()
 
     reopen('/friends')
     expect(await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })).toBeTruthy()
     expect(net.gettingStarted).toHaveBeenCalledTimes(1)
-    expect(net.googleConnection).toHaveBeenCalledTimes(1)
+    expect(net.googleConnection).not.toHaveBeenCalled()
   })
 
   it('ガイドの中身を出す画面では開くたびに読み直す', async () => {
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     render(<Shell />)
-    await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })
+    await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })
     accounts['acc-1'] = 3
 
     for (const [index, path] of ['/', '/getting-started', '/accounts'].entries()) {
@@ -225,6 +229,15 @@ describe('途中からの再開', () => {
     await waitFor(() => expect(net.gettingStarted).toHaveBeenCalledTimes(2))
     expect(nav.push).toHaveBeenCalledWith('/attributes')
   })
+  it('標準スタイルで対象外のhoursのまま一時停止していた場合に再開すると、5項目の未完了段へ移る', async () => {
+    writeGuideEngineState('acc-1', { phase: 'paused', stepKey: 'hours', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'paused', stepKey: 'hours', procedureIndex: 1 } })
+    render(<Shell />)
+    const resume = await screen.findByRole('button', { name: 'はじめの設定 1/5。ガイドを再開する' })
+    fireEvent.click(resume)
+    await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
+    expect(nav.push).toHaveBeenCalledWith('/attributes')
+  })
 })
 
 describe('開店準備を閉じている人', () => {
@@ -232,7 +245,7 @@ describe('開店準備を閉じている人', () => {
     net.gettingStarted.mockImplementation(async (accountId: string) => stepsPayload(accounts[accountId] ?? 2, true))
     let releaseStyle!: () => void
     net.styleGet.mockImplementation(() => new Promise(resolve => {
-      releaseStyle = () => resolve({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+      releaseStyle = () => resolve({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     }))
     switchTo('acc-3')
     nav.path = '/friends'
@@ -244,13 +257,14 @@ describe('開店準備を閉じている人', () => {
     expect(net.googleConnection).not.toHaveBeenCalled()
     expect(screen.queryByRole('link', { name: /はじめの設定/ })).toBeNull()
 
-    net.styleGet.mockResolvedValue({ success: true, data: { style: 'standard', styleSelected: true, version: 1 } })
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     reopen('/')
     await waitFor(() => expect(net.googleConnection).toHaveBeenCalledTimes(1))
   })
 
   it('最初から閉じていると分かっている時は、札だけの画面で業種の設定を一度も読まない', async () => {
     net.gettingStarted.mockImplementation(async (accountId: string) => stepsPayload(accounts[accountId], true))
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     nav.path = '/getting-started'
     render(<Shell />)
     await waitFor(() => expect(net.googleConnection).toHaveBeenCalledTimes(1))
@@ -356,22 +370,24 @@ describe('保存した後の札（業種の設定・一時停止・店の切り�
   const save = (accountId = 'acc-1') => act(() => { window.dispatchEvent(new CustomEvent(API_MUTATION_SUCCEEDED, { detail: { accountId } })) })
 
   it('保存の後の読み直しで業種の設定（Google）の取得だけが失敗したら、未確認を含む数ではなく失敗の札にする', async () => {
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     render(<Shell />)
-    await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })
+    await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })
     net.googleConnection.mockRejectedValueOnce(new Error('通信エラー'))
     save()
     await waitFor(() => expect(failedRetry()).toBeTruthy())
     expect(screen.queryByText(/はじめの設定 \d+\/\d+/)).toBeNull()
 
     fireEvent.click(failedRetry()!)
-    expect(await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })).toBeTruthy()
     expect(failedRetry()).toBeNull()
   })
 
   it('開いた時に業種の設定（Google）の取得が失敗した時は、今までどおり未確認を含む数を出す', async () => {
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     net.googleConnection.mockRejectedValueOnce(new Error('通信エラー'))
     render(<Shell />)
-    expect(await screen.findByRole('link', { name: 'はじめの設定 1/5。はじめの設定を開く' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })).toBeTruthy()
     expect(failedRetry()).toBeNull()
   })
 

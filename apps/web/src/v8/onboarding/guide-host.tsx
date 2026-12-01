@@ -278,6 +278,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
         onTargetScreen={!leavingGuideScreen}
         showOverlay={onTargetScreen}
         scripted={scripted}
+        guideTitle={currentStyle === 'standard' || currentStyle === 'ec' ? 'はじめの設定ガイド' : '開店準備ガイド'}
         showProcedure={!inPublishReview}
         nextLabel={next?.label}
         segments={segments}
@@ -288,7 +289,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
         version={style.data.version} step={index + 1} total={summary.total} onLater={advance} onClose={pause} onSaved={advance}
         onCreate={() => { pause(); router.push('/rich-menus/new') }} onReload={style.reload} /> : null}
       {showReceive && summary ? <GuideFirstMessage key={JSON.stringify([accountId, staffId])}
-        accountId={accountId} accountName={account?.selectedAccount?.name}
+        accountId={accountId} accountName={account?.selectedAccount?.name} style={currentStyle}
         step={index + 1} total={summary.total} onReceived={first.refresh} onLater={pause} /> : null}
       {showComplete ? <GuideSetupComplete key={accountId} exposure={first.progress?.bookingExposure}
         onAcknowledge={async () => {

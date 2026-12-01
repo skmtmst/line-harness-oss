@@ -168,4 +168,30 @@ describe('ガイドの状態保存', () => {
     expect(guideStateFromServer({ phase: 'なにか', stepKey: 7, procedureIndex: 0 })).toEqual(idle)
     expect(guideStateFromServer(null)).toEqual(idle)
   })
+
+  it('標準スタイルで対象外のhoursや完了済みの段で停止していても、再開時は5項目の未完了段へ移る', async () => {
+    const standardSummary: GuideSummary = {
+      steps: [
+        { key: 'accounts', label: 'LINEアカウントをつなぐ', href: '/accounts', done: true },
+        { key: 'attributes', label: '友だちの分け方を決める', href: '/tags?tab=tags', done: true },
+        { key: 'friendAdd', label: '友だち追加時の配信を作る', href: '/friend-add-settings', done: false },
+        { key: 'scenario', label: 'シナリオを作る', href: '/scenarios', done: false },
+        { key: 'firstMessage', label: '最初の1通を受け取る', href: '/getting-started#first-message', done: false },
+      ],
+      done: 2, total: 5,
+    }
+    server.get.mockResolvedValueOnce({ success: true, data: { phase: 'paused', stepKey: 'hours', procedureIndex: 1 } })
+    server.save.mockResolvedValue({ success: true })
+    const fromHours = renderHook(() => useGuideEngine('account-std', standardSummary, false, 'staff-1'))
+    await waitFor(() => expect(fromHours.result.current.loading).toBe(false))
+    expect(fromHours.result.current.pausedAnchor).toEqual({ key: 'friendAdd', label: '友だち追加時の配信を作る', href: '/friend-add-settings' })
+    act(() => fromHours.result.current.resume())
+    await waitFor(() => expect(server.save).toHaveBeenCalledWith('account-std', { phase: 'active', stepKey: 'friendAdd', procedureIndex: 1 }))
+    fromHours.unmount()
+
+    server.get.mockResolvedValueOnce({ success: true, data: { phase: 'paused', stepKey: 'attributes', procedureIndex: 3 } })
+    const fromDone = renderHook(() => useGuideEngine('account-std', standardSummary, false, 'staff-1'))
+    await waitFor(() => expect(fromDone.result.current.loading).toBe(false))
+    expect(fromDone.result.current.pausedAnchor).toEqual({ key: 'friendAdd', label: '友だち追加時の配信を作る', href: '/friend-add-settings' })
+  })
 })
