@@ -260,8 +260,8 @@ export default function OnboardingPricing({ condition = DEFAULT_CONDITION, initi
     </div>
       <PageFooter className={styles.pricingFooter} shadowInset status={blocked} leadAction={onSaveAndClose ? <Button type="button" disabled={busy}
         onClick={() => { try { onSaveAndClose(selection) } catch { setError('下書きを保存できませんでした。もう一度お試しください。') } }}>保存して閉じる</Button> : undefined}
-        actions={<Button type="button" variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} busy={busy} busyLabel="処理中…" disabled={Boolean(blocked)}
-          onClick={() => void advance()}>{quoteRequired ? 'お問い合わせフォームへ' : 'カード登録へ進む'}</Button>} />
+        actions={<Button type="button" variant="primary" busy={busy} busyLabel="処理中…" disabled={Boolean(blocked)}
+          onClick={() => void advance()}>{quoteRequired ? 'お問い合わせフォームへ' : 'カード登録へ進む'}<ArrowRight size={16} aria-hidden="true" /></Button>} />
       <Dialog open={detailsOpen} title="料金の詳しい条件" size="large"
         description="接続したLINE公式アカウントの数に応じて料金が決まります。"
         onCancel={() => setDetailsOpen(false)}
