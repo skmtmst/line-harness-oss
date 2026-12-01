@@ -256,3 +256,52 @@ it('複数の設備ラベル同士が重ならないようにずらし、長名�
  expect(floorTableAccessibleLabel({label:'2人卓',capacity:2,active:false},'t1')).toBe('2人卓・停止中')
  expect(floorTableAccessibleLabel({label:'T1',capacity:2,active:true},'t1')).toBe('T1・2人卓')
 })
+
+it('縮めた設備ラベル（トイレ・入口）の全文も図の下の見える一覧へ出す',()=>{
+ // 縮めた「トイレ（ト）」「入口（入）」と図内に置けない「窓・壁」が「設備：ト＝トイレ・入＝入口・窓・壁」で出る
+ const mixedLegendFloor={
+  ...floor,
+  width:660,
+  height:420,
+  fixtures:[
+   {id:'t-tight',kind:'toilet' as const,x:100,y:1,width:24,height:8},
+   {id:'e-tight',kind:'entrance' as const,x:190,y:1,width:24,height:8},
+   {id:'window-boxed',kind:'window' as const,x:320,y:1,width:80,height:8},
+   {id:'wall-boxed',kind:'wall' as const,x:480,y:1,width:80,height:8},
+  ],
+  tables:[
+   {id:'tl',x:60,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'tr',x:126,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'el',x:150,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'er',x:216,y:1,width:38,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'b1',x:280,y:10,width:160,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'b2',x:280,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b3',x:402,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b4',x:442,y:10,width:160,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'b5',x:442,y:1,width:36,height:36,rotation:0,shape:'rectangle' as const},
+   {id:'b6',x:562,y:1,width:38,height:36,rotation:0,shape:'rectangle' as const},
+  ],
+ }
+ render(<RestaurantFloorMap floor={mixedLegendFloor} labels={[]} onSelect={props.onSelect}/>)
+ expect(document.querySelector('g[aria-label="トイレ"] text')?.textContent).toBe('ト')
+ expect(document.querySelector('g[aria-label="入口を移動"] text')?.textContent).toBe('入')
+ expect(screen.getByText('設備：ト＝トイレ・入＝入口・窓・壁')).toBeTruthy()
+})
+
+it('座席編集で保存済みの入口が無いときも、仮の入口と他設備のラベルを重ねない',()=>{
+ const nearEntranceFloor={
+  ...floor,
+  width:660,
+  height:420,
+  tables:[],
+  fixtures:[{id:'win-top-left',kind:'window' as const,x:16,y:1,width:84,height:8}],
+ }
+ render(<RestaurantFloorMap floor={nearEntranceFloor} labels={[]} onSelect={props.onSelect} penTableStyle/>)
+ const windowText=document.querySelector('g[aria-label="窓"] text')
+ expect(windowText).not.toBeNull()
+ const wx=Number(windowText!.getAttribute('x'))
+ const wy=Number(windowText!.getAttribute('y'))
+ const windowLabelBox={x:wx-10,y:wy-9,width:20,height:18,rotation:0}
+ const syntheticEntrance={x:16,y:16,width:84,height:32,rotation:0}
+ expect(floorBoxesOverlap(windowLabelBox,syntheticEntrance)).toBe(false)
+})

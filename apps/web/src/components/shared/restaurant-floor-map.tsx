@@ -85,23 +85,38 @@ function tryFixtureLabel(floor:Pick<RestaurantFloor,'width'|'height'|'tables'|'f
 export function fixtureLabelPosition(floor:Pick<RestaurantFloor,'width'|'height'|'tables'|'fixtures'>,fixture:RestaurantFloor['fixtures'][number],labelText='窓',occupiedLabels:Box[]=[]):FixtureLabelPlacement|null {
  const full=tryFixtureLabel(floor,fixture,labelText,occupiedLabels)
  if(full)return full
- const compact=labelText.replace(/^⋮⋮\s*/,'').slice(0,1)
- if(compact&&compact!==labelText)return tryFixtureLabel(floor,fixture,compact,occupiedLabels)
+ const clean=labelText.replace(/^⋮⋮\s*/,'')
+ if(clean&&clean!==labelText){
+  const withoutHandle=tryFixtureLabel(floor,fixture,clean,occupiedLabels)
+  if(withoutHandle)return withoutHandle
+ }
+ const compact=clean.slice(0,1)
+ if(compact&&compact!==clean)return tryFixtureLabel(floor,fixture,compact,occupiedLabels)
  return null
 }
 
-/** 図面内の設備ラベルを順に配置し、ラベル同士の重なりを避ける。図内に置けない設備は下の一覧へ回す。 */
-export function placeFixtureLabels(floor:Pick<RestaurantFloor,'width'|'height'|'tables'|'fixtures'>,fixtures:RestaurantFloor['fixtures'],labelOf:(fixture:RestaurantFloor['fixtures'][number])=>string):{placed:Map<string,FixtureLabelPlacement>;unplaced:string[]} {
+/** 図面内の設備ラベルを順に配置し、ラベル同士の重なりを避ける。縮めた設備・図内に置けない設備は下の一覧へ回す。 */
+export function placeFixtureLabels(floor:Pick<RestaurantFloor,'width'|'height'|'tables'|'fixtures'>,fixtures:RestaurantFloor['fixtures'],labelOf:(fixture:RestaurantFloor['fixtures'][number])=>string):{placed:Map<string,FixtureLabelPlacement>;unplaced:string[];legendItems:string[]} {
+ const allFixtures=floor.fixtures===fixtures?fixtures:[...floor.fixtures,...fixtures.filter(f=>!floor.fixtures.some(existing=>existing.id===f.id))]
+ const collisionFloor=allFixtures===floor.fixtures?floor:{...floor,fixtures:allFixtures}
  const occupied:Box[]=[]
  const placed=new Map<string,FixtureLabelPlacement>()
  const unplaced:string[]=[]
+ const legendItems:string[]=[]
  for(const fixture of fixtures){
   const labelText=labelOf(fixture)
-  const hit=fixtureLabelPosition(floor,fixture,labelText,occupied)
-  if(hit){placed.set(fixture.id,hit);occupied.push(hit.box)}
-  else unplaced.push(labelText.replace(/^⋮⋮\s*/,''))
+  const cleanFull=labelText.replace(/^⋮⋮\s*/,'')
+  const hit=fixtureLabelPosition(collisionFloor,fixture,labelText,occupied)
+  if(hit){
+   placed.set(fixture.id,hit)
+   occupied.push(hit.box)
+   if(hit.text!==labelText&&hit.text!==cleanFull)legendItems.push(`${hit.text}＝${cleanFull}`)
+  }else{
+   unplaced.push(cleanFull)
+   legendItems.push(cleanFull)
+  }
  }
- return {placed,unplaced}
+ return {placed,unplaced,legendItems}
 }
 
 /** 卓の名前と人数（停止中を含む）を1つの読み上げ文にまとめる。卓名に同じ人数表記が含まれるときは重複させない。 */
@@ -153,7 +168,7 @@ export default function RestaurantFloorMap({floor,labels,onSelect,onChange,onFlo
  const entrance=floor.fixtures.find(f=>f.kind==='entrance')??{id:'map-entrance',kind:'entrance' as const,x:16,y:16,width:84,height:32}
  const fixtureList=penTableStyle&&!floor.fixtures.some(f=>f.kind==='entrance')?[...floor.fixtures,entrance]:floor.fixtures
  const fixtureLabelOf=(f:RestaurantFloor['fixtures'][number])=>f.kind==='entrance'&&penTableStyle?'⋮⋮ 入口':({wall:'壁',entrance:'入口',kitchen:'厨房',toilet:'トイレ',window:'窓'}[f.kind])
- const {placed:fixtureLabels,unplaced:unplacedFixtures}=placeFixtureLabels(floor,fixtureList,fixtureLabelOf)
+ const {placed:fixtureLabels,legendItems:fixtureLegendItems}=placeFixtureLabels({...floor,fixtures:fixtureList},fixtureList,fixtureLabelOf)
  return <><svg id={id} style={style} aria-invalid={invalid||undefined} aria-describedby={describedBy} tabIndex={canEdit?0:undefined} ref={svg} className={`${styles.map} ${penTableStyle?styles.penMode:''}`} viewBox={viewport??`0 0 ${floor.width} ${floor.height}`} role="group" aria-label={`${floor.name}の座席表`}
  onClick={e=>{if(canEdit&&drawing&&onFloorChange){const p=point(e);if(p.x>=0&&p.y>=0&&p.x<=floor.width&&p.y<=floor.height)onFloorChange({...floor,outline:[...floor.outline,p]})}}}
  onPointerDown={e=>{if(!onPan||e.target!==e.currentTarget)return;const box=e.currentTarget.getBoundingClientRect();pan.current={x:e.clientX,y:e.clientY,scale:view[2]/box.width};e.currentTarget.setPointerCapture(e.pointerId)}}
@@ -186,5 +201,5 @@ export default function RestaurantFloorMap({floor,labels,onSelect,onChange,onFlo
   <foreignObject x={textLayout.x} y={textLayout.labelY} width={textLayout.width} height={LABEL_LINE_HEIGHT}><div className={styles.tableLabel} title={compactTitle}>{labelText}</div></foreignObject>
   {textLayout.capacityY!==null?<foreignObject x={textLayout.x} y={textLayout.capacityY} width={textLayout.width} height={LABEL_LINE_HEIGHT}><div className={styles.tableLabel} title={capacityText}>{capacityText}</div></foreignObject>:null}
  </>:null}
- </g>})}</svg>{unplacedFixtures.length>0?(()=>{const legend=`設備：${[...new Set(unplacedFixtures)].join('・')}`;return <p className={penTableStyle?styles.penFixtureLegend:styles.fixtureLegend} title={legend}>{legend}</p>})():null}</>
+ </g>})}</svg>{fixtureLegendItems.length>0?(()=>{const legend=`設備：${[...new Set(fixtureLegendItems)].join('・')}`;return <p className={penTableStyle?styles.penFixtureLegend:styles.fixtureLegend} title={legend}>{legend}</p>})():null}</>
 }
