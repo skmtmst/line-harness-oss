@@ -376,7 +376,7 @@ function archiveFailureMessage(caught: unknown): string {
     const messages = blockers
       .map((key) => knownValue(ARCHIVE_BLOCKER_MESSAGES, key, 'アーカイブできない理由を確認できません'))
       .filter((message): message is string => Boolean(message))
-    if (messages.length > 0) return messages.join(' / ')
+    if (messages.length > 0) return [...new Set(messages)].join(' / ')
     return 'このアカウントはいまアーカイブできません。止まっているか、既定でないかを確かめてください。'
   }
   return withPermissionFailure(caught, describeSaveFailure(caught), 'store')

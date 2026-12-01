@@ -124,3 +124,12 @@ it.each(['toString', 'constructor', '__proto__'])('未知の案内の状態 %s �
   render(<OrderDrawer orderId="order-1" accountId="account-1" onClose={() => undefined} onRetryAction={async () => undefined} retryingId={null} />)
   expect((await screen.findAllByText(/状態を確認できません/)).length).toBeGreaterThan(0)
 })
+
+it('通常注文と承認済み成果には不明の案内を出さない', async () => {
+  const data = detail(false)
+  data.outcomes.conversions = [{ id: 'conversion', pointName: '購入', value: 100, approvalStatus: 'approved', createdAt: '2026-10-01T12:00:00Z', duplicateCandidate: false }] as never
+  fixture.orderDetail.mockResolvedValue({ success: true, data })
+  render(<OrderDrawer orderId="order-1" accountId="account-1" onClose={() => undefined} onRetryAction={async () => undefined} retryingId={null} />)
+  expect(await screen.findByText(/成果「購入」/)).toBeTruthy()
+  expect(document.body.textContent).not.toContain('状態を確認できません')
+})

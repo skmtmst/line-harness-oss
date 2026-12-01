@@ -57,10 +57,10 @@ function signed(amount: number): string {
   return `${amount > 0 ? '+' : '−'}${formatNumber(Math.abs(amount))}`
 }
 
-const ORDER_STATUS_TEXT: Record<string, string> = { refunded: '返金済み', cancelled: '取り消し済み' }
+const ORDER_STATUS_TEXT: Record<string, string> = { current: '', refunded: '返金済み', cancelled: '取り消し済み' }
 const DISPATCH_LABEL: Record<string, string> = { notification: 'お客様への通知', v6: '自動化・スコアへの連携' }
 const DISPATCH_STATUS: Record<string, string> = { pending: '処理中', sent: '完了', failed: '失敗' }
-const APPROVAL_TEXT: Record<string, string> = { pending: '承認待ち', rejected: '却下' }
+const APPROVAL_TEXT: Record<string, string> = { pending: '承認待ち', approved: '', rejected: '却下' }
 const REWARD_ENTRY_STATUS_TEXT: Record<string, string> = { pending: '確定待ち', approved: '承認済み', held: '保留中', payable: '支払い可能', settled: '締めに入った', paid: '支払い済み', reversed: '取り消された' }
 const SETTLEMENT_STATE_TEXT: Record<string, string> = { preview: '締めの確認中', closed: '締め済み', exported: '書き出し済み', paid: '支払い済み', partial: '一部だけ支払い済み', failed: '失敗' }
 const PAYOUT_BATCH_STATE_TEXT: Record<string, string> = { created: 'CSVを作成した', approved: 'CSVを確認した', exported: 'CSVを書き出した', imported: '支払い結果を取り込んだ' }
@@ -207,7 +207,7 @@ export default function OrderDrawer({
         {friendId && order.customerName
           ? <Link className={styles.subLink} href={`/friends/detail?id=${encodeURIComponent(friendId)}`}>{withHonorific(order.customerName)}</Link>
           : order.customerName ? withHonorific(order.customerName) : null}
-        {`${order.customerName ? '・' : ''}${friendId ? 'LINE の友だちと結びついています' : 'LINE の友だちと結びついていません'}・${knownValue(ORDER_STATUS_TEXT, order.status, '状態を確認できません')}`}
+        {`${order.customerName ? '・' : ''}${friendId ? 'LINE の友だちと結びついています' : 'LINE の友だちと結びついていません'}${knownValue(ORDER_STATUS_TEXT, order.status, '状態を確認できません') ? `・${knownValue(ORDER_STATUS_TEXT, order.status, '状態を確認できません')}` : ''}`}
       </> : undefined}
       onClose={onClose}
       actions={{primary: ((order) && (order.detailUrl) ? <Button variant="primary" external href={order.detailUrl}  >ECの管理画面で開く</Button> : null),

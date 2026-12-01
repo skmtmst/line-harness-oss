@@ -131,7 +131,7 @@ export function bookingStatus(b: StyleBooking, style: IndustryStyle = 'restauran
 }
 
 const MEET: Record<string, StyleBadge> = { online: { label: 'オンライン', tone: 'info' }, in_person: { label: '対面', tone: 'neutral' }, customer_choice: { label: 'お客さまが選ぶ', tone: 'neutral' } }
-const SOURCE: Record<string, string> = { line: 'LINE', liff: 'LINE', phone: '電話', manual: '電話', walk_in: 'ウォークイン', web: 'Web', hotpepper: 'ホットペッパー', tabelog: '食べログ', restaurant_board: 'レストランボード' }
+const SOURCE: Record<string, string> = { line: 'LINE', liff: 'LINE', phone: '電話', manual: '電話', walk_in: 'ウォークイン', web: 'Web', hotpepper: 'ホットペッパー', tabelog: '食べログ', restaurant_board: 'レストランボード', gurunavi: 'ぐるなび', ikyu: '一休', retty: 'Retty', reszaiko: 'レスザイコ', '': '' }
 
 /** 古い応答でも、顧客名や担当名をメニュー・卓の代わりにしない。 */
 function entryMenuTitle(entry: StyleScheduleEntry): string {

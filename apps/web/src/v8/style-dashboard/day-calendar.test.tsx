@@ -491,3 +491,10 @@ it.each([true, false])('月表示の休み操作の案内は編集可否 %s に�
   expect(screen.getByText(/日を押すと、その日の予約がここに出ます/)).toBeTruthy()
   expect(Boolean(screen.queryByText(/休みは［休みを入れる］から/))).toBe(canWrite)
 })
+
+it.each([['gurunavi', 'ぐるなび'], ['ikyu', '一休'], ['retty', 'Retty'], ['reszaiko', 'レスザイコ'], ['', '']])('受付元 %s を正しく表示する', (source, expected) => {
+  const { snapshot, schedule } = fixture('restaurant')
+  const entry = schedule.entries[0]
+  const next = { ...schedule, entries: [{ ...entry, booking: { ...entry.booking!, source } }] }
+  expect(toToday('restaurant', snapshot, next, '2026-10-21', 'today').rows[0].sub).toBe(expected)
+})
