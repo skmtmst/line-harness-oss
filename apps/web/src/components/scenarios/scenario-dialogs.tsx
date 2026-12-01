@@ -103,7 +103,7 @@ const RULE_TYPE_LABEL: Record<string, string> = {
 
 /** 条件1行の読み取り。軸の名前だけはIDなしで確実に言える。 */
 function describeRule(rule: SegmentRule): string {
-  const label = RULE_TYPE_LABEL[rule.type] ?? rule.type
+  const label = knownValue(RULE_TYPE_LABEL, rule.type, 'この条件の種類は表示できません')
   return isRuleComplete(rule) ? label : `${label}（書きかけ）`
 }
 

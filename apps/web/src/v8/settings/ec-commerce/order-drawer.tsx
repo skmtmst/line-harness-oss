@@ -1,4 +1,5 @@
 'use client'
+import { knownValue } from '@/lib/known-value'
 import { DetailContent, DetailFields, DetailSectionTitle } from '@/components/shared/detail-content'
 import { formatYen, withHonorific } from '@line-crm/shared';
 
@@ -80,7 +81,7 @@ function TimeRow({ time, fullTime, children, extra }: { time: string; fullTime?:
 
 /** 出来事1件。届いて済んだものは1行。止まった・失敗したものは理由と「もう一度やる」を足す。 */
 function EventRow({ event, retryingId, onRetry, canEdit }: { event: EcOrderDetailEvent; retryingId: string | null; canEdit: boolean; onRetry: (action: EcActionExecution) => void }) {
-  const statusInfo = EVENT_STATUS_TEXT[event.status] ?? { label: event.status, tone: 'muted' as const }
+  const statusInfo = knownValue(EVENT_STATUS_TEXT, event.status, { label: '状態を確認できません', tone: 'muted' })
   const stoppedStage = eventStoppedStage(event)
   const troubled = event.actions.filter((action) => action.status !== 'succeeded')
   const failedDispatches = event.dispatches.filter((dispatch) => dispatch.status !== 'sent')
@@ -114,18 +115,18 @@ function EventRow({ event, retryingId, onRetry, canEdit }: { event: EcOrderDetai
           })}
           {failedDispatches.map((dispatch) => (
             <span key={dispatch.subscriber} className={styles.note}>
-              {`${DISPATCH_LABEL[dispatch.subscriber] ?? dispatch.subscriber}：${DISPATCH_STATUS[dispatch.status] ?? dispatch.status}${dispatch.failureKind ? `（${failureKindText(dispatch.failureKind).label}）` : ''}`}
+              {`${knownValue(DISPATCH_LABEL, dispatch.subscriber, '送信先を確認できません')}：${knownValue(DISPATCH_STATUS, dispatch.status, '状態を確認できません')}${dispatch.failureKind ? `（${failureKindText(dispatch.failureKind).label}）` : ''}`}
             </span>
           ))}
           {failedDeliveries.map((delivery) => (
             <span key={delivery.id} className={styles.note}>
-              {`${delivery.audienceType === 'operator' ? '運用者へ' : 'お客様へ'}${delivery.channel === 'email' ? 'メール' : delivery.channel === 'in_app' ? '画面通知' : 'LINE'}：${DELIVERY_STATUS_TEXT[delivery.status] ?? delivery.status}${delivery.errorMessage ? `・${delivery.errorMessage}` : ''}${delivery.failureKind ? `（${failureKindText(delivery.failureKind).label}）` : ''}`}
+              {`${delivery.audienceType === 'operator' ? '運用者へ' : 'お客様へ'}${delivery.channel === 'email' ? 'メール' : delivery.channel === 'in_app' ? '画面通知' : 'LINE'}：${knownValue(DELIVERY_STATUS_TEXT, delivery.status, '状態を確認できません')}${delivery.errorMessage ? `・${delivery.errorMessage}` : ''}${delivery.failureKind ? `（${failureKindText(delivery.failureKind).label}）` : ''}`}
             </span>
           ))}
         </span>
       )}
     >
-      {ecEventLabel(event.eventType, event.eventType)}
+      {ecEventLabel(event.eventType, '出来事を確認できません')}
     </TimeRow>
   )
 }
@@ -206,7 +207,7 @@ export default function OrderDrawer({
         {friendId && order.customerName
           ? <Link className={styles.subLink} href={`/friends/detail?id=${encodeURIComponent(friendId)}`}>{withHonorific(order.customerName)}</Link>
           : order.customerName ? withHonorific(order.customerName) : null}
-        {`${order.customerName ? '・' : ''}${friendId ? 'LINE の友だちと結びついています' : 'LINE の友だちと結びついていません'}${ORDER_STATUS_TEXT[order.status] ? `・${ORDER_STATUS_TEXT[order.status]}` : ''}`}
+        {`${order.customerName ? '・' : ''}${friendId ? 'LINE の友だちと結びついています' : 'LINE の友だちと結びついていません'}・${knownValue(ORDER_STATUS_TEXT, order.status, '状態を確認できません')}`}
       </> : undefined}
       onClose={onClose}
       actions={{primary: ((order) && (order.detailUrl) ? <Button variant="primary" external href={order.detailUrl}  >ECの管理画面で開く</Button> : null),
@@ -254,13 +255,13 @@ menuItems: []}}
                   <ul className={styles.timeline}>
                     {detail.outcomes.conversions.map((conversion) => {
                       const notes = [
-                        conversion.approvalStatus ? APPROVAL_TEXT[conversion.approvalStatus] : undefined,
+                        conversion.approvalStatus ? knownValue(APPROVAL_TEXT, conversion.approvalStatus, '承認状態を確認できません') : undefined,
                         conversion.affiliateName ? `紹介者：${conversion.affiliateName}` : undefined,
                         conversion.affiliateName || conversion.rewardAmount != null ? `報酬：${conversion.rewardAmount != null ? `${formatYen(conversion.rewardAmount)}` : '未確定'}` : undefined,
-                        conversion.rewardEntryStatus ? `支払い確定：${REWARD_ENTRY_STATUS_TEXT[conversion.rewardEntryStatus] ?? conversion.rewardEntryStatus}` : undefined,
-                        conversion.settlementState ? `締め：${SETTLEMENT_STATE_TEXT[conversion.settlementState] ?? conversion.settlementState}` : undefined,
-                        conversion.payoutBatchState ? `支払いCSV：${PAYOUT_BATCH_STATE_TEXT[conversion.payoutBatchState] ?? conversion.payoutBatchState}` : undefined,
-                        conversion.payoutResult ? `結果：${PAYOUT_RESULT_TEXT[conversion.payoutResult] ?? conversion.payoutResult}` : undefined,
+                        conversion.rewardEntryStatus ? `支払い確定：${knownValue(REWARD_ENTRY_STATUS_TEXT, conversion.rewardEntryStatus, '状態を確認できません')}` : undefined,
+                        conversion.settlementState ? `締め：${knownValue(SETTLEMENT_STATE_TEXT, conversion.settlementState, '状態を確認できません')}` : undefined,
+                        conversion.payoutBatchState ? `支払いCSV：${knownValue(PAYOUT_BATCH_STATE_TEXT, conversion.payoutBatchState, '状態を確認できません')}` : undefined,
+                        conversion.payoutResult ? `結果：${knownValue(PAYOUT_RESULT_TEXT, conversion.payoutResult, '結果を確認できません')}` : undefined,
                         conversion.reversedAmount != null ? `確定後の取消：−${formatYen(conversion.reversedAmount)}（次の支払いで差し引かれます）` : undefined,
                       ].filter(Boolean)
                       return (
@@ -293,11 +294,11 @@ menuItems: []}}
                 {detail.followUps.length === 0 ? <p className={styles.empty}>予約されている案内はありません。</p> : (
                   <ul className={styles.timeline}>
                     {detail.followUps.map((job) => {
-                      const info = FOLLOWUP_STATUS_TEXT[job.status]
-                      const reasonText = job.reason ? (Object.prototype.hasOwnProperty.call(FOLLOWUP_REASON_TEXT, job.reason) ? FOLLOWUP_REASON_TEXT[job.reason] : job.reason) : null
+                      const info = knownValue(FOLLOWUP_STATUS_TEXT, job.status, { label: '状態を確認できません', tone: 'muted' })
+                      const reasonText = job.reason ? knownValue(FOLLOWUP_REASON_TEXT, job.reason, '理由を確認できません') : null
                       const notes = [
                         job.sentAt ? `${shortTime(job.sentAt)} に送信` : null,
-                        info && ['skipped', 'failed', 'cancelled'].includes(job.status) ? info.label : null,
+                        ['skipped', 'failed', 'cancelled'].includes(job.status) || !Object.prototype.hasOwnProperty.call(FOLLOWUP_STATUS_TEXT, job.status) ? info.label : null,
                         reasonText,
                         job.failureKind ? failureKindText(job.failureKind).label : null,
                       ].filter(Boolean)
@@ -308,7 +309,7 @@ menuItems: []}}
                           fullTime={`${polishFormatDate(job.scheduledAt, { style: 'detail' })} 予定`}
                           extra={notes.length ? <span className={styles.detailBox}><span className={styles.note} data-tone={info?.tone}>{notes.join('・')}</span></span> : null}
                         >
-                          {job.campaignLabel ?? job.campaignKey}
+                          {job.campaignLabel ?? '配信の種類を確認できません'}
                         </TimeRow>
                       )
                     })}

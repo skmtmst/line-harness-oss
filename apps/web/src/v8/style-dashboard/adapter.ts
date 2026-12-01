@@ -1,3 +1,4 @@
+import { knownValue } from '@/lib/known-value'
 import { reservationBookingState } from '@/components/shared/booking-state'
 import { formatYen as yen } from '@line-crm/shared';
 import { styleTerm, term } from '@/lib/terms'
@@ -35,7 +36,7 @@ const isYen = (m?: StyleMetric) => m?.unit === '円'
 /** 数のマスの値・単位（率は 0〜1 を %、円は ¥）。 */
 export function metricValue(m?: StyleMetric): { value: number | null; valueText?: string; unit: string; reason: string } {
   if (!m) return { value: null, unit: '', reason: '口から返っていません' }
-  const reason = m.value === null ? STATUS_TEXT[m.status] || '取れませんでした' : ''
+  const reason = m.value === null ? knownValue(STATUS_TEXT, m.status, '取れませんでした') || '取れませんでした' : ''
   if (m.value === null) return { value: null, unit: isRate(m) ? '%' : isYen(m) ? '' : m.unit, reason }
   if (isRate(m)) {
     const rounded = Math.round(m.value * 1000) / 10
@@ -126,7 +127,7 @@ export function bookingStatus(b: StyleBooking, style: IndustryStyle = 'restauran
   if (b.status === 'seated' || (b.attendance === 'visited' && !b.visited)) return { label: ACTIVE[style], tone: 'success' }
   if (b.status === 'no_show') return { label: styleTerm(style, 'V17'), tone: 'danger' }
   if (b.visited || b.status === 'completed' || b.status === 'attended') return { label: styleTerm(style, 'V16'), tone: b.status === 'attended' ? 'success' : 'neutral' }
-  return STATE[b.status] ?? { label: b.status, tone: 'neutral' }
+  return knownValue(STATE, b.status, { label: '状態を確認できません', tone: 'neutral' })
 }
 
 const MEET: Record<string, StyleBadge> = { online: { label: 'オンライン', tone: 'info' }, in_person: { label: '対面', tone: 'neutral' }, customer_choice: { label: 'お客さまが選ぶ', tone: 'neutral' } }
@@ -145,7 +146,7 @@ function rowOf(style: IndustryStyle, e: StyleScheduleEntry, sch: StyleSchedule, 
   const b = e.booking
   const tz = sch.timeZone
   const columnNames = e.columnIds.map((id) => sch.columns.find((c) => c.id === id)?.name).filter(Boolean).join('・')
-  const base: StyleRow = { id: e.id, time: hm(e.startsAt, tz), endTime: `〜${hm(e.endsAt, tz)}`, name: b?.name ?? e.title, sub: b ? [b.designation === 'designated' ? '指名' : null, SOURCE[b.source] ?? b.source].filter(Boolean).join('・') : columnNames }
+  const base: StyleRow = { id: e.id, time: hm(e.startsAt, tz), endTime: `〜${hm(e.endsAt, tz)}`, name: b?.name ?? e.title, sub: b ? [b.designation === 'designated' ? '指名' : null, knownValue(SOURCE, b.source, '受付元を確認できません')].filter(Boolean).join('・') : columnNames }
   if (e.kind === 'class' || !b) {
     const slot = sch.availability.slots.find((x) => x.entryId === e.id)
     const remaining = slot ? slot.remaining : undefined

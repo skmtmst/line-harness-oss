@@ -85,15 +85,15 @@ it('閲覧のみでは失敗理由を読めるが、もう一度やる操作は�
 })
 
 
-it('未知の見送り理由が継承名でも正しく表示し、既知の理由は案内文にする', async () => {
+it.each(['toString', 'constructor', '__proto__'])('未知の見送り理由 %s と既知の理由を案内文にする', async (code) => {
   const data = detail(false)
   data.followUps = [
-    { ...data.followUps[0], id: 'unknown', status: 'skipped', reason: 'constructor' },
+    { ...data.followUps[0], id: 'unknown', status: 'skipped', reason: code },
     { ...data.followUps[0], id: 'known', status: 'skipped', reason: 'order_cancelled' },
   ] as typeof data.followUps
   fixture.orderDetail.mockResolvedValue({ success: true, data })
   render(<OrderDrawer orderId="order-1" accountId="account-1" onClose={() => undefined} onRetryAction={async () => undefined} retryingId={null} />)
-  expect(await screen.findByText(/見送り・constructor/)).toBeTruthy()
+  expect(await screen.findByText(/見送り・理由を確認できません/)).toBeTruthy()
   expect(screen.getByText(/注文の取り消しのため見送り/)).toBeTruthy()
   expect(screen.queryByText(/function Object/)).toBeNull()
 })
@@ -115,4 +115,12 @@ it('知らない処理状態・知らない失敗の分類が届いても落ち�
   expect(text).toContain('分類不明')
   expect(text).not.toContain('undefined')
   expect(screen.getByRole('button', { name: 'もう一度やる' })).toBeTruthy()
+})
+
+it.each(['toString', 'constructor', '__proto__'])('未知の案内の状態 %s を確認できないと表示する', async (code) => {
+  const data = detail(false)
+  data.followUps = [{ ...data.followUps[0], status: code, reason: null }] as typeof data.followUps
+  fixture.orderDetail.mockResolvedValue({ success: true, data })
+  render(<OrderDrawer orderId="order-1" accountId="account-1" onClose={() => undefined} onRetryAction={async () => undefined} retryingId={null} />)
+  expect((await screen.findAllByText(/状態を確認できません/)).length).toBeGreaterThan(0)
 })

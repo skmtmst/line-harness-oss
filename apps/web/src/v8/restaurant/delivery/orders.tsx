@@ -1,4 +1,5 @@
 'use client'
+import { knownValue } from '@/lib/known-value'
 
 /*
  * ★V8 デリバリー受注・注文一覧（板 `kDQHr`）。
@@ -339,7 +340,7 @@ function OrderRow({
         </span>
       </Td>
       <Td>
-        <StatusBadge tone={STATUS_TONES[order.status]} size="delivery">
+        <StatusBadge tone={knownValue(STATUS_TONES, order.status, 'neutral')} size="delivery">
           {order.statusLabel || DASH}
         </StatusBadge>
       </Td>

@@ -99,7 +99,7 @@ const SEVERITY: Record<OperationSeverity, { label: string; tone: 'good' | 'warn'
 
 /** 札（点＋文字）。古い確認は灰。 */
 export function StatusPill({ severity, stale = false }: { severity: OperationSeverity; stale?: boolean }) {
-  const style = stale ? { label: '古い確認', tone: 'muted' as const } : SEVERITY[severity]
+  const style = stale ? { label: '古い確認', tone: 'muted' as const } : knownValue(SEVERITY, severity, { label: '未確認', tone: 'muted' })
   const tones: Record<string, StatusBadgeTone> = { good: 'success', warn: 'warning', danger: 'danger', muted: 'neutral' }
   return <StatusBadge tone={tones[style.tone]}>{style.label}</StatusBadge>
 }
@@ -205,8 +205,8 @@ export function OpenAlerts({
                 : alert.notification.queued + alert.notification.sending > 0
                   ? '通知を送っています。'
                   : `${formatNumber(alert.notification.sent)} 件の通知を送信しました。`
-          const response = ALERT_RESPONSE_FIRST[alert.checkKey]
-          const checkTitle = CHECK_DEFINITIONS.find((item) => HEALTH_CHECK_ID[alert.checkKey] === item.id)?.sub ?? alert.checkKey
+          const response = Object.prototype.hasOwnProperty.call(ALERT_RESPONSE_FIRST, alert.checkKey) ? ALERT_RESPONSE_FIRST[alert.checkKey] : undefined
+          const checkTitle = CHECK_DEFINITIONS.find((item) => (Object.prototype.hasOwnProperty.call(HEALTH_CHECK_ID, alert.checkKey) ? HEALTH_CHECK_ID[alert.checkKey] : undefined) === item.id)?.sub ?? '確認項目を特定できません'
           const detail = [
             lastEvent ? `${knownValue(ALERT_ACTION_LABEL, lastEvent.action, '状態を確認できません')}：${formatOperationDate(lastEvent.createdAt)}` : formatOperationDate(alert.lastDetectedAt),
             notification,
@@ -347,7 +347,7 @@ export function HealthPanelV8({
     const results = snapshot.latestRun?.results ?? []
     const snapshotStale = snapshot.overallStatus === 'stale'
     setChecks(CHECK_DEFINITIONS.map((definition) => {
-      const result = results.find((item) => HEALTH_CHECK_ID[item.checkKey] === definition.id)
+      const result = results.find((item) => Object.prototype.hasOwnProperty.call(HEALTH_CHECK_ID, item.checkKey) && HEALTH_CHECK_ID[item.checkKey] === definition.id)
       const stale = Boolean(result) && (snapshotStale || isOldCheck(result?.observedAt ?? snapshot.lastCheckedAt))
       return {
         ...definition,

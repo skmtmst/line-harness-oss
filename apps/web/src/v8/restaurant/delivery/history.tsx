@@ -1,4 +1,5 @@
 'use client'
+import { knownValue } from '@/lib/known-value'
 
 /*
  * ★V8 デリバリー受注・注文履歴と売上（板 `OzHLO`）。
@@ -73,7 +74,7 @@ function HistoryRow({
   order: DeliveryHistoryOrder
   onOpenOrder: (id: string) => void
 }) {
-  const reason = order.cancelReasonCode ? CANCEL_REASON_LABELS[order.cancelReasonCode] : null
+  const reason = order.cancelReasonCode ? knownValue(CANCEL_REASON_LABELS, order.cancelReasonCode, '取り消し理由を確認できません') : null
   return (
     <Tr data-table-layout="columns">
       <Td>
@@ -105,7 +106,7 @@ function HistoryRow({
       <Td>
         {/* 絵（OzHLO）の「状態」は札だけ。キャンセルの理由は札の下に書かず、指を当てたときだけ出す。 */}
         <span className={styles.urgencyCell} title={reason || undefined}>
-          <StatusBadge tone={STATUS_TONES[order.status]} size="delivery">
+          <StatusBadge tone={knownValue(STATUS_TONES, order.status, 'neutral')} size="delivery">
             {order.statusLabel || DASH}
           </StatusBadge>
         </span>
