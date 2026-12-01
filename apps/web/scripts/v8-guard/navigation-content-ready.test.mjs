@@ -55,10 +55,34 @@ test('uncommitted downloads, 204 and failed navigations preserve pending request
     const nav = request('/next', { navigation: true, owner: main })
     page.emit('request', api)
     page.emit('request', nav)
+    respond(page, nav)
     page.emit(event, nav)
     page.emit('framenavigated', main)
-    assert.ok(pending.has(api))
+    assert.ok(pending.has(api), event)
   }
+})
+
+test('a response after a finished or failed navigation does not clear requests', () => {
+  for (const event of ['requestfinished', 'requestfailed']) {
+    const { page, main, pending } = setup(), api = request('/api/current')
+    const nav = request('/next', { navigation: true, owner: main })
+    page.emit('request', api)
+    page.emit('request', nav)
+    page.emit(event, nav)
+    respond(page, nav)
+    page.emit('framenavigated', main)
+    assert.ok(pending.has(api), event)
+  }
+})
+
+test('a non-navigation response at the SPA destination does not clear requests', () => {
+  const { page, main, pending } = setup(), api = request('/api/current')
+  const ordinary = request('/next', { owner: main })
+  page.emit('request', api)
+  page.emit('request', ordinary)
+  respond(page, ordinary)
+  page.emit('framenavigated', main)
+  assert.ok(pending.has(api))
 })
 
 test('same URL SPA navigation before document response keeps pending API requests', () => {
