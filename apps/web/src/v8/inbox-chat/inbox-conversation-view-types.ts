@@ -112,7 +112,8 @@ export type Props = {
   overdueTotal: number | null
   chats: ChatListItem[]
   emailItems: EmailInboxItem[]
-  hasMoreConversations?: boolean
+  hasMoreChats?: boolean
+  hasMoreEmails?: boolean
   onOpenAttentionTarget: (target: OldestAttentionTarget) => void
   unconfiguredChannel?: UnconfiguredInboxChannel
   onOpenChannelSettings?: (href: string) => void

@@ -59,7 +59,7 @@ export function InboxChannelSetupGuide({
  * すぐ押せる行き先を出す。件数はサーバーで数えた物だけ（読めない数は
  * 出さない）。全部片づいた時は片づいたと言う。
  */
-export default function InboxEmptyGuide({ unread, overdue, slaEnabled, chats, emails, hasMore = false, onOpenTarget }: {
+export default function InboxEmptyGuide({ unread, overdue, slaEnabled, chats, emails, hasMoreChats = false, hasMoreEmails = false, onOpenTarget }: {
   /** 未対応の件数。読めなかった時は null（0件と見せない）。 */
   unread: number | null
   /** 期限超過（SLA無しは1時間以上待ち）の件数。読めなかった時は null。 */
@@ -67,8 +67,10 @@ export default function InboxEmptyGuide({ unread, overdue, slaEnabled, chats, em
   slaEnabled: boolean
   chats: Pick<ChatListItem, 'id' | 'status' | 'lastMessageAt'>[]
   emails: Pick<EmailInboxItem, 'threadId' | 'isUnread' | 'lastMessageAt' | 'lastIncomingAt'>[]
-  /** 左の一覧にまだ読み込んでいない会話があるか。期限なしの一覧で探索範囲を伝えるために使う。 */
-  hasMore?: boolean
+  /** 左の一覧にまだ読み込んでいない LINE 会話があるか（ボタン名「さらに読み込む」）。 */
+  hasMoreChats?: boolean
+  /** 左の一覧にまだ読み込んでいないメールがあるか（ボタン名「メールの続きを読み込む」）。 */
+  hasMoreEmails?: boolean
   onOpenTarget: (target: OldestAttentionTarget) => void
 }) {
   const parts: string[] = []
@@ -78,12 +80,16 @@ export default function InboxEmptyGuide({ unread, overdue, slaEnabled, chats, em
   const unknown = unread === null || overdue === null
   if (need > 0) {
     // 件数は上の札とまったく同じ出どころ。期限なしの一覧で未読込の続きがある時だけ、
-    // 読み込み済み一覧から古い未返信を開く範囲を説明する。
+    // 読み込み済み一覧から古い未返信を開く範囲と、実際の追加読み込みボタン名を案内する。
     const target = oldestAttentionTarget(chats, emails)
-    const scopeNote = !slaEnabled && hasMore
+    const moreActionLabel = [
+      hasMoreChats ? '「さらに読み込む」' : null,
+      hasMoreEmails ? '「メールの続きを読み込む」' : null,
+    ].filter((label): label is string => label !== null).join('や')
+    const scopeNote = !slaEnabled && moreActionLabel
       ? target
-        ? '読み込み済みの会話の中でいちばん古い未返信を開きます。さらに古い未返信は左の一覧で「さらに読み込む」から確認できます。'
-        : '読み込み済みの会話に未返信がありません。左の一覧で「さらに読み込む」を押して確認してください。'
+        ? `読み込み済みの会話の中でいちばん古い未返信を開きます。さらに古い未返信は左の一覧で${moreActionLabel}から確認できます。`
+        : `読み込み済みの会話に未返信がありません。左の一覧で${moreActionLabel}を押して確認してください。`
       : null
     const summary = parts.join('・')
     return (

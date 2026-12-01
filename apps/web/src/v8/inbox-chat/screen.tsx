@@ -855,7 +855,7 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
           handleScheduleSend, error, scheduledSendsFailed, loadScheduledSends, handleReschedule,
           handleCancelScheduled, showTemplatePicker, setPendingPack, pendingPack, handleSendPack,
           imagePreviewOpen, sendError, pendingMessages, quickCountsNow, statusCountsNow, slaEnabled,
-          overdueTotal, chats, emailItems, hasMoreConversations: hasMoreChats || hasMoreEmails, onOpenAttentionTarget: openAttentionTarget,
+          overdueTotal, chats, emailItems, hasMoreChats, hasMoreEmails, onOpenAttentionTarget: openAttentionTarget,
           unconfiguredChannel, onOpenChannelSettings: (href: string) => router.push(href),
         }} />
 
