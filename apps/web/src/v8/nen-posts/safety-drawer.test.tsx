@@ -189,6 +189,7 @@ describe('審査用画像の読み込みと操作制御', () => {
     fireEvent.click(approve)
     expect(screen.queryByRole('dialog', { name: /掲載してよいと判断/ })).toBeNull()
 
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(1))
     await act(async () => { resolveBlob(SAMPLE_BLOB) })
     const image = await screen.findByRole('img', { name: 'ポチの写真' })
     expect(action('掲載してよい').disabled).toBe(true)
