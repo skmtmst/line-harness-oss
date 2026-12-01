@@ -427,11 +427,13 @@ jobs:
           admin_root="${{ steps.admin_source.outputs.root }}"
           cd "$admin_root"
           pnpm --filter web build
+          if [ ! -f "$admin_root/apps/web/out/_headers" ]; then
+            echo "::error::ビルド出力に _headers が無いため配備を停止しました: $admin_root/apps/web/out/_headers"
+            exit 1
+          fi
           csp_script="$GITHUB_WORKSPACE/scripts/security/apply-staging-csp.mjs"
           if [ ! -f "$csp_script" ]; then
             echo "::warning::検証用CSPスクリプトが見つからないため更新をスキップしました: $csp_script"
-          elif [ ! -f "$admin_root/apps/web/out/_headers" ]; then
-            echo "::warning::ビルド出力に _headers が無いため検証用CSP更新をスキップしました: $admin_root/apps/web/out/_headers"
           else
             node "$csp_script" "$admin_root/apps/web/out"
           fi

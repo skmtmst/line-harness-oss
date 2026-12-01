@@ -128,4 +128,30 @@ describe('staging Cloudflare Web Analytics CSP helper', () => {
       rmSync(sandbox, { recursive: true, force: true });
     }
   });
+
+  it('fails the deploy with an error when the built output is missing _headers', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-no-headers-'));
+    try {
+      const pastAdminRoot = join(sandbox, 'past-admin-source');
+      const binDir = join(sandbox, 'bin');
+      mkdirSync(join(pastAdminRoot, 'apps/web/out'), { recursive: true });
+      mkdirSync(binDir, { recursive: true });
+      // Fake pnpm builds without producing apps/web/out/_headers.
+      writeFileSync(join(binDir, 'pnpm'), '#!/bin/sh\nmkdir -p apps/web/out\n', { mode: 0o755 });
+
+      const script = extractStagingAdminBuildScript(pastAdminRoot);
+      const result = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH}`,
+          GITHUB_WORKSPACE: process.cwd(),
+        },
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain('::error::');
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
+  });
 });
