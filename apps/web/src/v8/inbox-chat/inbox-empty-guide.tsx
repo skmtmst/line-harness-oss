@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react'
 import { InstagramMark } from '@/components/shared/brand-marks'
 import Button from '@/components/shared/button';
 import ListState from '@/components/shared/list-state';
+import { INBOX_EMAIL_LOAD_MORE_LABEL, INBOX_LOAD_MORE_LABEL } from '@/components/shared/inbox-list';
 import { permissionLockReason } from '@/components/shared/permission-lock';
 import { type ChatListItem } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
@@ -83,8 +84,8 @@ export default function InboxEmptyGuide({ unread, overdue, slaEnabled, chats, em
     // 読み込み済み一覧から古い未返信を開く範囲と、実際の追加読み込みボタン名を案内する。
     const target = oldestAttentionTarget(chats, emails)
     const moreActionLabel = [
-      hasMoreChats ? '「さらに読み込む」' : null,
-      hasMoreEmails ? '「メールの続きを読み込む」' : null,
+      hasMoreChats ? `「${INBOX_LOAD_MORE_LABEL}」` : null,
+      hasMoreEmails ? `「${INBOX_EMAIL_LOAD_MORE_LABEL}」` : null,
     ].filter((label): label is string => label !== null).join('や')
     const scopeNote = !slaEnabled && moreActionLabel
       ? target
