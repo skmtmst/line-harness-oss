@@ -59,19 +59,14 @@ describe('はじめにやることカードの権限別導線', () => {
     forgetStaffIdentity()
   })
 
-  it('担当者には管理者専用（レシピ・アカウント・営業時間・友だち追加時）を灰色＋理由で止め、権限のある段だけ開けて次候補にする', () => {
-    setIdentity({ role: 'staff', permissionKeys: ['/tags', '/friend-add-settings', '/chats'] })
+  it('担当者には管理者専用（レシピ・アカウント・営業時間・友だち追加時）と権限不足の最初の1通を灰色＋理由で止め、必要権限が揃った段だけ開けて次候補にする', () => {
     const startAt = vi.fn()
     const summary = summarizeFirstSteps(standardSteps('todo'), 'standard', { style: 'standard', steps: { hours: { complete: true } } })
-    render(
-      <FirstStepsCard
-        summary={summary}
-        folded={false}
-        onToggle={() => {}}
-        role="staff"
-        guide={{ phase: 'idle', stepKey: null, procedureIndex: 1, anchor: null, pausedAnchor: null, start: vi.fn(), pause: vi.fn(), resume: vi.fn(), reset: vi.fn(), advanceProcedure: vi.fn(), startAt }}
-      />,
-    )
+    const guide = { phase: 'idle' as const, stepKey: null, procedureIndex: 1, anchor: null, pausedAnchor: null, start: vi.fn(), pause: vi.fn(), resume: vi.fn(), reset: vi.fn(), advanceProcedure: vi.fn(), startAt }
+
+    // '/chats' だけでは '/getting-started' が欠けているため、最初の1通も灰色で止まる
+    setIdentity({ role: 'staff', permissionKeys: ['/tags', '/friend-add-settings', '/chats'] })
+    const view = render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" guide={guide} />)
 
     const recipeBtn = expectLocked(rowByLabel('シナリオを作る'), '開く', 'この操作はオーナーか管理者だけができます。')
     fireEvent.click(recipeBtn)
@@ -83,6 +78,19 @@ describe('はじめにやることカードの権限別導線', () => {
 
     expectLocked(rowByLabel('営業時間を決める'), '開く', 'この操作はオーナーか管理者だけができます。')
     expectLocked(rowByLabel('友だち追加時の配信を作る'), '開く', 'この操作はオーナーか管理者だけができます。')
+    expectLocked(rowByLabel('最初の1通を受け取る'), '確かめる', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+    expect(rowByLabel('最初の1通を受け取る').hasAttribute('data-next')).toBe(false)
+
+    // 'message.test.send' だけ、'/getting-started' だけでも灰色で止まる
+    for (const partialKeys of [['message.test.send'], ['/getting-started']]) {
+      setIdentity({ role: 'staff', permissionKeys: partialKeys })
+      view.rerender(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" guide={guide} />)
+      expectLocked(rowByLabel('最初の1通を受け取る'), '確かめる', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+    }
+
+    // '/getting-started' と '/chats'（または 'message.test.send'）が両方揃えば押せて次候補になる
+    setIdentity({ role: 'staff', permissionKeys: ['/getting-started', '/chats'] })
+    view.rerender(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" guide={guide} />)
 
     const firstMessageRow = rowByLabel('最初の1通を受け取る')
     expect(firstMessageRow.hasAttribute('data-next')).toBe(true)
@@ -90,6 +98,10 @@ describe('はじめにやることカードの権限別導線', () => {
     expect(firstMessageLink.getAttribute('href')).toBe('/getting-started#first-message')
     fireEvent.click(firstMessageLink)
     expect(startAt).toHaveBeenCalledWith('firstMessage')
+
+    setIdentity({ role: 'staff', permissionKeys: ['/getting-started', 'message.test.send'] })
+    view.rerender(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" guide={guide} />)
+    expect(within(rowByLabel('最初の1通を受け取る')).getByRole('link', { name: '最初の1通を受け取るを確かめる' }).getAttribute('href')).toBe('/getting-started#first-message')
   })
 
   it('サロン・相談の予約設定は /booking/menus だけでは担当者・受付枠を灰色で止め、booking.settings と /booking/bookings が揃えば開ける', () => {

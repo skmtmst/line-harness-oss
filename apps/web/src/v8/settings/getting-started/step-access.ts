@@ -162,21 +162,15 @@ export function stepHrefLockKind(
       && hasStaffAccess(subject, '/events', false)
     return canRegisterMember ? null : 'feature'
   }
-  // 飲食スタイルの最初の1通確認（/api/getting-started/first-message/*）は
-  // auth.ts の '/getting-started' ＋ route の ('/chats' または 'message.test.send') が必要
-  if (pathname === '/' && params.get('guide') === 'firstMessage') {
+  // 最初の1通の確認導線（ガイド・確認方法・QR）は、Worker の /api/getting-started/first-message/*
+  // （auth.ts の '/getting-started' ＋ route の '/chats' または 'message.test.send'）と揃える
+  if (
+    (pathname === '/' && (params.get('guide') === 'firstMessage' || params.get('qr') === 'base'))
+    || (pathname === '/getting-started' && hash === 'first-message')
+  ) {
     const canRunFirstMessage = hasStaffAccess(subject, '/getting-started', false)
       && (hasStaffAccess(subject, '/chats', false) || hasStaffAccess(subject, 'message.test.send', false))
     return canRunFirstMessage ? null : 'feature'
-  }
-  // 標準スタイルの最初の1通確認（QR 表示・確認方法への導線）は Worker の firstMessage 権限と揃える
-  if (
-    (pathname === '/' && params.get('qr') === 'base')
-    || (pathname === '/getting-started' && hash === 'first-message')
-  ) {
-    const canConfirmFirstMessage = hasStaffAccess(subject, '/chats', false)
-      || hasStaffAccess(subject, 'message.test.send', false)
-    return canConfirmFirstMessage ? null : 'feature'
   }
   if (role === 'staff' && !manager) {
     const items = menuItemsForStepPath(pathname, search)

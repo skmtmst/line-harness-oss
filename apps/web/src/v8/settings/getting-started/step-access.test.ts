@@ -140,17 +140,22 @@ describe('はじめの設定・はじめにやることの導線権限判定（W
       permissionViewKeys: ['/friends'],
     })).toBeNull()
 
-    // 標準の最初の1通（/?qr=base, /getting-started#first-message）は '/chats' または 'message.test.send'
-    expect(stepHrefLockKind('/?qr=base', 'staff', staffBase)).toBe('feature')
-    expect(stepHrefLockKind('/getting-started#first-message', 'staff', staffBase)).toBe('feature')
-    expect(stepHrefLockKind('/?qr=base', 'staff', { ...staffBase, permissionKeys: ['/chats'] })).toBeNull()
-    expect(stepHrefLockKind('/getting-started#first-message', 'staff', { ...staffBase, permissionKeys: ['message.test.send'] })).toBeNull()
-
-    // 飲食の最初の1通 API（/?guide=firstMessage）は auth.ts の '/getting-started' も必要
-    expect(stepHrefLockKind('/?guide=firstMessage', 'staff', { ...staffBase, permissionKeys: ['/chats'] })).toBe('feature')
-    expect(stepHrefLockKind('/?guide=firstMessage', 'staff', { ...staffBase, permissionKeys: ['/getting-started'] })).toBe('feature')
-    expect(stepHrefLockKind('/?guide=firstMessage', 'staff', { ...staffBase, permissionKeys: ['/getting-started', '/chats'] })).toBeNull()
-    expect(stepHrefLockKind('/?guide=firstMessage', 'staff', hqOperator)).toBeNull()
+    // 最初の1通の確認（標準 /getting-started#first-message・/?qr=base、飲食 /?guide=firstMessage）は
+    // いずれも auth.ts の '/getting-started' と route の ('/chats' または 'message.test.send') が必要
+    for (const href of ['/getting-started#first-message', '/?qr=base', '/?guide=firstMessage']) {
+      expect(stepHrefLockKind(href, 'staff', staffBase), `none ${href}`).toBe('feature')
+      expect(stepHrefLockKind(href, 'staff', { ...staffBase, permissionKeys: ['/chats'] }), `chats only ${href}`).toBe('feature')
+      expect(stepHrefLockKind(href, 'staff', { ...staffBase, permissionKeys: ['message.test.send'] }), `test.send only ${href}`).toBe('feature')
+      expect(stepHrefLockKind(href, 'staff', { ...staffBase, permissionKeys: ['/getting-started'] }), `getting-started only ${href}`).toBe('feature')
+      expect(stepHrefLockKind(href, 'staff', {
+        ...staffBase,
+        permissionKeys: [],
+        permissionViewKeys: ['/getting-started', '/chats'],
+      }), `view only ${href}`).toBe('feature')
+      expect(stepHrefLockKind(href, 'staff', { ...staffBase, permissionKeys: ['/getting-started', '/chats'] }), `getting-started + chats ${href}`).toBeNull()
+      expect(stepHrefLockKind(href, 'staff', { ...staffBase, permissionKeys: ['/getting-started', 'message.test.send'] }), `getting-started + test.send ${href}`).toBeNull()
+      expect(stepHrefLockKind(href, 'staff', hqOperator), `hqOperator ${href}`).toBeNull()
+    }
   })
 
   it('閲覧のみ（role=viewer / readOnly / view_only）は viewer、未確認は null、forbidden 段のフォールバック種別も一致する', () => {

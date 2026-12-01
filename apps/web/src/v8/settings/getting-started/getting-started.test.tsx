@@ -342,16 +342,20 @@ it('担当者には権限のない設定と scenario.definition.edit 不足の�
     expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('この操作はオーナーか管理者だけができます。')
   }
 
-  expect(screen.getByRole('link', { name: '友だち追加のQRを開く' }).getAttribute('href')).toBe('/?qr=base')
-  expect(screen.queryByRole('link', { name: 'シナリオを選んでテスト送信する' })).toBeNull()
-  const scenarioSend = screen.getByRole('button', { name: 'シナリオを選んでテスト送信する' })
-  expect(scenarioSend.getAttribute('aria-disabled')).toBe('true')
-  expect(document.getElementById(scenarioSend.getAttribute('aria-describedby')!)?.textContent).toBe('この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+  // '/getting-started' が欠けているため、最初の1通の導線も機能権限不足で灰色になる
+  for (const label of ['受信の確認方法を見る', '友だち追加のQRを開く', 'シナリオを選んでテスト送信する']) {
+    expect(screen.queryByRole('link', { name: label }), label).toBeNull()
+    const button = screen.getByRole('button', { name: label })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+  }
   view.unmount()
 
-  // '/scenarios' と 'scenario.definition.edit' が両方揃えばテスト送信は押せる
-  state.permissionKeys = ['/scenarios', 'scenario.definition.edit', '/chats']
+  // '/getting-started'＋'/chats' と '/scenarios'＋'scenario.definition.edit' が揃えばそれぞれの導線が開ける
+  state.permissionKeys = ['/getting-started', '/scenarios', 'scenario.definition.edit', '/chats']
   const withScenarioTest = render(<GettingStarted />)
+  expect(screen.getByRole('link', { name: '受信の確認方法を見る' }).getAttribute('href')).toBe('/getting-started#first-message')
+  expect(screen.getByRole('link', { name: '友だち追加のQRを開く' }).getAttribute('href')).toBe('/?qr=base')
   expect(screen.getByRole('link', { name: 'シナリオを選んでテスト送信する' }).getAttribute('href')).toBe('/scenarios')
   expect(screen.queryByRole('link', { name: 'レシピから作る' })).toBeNull()
   withScenarioTest.unmount()
