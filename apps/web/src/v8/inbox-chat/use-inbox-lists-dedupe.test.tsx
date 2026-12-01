@@ -4,12 +4,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LIST_REQUEST_TIMEOUT_MS } from '@/lib/request-timeout'
 import { useInboxLists } from './use-inbox-lists'
 
-const fx = vi.hoisted(() => ({ list: vi.fn(), routing: vi.fn(), overdue: vi.fn() }))
-vi.mock('@/lib/api', () => ({ api: { chats: { list: fx.list } }, fetchApi: vi.fn() }))
+const fx = vi.hoisted(() => ({ list: vi.fn(), routing: vi.fn(), overdue: vi.fn(), fetchApi: vi.fn() }))
+vi.mock('@/lib/api', () => ({ api: { chats: { list: fx.list } }, fetchApi: fx.fetchApi }))
 vi.mock('@/lib/api/helpers/gap1', () => ({ inboxRoutingApi: { get: fx.routing, listByDeadline: fx.overdue } }))
 const options: Parameters<typeof useInboxLists>[0] = { CHAT_PAGE_SIZE: 200, EMAIL_PAGE_SIZE: 30, nameQuery: '', selectedAccountId: 'a', emailInboxEnabled: false, statusFilter: 'all' as const, assigneeFilter: 'all', unreadOnly: false, quickFilter: 'all' as const, sort: 'unread_first' as const, setError: vi.fn() }
 const sampleChat = { id: 'chat-1' } as never
-beforeEach(() => { vi.clearAllMocks(); fx.list.mockResolvedValue({ success: true, data: [sampleChat] }); fx.overdue.mockResolvedValue({ total: 2 }) })
+const sampleEmail = { id: 'mail-1' } as never
+beforeEach(() => {
+  vi.clearAllMocks()
+  fx.list.mockResolvedValue({ success: true, data: [sampleChat] })
+  fx.overdue.mockResolvedValue({ total: 2 })
+  fx.fetchApi.mockResolvedValue({ success: true, data: { items: [sampleEmail], summary: { total: 1 } } })
+})
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('既定の条件では期限設定を待たずに一覧を始め、設定確定後も二重取得せず期限超過数を1回取る', async () => {
@@ -67,4 +73,19 @@ it('検索・担当・並び・アカウントが変わると新しい条件で�
   rerender({ ...options, selectedAccountId: 'b' })
   await waitFor(() => expect(fx.list).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'b' })))
   expect(fx.routing).toHaveBeenCalledWith('b')
+})
+
+it.each([
+  { sort: 'latest' as const, quickFilter: 'all' as const },
+  { sort: 'unread_first' as const, quickFilter: 'overdue' as const },
+])('sort=$sort quickFilter=$quickFilter で期限設定が有効になってもメール一覧を二重に取らない', async ({ sort, quickFilter }) => {
+  let resolve!: (value: unknown) => void
+  fx.routing.mockReturnValue(new Promise(r => { resolve = r }))
+  const { result } = renderHook(() => useInboxLists({ ...options, emailInboxEnabled: true, sort, quickFilter }))
+  await waitFor(() => expect(result.current.emailItems).toHaveLength(1))
+  expect(fx.fetchApi).toHaveBeenCalledTimes(1)
+  await act(async () => resolve({ data: { enabled: true } }))
+  await waitFor(() => expect(result.current.chats).toHaveLength(1))
+  expect(fx.fetchApi).toHaveBeenCalledTimes(1)
+  expect(result.current.emailListCompletedKey).toBe(result.current.emailFilterKey)
 })

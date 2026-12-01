@@ -123,13 +123,18 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
 
   // Compare at render time too: an old request can finish before the next effect runs.
   const listFilterKey = JSON.stringify([statusFilter, selectedAccountId, emailInboxEnabled, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, effectiveSlaQuery, sort])
+  const emailFilterKey = JSON.stringify([statusFilter, emailInboxEnabled, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter])
 
   const { value: chats, setValue: setChats } = useListSnapshot<Chat[]>(listFilterKey, [])
-  const { value: emailItems, setValue: setEmailItems } = useListSnapshot<EmailInboxItem[]>(listFilterKey, [])
+  const { value: emailItems, setValue: setEmailItems } = useListSnapshot<EmailInboxItem[]>(emailFilterKey, [])
 
   const listFilterKeyRef = useRef(listFilterKey)
 
   listFilterKeyRef.current = listFilterKey
+
+  const emailFilterKeyRef = useRef(emailFilterKey)
+
+  emailFilterKeyRef.current = emailFilterKey
 
   const chatListRequestRef = useRef(0)
 
@@ -167,7 +172,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
       setHasMoreEmails(false)
       setLoadingMoreEmails(false)
       setEmailLoading(false)
-      setEmailListCompletedKey(listFilterKey)
+      setEmailListCompletedKey(emailFilterKey)
       return
     }
     const requestId = append ? emailListRequestRef.current : ++emailListRequestRef.current
@@ -198,7 +203,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
           quickFilter: quickFilter === 'all' ? undefined : quickFilter,
         })}`,
       ))
-      if (listFilterKeyRef.current !== listFilterKey || emailListRequestRef.current !== requestId) return
+      if (emailFilterKeyRef.current !== emailFilterKey || emailListRequestRef.current !== requestId) return
       if (res.success && res.data && Array.isArray(res.data.items)) {
         setEmailError('')
         if (append) {
@@ -218,20 +223,20 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
         setEmailError('メールの読み込みに失敗しました。時間をおいて、もう一度お試しください。')
       }
     } catch {
-      if (listFilterKeyRef.current !== listFilterKey || emailListRequestRef.current !== requestId) return
+      if (emailFilterKeyRef.current !== emailFilterKey || emailListRequestRef.current !== requestId) return
       // メールが出ないだけ。LINEのトークは使えるが、0件と区別できるよう失敗を出す。
       setEmailError('メールの読み込みに失敗しました。時間をおいて、もう一度お試しください。')
     } finally {
-      if (append && listFilterKeyRef.current === listFilterKey && emailListRequestRef.current === requestId) {
+      if (append && emailFilterKeyRef.current === emailFilterKey && emailListRequestRef.current === requestId) {
         emailMoreLockRef.current = false
         setLoadingMoreEmails(false)
       }
-      if (!append && listFilterKeyRef.current === listFilterKey && emailListRequestRef.current === requestId) {
-        setEmailListCompletedKey(listFilterKey)
+      if (!append && emailFilterKeyRef.current === emailFilterKey && emailListRequestRef.current === requestId) {
+        setEmailListCompletedKey(emailFilterKey)
         setEmailLoading(false)
       }
     }
-  }, [statusFilter, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, listFilterKey, EMAIL_PAGE_SIZE, emailInboxEnabled, setEmailItems])
+  }, [statusFilter, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, emailFilterKey, EMAIL_PAGE_SIZE, emailInboxEnabled, setEmailItems])
 
   useEffect(() => {
     void loadEmails()
@@ -357,5 +362,5 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
     window.addEventListener(UNANSWERED_REFRESH_EVENT, refresh)
     return () => window.removeEventListener(UNANSWERED_REFRESH_EVENT, refresh)
   }, [loadChats, loadEmails])
-  return { chats, setChats, emailItems, setEmailItems, emailError, emailLoading, debouncedNameQuery, setDebouncedNameQuery, statusFilterRef, loading, chatListFailed, loadingMore, hasMoreChats, listScrollRef, slaEnabled, overdueTotal, setSlaReload, listFilterKey, chatListCompletedKey, emailListCompletedKey, loadingMoreEmails, hasMoreEmails, loadEmails, loadChats, loadMoreChats, loadChatsQuietly }
+  return { chats, setChats, emailItems, setEmailItems, emailError, emailLoading, debouncedNameQuery, setDebouncedNameQuery, statusFilterRef, loading, chatListFailed, loadingMore, hasMoreChats, listScrollRef, slaEnabled, overdueTotal, setSlaReload, listFilterKey, emailFilterKey, chatListCompletedKey, emailListCompletedKey, loadingMoreEmails, hasMoreEmails, loadEmails, loadChats, loadMoreChats, loadChatsQuietly }
 }
