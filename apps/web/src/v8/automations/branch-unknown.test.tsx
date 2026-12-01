@@ -22,3 +22,20 @@ describe('分岐内の未知の手順', () => {
     expect(updated.params.else).toEqual([unknown])
   })
 })
+
+it('同じ側の手順を追加・削除しても未知の手順を保つ', () => {
+  const unknown = { id: 'unknown', type: 'future_step', params: { extra: 42 }, onFailure: 'stop' }
+  const known = { id: 'known', type: 'common_action', params: { commonActionId: 'x' }, onFailure: 'stop' }
+  const added = { id: 'added', type: 'common_action', params: { commonActionId: 'y' }, onFailure: 'stop' }
+  const branch = { id: 'branch', type: 'branch', params: { condition: { operator: 'AND', rules: [] }, then: [unknown, known], else: [unknown] }, onFailure: 'stop' } as unknown as CommonActionStep
+  const withAdded = updateBranchStep(branch, { kind: 'sideSet', side: 'then', steps: [unknown, known, added] as CommonActionStep[] })
+  const withRemoved = updateBranchStep(withAdded, { kind: 'sideSet', side: 'then', steps: [unknown, added] as CommonActionStep[] })
+  expect(withRemoved.params.then).toEqual([unknown, added])
+  expect(withRemoved.params.else).toEqual([unknown])
+})
+
+it('未知の条件の種類を決まった案内で示す', () => {
+  const branch = { id: 'branch', type: 'branch', params: { condition: { operator: 'AND', rules: [{ type: 'future_rule', value: 'x' }] }, then: [], else: [] }, onFailure: 'stop' } as unknown as CommonActionStep
+  render(<BranchEditors steps={[branch]} resources={resources} onUpdate={vi.fn()} onRemove={vi.fn()} />)
+  expect(screen.getByText(/この条件の種類は表示できません/)).toBeTruthy()
+})

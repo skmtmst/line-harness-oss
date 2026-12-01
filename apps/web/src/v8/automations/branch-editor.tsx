@@ -231,7 +231,7 @@ export default function BranchEditors({
                 </div>
               ) : (
                 <p key={`${step.id}-rule-${ruleIndex}`} className="text-ink-secondary text-sm">
-                  条件{ruleIndex + 1}（{knownValue(RULE_TYPE_LABEL, rule.type, rule.type)}。ここでは変えられません）
+                  条件{ruleIndex + 1}（{knownValue(RULE_TYPE_LABEL, rule.type, 'この条件の種類は表示できません')}。ここでは変えられません）
                 </p>
               ))}
               <Button onClick={() => onUpdate(step.id, { kind: 'ruleAdd' })}>条件を足す</Button>
