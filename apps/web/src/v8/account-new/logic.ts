@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api/transport/errors'
  * 中身・判定は同じ。片方を直したらもう片方も同じに直す。
  */
 // 下の readDraft で使う。下の `export * from './precheck'` は出し直しだけで、ここでは使えない。
-import { PRECHECK_VERIFIED_ACK, readPrecheckAnswers, readPrecheckAt, type PrecheckAnswers, type PrecheckAt } from './precheck'
+import { PRECHECK_VERIFIED_ACK, precheckAnswersAfterChange, readPrecheckAnswers, readPrecheckAt, type PrecheckAnswers, type PrecheckAt } from './precheck'
 
 /** R523: 同じチャネルIDで作られた行が1件だけなら、その ID。 */
 export function matchRegisteredAccountId(accounts: Array<{ id: string; channelId: string }>, channelId: string): string | null {
@@ -69,9 +69,13 @@ export function readDraft(storage: Pick<Storage, 'getItem'>, key = DRAFT_KEY): D
     const sub = parsed.step === 2 && parsed.connectionStepsVersion !== 4 && (savedSub === 2 || savedSub === 3) ? savedSub + 1 : savedSub
     const precheck = readPrecheckAnswers(parsed.precheck)
     const rawAcks = parsed.acks && typeof parsed.acks === 'object' && !Array.isArray(parsed.acks) ? parsed.acks as Record<string, unknown> : null
+    const precheckAt = readPrecheckAt(parsed.precheckAt, precheck)
+    const needsVerifiedAccount = parsed.step === 1 && precheck.q2 === 'yes' && rawAcks?.[PRECHECK_VERIFIED_ACK] !== true
+      && (precheckAt === 'q4' || precheckAt === 'q5' || precheckAt === 'done')
     const draft: DraftState = {
       step: parsed.step, sub, connectionStepsVersion: 4, accountMethod: parsed.accountMethod === 'new' ? 'new' : 'existing',
-      precheck, precheckAt: readPrecheckAt(parsed.precheckAt, precheck),
+      precheck: needsVerifiedAccount ? precheckAnswersAfterChange(precheck, 'q2', 'yes') : precheck,
+      precheckAt: needsVerifiedAccount ? 'q2' : precheckAt,
       acks: Object.fromEntries(
         [...WEBHOOK_ACKS.map(item => item.key), ...LOGIN_ACKS.map(item => item.key), PRECHECK_VERIFIED_ACK].flatMap(key => rawAcks && Object.prototype.hasOwnProperty.call(rawAcks, key) && rawAcks[key] === true ? [[key, true]] : []),
       ),
@@ -134,7 +138,7 @@ export function channelLengthWarning(field: ChannelField, value: string): string
   if (isSecret ? value.length >= 24 && value.length <= 64 : value.length >= 8 && value.length <= 16) return null
   const source = field === 'channelId' || field === 'channelSecret' ? '公式アカウントマネージャー'
     : 'LINE Developers'
-  return `桁数が通常と異なる可能性があります（現在${value.length}${isSecret ? '文字' : '桁'}）。${source}のコピー元を確認してください。正しければ「次のステップへ」をもう一度押して進めます。`
+  return `桁数が通常と異なる可能性があります（現在${value.length}${isSecret ? '文字' : '桁'}）。${source}のコピー元を確認してください。正しければ Enter キーで進めます。`
 }
 
 /** ②は4つ、③は2つの小さな段に分かれる。ほかの画面に小さな段は無い。 */
@@ -159,14 +163,14 @@ export interface AckItem { key: string; label: string; note: string }
 export const WEBHOOK_ACKS: ReadonlyArray<AckItem> = [
   /* 承認済み v07（LINE新規追加_v07.pen・2026-10-18承認）で足した印（dqe2M）。
      URLを貼って「更新」を押すまで、LINE側に下の3つのスイッチが出てこない。 */
-  { key: 'webhookUrlPasted', label: 'Webhook URL を貼り付けて「更新」を押した', note: '貼り付けて更新しないと、下の3つのスイッチが表示されません。' },
-  { key: 'webhookUse', label: 'Webhookの利用をONにした', note: 'OFFのままだと、お客さまのメッセージが musubo に届きません。' },
-  { key: 'webhookRedelivery', label: 'Webhookの再送をONにした', note: '通信が一時的に失敗したとき、LINEが送り直してくれます。' },
-  { key: 'webhookErrorStats', label: 'エラーの統計情報をONにした', note: '届かなかったときの原因が分かるようになります。' },
+  { key: 'webhookUrlPasted', label: 'URLを貼り付けて「更新」を押した', note: '貼り付けて更新しないと、下の3つのスイッチが表示されません。' },
+  { key: 'webhookUse', label: '「Webhookの利用」をONにした', note: 'OFFのままだと、お客さまのメッセージが musubo に届きません。' },
+  { key: 'webhookRedelivery', label: '「Webhookの再送」をONにした', note: '通信が一時的に失敗したとき、LINEが送り直してくれます。' },
+  { key: 'webhookErrorStats', label: '「エラーの統計情報」をONにした', note: '届かなかったときの原因が分かるようになります。' },
 ]
 export const LOGIN_ACKS: ReadonlyArray<AckItem> = [
-  { key: 'addFriendLink', label: '友だち追加オプションで、この公式アカウントをリンクした', note: 'ここをつないでおくと、musubo が作る友だち追加の窓口が正しく動きます。' },
-  { key: 'published', label: 'チャネルを「開発中」から「公開済み」にした', note: '開発中のままだと、お客さま側でログインの画面が開きません。' },
+  { key: 'addFriendLink', label: 'このLINE公式アカウントをリンクした', note: 'ここをつないでおくと、musubo が作る友だち追加の窓口が正しく動きます。' },
+  { key: 'published', label: 'チャネルを「公開済み」にした', note: '開発中のままだと、お客さま側でログインの画面が開きません。' },
 ]
 
 /** 印がすべて入っているか。1つでも残っていれば次の段へ進めない。 */
