@@ -1,4 +1,4 @@
-import { listStripeReviews } from '../features/booking/booking-stripe-review.js';
+import { listStripeReviews } from '../features/booking/index.js';
 import { logger } from '@line-crm/shared/server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Env } from '../worker-env.js';
