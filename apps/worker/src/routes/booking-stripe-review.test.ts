@@ -4,6 +4,7 @@ import type { Env } from '../worker-env.js';
 import { createTestD1, type SqliteD1 } from '../test-utils/d1-sqlite.js';
 import { seedAssignmentFixture } from '../test-utils/assignment-fixture.js';
 vi.mock('../services/account-access.js',()=>({canAccessAllLineAccounts:vi.fn(async (_db, _staff, ids:string[])=>ids[0]==='a')}));
+import { canAccessAllLineAccounts } from '../services/account-access.js';
 import { bookingPaymentAdmin } from './booking-payment-admin.js';
 type ReviewResponse={data:{items:Array<Record<string,unknown>>;nextCursor:string|null}};
 let db:SqliteD1;
@@ -26,6 +27,13 @@ describe('決済通知の要確認一覧',()=>{
   const res=await request();expect(res.status).toBe(200);const body=await res.json() as ReviewResponse;expect(body.data.items).toHaveLength(2);expect(body.data.items).toEqual(expect.arrayContaining([expect.objectContaining({paymentId:'in_123',amount:1200,currency:'jpy',reason:'customer_deleted'}),expect.objectContaining({paymentId:'pi_123',amount:900})]));expect(JSON.stringify(body)).not.toMatch(/cus_secret|hidden|pi_other|pi_pending|pi_cross/);
  });
  it('owner・admin以外は拒否し、担当外の店舗は隠す',async()=>{role='staff';expect((await request()).status).toBe(403);role='viewer';expect((await request()).status).toBe(403);role='admin';expect((await request()).status).toBe(200);expect((await request('/api/booking/admin/stripe-review?account_id=b')).status).toBe(404);});
+ it('staffはDBを照会せず拒否する',async()=>{
+  role='staff';vi.mocked(canAccessAllLineAccounts).mockClear();const prepare=vi.spyOn(db.db,'prepare');
+  expect((await request()).status).toBe(403);expect(canAccessAllLineAccounts).not.toHaveBeenCalled();expect(prepare).not.toHaveBeenCalled();prepare.mockRestore();
+ });
+ it('空のcursorを入力不正として拒否する',async()=>{
+  const res=await request(url+'&cursor=');expect(res.status).toBe(400);expect(await res.json()).toMatchObject({error:'invalid_cursor'});
+ });
  it('自動再試行中は除き、上限到達は要確認にする。読み取りで書き換えない',async()=>{
   seed('evt_failed',{retentionAccountId:'a',event:{object:{id:'pi_failed'}}},null,null,'failed');
   seed('evt_failed_reason',{retentionAccountId:'a',event:{object:{id:'pi_failed_reason'}}},null,'stripe_binding_mismatch','failed');

@@ -37,10 +37,13 @@ const guard = (write = false): MiddlewareHandler<Env> => async (c, next) => {
 
 registerStripeConnectRoutes(bookingPaymentAdmin, guard);
 
-bookingPaymentAdmin.get('/api/booking/admin/stripe-review', guard(), async c => {
+bookingPaymentAdmin.get('/api/booking/admin/stripe-review', async (c,next) => {
+  c.header('Cache-Control','no-store');
   if (!['owner','admin'].includes(c.get('staff')?.role ?? '')) return c.json({success:false,error:'forbidden'},403);
+  await next();
+}, guard(), async c => {
   const raw=c.req.query('cursor');
-  if (raw && !/^(0|[1-9][0-9]{0,15}):([1-9][0-9]{0,15})$/.test(raw)) return inputError(c,{success:false,error:'invalid_cursor'},400,['cursor']);
+  if (raw !== undefined && !/^(0|[1-9][0-9]{0,15}):([1-9][0-9]{0,15})$/.test(raw)) return inputError(c,{success:false,error:'invalid_cursor'},400,['cursor']);
   const parts=raw?.split(':').map(Number);
   if (parts && !parts.every(Number.isSafeInteger)) return inputError(c,{success:false,error:'invalid_cursor'},400,['cursor']);
   const cursor=parts?{createdAt:parts[0]!,rowid:parts[1]!}:null;
