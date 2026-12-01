@@ -2,7 +2,7 @@
 import {afterEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen} from '@testing-library/react'
 import RestaurantFloorEditor from './restaurant-floor-editor'
-import RestaurantFloorMap,{floorTableViewBox} from './restaurant-floor-map'
+import RestaurantFloorMap,{fixtureLabelPosition,floorTableTextLayout,floorTableViewBox} from './restaurant-floor-map'
 const api=vi.hoisted(()=>({floors:vi.fn(),saveFloor:vi.fn(),createFloor:vi.fn()}))
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn()})}))
 vi.mock('@/lib/api/helpers/reservation-board',()=>({reservationBoardApi:api}))
@@ -66,4 +66,67 @@ it('丸卓の座席図も椅子を円周に沿って配置する',()=>{
  const chairs=screen.getByRole('button',{name:'T1'}).querySelectorAll('rect[class*="chair"]')
  expect(chairs).toHaveLength(4)
  expect([...chairs].map(chair=>chair.getAttribute('transform'))).toEqual(expect.arrayContaining([expect.stringContaining('rotate(0 '),expect.stringContaining('rotate(90 '),expect.stringContaining('rotate(180 '),expect.stringContaining('rotate(270 ')]))
+})
+
+it('小さい円卓の文字を円の内側1行に収め、人数をtitleで保持し、通常の卓は2行を維持する',()=>{
+ const diningFloor={
+  ...floor,
+  width:660,
+  height:420,
+  tables:[
+   {id:'t1',x:130,y:110,width:64,height:64,rotation:0,shape:'rectangle' as const},
+   {id:'c1',x:500,y:140,width:36,height:36,rotation:0,shape:'circle' as const},
+   {id:'c2',x:500,y:190,width:36,height:36,rotation:0,shape:'circle' as const},
+  ],
+ }
+ const resources=[
+  {id:'t1',label:'T1',active:true,capacity:2},
+  {id:'c1',label:'C1',active:true,capacity:1},
+  {id:'c2',label:'C2',active:true,capacity:1},
+ ]
+ const smallLayout=floorTableTextLayout(diningFloor.tables[1])
+ expect(smallLayout.capacityY).toBeNull()
+ expect(smallLayout.x).toBeGreaterThan(0)
+ expect(smallLayout.x+smallLayout.width).toBeLessThan(36)
+ expect(smallLayout.labelY).toBeGreaterThanOrEqual(0)
+ expect(smallLayout.labelY+18).toBeLessThanOrEqual(36)
+
+ render(<RestaurantFloorMap floor={diningFloor} labels={resources} onSelect={props.onSelect}/>)
+ const c1=screen.getByRole('button',{name:'C1'})
+ expect(c1.querySelectorAll('foreignObject')).toHaveLength(1)
+ expect(c1.querySelector('text')).toBeNull()
+ const c1Label=c1.querySelector('foreignObject div')
+ expect(c1Label?.textContent).toBe('C1')
+ expect(c1Label?.getAttribute('title')).toBe('C1・1人卓')
+ expect(c1Label?.className).toContain('tableLabel')
+
+ const t1=screen.getByRole('button',{name:'T1'})
+ expect(t1.querySelectorAll('foreignObject')).toHaveLength(2)
+ expect(t1.textContent).toContain('2人卓')
+})
+
+it('細い窓のラベルを帯本体から離して配置し、重なりを防ぐ',()=>{
+ const diningFloor={
+  ...floor,
+  width:660,
+  height:420,
+  fixtures:[
+   {id:'window-top',kind:'window' as const,x:160,y:1,width:260,height:8},
+   {id:'window-bottom',kind:'window' as const,x:160,y:411,width:260,height:8},
+   {id:'window-left',kind:'window' as const,x:1,y:120,width:8,height:120},
+   {id:'toilet',kind:'toilet' as const,x:16,y:16,width:80,height:60},
+  ],
+ }
+ const topPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[0])
+ expect(topPos.y).toBeGreaterThanOrEqual(1+8+12)
+ const bottomPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[1])
+ expect(bottomPos.y).toBeLessThanOrEqual(411-12)
+ const leftPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[2])
+ expect(leftPos.x).toBeGreaterThanOrEqual(1+8+12)
+ const toiletPos=fixtureLabelPosition(diningFloor,diningFloor.fixtures[3])
+ expect(toiletPos).toEqual({x:56,y:46})
+
+ render(<RestaurantFloorMap floor={diningFloor} labels={props.resources} onSelect={props.onSelect}/>)
+ const windowTexts=screen.getAllByText('窓')
+ expect(Number(windowTexts[0].getAttribute('y'))).toBe(topPos.y)
 })

@@ -15,6 +15,38 @@ export function floorTableCaptionFits(floor:RestaurantFloor,table:RestaurantFloo
  return !floor.tables.some(other=>other.id!==table.id&&other.visibleOnMap!==false&&floorBoxesOverlap(caption,{x:other.x-12,y:other.y-12,width:other.width+24,height:other.height+24,rotation:other.rotation}))
 }
 
+/** 細い窓や壁のラベルが帯本体に重ならない位置を返す。保存した設備の座標や寸法は動かさない。 */
+export function fixtureLabelPosition(floor:Pick<RestaurantFloor,'width'|'height'>,fixture:RestaurantFloor['fixtures'][number]):{x:number;y:number} {
+ const cx=fixture.x+fixture.width/2,cy=fixture.y+fixture.height/2
+ const clampX=(v:number)=>Math.min(floor.width-16,Math.max(16,v))
+ const clampY=(v:number)=>Math.min(floor.height-16,Math.max(16,v))
+ if(fixture.height<20&&fixture.width>=fixture.height){
+  const y=cy<=floor.height/2?fixture.y+fixture.height+14:fixture.y-14
+  return {x:clampX(cx),y:clampY(y)}
+ }
+ if(fixture.width<20&&fixture.height>fixture.width){
+  const x=cx<=floor.width/2?fixture.x+fixture.width+14:fixture.x-14
+  return {x:clampX(x),y:clampY(cy)}
+ }
+ return {x:clampX(cx),y:clampY(cy)}
+}
+
+/** 座席表の卓の中に文字を収める枠を計算する。狭い卓や小さい円卓では1行にして全文を title に残す。 */
+export function floorTableTextLayout(table:Pick<RestaurantFloor['tables'][number],'width'|'height'|'shape'>):{x:number;width:number;labelY:number;capacityY:number|null} {
+ const lineHeight=18
+ if(table.shape==='circle'){
+  const diameter=Math.min(table.width,table.height),radius=Math.max(1,diameter/2-1),twoLineHalf=17
+  const twoLineChord=radius>twoLineHalf?Math.floor(2*Math.sqrt(radius*radius-twoLineHalf*twoLineHalf)):0
+  if(diameter>=56&&twoLineChord>=44)return {x:(table.width-twoLineChord)/2,width:twoLineChord,labelY:table.height/2-17,capacityY:table.height/2+1}
+  const singleLineHalf=7
+  const singleLineChord=radius>singleLineHalf?Math.max(16,Math.floor(2*Math.sqrt(radius*radius-singleLineHalf*singleLineHalf))):Math.max(16,Math.floor(diameter))
+  const width=Math.min(table.width,singleLineChord)
+  return {x:(table.width-width)/2,width,labelY:table.height/2-lineHeight/2,capacityY:null}
+ }
+ if(table.width>=48&&table.height>=48)return {x:0,width:table.width,labelY:table.height/2-17,capacityY:table.height/2+1}
+ return {x:0,width:table.width,labelY:table.height/2-lineHeight/2,capacityY:null}
+}
+
 /** 表示の縮尺だけを変える。保存する座標・寸法は変えない。 */
 export function floorTableViewBox(floor:RestaurantFloor):string {
  const points=floor.tables.flatMap(floorBoxCorners)
@@ -46,17 +78,17 @@ export default function RestaurantFloorMap({floor,labels,onSelect,onChange,onFlo
  onPointerMove={e=>{const panning=pan.current;if(panning){onPan?.((e.clientX-panning.x)*panning.scale,(e.clientY-panning.y)*panning.scale);panning.x=e.clientX;panning.y=e.clientY;return}const d=drag.current;if(!d)return;const p=point(e);move(d.id,d.fixture,d.ox+p.x-d.x,d.oy+p.y-d.y)}} onPointerUp={()=>{drag.current=null;pan.current=null}} onPointerCancel={()=>{drag.current=null;pan.current=null}}>
  {!penTableStyle?(floor.outline.length>2?<polygon className={styles.outline} points={floor.outline.map(p=>`${p.x},${p.y}`).join(' ')}/>:<rect className={styles.outline} x="1" y="1" width={floor.width-2} height={floor.height-2}/>):null}
  {drawing?<polyline className={styles.outline} points={floor.outline.map(p=>`${p.x},${p.y}`).join(' ')}/>:null}
- {/* 外周に接する細い窓・壁でも文字を切らない。保存した設備の座標や寸法は動かさない。 */}
- {(penTableStyle&&!floor.fixtures.some(f=>f.kind==='entrance')?[...floor.fixtures,entrance]:floor.fixtures).map(f=><g key={f.id} className={penTableStyle&&f.kind==='entrance'?styles.entrance:undefined} role={canEdit?'button':undefined} tabIndex={canEdit?0:undefined} aria-label={f.kind==='entrance'?'入口を移動':f.kind} onClick={()=>{if(!drawing)onSelect('fixture:'+f.id)}} onPointerDown={e=>start(e,f.id,true,f)} onKeyDown={e=>{if(canEdit&&e.key.startsWith('Arrow')){e.preventDefault();move(f.id,true,f.x+(e.key==='ArrowLeft'?-10:e.key==='ArrowRight'?10:0),f.y+(e.key==='ArrowUp'?-10:e.key==='ArrowDown'?10:0))}}}><rect className={styles.fixture} x={f.x} y={f.y} width={f.width} height={f.height} rx={f.kind==='entrance'?6:0}/><text x={f.x+f.width/2} y={Math.min(floor.height-16,Math.max(16,f.y+f.height/2))}>{f.kind==='entrance'&&penTableStyle?'⋮⋮ 入口':({wall:'壁',entrance:'入口',kitchen:'厨房',toilet:'トイレ',window:'窓'}[f.kind])}</text></g>)}
+ {/* 外周に接する細い窓・壁でも文字を切らず、帯に重ねない。保存した設備の座標や寸法は動かさない。 */}
+ {(penTableStyle&&!floor.fixtures.some(f=>f.kind==='entrance')?[...floor.fixtures,entrance]:floor.fixtures).map(f=>{const pos=fixtureLabelPosition(floor,f);return <g key={f.id} className={penTableStyle&&f.kind==='entrance'?styles.entrance:undefined} role={canEdit?'button':undefined} tabIndex={canEdit?0:undefined} aria-label={f.kind==='entrance'?'入口を移動':f.kind} onClick={()=>{if(!drawing)onSelect('fixture:'+f.id)}} onPointerDown={e=>start(e,f.id,true,f)} onKeyDown={e=>{if(canEdit&&e.key.startsWith('Arrow')){e.preventDefault();move(f.id,true,f.x+(e.key==='ArrowLeft'?-10:e.key==='ArrowRight'?10:0),f.y+(e.key==='ArrowUp'?-10:e.key==='ArrowDown'?10:0))}}}><rect className={styles.fixture} x={f.x} y={f.y} width={f.width} height={f.height} rx={f.kind==='entrance'?6:0}/><text x={pos.x} y={pos.y}>{f.kind==='entrance'&&penTableStyle?'⋮⋮ 入口':({wall:'壁',entrance:'入口',kitchen:'厨房',toilet:'トイレ',window:'窓'}[f.kind])}</text></g>})}
  {groups.flatMap(group=>{const ts=floor.tables.filter(t=>t.joinGroup===group);return ts.slice(1).map(t=><line key={group+'-'+t.id} className={styles.join} x1={ts[0].x+ts[0].width/2} y1={ts[0].y+ts[0].height/2} x2={t.x+t.width/2} y2={t.y+t.height/2}/>)})}
  {penTableStyle?floor.tables.filter(t=>t.visibleOnMap!==false&&selectedId===t.id).map(t=><rect key={`selection-${t.id}`} className={styles.selection} transform={`translate(${t.x} ${t.y}) rotate(${t.rotation} ${t.width/2} ${t.height/2})`} x={-17} y={-18} width={t.width+34} height={t.height+32} rx={7}/>):null}
- {floor.tables.filter(t=>t.visibleOnMap!==false).map(t=>{const r=labels.find(l=>l.id===t.id);const screenSize=Math.min(t.width,t.height)*604/Math.max(1,view[2]);const showChairs=!penTableStyle||screenSize>=36;const showCapacity=!penTableStyle||screenSize>=42;const showMarks=!penTableStyle||screenSize>=54;const showCaption=(!penTableStyle||screenSize>=38||selectedId===t.id)&&(!penTableStyle||floorTableCaptionFits(floor,t));const chairs=penTableStyle&&showChairs?restaurantChairPositions({capacity:t.maxCapacity??r?.capacity??0,shape:t.seatType==='counter'?'counter':t.shape,orientation:t.width<t.height?'vertical':'horizontal',arrangement:t.chairArrangement,side:t.chairSide}):[];return <g key={t.id} className={`${r?.active===false?styles.stopped:styles.table} ${penTableStyle?styles.penTable:''} ${selectedId===t.id?styles.selectedTable:''}`} transform={`translate(${t.x} ${t.y}) rotate(${t.rotation} ${t.width/2} ${t.height/2})`} role="button" tabIndex={0} aria-label={`${r?.label??t.id}${r?.active===false?' 停止中':''}`} onClick={()=>{if(!drawing)onSelect(t.id)}} onPointerDown={e=>start(e,t.id,false,t)} onKeyDown={e=>{
+ {floor.tables.filter(t=>t.visibleOnMap!==false).map(t=>{const r=labels.find(l=>l.id===t.id);const screenSize=Math.min(t.width,t.height)*604/Math.max(1,view[2]);const showChairs=!penTableStyle||screenSize>=36;const showCapacity=!penTableStyle||screenSize>=42;const showMarks=!penTableStyle||screenSize>=54;const showCaption=(!penTableStyle||screenSize>=38||selectedId===t.id)&&(!penTableStyle||floorTableCaptionFits(floor,t));const chairs=penTableStyle&&showChairs?restaurantChairPositions({capacity:t.maxCapacity??r?.capacity??0,shape:t.seatType==='counter'?'counter':t.shape,orientation:t.width<t.height?'vertical':'horizontal',arrangement:t.chairArrangement,side:t.chairSide}):[];const labelText=r?.label??t.id;const capacityText=r?`${r.capacity}人卓${r.active===false?'・停止中':''}`:'—';const textLayout=penTableStyle?null:floorTableTextLayout(t);const compactTitle=textLayout&&textLayout.capacityY===null&&r?`${labelText}・${capacityText}`:labelText;return <g key={t.id} className={`${r?.active===false?styles.stopped:styles.table} ${penTableStyle?styles.penTable:''} ${selectedId===t.id?styles.selectedTable:''}`} transform={`translate(${t.x} ${t.y}) rotate(${t.rotation} ${t.width/2} ${t.height/2})`} role="button" tabIndex={0} aria-label={`${labelText}${r?.active===false?' 停止中':''}`} onClick={()=>{if(!drawing)onSelect(t.id)}} onPointerDown={e=>start(e,t.id,false,t)} onKeyDown={e=>{
  if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(t.id)}
  if(canEdit&&e.key.startsWith('Arrow')){e.preventDefault();move(t.id,false,t.x+(e.key==='ArrowLeft'?-10:e.key==='ArrowRight'?10:0),t.y+(e.key==='ArrowUp'?-10:e.key==='ArrowDown'?10:0))}
  }}>
  {chairs.map((chair,index)=>{if(chair.angle!==undefined){const radians=chair.angle*Math.PI/180;const radius=Math.min(t.width,t.height)/2+8;const cx=t.width/2+Math.cos(radians)*radius;const cy=t.height/2+Math.sin(radians)*radius;const chairWidth=20*(chair.scale??1)*Math.min(1,radius/38);return <rect key={index} className={styles.chair} x={cx-chairWidth/2} y={cy-3} width={chairWidth} height={6} rx="3" transform={`rotate(${chair.angle+90} ${cx} ${cy})`}/>};const horizontal=chair.side==='top'||chair.side==='bottom';const x=horizontal?chair.offset*t.width-10:chair.side==='left'?-10:t.width+4;const y=horizontal?chair.side==='top'?-10:t.height+4:chair.offset*t.height-10;return <rect key={index} className={styles.chair} x={x} y={y} width={horizontal?20:6} height={horizontal?6:20} rx="3"/>})}
  {t.shape==='circle'?<circle cx={t.width/2} cy={t.height/2} r={Math.min(t.width,t.height)/2}/>:<rect width={t.width} height={t.height} rx={penTableStyle?10:t.shape==='counter'?t.height/2:8}/>}
- <title>{r?.label??t.id}</title>
+ <title>{compactTitle}</title>
  {penTableStyle?<>
   {showCapacity?<text x={t.width/2} y={showMarks?t.height/2-8:t.height/2}>{r?`${t.minCapacity??1}〜${t.maxCapacity??r.capacity}名`:'—'}</text>:null}
   {showMarks?<g transform={`translate(${t.width/2-21.5} ${t.height/2+2})`} className={styles.seatMarks}>
@@ -67,7 +99,10 @@ export default function RestaurantFloorMap({floor,labels,onSelect,onChange,onFlo
    <Footprints x={25.5} y={2.5} width={15} height={15} stroke="#9fa5aa"/>
    {t.shoesAllowed===false?<line className={styles.seatMarkSlash} x1={24} y1={19} x2={42} y2={1}/>:null}
   </g>:null}
-  {showCaption?<foreignObject x={0} y={t.height+15} width={t.width} height={18}><div className={`${styles.tableLabel} ${styles.tableCaption}`} title={r?.label??t.id}>{r?.label??t.id}</div></foreignObject>:null}
- </>:<><foreignObject x={0} y={t.height/2-12} width={t.width} height={18}><div className={styles.tableLabel} title={r?.label??t.id}>{r?.label??t.id}</div></foreignObject><text x={t.width/2} y={t.height/2+18}>{r?`${r.capacity}人卓${r.active===false?'・停止中':''}`:'—'}</text></>}
+  {showCaption?<foreignObject x={0} y={t.height+15} width={t.width} height={18}><div className={`${styles.tableLabel} ${styles.tableCaption}`} title={labelText}>{labelText}</div></foreignObject>:null}
+ </>:textLayout?<>
+  <foreignObject x={textLayout.x} y={textLayout.labelY} width={textLayout.width} height={18}><div className={styles.tableLabel} title={compactTitle}>{labelText}</div></foreignObject>
+  {textLayout.capacityY!==null?<foreignObject x={textLayout.x} y={textLayout.capacityY} width={textLayout.width} height={18}><div className={styles.tableLabel} title={capacityText}>{capacityText}</div></foreignObject>:null}
+ </>:null}
  </g>})}</svg>
 }
