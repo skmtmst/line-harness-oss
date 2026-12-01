@@ -8,7 +8,7 @@ export const SQL = [
 
 export function counts(rows, fields) {
   return rows.map(row => Object.fromEntries(fields.map(field => {
-    if (!Number.isSafeInteger(row[field]) || row[field] < 0) throw new Error('Invalid count');
+    if (!Number.isSafeInteger(row[field]) || row[field] < 0) throw new Error('invalid_result');
     return [field, row[field]];
   })));
 }
@@ -38,6 +38,9 @@ export function formatRows(rows, index) {
   });
 }
 export async function run() {
+  for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'GITHUB_STEP_SUMMARY']) {
+    if (!process.env[name]?.trim()) throw new Error(`missing_${name.toLowerCase()}`);
+  }
   const outputs = [];
   for (let i = 0; i < SQL.length; i++) {
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/d1/database/00bd7aca-950b-4d67-b865-fd7427b9c43f/query`, {
@@ -52,7 +55,7 @@ export async function run() {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { await run(); } catch (error) {
-    const code = /^(http_[1-5][0-9]{2}|d1_error|invalid_result)$/.test(error?.message) ? error.message : 'read_failed';
+    const code = /^(http_[1-5][0-9]{2}|d1_error|invalid_result|missing_cloudflare_account_id|missing_cloudflare_api_token|missing_github_step_summary)$/.test(error?.message) ? error.message : 'read_failed';
     console.error(`集計に失敗しました: ${code}`); process.exitCode = 1;
   }
 }
