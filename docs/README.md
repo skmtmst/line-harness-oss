@@ -503,11 +503,11 @@
 
 ## 反映履歴
 
+- [統括のデータ削除の停止を修正](release-log/unreleased/190-kenta-hq-template-purge-cycle.md) — 参照が残る設定の削除に関する修正履歴。
 - [お客さまデータ削除の漏れを修正](release-log/unreleased/149-kenta-purge-gaps.md)
 - [AI が作った配信の承認手順を整理](release-log/unreleased/124-kenta-g2-docs.md) — 反映履歴、確認 2026-11-30。
 
 - [運用の決まりと受けた訂正の記録を今の進め方に合わせる](release-log/unreleased/229-kenta-train-docs-1125.md) — 反映履歴、確認 2026-11-25。
-
 - [成果地点の数えない条件の修正履歴](release-log/unreleased/280-kenta-fix278-exclusion-1129.md)（説明・2026-11-29確認）
 
 - [AI の操作の記録の直し（アカウント・ページ送り・店ごとの絞り込み）の反映履歴](release-log/unreleased/286-kenta-qa-fix-ailog-1129.md)
