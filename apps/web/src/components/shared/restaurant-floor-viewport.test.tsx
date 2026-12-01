@@ -320,3 +320,30 @@ it('座席編集で保存済みの入口が無いときも、仮の入口と他�
  const syntheticEntrance={x:16,y:16,width:84,height:32,rotation:0}
  expect(floorBoxesOverlap(windowLabelBox,syntheticEntrance)).toBe(false)
 })
+it('座席編集で小さい丸卓は名前を中央に表示し、人数付きの全文を残す',()=>{
+ const compact={...floor,width:660,height:420,tables:[{...floor.tables[0],id:'c1',x:500,y:140,width:36,height:36,shape:'circle' as const}]}
+ render(<RestaurantFloorMap floor={compact} labels={[{id:'c1',code:'C1',label:'カウンター',capacity:1,active:true}]} onSelect={props.onSelect} viewport="0 -120 660 660" penTableStyle/>)
+ const table=screen.getByRole('button',{name:'C1・カウンター・1人卓'})
+ const label=table.querySelector('foreignObject div')
+ expect(label?.textContent).toBe('C1')
+ expect(label?.getAttribute('title')).toBe('C1・カウンター・1人卓')
+ expect(table.querySelector('title')?.textContent).toBe('C1・カウンター・1人卓')
+ expect(table.querySelectorAll('foreignObject')).toHaveLength(1)
+})
+it('縦長の図は上下の設備を含めて表示し、保存しない',async()=>{
+ const tall={...floor,width:500,height:1800,fixtures:[{id:'top',kind:'toilet' as const,x:20,y:10,width:80,height:60},{id:'bottom',kind:'kitchen' as const,x:300,y:1720,width:100,height:60}],tables:[{...floor.tables[0],x:150,y:850}]}
+ api.floors.mockResolvedValue({data:[tall]});render(<RestaurantFloorEditor {...props}/>)
+ const map=await screen.findByRole('group',{name:'1階の座席表'})
+ const [x,y,w,h]=(map.getAttribute('viewBox')??'').split(' ').map(Number)
+ for(const item of tall.fixtures){expect(x).toBeLessThanOrEqual(item.x);expect(y).toBeLessThanOrEqual(item.y);expect(x+w).toBeGreaterThanOrEqual(item.x+item.width);expect(y+h).toBeGreaterThanOrEqual(item.y+item.height)}
+ expect(api.saveFloor).not.toHaveBeenCalled()
+})
+it('保存済みの入口がない図でも仮の入口を初期表示に含める',async()=>{
+ const far={...floor,width:1200,height:1200,fixtures:[],tables:[{...floor.tables[0],x:900,y:900}]}
+ api.floors.mockResolvedValue({data:[far]});render(<RestaurantFloorEditor {...props}/>)
+ const map=await screen.findByRole('group',{name:'1階の座席表'})
+ const [x,y,w,h]=(map.getAttribute('viewBox')??'').split(' ').map(Number)
+ expect(x).toBeLessThanOrEqual(16);expect(y).toBeLessThanOrEqual(16)
+ expect(x+w).toBeGreaterThanOrEqual(100);expect(y+h).toBeGreaterThanOrEqual(48)
+ expect(api.saveFloor).not.toHaveBeenCalled()
+})
