@@ -431,12 +431,12 @@ jobs:
             echo "::error::ビルド出力に _headers が無いため配備を停止しました: $admin_root/apps/web/out/_headers"
             exit 1
           fi
-          csp_script="$GITHUB_WORKSPACE/scripts/security/apply-staging-csp.mjs"
+          csp_script="$admin_root/scripts/security/apply-staging-csp.mjs"
           if [ ! -f "$csp_script" ]; then
-            echo "::warning::検証用CSPスクリプトが見つからないため更新をスキップしました: $csp_script"
-          else
-            node "$csp_script" "$admin_root/apps/web/out"
+            echo "::error::検証用CSPスクリプトが見つからないため配備を停止しました: $csp_script"
+            exit 1
           fi
+          node "$csp_script" "$admin_root/apps/web/out"
         env:
           APP_COMMIT_SHA: ${{ steps.build_metadata.outputs.admin_sha }}
           APP_BUILD_TIME: ${{ steps.build_metadata.outputs.released_at }}

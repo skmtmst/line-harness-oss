@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -32,13 +32,18 @@ function extractStagingAdminBuildScript(adminRoot: string): string {
     .replace(/\$\{\{\s*steps\.admin_source\.outputs\.root\s*\}\}/g, adminRoot);
 }
 
+function linkCspScriptsInto(rootDir: string) {
+  mkdirSync(join(rootDir, 'scripts'), { recursive: true });
+  symlinkSync(resolve(process.cwd(), 'scripts', 'security'), join(rootDir, 'scripts', 'security'));
+}
+
 describe('staging Cloudflare Web Analytics CSP helper', () => {
   it('adds only static.cloudflareinsights.com to script-src and is idempotent', () => {
     const stagingSource = allowCloudflareAnalyticsInHeaders(SAMPLE_ADMIN_HEADERS);
     const stagingHeaders = securityHeaders(stagingSource);
     expect(() => assertEnforcedPolicy(stagingHeaders, 'web')).not.toThrow();
 
-    const csp = stagingHeaders['content-security-policy'];
+    const csp: string = stagingHeaders['content-security-policy'];
     const scriptDirective = csp.split(';').map((part) => part.trim()).find((part) => part.startsWith('script-src '));
     expect(scriptDirective).toBe(
       `script-src 'self' https://static.line-scdn.net https://challenges.cloudflare.com ${CLOUDFLARE_INSIGHTS_SCRIPT_ORIGIN}`,
@@ -66,22 +71,21 @@ describe('staging Cloudflare Web Analytics CSP helper', () => {
     expect(() => allowCloudflareAnalyticsInHeaders(unsafe)).toThrow();
   });
 
-  it('runs the staging build step against a replayed past admin worktree using the current workspace script', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-replay-'));
+  it('applies staging CSP when both _headers and the script exist in the built revision', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-ok-'));
     try {
-      const pastAdminRoot = join(sandbox, 'past-admin-source');
+      const adminRoot = join(sandbox, 'admin-source');
       const binDir = join(sandbox, 'bin');
-      mkdirSync(join(pastAdminRoot, 'apps/web/out'), { recursive: true });
+      mkdirSync(join(adminRoot, 'apps/web/out'), { recursive: true });
       mkdirSync(binDir, { recursive: true });
-      // Past commit worktree has NO scripts/security/apply-staging-csp.mjs.
-      // Fake pnpm emits the static export _headers into the past worktree's apps/web/out.
+      linkCspScriptsInto(adminRoot);
       writeFileSync(
         join(binDir, 'pnpm'),
         `#!/bin/sh\nmkdir -p apps/web/out\ncat <<'EOF' > apps/web/out/_headers\n${SAMPLE_ADMIN_HEADERS}\nEOF\n`,
         { mode: 0o755 },
       );
 
-      const script = extractStagingAdminBuildScript(pastAdminRoot);
+      const script = extractStagingAdminBuildScript(adminRoot);
       const result = spawnSync('bash', ['-e', '-c', script], {
         encoding: 'utf8',
         env: {
@@ -91,55 +95,28 @@ describe('staging Cloudflare Web Analytics CSP helper', () => {
         },
       });
       expect(result.status, result.stderr).toBe(0);
-      const builtHeaders = readFileSync(join(pastAdminRoot, 'apps/web/out/_headers'), 'utf8');
+      const builtHeaders = readFileSync(join(adminRoot, 'apps/web/out/_headers'), 'utf8');
       expect(builtHeaders).toContain(CLOUDFLARE_INSIGHTS_SCRIPT_ORIGIN);
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }
   });
 
-  it('warns without failing the deploy when the CSP script is unavailable in the workspace', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-missing-'));
+  it('stops the deploy with an error when the CSP script is missing from the built revision', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-missing-script-'));
     try {
-      const pastAdminRoot = join(sandbox, 'past-admin-source');
-      const emptyWorkspace = join(sandbox, 'empty-workspace');
+      const adminRoot = join(sandbox, 'admin-source');
       const binDir = join(sandbox, 'bin');
-      mkdirSync(join(pastAdminRoot, 'apps/web/out'), { recursive: true });
-      mkdirSync(emptyWorkspace, { recursive: true });
+      mkdirSync(join(adminRoot, 'apps/web/out'), { recursive: true });
       mkdirSync(binDir, { recursive: true });
+      // Even if GITHUB_WORKSPACE has the script, a revision missing scripts/security/apply-staging-csp.mjs must fail.
       writeFileSync(
         join(binDir, 'pnpm'),
         `#!/bin/sh\nmkdir -p apps/web/out\ncat <<'EOF' > apps/web/out/_headers\n${SAMPLE_ADMIN_HEADERS}\nEOF\n`,
         { mode: 0o755 },
       );
 
-      const script = extractStagingAdminBuildScript(pastAdminRoot);
-      const result = spawnSync('bash', ['-e', '-c', script], {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          PATH: `${binDir}:${process.env.PATH}`,
-          GITHUB_WORKSPACE: emptyWorkspace,
-        },
-      });
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain('::warning::');
-    } finally {
-      rmSync(sandbox, { recursive: true, force: true });
-    }
-  });
-
-  it('fails the deploy with an error when the built output is missing _headers', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-no-headers-'));
-    try {
-      const pastAdminRoot = join(sandbox, 'past-admin-source');
-      const binDir = join(sandbox, 'bin');
-      mkdirSync(join(pastAdminRoot, 'apps/web/out'), { recursive: true });
-      mkdirSync(binDir, { recursive: true });
-      // Fake pnpm builds without producing apps/web/out/_headers.
-      writeFileSync(join(binDir, 'pnpm'), '#!/bin/sh\nmkdir -p apps/web/out\n', { mode: 0o755 });
-
-      const script = extractStagingAdminBuildScript(pastAdminRoot);
+      const script = extractStagingAdminBuildScript(adminRoot);
       const result = spawnSync('bash', ['-e', '-c', script], {
         encoding: 'utf8',
         env: {
@@ -149,7 +126,38 @@ describe('staging Cloudflare Web Analytics CSP helper', () => {
         },
       });
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain('::error::');
+      expect(result.stdout).toContain('::error::検証用CSPスクリプトが見つからないため配備を停止しました');
+      expect(result.stdout).not.toContain('::warning::');
+      const builtHeaders = readFileSync(join(adminRoot, 'apps/web/out/_headers'), 'utf8');
+      expect(builtHeaders).not.toContain(CLOUDFLARE_INSIGHTS_SCRIPT_ORIGIN);
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
+  });
+
+  it('stops the deploy with an error when the built output is missing _headers', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'staging-csp-no-headers-'));
+    try {
+      const adminRoot = join(sandbox, 'admin-source');
+      const binDir = join(sandbox, 'bin');
+      mkdirSync(join(adminRoot, 'apps/web/out'), { recursive: true });
+      mkdirSync(binDir, { recursive: true });
+      linkCspScriptsInto(adminRoot);
+      // Fake pnpm builds without producing apps/web/out/_headers.
+      writeFileSync(join(binDir, 'pnpm'), '#!/bin/sh\nmkdir -p apps/web/out\n', { mode: 0o755 });
+
+      const script = extractStagingAdminBuildScript(adminRoot);
+      const result = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH}`,
+          GITHUB_WORKSPACE: process.cwd(),
+        },
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain('::error::ビルド出力に _headers が無いため配備を停止しました');
+      expect(result.stdout).not.toContain('::warning::');
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }

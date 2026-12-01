@@ -3,7 +3,7 @@
 // appends Cloudflare's cookieless beacon script origin to the built staging
 // `_headers` file right before uploading `apps/web/out` to Cloudflare Pages.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertEnforcedPolicy, securityHeaders } from './csp-policy.mjs';
@@ -53,7 +53,11 @@ export function applyStagingCspFile(targetPath) {
   return next;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  existsSync(resolve(process.argv[1])) &&
+  pathToFileURL(realpathSync(resolve(process.argv[1]))).href === import.meta.url
+) {
   const target = process.argv[2] ?? 'apps/web/out';
   const headersPath = resolveStagingHeadersPath(target);
   applyStagingCspFile(headersPath);
