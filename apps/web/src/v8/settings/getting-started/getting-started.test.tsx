@@ -133,10 +133,14 @@ it('一時停止したガイドを設定画面から再開する', async () => {
   const { GuideSharedProvider } = await import('@/v8/onboarding/public/guide-shared/index')
   const resume = vi.fn()
   const guide = { phase:'paused' as const, stepKey:null, procedureIndex:1, anchor:null, pausedAnchor:null, start:vi.fn(), pause:vi.fn(), resume, reset:vi.fn(), advanceProcedure:vi.fn() }
-  render(<GuideSharedProvider value={{ guide, summary:null }}><GettingStarted /></GuideSharedProvider>)
+  const view = render(<GuideSharedProvider value={{ guide, summary:null }}><GettingStarted /></GuideSharedProvider>)
   expect(screen.getByText('はじめの設定ガイドを一時停止しています。')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name:'ガイドを再開' }))
   expect(resume).toHaveBeenCalledOnce()
+
+  state.style = 'ec'
+  view.rerender(<GuideSharedProvider value={{ guide, summary:null }}><GettingStarted /></GuideSharedProvider>)
+  expect(screen.getByText('開店準備ガイドを一時停止しています。')).toBeTruthy()
 })
 
 it('アカウントがない場合は共通の未取得状態を使わず設定を読み込む', async () => {

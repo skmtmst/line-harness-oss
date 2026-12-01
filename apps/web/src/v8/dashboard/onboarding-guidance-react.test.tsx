@@ -169,6 +169,15 @@ it('標準の初回ポップアップははじめの設定として表示し、�
   expect((await within(popup).findByRole('link', { name: 'スタイルを変更する' })).getAttribute('href')).toBe('/?setup=0&setupReturn=dashboard')
 })
 
+it('ECの初回ポップアップは開店準備の言葉と6項目を保つ', async () => {
+  window.localStorage.removeItem(firstRunPopupDismissedKey('A'))
+  net.style.mockResolvedValue(ok({ ...style().data, style: 'ec' }))
+  render(<DashboardV8 usageStyle="ec" />)
+  const popup = await screen.findByRole('dialog', { name: '開店準備を始めましょう' })
+  expect(popup.textContent).toContain('営業時間を決める')
+  expect(popup.textContent).toContain('右上の「開店準備 1/6」からいつでも再開できます')
+})
+
 it('基本GETだけ失敗しても独立した再試行を残す', async () => {
   net.progress.mockRejectedValueOnce(new Error('progress unavailable'))
   render(<DashboardV8 />)

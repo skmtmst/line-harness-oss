@@ -139,7 +139,7 @@ describe('札だけの画面では同じタブの前の読み込みを使う', (
   it('ガイドの中身を出す画面では開くたびに読み直す', async () => {
     net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     render(<Shell />)
-    await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
     accounts['acc-1'] = 3
 
     for (const [index, path] of ['/', '/getting-started', '/accounts'].entries()) {
@@ -237,6 +237,19 @@ describe('途中からの再開', () => {
     fireEvent.click(resume)
     await waitFor(() => expect(net.guideSave).toHaveBeenCalledWith('acc-1', expect.objectContaining({ phase: 'active', stepKey: 'attributes' })))
     expect(nav.push).toHaveBeenCalledWith('/attributes')
+  })
+
+  it('ガイド実行中の帯の見出しは標準で「はじめの設定ガイド」、ECでは「開店準備ガイド」を出す', async () => {
+    nav.path = '/attributes'
+    writeGuideEngineState('acc-1', { phase: 'active', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
+    net.guideGet.mockResolvedValue({ success: true, data: { phase: 'active', stepKey: 'attributes', procedureIndex: 1 } })
+    render(<Shell />)
+    expect(await screen.findByText('はじめの設定ガイド')).toBeTruthy()
+    expect(screen.queryByText('開店準備ガイド')).toBeNull()
+
+    net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
+    reopen('/ec-commerce')
+    expect(await screen.findByText('開店準備ガイド')).toBeTruthy()
   })
 })
 
@@ -372,23 +385,24 @@ describe('保存した後の札（業種の設定・一時停止・店の切り�
   it('保存の後の読み直しで業種の設定（Google）の取得だけが失敗したら、未確認を含む数ではなく失敗の札にする', async () => {
     net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     render(<Shell />)
-    await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })
+    await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })
     net.googleConnection.mockRejectedValueOnce(new Error('通信エラー'))
     save()
-    await waitFor(() => expect(failedRetry()).toBeTruthy())
-    expect(screen.queryByText(/はじめの設定 \d+\/\d+/)).toBeNull()
+    const ecFailedRetry = () => screen.queryByRole('button', { name: '開店準備の進み具合を読み込めませんでした。もう一度読み込む' })
+    await waitFor(() => expect(ecFailedRetry()).toBeTruthy())
+    expect(screen.queryByText(/開店準備 \d+\/\d+/)).toBeNull()
 
-    fireEvent.click(failedRetry()!)
-    expect(await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })).toBeTruthy()
-    expect(failedRetry()).toBeNull()
+    fireEvent.click(ecFailedRetry()!)
+    expect(await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+    expect(ecFailedRetry()).toBeNull()
   })
 
   it('開いた時に業種の設定（Google）の取得が失敗した時は、今までどおり未確認を含む数を出す', async () => {
     net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     net.googleConnection.mockRejectedValueOnce(new Error('通信エラー'))
     render(<Shell />)
-    expect(await screen.findByRole('link', { name: 'はじめの設定 1/6。はじめの設定を開く' })).toBeTruthy()
-    expect(failedRetry()).toBeNull()
+    expect(await screen.findByRole('link', { name: '開店準備 1/6。開店準備を開く' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '開店準備の進み具合を読み込めませんでした。もう一度読み込む' })).toBeNull()
   })
 
   it('一時停止中に保存しても、確認中の間に札から再開できる', async () => {

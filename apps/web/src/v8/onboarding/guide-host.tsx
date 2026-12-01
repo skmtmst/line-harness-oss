@@ -278,7 +278,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
         onTargetScreen={!leavingGuideScreen}
         showOverlay={onTargetScreen}
         scripted={scripted}
-        guideTitle={currentStyle === 'standard' || currentStyle === 'ec' ? 'はじめの設定ガイド' : '開店準備ガイド'}
+        guideTitle={currentStyle === 'standard' ? 'はじめの設定ガイド' : '開店準備ガイド'}
         showProcedure={!inPublishReview}
         nextLabel={next?.label}
         segments={segments}

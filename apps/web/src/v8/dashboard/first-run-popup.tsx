@@ -86,7 +86,7 @@ export type FirstRunPopupProps = {
   onClose: () => void
   /** 題の下の説明の、さらに下の1行に置くスタイルの入口。 */
   styleEntry?: ReactNode
-  /** 店の使い方。標準・EC では飲食店向けの言葉を出さない。 */
+  /** 店の使い方。標準では飲食店向けの言葉を出さない。 */
   style?: AccountStyle | null
 }
 
@@ -96,14 +96,6 @@ function firstRunCopy(style: AccountStyle | null | undefined) {
       chipLabel: 'はじめの設定',
       title: 'はじめの設定を始めましょう',
       leadPc: '上から順に進めると、LINEで配信やお問い合わせ対応を始められるようになります。',
-      leadSp: '順番に進めるとLINE配信を始められます',
-    }
-  }
-  if (style === 'ec') {
-    return {
-      chipLabel: 'はじめの設定',
-      title: 'はじめの設定を始めましょう',
-      leadPc: '上から順に進めると、LINEで商品の案内や配信を始められるようになります。',
       leadSp: '順番に進めるとLINE配信を始められます',
     }
   }

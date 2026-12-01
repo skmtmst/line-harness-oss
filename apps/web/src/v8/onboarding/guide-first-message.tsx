@@ -38,7 +38,7 @@ export function GuideFirstMessage({ accountId, accountName, style, step, total, 
   onReceived: () => void
   onLater: () => void
 }) {
-  const lineLabel = style === 'standard' || style === 'ec' ? 'LINEアカウント' : 'お店のLINE'
+  const lineLabel = style === 'standard' ? 'LINEアカウント' : 'お店のLINE'
   const [data, setData] = useState<FirstMessageState | null>(null)
   const [error, setError] = useState(false)
   const [pending, setPending] = useState<'send' | 'identity' | 'status' | null>(null)

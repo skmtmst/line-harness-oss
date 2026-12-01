@@ -53,7 +53,7 @@ export function SetupChip() {
   const accountId = shared?.setup?.accountId ?? null
   const resumeAfterRetry = useResumeAfterRetry(shared?.refresh?.state ?? null, accountId, guide?.resume, guide?.phase === 'paused')
   if (!summary || shared?.dismissed !== false || summary.total === 0 || summary.done >= summary.total) return null
-  const label = shared?.style === 'standard' || shared?.style === 'ec' ? 'はじめの設定' : '開店準備'
+  const label = shared?.style === 'standard' ? 'はじめの設定' : '開店準備'
   const refresh = shared?.refresh ?? null
   if (guide?.phase === 'paused' && refresh) {
     const failed = refresh.state === 'failed'
