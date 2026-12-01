@@ -1527,3 +1527,4 @@
 - [マニュアルの対応表の権限不足の案内](release-log/unreleased/284-kenta-qa-fix-08-1129.md) — 反映履歴、確認 2026-11-29。
 - [受信箱の絞り込みの確認を追加した反映履歴](release-log/unreleased/328-kenta-later-inbox-misc.md)（説明・2026-12-01確認）
 - [未知のエラーと共通アクションの手順の案内](release-log/unreleased/329-kenta-later-unknown-codes.md) — 反映履歴、確認 2026-12-01。
+- [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
