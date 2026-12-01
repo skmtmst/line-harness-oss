@@ -22,7 +22,7 @@ import Link from '@/components/shared/list-navigation'
 import { useSearchParams } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { ChevronDown, GitBranch, MousePointerClick, Plus, Send, Tag as TagIcon, Trash2, type LucideIcon } from 'lucide-react'
-import { tapExtrasError, type Folder, type Scenario, type Tag } from '@line-crm/shared'
+import { tapExtrasError, withHonorific, type Folder, type Scenario, type Tag } from '@line-crm/shared'
 import { tapExtraSaveError } from '@/lib/tap-actions'
 import { api } from '@/lib/api'
 import { describeApiFailure, isForbiddenOrRateLimited, loadFailureNotice } from '@/components/shared/api-error-message'
@@ -317,7 +317,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   const busy = saving || publishing || Boolean(host?.busy)
   const previewAccountName = host ? host.accountName : accounts.find((account) => account.id === (id ? templateAccountId : selectedAccountId))?.name
   const phone = (
-    <LinePreview title={null} note={`質問の見え方（${PREVIEW_SAMPLE.name}さんの場合）`} accountName={previewAccountName ?? undefined}>
+    <LinePreview title={null} note={`質問の見え方（${withHonorific(PREVIEW_SAMPLE.name)}の場合）`} accountName={previewAccountName ?? undefined}>
       <div className={styles.bubble}>
         {question.intro?.trim() ? <p className={styles.bubbleIntro}>{fillPreviewSample(question.intro).text}</p> : null}
         <p className={styles.bubbleText}>{question.text ? fillPreviewSample(question.text).text : '質問文を入力すると、ここに出ます。'}</p>
