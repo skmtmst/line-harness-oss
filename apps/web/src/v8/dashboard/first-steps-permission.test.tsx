@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StaffMember } from '@line-crm/shared'
+import { BOOKING_MENUS_KEY, BOOKING_SETTINGS_KEY, type StaffMember } from '@line-crm/shared'
 import { forgetStaffIdentity, rememberStaffIdentity } from '@/lib/staff-identity-state'
 import { buildStepsFromApi, type StyleSetupProgress } from '@/v8/settings/getting-started/steps'
 import { FirstStepsCard, summarizeFirstSteps } from './first-steps'
 
-function standardSteps() {
+function standardSteps(scenarioState: 'todo' | 'stalled' = 'todo') {
   return buildStepsFromApi([
     { key: 'accounts', state: 'todo', href: '/accounts', reason: null },
     { key: 'featureSet', state: 'done', href: '/settings?tab=features', reason: null },
     { key: 'attributes', state: 'done', href: '/tags?tab=tags', reason: null },
     { key: 'friendAdd', state: 'todo', href: '/friend-add-settings', reason: null },
-    { key: 'scenario', state: 'todo', href: '/scenarios', reason: null },
+    { key: 'scenario', state: scenarioState, href: '/scenarios', reason: null },
     { key: 'firstMessage', state: 'todo', href: '/', reason: null },
   ])
 }
@@ -59,10 +59,10 @@ describe('はじめにやることカードの権限別導線', () => {
     forgetStaffIdentity()
   })
 
-  it('担当者にはレシピ・アカウント・営業時間を灰色＋理由で止め、権限のある段だけ開けて次候補にする', () => {
+  it('担当者には管理者専用（レシピ・アカウント・営業時間・友だち追加時）を灰色＋理由で止め、権限のある段だけ開けて次候補にする', () => {
     setIdentity({ role: 'staff', permissionKeys: ['/tags', '/friend-add-settings', '/chats'] })
     const startAt = vi.fn()
-    const summary = summarizeFirstSteps(standardSteps(), 'standard', { style: 'standard', steps: { hours: { complete: true } } })
+    const summary = summarizeFirstSteps(standardSteps('todo'), 'standard', { style: 'standard', steps: { hours: { complete: true } } })
     render(
       <FirstStepsCard
         summary={summary}
@@ -82,17 +82,47 @@ describe('はじめにやることカードの権限別導線', () => {
     expect(accountRow.hasAttribute('data-next')).toBe(false)
 
     expectLocked(rowByLabel('営業時間を決める'), '開く', 'この操作はオーナーか管理者だけができます。')
+    expectLocked(rowByLabel('友だち追加時の配信を作る'), '開く', 'この操作はオーナーか管理者だけができます。')
 
-    const friendAddRow = rowByLabel('友だち追加時の配信を作る')
-    expect(friendAddRow.hasAttribute('data-next')).toBe(true)
-    const friendAddLink = within(friendAddRow).getByRole('link', { name: '友だち追加時の配信を作るを開く' })
-    expect(friendAddLink.getAttribute('href')).toBe('/friend-add-settings')
-    fireEvent.click(friendAddLink)
-    expect(startAt).toHaveBeenCalledWith('friendAdd')
+    const firstMessageRow = rowByLabel('最初の1通を受け取る')
+    expect(firstMessageRow.hasAttribute('data-next')).toBe(true)
+    const firstMessageLink = within(firstMessageRow).getByRole('link', { name: '最初の1通を受け取るを確かめる' })
+    expect(firstMessageLink.getAttribute('href')).toBe('/getting-started#first-message')
+    fireEvent.click(firstMessageLink)
+    expect(startAt).toHaveBeenCalledWith('firstMessage')
+  })
+
+  it('サロン・相談の予約設定は /booking/menus だけでは担当者・受付枠を灰色で止め、booking.settings と /booking/bookings が揃えば開ける', () => {
+    const salonProgress: StyleSetupProgress = {
+      style: 'salon',
+      steps: {
+        attributes: { complete: false },
+        hours: { complete: false },
+        friendAdd: { complete: false },
+        scenario: { complete: false },
+      },
+    }
+    const summary = summarizeFirstSteps(standardSteps('stalled'), 'salon', salonProgress)
+
+    // メニュー編集鍵 '/booking/menus' だけでは、担当者（?tab=staff）と受付枠（?tab=hours）は灰色
+    setIdentity({ role: 'staff', permissionKeys: [BOOKING_MENUS_KEY] })
+    const view = render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" />)
+    expect(within(rowByLabel('メニューを登録する')).getByRole('link').getAttribute('href')).toBe('/booking/menus')
+    expectLocked(rowByLabel('担当者を登録する'), '開く', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+    expectLocked(rowByLabel('予約の受付を確認する'), '開く', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+
+    // booking.settings と /booking/bookings が揃えば担当者・受付枠も開ける
+    setIdentity({
+      role: 'staff',
+      permissionKeys: [BOOKING_MENUS_KEY, '/booking/bookings', BOOKING_SETTINGS_KEY],
+    })
+    view.rerender(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" />)
+    expect(within(rowByLabel('担当者を登録する')).getByRole('link').getAttribute('href')).toBe('/booking/menus?tab=staff')
+    expect(within(rowByLabel('予約の受付を確認する')).getByRole('link').getAttribute('href')).toBe('/booking/menus?tab=hours')
   })
 
   it('全社管理者にはレシピとアカウントの導線をリンクで出し、店舗限定の管理者にはアカウントだけ統括管理者理由で止める', () => {
-    const summary = summarizeFirstSteps(standardSteps(), 'standard')
+    const summary = summarizeFirstSteps(standardSteps('todo'), 'standard')
     setIdentity({ role: 'admin', accountScope: 'all' })
     const view = render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="admin" />)
     expect(within(rowByLabel('シナリオを作る')).getByRole('link').getAttribute('href')).toBe('/recipes')
@@ -104,8 +134,7 @@ describe('はじめにやることカードの権限別導線', () => {
     expect(within(rowByLabel('シナリオを作る')).getByRole('link').getAttribute('href')).toBe('/recipes')
   })
 
-  it('飲食スタイルの担当者には権限のない店舗設定を機能権限理由で、リッチメニューと営業時間を管理者理由で止める', () => {
-    setIdentity({ role: 'staff', permissionKeys: ['/tags', '/restaurant-test/tables'] })
+  it('飲食スタイルの店舗設定は通常 staff を管理者理由で止め、統括担当者（hqRole=operator）には開く', () => {
     const progress: StyleSetupProgress = {
       style: 'restaurant',
       steps: {
@@ -117,20 +146,30 @@ describe('はじめにやることカードの権限別導線', () => {
         followup: { complete: false },
       },
     }
-    const summary = summarizeFirstSteps(standardSteps(), 'restaurant', progress)
-    render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" />)
+    const summary = summarizeFirstSteps(standardSteps('todo'), 'restaurant', progress)
+    setIdentity({ role: 'staff', permissionKeys: ['/tags', '/restaurant-test/tables', '/restaurant-test/menu'] })
+    const view = render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" />)
 
-    expectLocked(rowByLabel('リッチメニューを選ぶ'), '開く', 'この操作はオーナーか管理者だけができます。')
-    expectLocked(rowByLabel('営業時間を設定する'), '開く', 'この操作はオーナーか管理者だけができます。')
-    expectLocked(rowByLabel('コースとメニューを登録する'), '開く', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
-    expectLocked(rowByLabel('予約枠と在庫を設定する'), '開く', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
-    expectLocked(rowByLabel('LINE来店フォローを確認する'), '開く', 'この機能を変える権限がありません。オーナーか管理者に頼んでください。')
+    for (const label of [
+      'リッチメニューを選ぶ',
+      '卓と席を登録する',
+      '営業時間を設定する',
+      'コースとメニューを登録する',
+      '予約枠と在庫を設定する',
+      'LINE来店フォローを確認する',
+    ]) {
+      expectLocked(rowByLabel(label), '開く', 'この操作はオーナーか管理者だけができます。')
+    }
+
+    setIdentity({ role: 'staff', hqRole: 'operator', accountScope: 'all' })
+    view.rerender(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} role="staff" />)
     expect(within(rowByLabel('卓と席を登録する')).getByRole('link').getAttribute('href')).toBe('/restaurant-test/tables')
+    expect(within(rowByLabel('リッチメニューを選ぶ')).getByRole('link').getAttribute('href')).toBe('/?guide=richMenu')
   })
 
   it('閲覧のみでは全段を閲覧のみの理由で止める', () => {
     setIdentity({ role: 'viewer', readOnly: true })
-    const summary = summarizeFirstSteps(standardSteps(), 'standard')
+    const summary = summarizeFirstSteps(standardSteps('todo'), 'standard')
     render(<FirstStepsCard summary={summary} folded={false} onToggle={() => {}} readOnly role="viewer" />)
     expectLocked(rowByLabel('シナリオを作る'), '開く', '閲覧のみのため変更できません。オーナーか管理者に頼んでください。')
     expectLocked(rowByLabel('LINEアカウントをつなぐ'), '開く', '閲覧のみのため変更できません。オーナーか管理者に頼んでください。')

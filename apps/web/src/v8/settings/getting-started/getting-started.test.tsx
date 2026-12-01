@@ -313,10 +313,11 @@ it('担当者（staff）には管理者専用の［レシピから作る］を�
   expect(screen.getByRole('link', { name: 'レシピから作る' }).getAttribute('href')).toBe('/recipes')
 })
 
-it('担当者には権限のないアカウント・営業時間・機能画面・シナリオテスト送信を灰色＋理由で止め、許可された段だけ開ける', () => {
+it('担当者には権限のない設定と scenario.definition.edit 不足のテスト送信を灰色＋理由で止め、必要権限が揃った導線だけ開ける', () => {
   state.role = 'staff'
   state.stepState = 'todo'
-  state.permissionKeys = ['/tags', '/friend-add-settings', '/chats']
+  // '/scenarios' だけでは Worker のテスト送信に要る 'scenario.definition.edit' が足りない
+  state.permissionKeys = ['/tags', '/friend-add-settings', '/scenarios', '/chats']
   state.stepHrefs = {
     accounts: '/accounts',
     featureSet: '/settings?tab=features',
@@ -325,22 +326,35 @@ it('担当者には権限のないアカウント・営業時間・機能画面�
     scenario: '/scenarios',
     firstMessage: '/',
   }
-  const { unmount } = render(<GettingStarted />)
+  const view = render(<GettingStarted />)
 
-  for (const label of ['LINEアカウントを開く', '営業時間の設定を開く', 'レシピから作る']) {
-    expect(screen.queryByRole('link', { name: label })).toBeNull()
+  for (const label of [
+    'LINEアカウントを開く',
+    '使う機能を選ぶ',
+    '友だちの分け方へ',
+    '営業時間の設定を開く',
+    '友だち追加時の配信へ',
+    'レシピから作る',
+  ]) {
+    expect(screen.queryByRole('link', { name: label }), label).toBeNull()
     const button = screen.getByRole('button', { name: label })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('この操作はオーナーか管理者だけができます。')
   }
 
-  expect(screen.getByRole('link', { name: '友だち追加時の配信へ' }).getAttribute('href')).toBe('/friend-add-settings')
   expect(screen.getByRole('link', { name: '友だち追加のQRを開く' }).getAttribute('href')).toBe('/?qr=base')
   expect(screen.queryByRole('link', { name: 'シナリオを選んでテスト送信する' })).toBeNull()
   const scenarioSend = screen.getByRole('button', { name: 'シナリオを選んでテスト送信する' })
   expect(scenarioSend.getAttribute('aria-disabled')).toBe('true')
   expect(document.getElementById(scenarioSend.getAttribute('aria-describedby')!)?.textContent).toBe('この機能を変える権限がありません。オーナーか管理者に頼んでください。')
-  unmount()
+  view.unmount()
+
+  // '/scenarios' と 'scenario.definition.edit' が両方揃えばテスト送信は押せる
+  state.permissionKeys = ['/scenarios', 'scenario.definition.edit', '/chats']
+  const withScenarioTest = render(<GettingStarted />)
+  expect(screen.getByRole('link', { name: 'シナリオを選んでテスト送信する' }).getAttribute('href')).toBe('/scenarios')
+  expect(screen.queryByRole('link', { name: 'レシピから作る' })).toBeNull()
+  withScenarioTest.unmount()
 
   state.role = 'admin'
   state.accountScope = 'accounts'

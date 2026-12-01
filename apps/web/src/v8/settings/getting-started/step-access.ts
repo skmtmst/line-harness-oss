@@ -1,7 +1,14 @@
-import { effectiveStaffEditKeys, hasStaffAccess, type StaffMember } from '@line-crm/shared'
+import {
+  BOOKING_MENUS_KEY,
+  BOOKING_SETTINGS_KEY,
+  effectiveStaffEditKeys,
+  hasDeliveryAccess,
+  hasStaffAccess,
+  type StaffAccessSubject,
+  type StaffMember,
+} from '@line-crm/shared'
 import type { PermissionLockKind } from '@/components/shared/permission-lock'
 import { MENU_SECTIONS, menuOwnerForScreen, type MenuItem } from '@/lib/menu'
-import { canEditFeature } from '@/lib/staff-capability'
 import { readStaffIdentity } from '@/lib/staff-identity-state'
 import { canAdministerRole, canManageRole } from '@/lib/staff-role'
 import type { StepState } from './steps'
@@ -15,10 +22,21 @@ export type StepAccessIdentity = Pick<
 
 const MENU_ITEMS = MENU_SECTIONS.flatMap((section) => section.items)
 
-function parseStepHref(href: string): { pathname: string; search: string; params: URLSearchParams } {
-  const withoutHash = href.split('#')[0] ?? ''
+const RESTAURANT_SETUP_PREFIXES = [
+  '/restaurant-test/tables',
+  '/restaurant-test/menu',
+  '/restaurant-test/inventory',
+  '/restaurant-test/line-followup',
+] as const
+
+function matchesPath(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`)
+}
+
+function parseStepHref(href: string): { pathname: string; search: string; hash: string; params: URLSearchParams } {
+  const [withoutHash = '', hash = ''] = href.split('#')
   const [pathname = '/', search = ''] = withoutHash.split('?')
-  return { pathname: pathname || '/', search, params: new URLSearchParams(search) }
+  return { pathname: pathname || '/', search, hash, params: new URLSearchParams(search) }
 }
 
 function menuItemsForStepPath(pathname: string, search: string): MenuItem[] {
@@ -37,6 +55,10 @@ function menuItemsForStepPath(pathname: string, search: string): MenuItem[] {
   return found ? [found] : []
 }
 
+function isReadOnlyIdentity(role: string, identity: StepAccessIdentity): boolean {
+  return Boolean(identity && identity.role === role && (identity.readOnly || identity.roleBundle === 'view_only'))
+}
+
 function isManagerAccess(role: string | null, identity: StepAccessIdentity): boolean {
   if (role === 'owner' || role === 'admin') return true
   if (identity) {
@@ -46,25 +68,29 @@ function isManagerAccess(role: string | null, identity: StepAccessIdentity): boo
   return canManageRole(role)
 }
 
-function hasFeatureEditAccess(key: string, role: string | null, identity: StepAccessIdentity): boolean {
-  if (!role) return false
-  if (isManagerAccess(role, identity)) return key !== 'administrator'
-  if (identity) {
-    if (identity.role !== role || identity.readOnly || identity.roleBundle === 'view_only') return false
-    return hasStaffAccess({
+function toAccessSubject(role: string, identity: StepAccessIdentity): StaffAccessSubject {
+  if (identity && identity.role === role) {
+    return {
       role: identity.role,
       hqRole: identity.hqRole,
       permissionKeys: effectiveStaffEditKeys(identity.permissionKeys ?? []),
       viewPermissionKeys: identity.permissionViewKeys,
-      readOnly: false,
-    }, key, false)
+      readOnly: Boolean(identity.readOnly || identity.roleBundle === 'view_only'),
+    }
   }
-  return canEditFeature(key, role)
+  return {
+    role,
+    hqRole: null,
+    permissionKeys: [],
+    viewPermissionKeys: [],
+    readOnly: role === 'viewer',
+  }
 }
 
 /**
  * はじめの設定・はじめにやることの行き先が、現在の役割・所属・機能権限で開いて操作できるかを判定する。
- * 入口の権限門（ViewPermissionGate）と設定画面の管理者制限に合わせ、権限不足は隠さず灰色＋理由で止める。
+ * Worker の認可（authMiddleware + requireRole / requirePermission / requireDeliveryAccess）と
+ * 画面入口（ViewPermissionGate）の両方に合わせ、権限不足は隠さず灰色＋理由で止める。
  */
 export function stepHrefLockKind(
   href: string | null | undefined,
@@ -73,27 +99,84 @@ export function stepHrefLockKind(
 ): StepActionLockKind | null {
   if (!role) return null
   if (role === 'viewer') return 'viewer'
-  if (!href) return null
 
   const effectiveIdentity = identity !== undefined ? identity : readStaffIdentity()
-  const manager = isManagerAccess(role, effectiveIdentity)
-  const { pathname, search, params } = parseStepHref(href)
+  if (isReadOnlyIdentity(role, effectiveIdentity)) return 'viewer'
+  if (!href) return null
 
-  if (pathname === '/recipes' || pathname.startsWith('/recipes/')) {
-    return manager ? null : 'manager'
+  const adminOnly = canAdministerRole(role)
+  const manager = isManagerAccess(role, effectiveIdentity)
+  const subject = toAccessSubject(role, effectiveIdentity)
+  const { pathname, search, hash, params } = parseStepHref(href)
+
+  // Worker auth.ts で permissionForApiPath が無く isHqBusinessOperation も対象外の管理専用操作（owner/admin のみ）
+  if (matchesPath(pathname, '/recipes') || pathname === '/settings' || matchesPath(pathname, '/staff')) {
+    return adminOnly ? null : 'manager'
   }
-  if (pathname === '/accounts' || pathname.startsWith('/accounts/')) {
+  // LINE アカウント管理は統括スコープ必須かつ管理者（統括担当者含む）のみ
+  if (matchesPath(pathname, '/accounts')) {
     if (effectiveIdentity?.accountScope === 'accounts') return 'tenantWide'
     return manager ? null : 'manager'
   }
-  if (pathname === '/' && params.get('guide') === 'richMenu') {
+  // 管理者以上（統括担当者含む）の requireRole('owner','admin') / edit(c) が必要な設定
+  if (
+    (pathname === '/' && params.get('guide') === 'richMenu')
+    || pathname === '/settings/google-hours'
+    || (pathname === '/restaurant-test/google' && params.get('tab') === 'hours')
+    || matchesPath(pathname, '/tags')
+    || matchesPath(pathname, '/events')
+    || matchesPath(pathname, '/ec-commerce')
+    || RESTAURANT_SETUP_PREFIXES.some((prefix) => matchesPath(pathname, prefix))
+  ) {
     return manager ? null : 'manager'
   }
-  if (pathname === '/settings/google-hours' || (pathname === '/restaurant-test/google' && params.get('tab') === 'hours')) {
-    return manager ? null : 'manager'
+  // 友だち追加時の配信（新規作成・公開）は Worker が requireDeliveryAccess('friendAdd', 'publish') を要求
+  if (matchesPath(pathname, '/friend-add-settings')) {
+    return hasDeliveryAccess(subject, 'friendAdd', 'publish') ? null : 'manager'
   }
-  if (pathname === '/staff' || pathname.startsWith('/staff/')) {
-    return canAdministerRole(role) ? null : 'manager'
+  // シナリオの編集・テスト送信は Worker が requireDeliveryAccess('scenarios', 'edit' | 'test')
+  // （'/scenarios' と 'scenario.definition.edit' の両方）を要求
+  if (matchesPath(pathname, '/scenarios')) {
+    return hasDeliveryAccess(subject, 'scenarios', 'test') ? null : 'feature'
+  }
+  // 予約設定（/booking/menus）：メニュー変更は '/booking/menus'、担当者・受付枠などの変更は
+  // auth.ts の '/booking/bookings' ＋ route の 'booking.settings' ＋ 画面入口の '/booking/menus' 閲覧以上が必要
+  if (matchesPath(pathname, '/booking/menus')) {
+    const tab = params.get('tab')
+    if (tab === 'payments') {
+      return adminOnly ? null : 'manager'
+    }
+    if (tab && tab !== 'menus') {
+      const canOpenScreen = hasStaffAccess(subject, BOOKING_MENUS_KEY, true)
+      const canEditBookingSettings = hasStaffAccess(subject, '/booking/bookings', false)
+        && hasStaffAccess(subject, BOOKING_SETTINGS_KEY, false)
+      return canOpenScreen && canEditBookingSettings ? null : 'feature'
+    }
+    return hasStaffAccess(subject, BOOKING_MENUS_KEY, false) ? null : 'feature'
+  }
+  // 教室スタイルの会員管理（PUT /api/dashboard/style/members/:friendId）は
+  // auth.ts の '/' ＋ route の edit(c, '/events') ＋ 友だち一覧閲覧が必要
+  if (matchesPath(pathname, '/friends')) {
+    const canRegisterMember = hasStaffAccess(subject, '/friends', true)
+      && hasStaffAccess(subject, '/', false)
+      && hasStaffAccess(subject, '/events', false)
+    return canRegisterMember ? null : 'feature'
+  }
+  // 飲食スタイルの最初の1通確認（/api/getting-started/first-message/*）は
+  // auth.ts の '/getting-started' ＋ route の ('/chats' または 'message.test.send') が必要
+  if (pathname === '/' && params.get('guide') === 'firstMessage') {
+    const canRunFirstMessage = hasStaffAccess(subject, '/getting-started', false)
+      && (hasStaffAccess(subject, '/chats', false) || hasStaffAccess(subject, 'message.test.send', false))
+    return canRunFirstMessage ? null : 'feature'
+  }
+  // 標準スタイルの最初の1通確認（QR 表示・確認方法への導線）は Worker の firstMessage 権限と揃える
+  if (
+    (pathname === '/' && params.get('qr') === 'base')
+    || (pathname === '/getting-started' && hash === 'first-message')
+  ) {
+    const canConfirmFirstMessage = hasStaffAccess(subject, '/chats', false)
+      || hasStaffAccess(subject, 'message.test.send', false)
+    return canConfirmFirstMessage ? null : 'feature'
   }
   if (role === 'staff' && !manager) {
     const items = menuItemsForStepPath(pathname, search)
@@ -101,7 +184,7 @@ export function stepHrefLockKind(
       const allowed = items.some((item) => {
         if (item.required) return true
         const key = item.permissionKey ?? item.href
-        return hasFeatureEditAccess(key, role, effectiveIdentity)
+        return hasStaffAccess(subject, key, false)
       })
       if (!allowed) return 'feature'
     }
@@ -117,15 +200,19 @@ export function stepActionLockKind(
 ): StepActionLockKind | null {
   if (!role) return null
   if (role === 'viewer') return 'viewer'
-  const byHref = stepHrefLockKind(step.href, role, identity)
+  const effectiveIdentity = identity !== undefined ? identity : readStaffIdentity()
+  if (isReadOnlyIdentity(role, effectiveIdentity)) return 'viewer'
+  const byHref = stepHrefLockKind(step.href, role, effectiveIdentity)
   if (byHref) return byHref
   if (step.state !== 'forbidden') return null
-  const effectiveIdentity = identity !== undefined ? identity : readStaffIdentity()
   if (step.key === 'accounts') {
     if (effectiveIdentity?.accountScope === 'accounts') return 'tenantWide'
     if (!isManagerAccess(role, effectiveIdentity)) return 'manager'
   }
-  if ((step.key === 'hours' || step.key === 'richMenu') && !isManagerAccess(role, effectiveIdentity)) {
+  if (step.key === 'featureSet' && !canAdministerRole(role)) {
+    return 'manager'
+  }
+  if ((step.key === 'hours' || step.key === 'richMenu' || step.key === 'followup') && !isManagerAccess(role, effectiveIdentity)) {
     return 'manager'
   }
   return 'feature'
