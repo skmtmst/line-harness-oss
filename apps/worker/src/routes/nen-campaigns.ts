@@ -44,6 +44,7 @@ import {
 import {
   deleteDraftNenColumn,
   duplicateNenColumn,
+  NEN_COLUMN_DELETABLE_EXISTS_SQL,
   NenColumnOperationError,
   previewNenColumnAudience,
   recordNenColumnReadEvent,
@@ -775,7 +776,10 @@ nenCampaigns.delete('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nen
       c,
       'nen.column.delete',
       { kind: 'nen_column', id: columnId },
-      { lineAccountId: accountId },
+      {
+        lineAccountId: accountId,
+        guard: { sql: NEN_COLUMN_DELETABLE_EXISTS_SQL, params: [columnId, accountId] },
+      },
     );
     const data = await deleteDraftNenColumn(c.env.DB, { id: columnId, lineAccountId: accountId, auditStatement });
     if (auditStatement) {

@@ -791,4 +791,120 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
       spy.mockRestore();
     }
   });
+
+  test('batch のエラー文に印が含まれない環境でも 404・409・500 の判定が変わらない', async () => {
+    seedColumnDeliveryFixture();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const originalBatch = db.batch.bind(db);
+    // D1 が詳細を伏せた汎用エラーだけ返す状況を模擬する
+    const opaqueBatch = async <T = unknown>(statements: D1PreparedStatement[]) => {
+      try {
+        return await originalBatch<T>(statements);
+      } catch {
+        throw new Error('D1_ERROR');
+      }
+    };
+    const spy = vi.spyOn(db, 'batch').mockImplementation(opaqueBatch as typeof db.batch);
+    try {
+      // 1) 404: 同時削除の敗者・削除済み列への既読記録はエラー文に頼らず 404 になる
+      const draft404 = await createDraft('汎用エラー404', 'opaque-404');
+      let arrived = 0;
+      let release!: () => void;
+      const barrier = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      spy.mockImplementation(async (statements) => {
+        arrived += 1;
+        if (arrived === 2) release();
+        await barrier;
+        return opaqueBatch(statements);
+      });
+      const [delA, delB] = await Promise.all([
+        request('DELETE', `/api/nen-campaigns/columns/${draft404.id}?lineAccountId=${ACCOUNT_A}`),
+        request('DELETE', `/api/nen-campaigns/columns/${draft404.id}?lineAccountId=${ACCOUNT_A}`),
+      ]);
+      expect([delA.status, delB.status].sort((a, b) => a - b)).toEqual([200, 404]);
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft404.id),
+      ).toEqual({ n: 1 });
+
+      spy.mockImplementation(opaqueBatch as typeof db.batch);
+      const readOnDeleted = await request('POST', `/api/nen-campaigns/columns/${draft404.id}/read-events`, {
+        lineAccountId: ACCOUNT_A,
+        friendId: 'friend-1',
+        eventKind: 'opened',
+        idempotencyKey: 'opaque-read-404',
+      });
+      expect(readOnDeleted.status).toBe(404);
+      expect(await readOnDeleted.json()).toMatchObject({ success: false, code: 'column_or_friend_not_found' });
+
+      // 2) 409: 事前確認後に既読が入った削除もエラー文に頼らず 409 になり、関連行を壊さない
+      const draft409 = await createDraft('汎用エラー409', 'opaque-409');
+      const child409 = await createDraft('汎用エラー409子', 'opaque-409-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft409.id, child409.id);
+      seedMediaUsage(draft409.id, 'media-opaque-409');
+      let interleaved = false;
+      spy.mockImplementation(async (statements) => {
+        if (!interleaved) {
+          interleaved = true;
+          sqlite.prepare(
+            `INSERT INTO nen_column_read_events (id, line_account_id, column_id, friend_id, event_kind, idempotency_key, occurred_at, created_at)
+             VALUES ('read-opaque-409', ?, ?, 'friend-1', 'opened', 'opaque-idem-409', '2026-09-01T00:00:00.000Z', '2026-09-01T00:00:00.000Z')`,
+          ).run(ACCOUNT_A, draft409.id);
+        }
+        return opaqueBatch(statements);
+      });
+      const del409 = await request('DELETE', `/api/nen-campaigns/columns/${draft409.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(del409.status).toBe(409);
+      expect(await del409.json()).toMatchObject({ success: false, code: 'column_not_draft' });
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft409.id)).toEqual({ id: draft409.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child409.id)).toEqual({
+        source_column_id: draft409.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft409.id),
+      ).toEqual({ n: 1 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ?`).get(draft409.id),
+      ).toEqual({ n: 0 });
+
+      // 3) 500: 片づけ失敗や既読書込みの汎用 D1_ERROR は 404/409 に誤分類されず 500 になり、ロールバックと失敗記録が残る
+      spy.mockImplementation(opaqueBatch as typeof db.batch);
+      const draft500 = await createDraft('汎用エラー500', 'opaque-500');
+      const child500 = await createDraft('汎用エラー500子', 'opaque-500-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft500.id, child500.id);
+      seedMediaUsage(draft500.id, 'media-opaque-500');
+      sqlite.exec(
+        `CREATE TRIGGER fail_opaque_media_delete BEFORE DELETE ON media_usages
+          WHEN OLD.ref_kind = 'nen_column' AND OLD.ref_id = '${draft500.id}'
+          BEGIN SELECT RAISE(ABORT, 'hidden_storage_error'); END;`,
+      );
+      const del500 = await request('DELETE', `/api/nen-campaigns/columns/${draft500.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(del500.status).toBe(500);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft500.id)).toEqual({ id: draft500.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child500.id)).toEqual({
+        source_column_id: draft500.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft500.id),
+      ).toEqual({ n: 1 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'failed'`).get(draft500.id),
+      ).toEqual({ n: 1 });
+      expect(errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code)).toContain('nen_column.delete_failed');
+      sqlite.exec(`DROP TRIGGER fail_opaque_media_delete`);
+
+      spy.mockRejectedValueOnce(new Error('D1_ERROR'));
+      const read500 = await request('POST', `/api/nen-campaigns/columns/${draft500.id}/read-events`, {
+        lineAccountId: ACCOUNT_A,
+        friendId: 'friend-1',
+        eventKind: 'opened',
+        idempotencyKey: 'opaque-read-500',
+      });
+      expect(read500.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
 });

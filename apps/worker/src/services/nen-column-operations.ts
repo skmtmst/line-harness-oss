@@ -10,17 +10,14 @@ export class NenColumnOperationError extends Error {
   }
 }
 
-function errorMessageText(error: unknown): string {
-  if (error instanceof Error) {
-    const cause = 'cause' in error && error.cause !== undefined ? ` ${String(error.cause)}` : '';
-    return `${error.message}${cause}`;
-  }
-  return String(error);
-}
-
-function guardToken(prefix: string): string {
-  return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
-}
+export const NEN_COLUMN_DELETABLE_EXISTS_SQL = `EXISTS (
+  SELECT 1 FROM nen_columns target
+   WHERE target.id = ?
+     AND target.line_account_id = ?
+     AND target.delivery_status = 'draft'
+     AND NOT EXISTS (SELECT 1 FROM nen_column_read_events WHERE column_id = target.id)
+     AND NOT EXISTS (SELECT 1 FROM nen_delivery_jobs WHERE campaign_key = 'column' AND source_key = 'column:' || target.id)
+)`;
 
 export async function previewNenColumnAudience(
   db: D1Database,
@@ -83,9 +80,14 @@ export async function recordNenColumnReadEvent(db: D1Database, input: {
     throw new NenColumnOperationError('occurred_at_invalid', '読了日時を確認してください');
   }
   const now = jstNow();
-  const missingToken = guardToken('NEN_COLUMN_READ_TARGET_MISSING');
-  // 存在確認・既読行の追加・読了タグ付与を 1 回の batch へまとめ、同時削除との競合で孤立行を残さない。
+  // 存在確認・既読行の追加・読了タグ付与をすべて条件付きの 1 回の batch にまとめ、結果件数で 404 を判定する。
   const statements: D1PreparedStatement[] = [
+    db.prepare(
+      `SELECT c.completion_tag_id
+         FROM nen_columns c
+         JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
+        WHERE c.id = ? AND c.line_account_id = ?`,
+    ).bind(input.friendId, input.columnId, input.lineAccountId),
     db.prepare(
       `INSERT OR IGNORE INTO nen_column_read_events
         (id, line_account_id, column_id, friend_id, event_kind, idempotency_key, occurred_at, created_at)
@@ -97,13 +99,6 @@ export async function recordNenColumnReadEvent(db: D1Database, input: {
       crypto.randomUUID(), input.eventKind, input.idempotencyKey.trim(), input.occurredAt ?? now, now,
       input.friendId, input.columnId, input.lineAccountId,
     ),
-    db.prepare(
-      `SELECT c.completion_tag_id,
-              CASE WHEN COUNT(*) = 1 THEN 1 ELSE json_extract('{}', ?) END AS guard_ok
-         FROM nen_columns c
-         JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
-        WHERE c.id = ? AND c.line_account_id = ?`,
-    ).bind(missingToken, input.friendId, input.columnId, input.lineAccountId),
   ];
   if (input.eventKind === 'completed') {
     statements.push(
@@ -116,17 +111,12 @@ export async function recordNenColumnReadEvent(db: D1Database, input: {
       ).bind(now, input.friendId, input.columnId, input.lineAccountId),
     );
   }
-  let results: D1Result[];
-  try {
-    results = await db.batch(statements);
-  } catch (error) {
-    if (errorMessageText(error).includes(missingToken)) {
-      throw new NenColumnOperationError('column_or_friend_not_found', 'コラムまたは友だちが見つかりません', 404);
-    }
-    throw error;
+  const results = await db.batch(statements);
+  const targetRows = (results[0]?.results ?? []) as Array<{ completion_tag_id: string | null }>;
+  if (targetRows.length < 1) {
+    throw new NenColumnOperationError('column_or_friend_not_found', 'コラムまたは友だちが見つかりません', 404);
   }
-  const insertedChanges = Number(results[0]?.meta?.changes ?? 0);
-  const targetRows = (results[1]?.results ?? []) as Array<{ completion_tag_id: string | null }>;
+  const insertedChanges = Number(results[1]?.meta?.changes ?? 0);
   const completionTagId = targetRows[0]?.completion_tag_id ?? null;
   return { recorded: insertedChanges === 1, tagged: input.eventKind === 'completed' && Boolean(completionTagId) };
 }
@@ -230,8 +220,26 @@ export async function deleteDraftNenColumn(
   if (existing.delivery_status !== 'draft') {
     throw new NenColumnOperationError('column_not_draft', '配信予約済み・送信済みのコラムは削除できません', 409);
   }
-  const blockedToken = guardToken('NEN_COLUMN_DELETE_BLOCKED');
+  // 全文を同じ削除可能条件で守り、条件不一致時は 0 件のまま安全に終えて meta.changes で 404/409 を判定する。
   const statements: D1PreparedStatement[] = [
+    db.prepare(
+      `UPDATE nen_columns
+          SET source_column_id = NULL
+        WHERE source_column_id = ?
+          AND ${NEN_COLUMN_DELETABLE_EXISTS_SQL}`,
+    ).bind(input.id, input.id, input.lineAccountId),
+    db.prepare(
+      `DELETE FROM media_usages
+        WHERE ref_kind = 'nen_column'
+          AND ref_id = ?
+          AND ${NEN_COLUMN_DELETABLE_EXISTS_SQL}`,
+    ).bind(input.id, input.id, input.lineAccountId),
+  ];
+  if (input.auditStatement) {
+    statements.push(input.auditStatement);
+  }
+  const deleteStatementIndex = statements.length;
+  statements.push(
     db.prepare(
       `DELETE FROM nen_columns
         WHERE id = ?
@@ -240,33 +248,22 @@ export async function deleteDraftNenColumn(
           AND NOT EXISTS (SELECT 1 FROM nen_column_read_events WHERE column_id = nen_columns.id)
           AND NOT EXISTS (SELECT 1 FROM nen_delivery_jobs WHERE campaign_key = 'column' AND source_key = 'column:' || nen_columns.id)`,
     ).bind(input.id, input.lineAccountId),
-    db.prepare(
-      `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json_extract('{}', ?) END`,
-    ).bind(blockedToken),
-    db.prepare(
-      `UPDATE nen_columns SET source_column_id = NULL WHERE source_column_id = ?`,
-    ).bind(input.id),
-    db.prepare(
-      `DELETE FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`,
-    ).bind(input.id),
-  ];
-  if (input.auditStatement) {
-    statements.push(input.auditStatement);
-  }
+  );
+  let results: D1Result[];
   try {
-    await db.batch(statements);
+    results = await db.batch(statements);
   } catch (error) {
-    if (errorMessageText(error).includes(blockedToken)) {
-      const stillThere = await db.prepare(
-        `SELECT id FROM nen_columns WHERE id = ? AND line_account_id = ?`,
-      ).bind(input.id, input.lineAccountId).first<{ id: string }>();
-      if (stillThere) {
-        throw new NenColumnOperationError('column_not_draft', '配信や閲覧の記録があるコラムは削除できません', 409);
-      }
-      throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
-    }
     logger.error('nen_column.delete_failed');
     throw error;
+  }
+  if ((results[deleteStatementIndex]?.meta?.changes ?? 0) < 1) {
+    const stillThere = await db.prepare(
+      `SELECT id FROM nen_columns WHERE id = ? AND line_account_id = ?`,
+    ).bind(input.id, input.lineAccountId).first<{ id: string }>();
+    if (stillThere) {
+      throw new NenColumnOperationError('column_not_draft', '配信や閲覧の記録があるコラムは削除できません', 409);
+    }
+    throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
   }
   return { id: input.id };
 }
