@@ -8,7 +8,10 @@ it('撮影用の固定データは実在の店に見える旧名称を使わな�
   const files = roots.flatMap(root => readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && /\.(mjs|json)$/.test(entry.name))
     .map(entry => join(entry.parentPath, entry.name)))
-  const oldNames = ['然-NEN-TEST', '然 渋谷', '然 -NEN- 渋谷', '然-NEN-渋谷']
-  const matches = files.flatMap(path => oldNames.filter(value => readFileSync(path, 'utf8').includes(value)).map(value => `${path}: ${value}`))
+  const oldNames = [/然-NEN-TEST/, /然[\s-]*(?:NEN[\s-]*)?渋谷/]
+  const matches = files.flatMap(path => oldNames.flatMap(pattern => {
+    const match = readFileSync(path, 'utf8').match(pattern)
+    return match ? [`${path}: ${match[0]}`] : []
+  }))
   expect(matches).toEqual([])
 })
