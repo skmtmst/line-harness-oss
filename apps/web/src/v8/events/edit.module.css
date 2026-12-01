@@ -3,7 +3,7 @@
 .lifecycle {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-8, 8px);
+  gap: var(--space-8);
 }
 
 .side {

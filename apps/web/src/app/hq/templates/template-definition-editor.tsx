@@ -1,6 +1,8 @@
 'use client'
 
 import Select from '@/components/shared/select'
+import Button from '@/components/shared/button'
+import Notice from '@/components/shared/notice'
 import TapActionField from '@/components/shared/tap-action-field'
 import { Play } from 'lucide-react'
 import { describeApiFailure } from '@/components/shared/api-error-message'
@@ -125,7 +127,7 @@ export function ImageUpload({ purpose, disabled, expectedSize, onUploaded, onBus
     catch (e) { if (alive.current) setError(describeApiFailure(e, '画像の登録', { scope: 'hq' })) }
     finally { locked.current = false; if (alive.current) { setUploading(false); onBusyChange?.(false) } }
   }
-  return <div className={styles.field}><span className="text-label">画像を登録</span><input aria-label={purpose === 'message' ? 'メッセージ画像を選ぶ' : 'リッチメニュー画像を選ぶ'} type="file" accept="image/png,image/jpeg" disabled={disabled || uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void upload(file) }} /><small className={styles.muted}>{purpose === 'message' ? 'PNG・JPEG、1件8 MiB以下。画像形式では本文に自動設定します。' : 'PNG・JPEG、1 MiB以下。幅2500px、高さ1686pxまたは843px。'}</small>{uploading && <p role="status" className="text-body">画像を登録しています…</p>}{error && <p role="alert" className="text-body">{error}</p>}</div>
+  return <div className={styles.field}><span className="text-label">画像を登録</span><input aria-label={purpose === 'message' ? 'メッセージ画像を選ぶ' : 'リッチメニュー画像を選ぶ'} type="file" accept="image/png,image/jpeg" disabled={disabled || uploading} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void upload(file) }} /><small className={styles.muted}>{purpose === 'message' ? 'PNG・JPEG、1件8 MiB以下。画像形式では本文に自動設定します。' : 'PNG・JPEG、1 MiB以下。幅2500px、高さ1686pxまたは843px。'}</small>{uploading && <p role="status" className="text-body">画像を登録しています…</p>}{error && <Notice tone="danger">{error}</Notice>}</div>
 }
 
 export function CardEditor({ value, disabled, onChange, onBusyChange, onReceipt }: { value: MessageTemplateDefinition; disabled: boolean; onChange: (next: MessageTemplateDefinition) => void; onBusyChange?: (busy: boolean) => void; onReceipt?: (media: MessageTemplateDefinition['media'][number]) => void }) {
@@ -147,7 +149,7 @@ export function CardEditor({ value, disabled, onChange, onBusyChange, onReceipt 
       <ImageUpload purpose="message" disabled={disabled} onBusyChange={onBusyChange} onReceipt={onReceipt} onUploaded={media => { const next = withUploadedImage(value, media); onChange(withMessageCard(next, { ...card, imageMediaId: media.id })) }} />
       {card.imageMediaId && <button type="button" disabled={disabled} onClick={() => { const { imageMediaId: removed, ...next } = card; update(next) }}>画像を外す</button>}
       <h2>ボタン</h2>
-      {referenceError && <p role="alert" className="text-body">{referenceError}<button type="button" disabled={disabled} onClick={() => void load()}>参照先を再読み込み</button></p>}
+      {referenceError && <Notice tone="danger" action={<Button type="button" size="compact" disabled={disabled} onClick={() => void load()}>参照先を再読み込み</Button>}>{referenceError}</Notice>}
       {card.buttons.map((button, index) => <div key={button.id} className={styles.stack}>
         <label className={styles.field}>ボタン{index + 1}の文字<SharedTextField className={styles.input} aria-label={`ボタン${index + 1}の文字`} maxLength={20} disabled={disabled} value={button.label} onChange={event => updateButton(button.id, { label: event.target.value })} /></label>
         <TapActionField name={`ボタン${index + 1}`} kindLabel={`ボタン${index + 1}を押したとき`} scope="hq" hasLiff readOnly={disabled} layout="stack"
@@ -257,5 +259,5 @@ export default function TemplateDefinitionEditor({ type, value, disabled, editin
   if (type === 'template' && 'template' in value) return <MessageEditor value={value} disabled={disabled} onChange={onChange} onBusyChange={onBusyChange} onReceipt={onMediaUploaded} />
   if (type === 'rich_menu' && 'richMenu' in value) return <RichMenuEditor value={value} disabled={disabled} tenantId={tenantId} onChange={onChange} onBusyChange={onBusyChange} onNameChange={onRichMenuNameChange} onReceipt={onMediaUploaded} references={richMenuReferences} />
   if (type === 'form' && 'form' in value) return <HqFormDefinitionEditor definition={value} refs={formReferences} saving={disabled} onCancel={onCanonicalCancel ?? (() => undefined)} onSave={async next => { onChange(next); await onCanonicalSave?.(next) }} />
-  return <p role="alert" className="text-body">ひな形の種類と保存内容が一致しません。</p>
+  return <Notice tone="danger">ひな形の種類と保存内容が一致しません。</Notice>
 }

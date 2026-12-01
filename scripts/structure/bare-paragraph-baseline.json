@@ -480,90 +480,6 @@
     "reason": "utility text-sm"
   },
   {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "40bbc9da35aed7388eed82916e9881b41a8962e023070097f4d0614ecc239616",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .receiptState p { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "7429435a9de01b4a62694b1ab6c5cd278d129500e54a760badf0a579c7d10aaa",
-    "count": 1,
-    "reason": "styles.receiptInstructions: var(--tpl-htn-text-12)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "af98a39f8ec0958b61ac9d2f3e54b6d8f23da0481fdcf9d5ab8ecf55078116cb",
-    "count": 1,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "d268eecb37b8e059ff15f0d6d7828c278471494b7d95ece9be3f61ce832a4034",
-    "count": 1,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "d2c11215b6a3ca3953f16eadaad9bc2a80cd895b0fb432ebde8e5e20b2424b31",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .receiptState p { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/register.tsx",
-    "fingerprint": "e9bacbaacf8a1dbc28bbd19c818a34b4334eb82f7db6e9aa887c829217bc1b9a",
-    "count": 2,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step1-precheck.tsx",
-    "fingerprint": "f3c0c64c2bddc458324b882c9447ea27889d5d61a18886bade25607491217a72",
-    "count": 2,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "51f3a9d21d50151851c1163a1f3edbb599d13ff1bdf4d9d688fb9a8e0fafcb3b",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .precheckNote { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "712e06f8e10d1805f07a53f545d71cd2690e88a2a24d3219d0ed172b47348544",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .precheckNote { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "7633e74d1439cef7a3008761465ca63bfeb774e7a8d204ac0df06afaf2d794a2",
-    "count": 1,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "92df683ab46092e4ee7fd9bcec28e5045e1c77061539e116488022116c76e5ea",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .precheckNote { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "cccb116699db73de12a8a09696bd12f4be4dcc9186e434daea211c83e5b7f7a7",
-    "count": 1,
-    "reason": "apps/web/src/v8/account-new/register.module.css: .precheckNote { font-size: var(--tpl-htn-text-12) }"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step2-connect.tsx",
-    "fingerprint": "f5cf16b9b5e7f82b4cecf56f9efad26357d7e40615204f84e3a224b3dbc65762",
-    "count": 1,
-    "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/account-new/step5-completion.tsx",
-    "fingerprint": "fdb4706a02c2cdeef47994a06c5f4d9a9510f4935c44911ec24a463a6f8139c2",
-    "count": 1,
-    "reason": "styles.noteBox: var(--tpl-htn-text-12)"
-  },
-  {
     "file": "apps/web/src/v8/affiliates/payment-dialogs.tsx",
     "fingerprint": "8513fa5c4c40f7a6751db28b3e662e1cfe626caab43cb2e072f15177959444c0",
     "count": 1,
@@ -620,12 +536,6 @@
   {
     "file": "apps/web/src/v8/analytics/friends.tsx",
     "fingerprint": "9be05b5445261be48fc0cd6a15a369fe813763f4a89cd9f190f591ae35cdceb6",
-    "count": 1,
-    "reason": "styles.emptyChart: var(--text-caption)"
-  },
-  {
-    "file": "apps/web/src/v8/analytics/friends.tsx",
-    "fingerprint": "c4e0eaac3baa03a6c74c359017d27c4146e605aaaa56802b9252ef46fe005994",
     "count": 1,
     "reason": "styles.emptyChart: var(--text-caption)"
   },
@@ -740,12 +650,6 @@
   {
     "file": "apps/web/src/v8/events/application-preview.tsx",
     "fingerprint": "5ef0f7455a92a8a9d2bdf848363aebbb8b3e3f298b59dee90990f07e5d1d9145",
-    "count": 1,
-    "reason": "styles.previewBody: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/events/application-preview.tsx",
-    "fingerprint": "b52695c58a25258b67345e16e36ebfd828ed750ba42405a89825e575a0404556",
     "count": 1,
     "reason": "styles.previewBody: var(--text-label)"
   },
@@ -1195,12 +1099,6 @@
   },
   {
     "file": "apps/web/src/v8/onboarding/pricing.tsx",
-    "fingerprint": "a6dd83bfff95727599a43285b4950dca0be3486c77fc14265c140ad82a5a9688",
-    "count": 1,
-    "reason": "apps/web/src/v8/onboarding/pricing.module.css: .footer p { font-size: var(--mp-px-13) }"
-  },
-  {
-    "file": "apps/web/src/v8/onboarding/pricing.tsx",
     "fingerprint": "b28f1d6aa6805427e4619979de634d5734cad97b89868f4fdad304597ff6c35f",
     "count": 1,
     "reason": "親の detailBlock が本文サイズを指定"
@@ -1278,12 +1176,6 @@
     "reason": "apps/web/src/v8/ops/individual-quote-editor.module.css: .mailPreview p { font-size: var(--mp-px-13) }"
   },
   {
-    "file": "apps/web/src/v8/restaurant/google/google.tsx",
-    "fingerprint": "085d091f8419e281eec9a02b983e6bdc52bea338c29d60aac5e22be36599c081",
-    "count": 1,
-    "reason": "Google 接続の案内は別の変更で対応中"
-  },
-  {
     "file": "apps/web/src/v8/restaurant/google/hours-confirm.tsx",
     "fingerprint": "ef5c3f9138add6e9e566676e46d8530c62f83de151a15705b1cecdf20cb6cdfe",
     "count": 1,
@@ -1315,19 +1207,7 @@
   },
   {
     "file": "apps/web/src/v8/restaurant/google/profile-confirm.tsx",
-    "fingerprint": "4b2b35e934db884625a5e44390409111e5cceabf28ce60934068e925a4945cd6",
-    "count": 1,
-    "reason": "変更の比較欄または知らせの共通部品が文字サイズを指定"
-  },
-  {
-    "file": "apps/web/src/v8/restaurant/google/profile-confirm.tsx",
     "fingerprint": "598e963a8ff73e525c33d076470e09b20339afd3785c057bcda0f5ffb154753e",
-    "count": 1,
-    "reason": "変更の比較欄または知らせの共通部品が文字サイズを指定"
-  },
-  {
-    "file": "apps/web/src/v8/restaurant/google/profile-confirm.tsx",
-    "fingerprint": "613234b31ab780d31b93452089656ec2f2ac2115c766b96baabcf1b0a4314325",
     "count": 1,
     "reason": "変更の比較欄または知らせの共通部品が文字サイズを指定"
   },
@@ -1384,12 +1264,6 @@
     "fingerprint": "a6fd9f8642cc5d8d2cdff2d18691253670a64f73b756275f1caf7964cba07e3c",
     "count": 1,
     "reason": "notice.module.css: .notice font-size: var(--text-label)"
-  },
-  {
-    "file": "apps/web/src/v8/rich-menu-edit/schedules.tsx",
-    "fingerprint": "2085e14bee085453a492abbf313238d8e8d18c5f4a831381caa011f7852116a2",
-    "count": 1,
-    "reason": "共通Td: table.module.css の .cell font-size"
   },
   {
     "file": "apps/web/src/v8/rich-menus/list.tsx",
