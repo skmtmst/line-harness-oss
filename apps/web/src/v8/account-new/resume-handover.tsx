@@ -16,7 +16,7 @@ import { Steps } from '@/components/templates/steps'
 import Button from '@/components/shared/button'
 import ListState from '@/components/shared/list-state'
 import StickyBar from '@/components/shared/sticky-bar'
-import { CompletionHandover } from './step5-completion'
+import Step5Completion from './step5-completion'
 import { handoverProgress, isValidFollowerImportState, latestFollowerImportState } from './logic'
 import { REGISTRATION_STYLE_KEY, registrationImportChoiceKey, registrationStorageKey } from './registration-storage'
 import styles from './register.module.css'
@@ -151,7 +151,7 @@ function FollowerHandover({ accountId }: { accountId: string }) {
   }
 
   return <PageFrame kind="wizard" boardId="Plmq1">
-    <PageHeading title={skipped ? '登録が完了しました' : '友だちの引き継ぎ'} help={skipped ? '友だちの引き継ぎは選択されていません。' : 'いまの友だちを引き継いでいます。終わると完了です。'} steps={<Steps
+    <PageHeading title="LINEアカウントを登録" help={skipped ? '友だちの引き継ぎは選択されていません。' : 'いまの友だちを引き継いでいます。終わると完了です。'} steps={<Steps
       label="登録の進捗" summaryLayout="aligned" currentKey="5"
       summaries={{ '1': '事前確認済み', '2': 'LINEの接続設定を確認済み', '3': '', '4': styleLabel }}
       steps={LABELS.map((label, index) => ({ key: String(index + 1), label, order: index + 1, state: index < 4 ? 'done' as const : 'todo' as const }))}
@@ -160,8 +160,8 @@ function FollowerHandover({ accountId }: { accountId: string }) {
       {!accountId ? <ListState kind="error" title="アカウントを確認できません" />
         : readError && !state ? <ListState kind="error" title="引き継ぎの状態を確認できません" onRetry={() => void refresh()} />
         : state?.phase === 'not_started' && !skipped ? <ListState kind="error" title="引き継ぎが開始されていません" onRetry={() => void refresh()} />
-        : <CompletionHandover connection={connection} accountName={account?.name ?? ''} createdId={accountId}
-          importRunning={running || !state} importFriends={!skipped} importState={state} handover={progress}
+        : <Step5Completion connection={connection} accountName={account?.name ?? ''} createdId={accountId}
+          importRunning={running || !state} importFriends={!skipped} importState={state} handover={progress} styleLabel={styleLabel}
           idleSeconds={idleSeconds} requestError={readError || stepError} onRefresh={() => void refresh()} refreshing={refreshing} />}
       <StickyBar presentation="account-registration" actions={<>
         {complete && <Button type="button" variant="primary" onClick={enter}>アカウントに入る</Button>}
