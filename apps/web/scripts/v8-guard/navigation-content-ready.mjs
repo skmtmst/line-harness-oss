@@ -12,7 +12,7 @@ export function trackPendingApiRequests(page) {
     if (!navigations.has(request)) return
     const status = response.status()
     const disposition = response.headers()['content-disposition'] ?? ''
-    if (status !== 204 && status !== 205 && (status < 300 || status >= 400) && !/^\s*attachment(?:\s*;|\s*$)/i.test(disposition)) {
+    if (status !== 204 && status !== 205 && (status < 300 || status === 304 || status >= 400) && !/^\s*attachment(?:\s*;|\s*$)/i.test(disposition)) {
       readyToCommit.add(request)
     }
   })
@@ -21,8 +21,8 @@ export function trackPendingApiRequests(page) {
     for (const request of readyToCommit) {
       if (withoutHash(frame.url()) !== withoutHash(request.url())) continue
       pending.clear()
-      navigations.clear()
-      readyToCommit.clear()
+      navigations.delete(request)
+      readyToCommit.delete(request)
       break
     }
   })

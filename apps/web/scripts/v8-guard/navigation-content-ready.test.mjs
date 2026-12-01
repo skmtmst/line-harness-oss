@@ -133,6 +133,31 @@ test('overlapping navigations keep the response belonging to the committed docum
   assert.equal(pending.size, 0)
 })
 
+test('a later overlapping navigation survives the first commit', () => {
+  const { page, main, pending } = setup()
+  const first = request('/next', { navigation: true, owner: main })
+  const second = request('/next', { navigation: true, owner: main })
+  page.emit('request', first)
+  respond(page, first)
+  page.emit('request', second)
+  page.emit('framenavigated', main)
+  const api = request('/api/first-document')
+  page.emit('request', api)
+  respond(page, second)
+  page.emit('framenavigated', main)
+  assert.equal(pending.size, 0)
+})
+
+test('a 304 document response permits navigation to clear old requests', () => {
+  const { page, main, pending } = setup()
+  const nav = request('/next', { navigation: true, owner: main })
+  page.emit('request', request('/api/old'))
+  page.emit('request', nav)
+  respond(page, nav, 304)
+  page.emit('framenavigated', main)
+  assert.equal(pending.size, 0)
+})
+
 test('failed requests are removed', async () => {
   const { page, pending } = setup(), failed = request('/api/failure')
   page.emit('request', failed)
