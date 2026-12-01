@@ -786,6 +786,7 @@ nenCampaigns.delete('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nen
     return c.json({ success: true, data });
   } catch (error) {
     if (!(error instanceof NenColumnOperationError)) {
+      // ロールバック後の失敗監査はできる限り残し、書き込み失敗時は固定コードのログだけを残す。
       auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: columnId }, { result: 'failed', lineAccountId: accountId });
     }
     return columnOperationError(c, error);

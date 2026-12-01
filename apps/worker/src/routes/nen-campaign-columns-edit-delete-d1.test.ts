@@ -577,4 +577,218 @@ describe('DELETE /api/nen-campaigns/columns/:id — 下書きコラムの削除�
       errorSpy.mockRestore();
     }
   });
+
+  test('片づけや監査で malformed JSON を含む障害が起きても 409 に誤分類せず 500 と失敗記録を返す', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // 1) media_usages 片づけから malformed JSON が返った場合
+      const draftA = await createDraft('片づけJSON障害テスト', 'malformed-media');
+      const childA = await createDraft('複製先A', 'malformed-media-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draftA.id, childA.id);
+      seedMediaUsage(draftA.id, 'media-malformed-a');
+      sqlite.exec(
+        `CREATE TRIGGER fail_media_malformed_json BEFORE DELETE ON media_usages
+          WHEN OLD.ref_kind = 'nen_column'
+          BEGIN SELECT RAISE(ABORT, 'malformed JSON'); END;`,
+      );
+      const resA = await request('DELETE', `/api/nen-campaigns/columns/${draftA.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(resA.status).toBe(500);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draftA.id)).toEqual({ id: draftA.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(childA.id)).toEqual({
+        source_column_id: draftA.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draftA.id),
+      ).toEqual({ n: 1 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'failed'`).get(draftA.id),
+      ).toEqual({ n: 1 });
+      expect(errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code)).toContain('nen_column.delete_failed');
+      sqlite.exec(`DROP TRIGGER fail_media_malformed_json`);
+
+      // 2) audit_events 書込みから malformed JSON が返った場合
+      errorSpy.mockClear();
+      const draftB = await createDraft('監査JSON障害テスト', 'malformed-audit');
+      const childB = await createDraft('複製先B', 'malformed-audit-child');
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draftB.id, childB.id);
+      seedMediaUsage(draftB.id, 'media-malformed-b');
+      sqlite.exec(
+        `CREATE TRIGGER fail_audit_malformed_json BEFORE INSERT ON audit_events
+          WHEN NEW.action = 'nen.column.delete'
+          BEGIN SELECT RAISE(ABORT, 'malformed JSON'); END;`,
+      );
+      const resB = await request('DELETE', `/api/nen-campaigns/columns/${draftB.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(resB.status).toBe(500);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draftB.id)).toEqual({ id: draftB.id });
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(childB.id)).toEqual({
+        source_column_id: draftB.id,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draftB.id),
+      ).toEqual({ n: 1 });
+      const codesB = errorSpy.mock.calls.map(([raw]) => JSON.parse(String(raw)).code);
+      expect(codesB).toContain('nen_column.delete_failed');
+      expect(codesB).toContain('audit_log.write_failed');
+      sqlite.exec(`DROP TRIGGER fail_audit_malformed_json`);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test('複製と削除が競合しても削除済みコラムを参照する複製行を残さず 404 または整合した結果を返す（FK ON/OFF 両方）', async () => {
+    for (const fkMode of ['OFF', 'ON'] as const) {
+      sqlite.pragma(`foreign_keys = ${fkMode}`);
+      const draft = await createDraft(`複製競合-${fkMode}`, `dup-race-${fkMode.toLowerCase()}`);
+
+      // 削除後に複製を実行した場合は 404 column_not_found となり、孤立行も FK エラーも出ない
+      const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(delRes.status).toBe(200);
+      const dupAfterDelete = await request('POST', `/api/nen-campaigns/columns/${draft.id}/duplicate`, {
+        accountId: ACCOUNT_A,
+      });
+      expect(dupAfterDelete.status).toBe(404);
+      expect(await dupAfterDelete.json()).toMatchObject({ success: false, code: 'column_not_found' });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_columns WHERE source_column_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+
+      // 削除と複製を同時に走らせた場合も、どちらが先でも消滅した列を指す行を残さない
+      const draft2 = await createDraft(`同時複製競合-${fkMode}`, `dup-concurrent-${fkMode.toLowerCase()}`);
+      const [rDel, rDup] = await Promise.all([
+        request('DELETE', `/api/nen-campaigns/columns/${draft2.id}?lineAccountId=${ACCOUNT_A}`),
+        request('POST', `/api/nen-campaigns/columns/${draft2.id}/duplicate`, { accountId: ACCOUNT_A }),
+      ]);
+      expect(rDel.status).toBe(200);
+      expect([201, 404]).toContain(rDup.status);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft2.id)).toBeUndefined();
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_columns WHERE source_column_id = ?`).get(draft2.id),
+      ).toEqual({ n: 0 });
+    }
+  });
+
+  test('既読記録と削除が競合しても削除済みコラムを参照する既読行やタグを残さず 404 または 409 で整合を保つ（FK ON/OFF 両方）', async () => {
+    seedColumnDeliveryFixture();
+    sqlite.prepare(
+      `INSERT INTO tags (id, name, line_account_id, created_at, updated_at)
+       VALUES ('tag-read-race', '読了タグ', ?, '2026-09-01', '2026-09-01')`,
+    ).run(ACCOUNT_A);
+    for (const fkMode of ['OFF', 'ON'] as const) {
+      sqlite.pragma(`foreign_keys = ${fkMode}`);
+      const draft = await createDraft(`既読競合-${fkMode}`, `read-race-${fkMode.toLowerCase()}`);
+      sqlite.prepare(`UPDATE nen_columns SET completion_tag_id = 'tag-read-race' WHERE id = ?`).run(draft.id);
+
+      // 削除後に既読記録を送った場合は 404 となり、既読行もタグも作られない
+      const delRes = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+      expect(delRes.status).toBe(200);
+      const readAfterDelete = await request('POST', `/api/nen-campaigns/columns/${draft.id}/read-events`, {
+        lineAccountId: ACCOUNT_A,
+        friendId: 'friend-1',
+        eventKind: 'completed',
+        idempotencyKey: `read-after-del-${fkMode}`,
+      });
+      expect(readAfterDelete.status).toBe(404);
+      expect(await readAfterDelete.json()).toMatchObject({ success: false, code: 'column_or_friend_not_found' });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_column_read_events WHERE column_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM friend_tags WHERE friend_id = 'friend-1' AND tag_id = 'tag-read-race'`).get(),
+      ).toEqual({ n: 0 });
+
+      // 削除の事前確認通過後、batch 実行直前に既読記録が割り込んだ場合は 409 で削除を止め、関連参照も壊さない
+      const draft2 = await createDraft(`既読割込-${fkMode}`, `read-interleave-${fkMode.toLowerCase()}`);
+      const child2 = await createDraft(`既読割込子-${fkMode}`, `read-interleave-child-${fkMode.toLowerCase()}`);
+      sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft2.id, child2.id);
+      seedMediaUsage(draft2.id, `media-read-${fkMode.toLowerCase()}`);
+
+      const originalBatch = db.batch.bind(db);
+      let interleaved = false;
+      const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
+        if (!interleaved) {
+          interleaved = true;
+          const readRes = await request('POST', `/api/nen-campaigns/columns/${draft2.id}/read-events`, {
+            lineAccountId: ACCOUNT_A,
+            friendId: 'friend-2',
+            eventKind: 'opened',
+            idempotencyKey: `read-interleave-${fkMode}`,
+          });
+          expect(readRes.status).toBe(200);
+        }
+        return originalBatch(statements);
+      });
+      try {
+        const delInterleaved = await request('DELETE', `/api/nen-campaigns/columns/${draft2.id}?lineAccountId=${ACCOUNT_A}`);
+        expect(delInterleaved.status).toBe(409);
+        expect(await delInterleaved.json()).toMatchObject({ success: false, code: 'column_not_draft' });
+        expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft2.id)).toEqual({ id: draft2.id });
+        expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child2.id)).toEqual({
+          source_column_id: draft2.id,
+        });
+        expect(
+          sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft2.id),
+        ).toEqual({ n: 1 });
+        expect(
+          sqlite.prepare(`SELECT COUNT(*) AS n FROM nen_column_read_events WHERE column_id = ?`).get(draft2.id),
+        ).toEqual({ n: 1 });
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  test('同じコラムを連続して二重削除しても 2 回目は 404 になり監査記録は重複しない', async () => {
+    const draft = await createDraft('二重削除テスト', 'double-delete');
+    seedMediaUsage(draft.id, 'media-double');
+
+    const first = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+    expect(first.status).toBe(200);
+    const second = await request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`);
+    expect(second.status).toBe(404);
+    expect(await second.json()).toMatchObject({ success: false, code: 'column_not_found' });
+    expect(
+      sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft.id),
+    ).toEqual({ n: 1 });
+  });
+
+  test('同じコラムを同時に削除したとき、両方とも事前確認を通過しても片方だけ 200 でもう片方は 404 になり監査記録は 1 件だけ残る', async () => {
+    const draft = await createDraft('同時削除テスト', 'concurrent-delete');
+    const child = await createDraft('同時削除子', 'concurrent-delete-child');
+    sqlite.prepare(`UPDATE nen_columns SET source_column_id = ? WHERE id = ?`).run(draft.id, child.id);
+    seedMediaUsage(draft.id, 'media-concurrent');
+
+    // 2 つの DELETE が両方とも事前確認の SELECT を通過してから db.batch へ入るよう同期する
+    const originalBatch = db.batch.bind(db);
+    let arrived = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const spy = vi.spyOn(db, 'batch').mockImplementation(async (statements) => {
+      arrived += 1;
+      if (arrived === 2) releaseBarrier();
+      await barrier;
+      return originalBatch(statements);
+    });
+    try {
+      const [res1, res2] = await Promise.all([
+        request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`),
+        request('DELETE', `/api/nen-campaigns/columns/${draft.id}?lineAccountId=${ACCOUNT_A}`),
+      ]);
+      const statuses = [res1.status, res2.status].sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 404]);
+      expect(sqlite.prepare(`SELECT id FROM nen_columns WHERE id = ?`).get(draft.id)).toBeUndefined();
+      expect(sqlite.prepare(`SELECT source_column_id FROM nen_columns WHERE id = ?`).get(child.id)).toEqual({
+        source_column_id: null,
+      });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM media_usages WHERE ref_kind = 'nen_column' AND ref_id = ?`).get(draft.id),
+      ).toEqual({ n: 0 });
+      expect(
+        sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'nen.column.delete' AND target_id = ? AND result = 'success'`).get(draft.id),
+      ).toEqual({ n: 1 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

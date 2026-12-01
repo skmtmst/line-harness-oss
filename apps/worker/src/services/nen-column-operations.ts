@@ -10,6 +10,18 @@ export class NenColumnOperationError extends Error {
   }
 }
 
+function errorMessageText(error: unknown): string {
+  if (error instanceof Error) {
+    const cause = 'cause' in error && error.cause !== undefined ? ` ${String(error.cause)}` : '';
+    return `${error.message}${cause}`;
+  }
+  return String(error);
+}
+
+function guardToken(prefix: string): string {
+  return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
+}
+
 export async function previewNenColumnAudience(
   db: D1Database,
   input: { lineAccountId: string; targetMode: 'all' | 'tag'; targetTagId: string | null },
@@ -39,27 +51,24 @@ export async function duplicateNenColumn(
     newId?: string;
   },
 ) {
-  const source = await db.prepare(
-    `SELECT title, category, excerpt, intro_text, article_url, image_url, published_at,
-            target_mode, target_tag_id, completion_event_name, completion_tag_id
-       FROM nen_columns WHERE id = ? AND line_account_id = ?`,
-  ).bind(input.id, input.lineAccountId).first<Record<string, unknown>>();
-  if (!source) throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
   const id = input.newId ?? crypto.randomUUID();
   const now = jstNow();
   const slug = `copy-${input.id}-${id.slice(0, 8)}`;
-  await db.prepare(
+  // 元の存在確認と複製行の作成を 1 文で行い、同時削除との競合で孤立行を作らない。
+  const inserted = await db.prepare(
     `INSERT INTO nen_columns
       (id, external_id, slug, title, category, excerpt, intro_text, article_url, image_url,
        published_at, delivery_status, delivery_at, line_account_id, target_mode, target_tag_id,
        completion_event_name, completion_tag_id, source_column_id, created_at, updated_at)
-     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
-    id, slug, `${String(source.title).slice(0, 116)}（複製）`, source.category, source.excerpt, source.intro_text,
-    source.article_url, source.image_url, source.published_at, input.lineAccountId,
-    source.target_mode, source.target_tag_id, source.completion_event_name, source.completion_tag_id,
-    input.id, now, now,
-  ).run();
+     SELECT ?, NULL, ?, substr(title, 1, 116) || '（複製）', category, excerpt, intro_text,
+            article_url, image_url, published_at, 'draft', NULL, ?, target_mode, target_tag_id,
+            completion_event_name, completion_tag_id, id, ?, ?
+       FROM nen_columns
+      WHERE id = ? AND line_account_id = ?`,
+  ).bind(id, slug, input.lineAccountId, now, now, input.id, input.lineAccountId).run();
+  if ((inserted.meta.changes ?? 0) < 1) {
+    throw new NenColumnOperationError('column_not_found', 'コラムが見つかりません', 404);
+  }
   return { id, sourceColumnId: input.id };
 }
 
@@ -73,27 +82,53 @@ export async function recordNenColumnReadEvent(db: D1Database, input: {
   if (input.occurredAt !== undefined && !Number.isFinite(Date.parse(input.occurredAt))) {
     throw new NenColumnOperationError('occurred_at_invalid', '読了日時を確認してください');
   }
-  const target = await db.prepare(
-    `SELECT c.completion_tag_id
-       FROM nen_columns c JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
-      WHERE c.id = ? AND c.line_account_id = ?`,
-  ).bind(input.friendId, input.columnId, input.lineAccountId).first<{ completion_tag_id: string | null }>();
-  if (!target) throw new NenColumnOperationError('column_or_friend_not_found', 'コラムまたは友だちが見つかりません', 404);
   const now = jstNow();
-  const result = await db.prepare(
-    `INSERT OR IGNORE INTO nen_column_read_events
-      (id, line_account_id, column_id, friend_id, event_kind, idempotency_key, occurred_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
-    crypto.randomUUID(), input.lineAccountId, input.columnId, input.friendId, input.eventKind,
-    input.idempotencyKey.trim(), input.occurredAt ?? now, now,
-  ).run();
-  if (input.eventKind === 'completed' && target.completion_tag_id) {
-    await db.prepare(
-      `INSERT OR IGNORE INTO friend_tags (friend_id, tag_id, assigned_at) VALUES (?, ?, ?)`,
-    ).bind(input.friendId, target.completion_tag_id, now).run();
+  const missingToken = guardToken('NEN_COLUMN_READ_TARGET_MISSING');
+  // 存在確認・既読行の追加・読了タグ付与を 1 回の batch へまとめ、同時削除との競合で孤立行を残さない。
+  const statements: D1PreparedStatement[] = [
+    db.prepare(
+      `INSERT OR IGNORE INTO nen_column_read_events
+        (id, line_account_id, column_id, friend_id, event_kind, idempotency_key, occurred_at, created_at)
+       SELECT ?, c.line_account_id, c.id, f.id, ?, ?, ?, ?
+         FROM nen_columns c
+         JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
+        WHERE c.id = ? AND c.line_account_id = ?`,
+    ).bind(
+      crypto.randomUUID(), input.eventKind, input.idempotencyKey.trim(), input.occurredAt ?? now, now,
+      input.friendId, input.columnId, input.lineAccountId,
+    ),
+    db.prepare(
+      `SELECT c.completion_tag_id,
+              CASE WHEN COUNT(*) = 1 THEN 1 ELSE json_extract('{}', ?) END AS guard_ok
+         FROM nen_columns c
+         JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
+        WHERE c.id = ? AND c.line_account_id = ?`,
+    ).bind(missingToken, input.friendId, input.columnId, input.lineAccountId),
+  ];
+  if (input.eventKind === 'completed') {
+    statements.push(
+      db.prepare(
+        `INSERT OR IGNORE INTO friend_tags (friend_id, tag_id, assigned_at)
+         SELECT f.id, c.completion_tag_id, ?
+           FROM nen_columns c
+           JOIN friends f ON f.id = ? AND f.line_account_id = c.line_account_id
+          WHERE c.id = ? AND c.line_account_id = ? AND c.completion_tag_id IS NOT NULL`,
+      ).bind(now, input.friendId, input.columnId, input.lineAccountId),
+    );
   }
-  return { recorded: (result.meta.changes ?? 0) === 1, tagged: input.eventKind === 'completed' && Boolean(target.completion_tag_id) };
+  let results: D1Result[];
+  try {
+    results = await db.batch(statements);
+  } catch (error) {
+    if (errorMessageText(error).includes(missingToken)) {
+      throw new NenColumnOperationError('column_or_friend_not_found', 'コラムまたは友だちが見つかりません', 404);
+    }
+    throw error;
+  }
+  const insertedChanges = Number(results[0]?.meta?.changes ?? 0);
+  const targetRows = (results[1]?.results ?? []) as Array<{ completion_tag_id: string | null }>;
+  const completionTagId = targetRows[0]?.completion_tag_id ?? null;
+  return { recorded: insertedChanges === 1, tagged: input.eventKind === 'completed' && Boolean(completionTagId) };
 }
 
 export async function sendPendingNenDeliveriesNow(
@@ -195,6 +230,7 @@ export async function deleteDraftNenColumn(
   if (existing.delivery_status !== 'draft') {
     throw new NenColumnOperationError('column_not_draft', '配信予約済み・送信済みのコラムは削除できません', 409);
   }
+  const blockedToken = guardToken('NEN_COLUMN_DELETE_BLOCKED');
   const statements: D1PreparedStatement[] = [
     db.prepare(
       `DELETE FROM nen_columns
@@ -205,8 +241,8 @@ export async function deleteDraftNenColumn(
           AND NOT EXISTS (SELECT 1 FROM nen_delivery_jobs WHERE campaign_key = 'column' AND source_key = 'column:' || nen_columns.id)`,
     ).bind(input.id, input.lineAccountId),
     db.prepare(
-      `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('NEN_COLUMN_DELETE_BLOCKED') END`,
-    ),
+      `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json_extract('{}', ?) END`,
+    ).bind(blockedToken),
     db.prepare(
       `UPDATE nen_columns SET source_column_id = NULL WHERE source_column_id = ?`,
     ).bind(input.id),
@@ -220,8 +256,7 @@ export async function deleteDraftNenColumn(
   try {
     await db.batch(statements);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (/malformed JSON|NEN_COLUMN_DELETE_BLOCKED/i.test(msg)) {
+    if (errorMessageText(error).includes(blockedToken)) {
       const stillThere = await db.prepare(
         `SELECT id FROM nen_columns WHERE id = ? AND line_account_id = ?`,
       ).bind(input.id, input.lineAccountId).first<{ id: string }>();
