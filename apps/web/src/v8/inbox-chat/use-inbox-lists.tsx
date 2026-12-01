@@ -81,13 +81,16 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
   const [slaReload, setSlaReload] = useState(0)
   const slaReady = !selectedAccountId || (slaState?.accountId === selectedAccountId && slaState.reload === slaReload)
   const slaEnabled = Boolean(selectedAccountId && slaReady && slaState?.enabled)
+  const slaAffectsQuery = sort === 'latest' || quickFilter === 'overdue'
+  const effectiveSlaQuery = slaAffectsQuery && slaEnabled
+  const chatQueryReady = !slaAffectsQuery || slaReady
 
   useEffect(() => {
     setOverdueTotal(null)
     if (!selectedAccountId) return
     let live = true
     const complete = (enabled: boolean) => { if (live) setSlaState({ accountId: selectedAccountId, reload: slaReload, enabled }) }
-    void inboxRoutingApi.get(selectedAccountId).then((res) => complete(Boolean(res.data.enabled)), () => complete(false))
+    void withRequestTimeout(inboxRoutingApi.get(selectedAccountId)).then((res) => complete(Boolean(res.data.enabled)), () => complete(false))
     return () => { live = false }
   }, [selectedAccountId, slaReload])
 
@@ -98,7 +101,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
       sort?: 'latest';
       limit?: number; beforeUnread?: 0 | 1; beforeAt?: string; beforeId?: string;
     } = {}
-    const latest = sort === 'latest' && !slaEnabled
+    const latest = sort === 'latest' && !effectiveSlaQuery
     if (statusFilter !== 'all') params.status = statusFilter
     if (selectedAccountId) params.accountId = selectedAccountId
     if (debouncedNameQuery) params.q = debouncedNameQuery
@@ -106,7 +109,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
     if (unreadOnly) params.unreadOnly = true
     if (quickFilter !== 'all') params.quickFilter = quickFilter
     /* 返事の期限を使う店：「期限超過」は旧い「1時間以上待ち」の絞りを使わない。期限の絞り・並びは読んだ行の slaState・slaDueAt で行う。 */
-    if (slaEnabled && quickFilter === 'overdue') delete params.quickFilter
+    if (effectiveSlaQuery && quickFilter === 'overdue') delete params.quickFilter
     // 新しい順は既定の並びと違うときだけ送る（既定の呼び方は変えない）。続きの位置に未読は使わない。
     if (latest) params.sort = 'latest'
     params.limit = CHAT_PAGE_SIZE
@@ -116,10 +119,10 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
       params.beforeId = cursor.id
     }
     return params
-  }, [statusFilter, selectedAccountId, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, slaEnabled, sort, CHAT_PAGE_SIZE])
+  }, [statusFilter, selectedAccountId, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, effectiveSlaQuery, sort, CHAT_PAGE_SIZE])
 
   // Compare at render time too: an old request can finish before the next effect runs.
-  const listFilterKey = JSON.stringify([statusFilter, selectedAccountId, emailInboxEnabled, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, slaEnabled, sort])
+  const listFilterKey = JSON.stringify([statusFilter, selectedAccountId, emailInboxEnabled, debouncedNameQuery, assigneeFilter, unreadOnly, quickFilter, effectiveSlaQuery, sort])
 
   const { value: chats, setValue: setChats } = useListSnapshot<Chat[]>(listFilterKey, [])
   const { value: emailItems, setValue: setEmailItems } = useListSnapshot<EmailInboxItem[]>(listFilterKey, [])
@@ -235,7 +238,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
   }, [loadEmails])
 
   const loadChats = useCallback(async () => {
-    if (!slaReady) return
+    if (!chatQueryReady) return
     const requestId = ++chatListRequestRef.current
     nextCursorRef.current = null
     extraPagesLoadedRef.current = false
@@ -270,7 +273,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
         setLoading(false)
       }
     }
-  }, [slaReady, buildListParams, listFilterKey, setError, CHAT_PAGE_SIZE, setChats])
+  }, [chatQueryReady, buildListParams, listFilterKey, setError, CHAT_PAGE_SIZE, setChats])
 
   // 「さらに読み込む」— サーバ由来カーソルの続きを取得して末尾に追加する。
   // 楽観更新との競合に備えて既存 id は除外し、重複表示を防ぐ。
@@ -314,7 +317,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
   const listPollRequestRef = useRef(0)
 
   const loadChatsQuietly = useCallback(async (): Promise<boolean> => {
-    if (!slaReady) return true
+    if (!chatQueryReady) return true
     const requestId = ++listPollRequestRef.current
     try {
       const res = await api.chats.list(buildListParams(null))
@@ -340,7 +343,7 @@ export function useInboxLists({ CHAT_PAGE_SIZE, EMAIL_PAGE_SIZE, nameQuery, sele
     } catch {
       return false
     }
-  }, [slaReady, buildListParams, listFilterKey, CHAT_PAGE_SIZE, setChats])
+  }, [chatQueryReady, buildListParams, listFilterKey, CHAT_PAGE_SIZE, setChats])
 
   useEffect(() => {
     loadChats()

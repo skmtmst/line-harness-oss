@@ -1,24 +1,57 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { LIST_REQUEST_TIMEOUT_MS } from '@/lib/request-timeout'
 import { useInboxLists } from './use-inbox-lists'
 
 const fx = vi.hoisted(() => ({ list: vi.fn(), routing: vi.fn(), overdue: vi.fn() }))
 vi.mock('@/lib/api', () => ({ api: { chats: { list: fx.list } }, fetchApi: vi.fn() }))
 vi.mock('@/lib/api/helpers/gap1', () => ({ inboxRoutingApi: { get: fx.routing, listByDeadline: fx.overdue } }))
 const options: Parameters<typeof useInboxLists>[0] = { CHAT_PAGE_SIZE: 200, EMAIL_PAGE_SIZE: 30, nameQuery: '', selectedAccountId: 'a', emailInboxEnabled: false, statusFilter: 'all' as const, assigneeFilter: 'all', unreadOnly: false, quickFilter: 'all' as const, sort: 'unread_first' as const, setError: vi.fn() }
-beforeEach(() => { vi.clearAllMocks(); fx.list.mockResolvedValue({ success: true, data: [] }); fx.overdue.mockResolvedValue({ total: 0 }) })
-afterEach(() => vi.restoreAllMocks())
+const sampleChat = { id: 'chat-1' } as never
+beforeEach(() => { vi.clearAllMocks(); fx.list.mockResolvedValue({ success: true, data: [sampleChat] }); fx.overdue.mockResolvedValue({ total: 2 }) })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-it('期限の設定が確定するまで待ち、一覧と期限超過数をそれぞれ1回取る', async () => {
+it('既定の条件では期限設定を待たずに一覧を始め、設定確定後も二重取得せず期限超過数を1回取る', async () => {
   let resolve!: (value: unknown) => void
   fx.routing.mockReturnValue(new Promise(r => { resolve = r }))
-  renderHook(() => useInboxLists(options))
-  expect(fx.list).not.toHaveBeenCalled()
+  const { result } = renderHook(() => useInboxLists(options))
+  await waitFor(() => expect(result.current.chats).toHaveLength(1))
+  expect(fx.list).toHaveBeenCalledTimes(1)
+  expect(fx.list.mock.calls[0][0]).toMatchObject({ accountId: 'a', limit: 200 })
   await act(async () => resolve({ data: { enabled: true } }))
   await waitFor(() => expect(fx.overdue).toHaveBeenCalledTimes(1))
   expect(fx.list).toHaveBeenCalledTimes(1)
-  expect(fx.list.mock.calls[0][0]).toMatchObject({ accountId: 'a', limit: 200 })
+  expect(result.current.slaEnabled).toBe(true)
+})
+
+it('期限設定の取得が失敗しても、期限なしとして一覧を読み込む', async () => {
+  fx.routing.mockRejectedValue(new Error('network error'))
+  const { result } = renderHook(() => useInboxLists({ ...options, quickFilter: 'overdue' }))
+  await waitFor(() => expect(result.current.chats).toHaveLength(1))
+  expect(result.current.slaEnabled).toBe(false)
+  expect(fx.list).toHaveBeenCalledTimes(1)
+  expect(fx.list.mock.calls[0][0]).toMatchObject({ accountId: 'a', quickFilter: 'overdue' })
+})
+
+it('期限設定の応答が返らないままでも、既定の一覧はそのまま表示し、期限依存の条件も時間切れ後に期限なしで読み込む', async () => {
+  vi.useFakeTimers()
+  fx.routing.mockReturnValue(new Promise(() => {}))
+  const defaultView = renderHook(() => useInboxLists(options))
+  await act(async () => { await Promise.resolve() })
+  expect(fx.list).toHaveBeenCalledTimes(1)
+  expect(defaultView.result.current.chats).toHaveLength(1)
+  defaultView.unmount()
+
+  fx.list.mockClear()
+  const overdueView = renderHook(() => useInboxLists({ ...options, quickFilter: 'overdue' }))
+  await act(async () => { await Promise.resolve() })
+  expect(fx.list).not.toHaveBeenCalled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(LIST_REQUEST_TIMEOUT_MS) })
+  expect(fx.list).toHaveBeenCalledTimes(1)
+  expect(fx.list.mock.calls[0][0]).toMatchObject({ accountId: 'a', quickFilter: 'overdue' })
+  expect(overdueView.result.current.chats).toHaveLength(1)
+  expect(overdueView.result.current.slaEnabled).toBe(false)
 })
 
 it('検索・担当・並び・アカウントが変わると新しい条件で取り直す', async () => {
