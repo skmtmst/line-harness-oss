@@ -192,8 +192,10 @@ export default function ApprovalsTab() {
     }
   }, [accountId, items, loadingMore, truncatedStatuses])
 
+  const actioningLock = useRef(false)
   const decideOne = useCallback(async (eventId: string, expectedStatus: ApprovalStatus, action: BulkOutcome) => {
-    if (actioning) return
+    if (actioningLock.current || actioning) return
+    actioningLock.current = true
     setActioning(eventId)
     setActionError(null)
     try {
@@ -210,8 +212,10 @@ export default function ApprovalsTab() {
       }
     } catch (e) {
       setActionError(describeApiFailure(e, '承認・却下'))
+    } finally {
+      actioningLock.current = false
+      setActioning(null)
     }
-    setActioning(null)
   }, [actioning, loadItems])
 
   const nameOf = useCallback((eventId: string) => {
@@ -529,7 +533,7 @@ export default function ApprovalsTab() {
                 <Td className={styles.colApOps}>
                   <span className={styles.rowActions}>
                     {pending && !readonly ? (
-                      <Button type="button" disabled={actioning !== null} onClick={() => { void decideOne(item.eventId, item.approvalStatus, 'approved') }}>認める</Button>
+                      <Button type="button" disabled={actioning !== null} busy={actioning === item.eventId} busyLabel="処理しています…" onClick={() => decideOne(item.eventId, item.approvalStatus, 'approved')}>認める</Button>
                     ) : null}
                     <RowMenu
                       label={`${personName(item.friendName)}の成果の操作`}
