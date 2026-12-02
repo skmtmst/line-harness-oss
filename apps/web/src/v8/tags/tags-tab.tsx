@@ -514,7 +514,7 @@ export default function TagsTab({
 
   /** 行の「…」。編集・複製・フォルダへ移す・保管する。 */
   const rowMenuItems = (tag: Tag): ActionMenuItem[] => {
-    // 閲覧のみには押せない項目を置かない（2026-10-06 オーナー決定）。この「…」は変える項目だけなので空になる。
+    // 閲覧のみ権限には押せない項目を置かない。この「…」は編集操作だけなので空になる。
     if (!canEdit) return []
     if (menuMoveFor === tag.id) {
       return [

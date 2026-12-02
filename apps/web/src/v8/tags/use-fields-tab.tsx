@@ -186,7 +186,7 @@ export function useFieldsTab({ accountId, canEdit, narrow = false, host, explana
     await reorderTo(order)
   }
 
-  /** つまみにフォーカスして ↑/↓（N-049）。 */
+  /** つまみにフォーカスして ↑/↓ で並び替えする。 */
   const keyboardMove = async (id: string, direction: -1 | 1) => {
     const order = visible.map((field) => field.id)
     const from = order.indexOf(id)
@@ -249,7 +249,7 @@ export function useFieldsTab({ accountId, canEdit, narrow = false, host, explana
       setDeletingFolder(null)
       if (folderFilter === targetId) setFolderFilter('')
       await loadFolders()
-      /* フォルダを消した項目は未分類に戻るので一覧も読み直す。 */
+      /* フォルダを削除した項目は未分類に戻るため一覧も再読み込みする。 */
       await load()
     } catch {
       setFolderError('フォルダを削除できませんでした。時間をおいて、もう一度お試しください。')
