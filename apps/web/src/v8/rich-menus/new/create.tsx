@@ -29,6 +29,7 @@ import { type Group,type Page,type PendingImage,type PrepublishState } from './c
 import { HQ_NEXT_LABEL,HQ_STEP_LABEL,NEXT_LABEL,STEP_KEYS,STEP_LABEL,V8_LAYOUT_KEYS,type StepKey } from './create-options'
 
 import ListState from '@/components/shared/list-state'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 
 import { MediaPickerDialog } from '@/v8/contents/public/media-picker-dialog/index'
 import { ManualPublishAttempt } from '@/v8/rich-menus/edit/manual-publish-attempt'
@@ -150,6 +151,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   const [maxStepIndex, setMaxStepIndex] = useState(editGroupId || host?.initial ? STEP_KEYS.length - 1 : 0)
   /* 直すとき：下書きを読み込めたか（読み込むまで中身を出さない）。 */
   const [editLoad, setEditLoad] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'forbidden' | 'error'>(editGroupId ? 'loading' : 'idle')
+  const [editForbiddenError, setEditForbiddenError] = useState<unknown>(null)
 
   /* 作った下書き。手順①の「次へ」で create → get で埋まる。 */
   const [group, setGroup] = useState<Group | null>(null)
@@ -500,9 +502,11 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
         return
       }
       hydrate(res.data)
+      setEditForbiddenError(null)
       setEditLoad('ready')
     } catch (caught) {
       saveErrors.capture(caught)
+      setEditForbiddenError(caught instanceof ApiError && caught.status === 403 ? caught : null)
       setEditLoad(caught instanceof ApiError && caught.status === 403 ? 'forbidden' : caught instanceof ApiError && caught.status === 404 ? 'missing' : 'error')
     }
     // hydrate は state の setter だけを使う。
@@ -1235,6 +1239,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
     if (editLoad === 'forbidden') {
       return <SaveErrorScope errors={saveErrors}><ListState kind="forbidden"
         permissionScope="store"
+        description={forbiddenMessageForRole(staffRole, 'store', { error: editForbiddenError })}
         action={<Button href="/rich-menus">リッチメニュー一覧へ戻る</Button>} /></SaveErrorScope>
     }
     if (editLoad === 'missing') {
