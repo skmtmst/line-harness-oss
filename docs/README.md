@@ -1539,3 +1539,4 @@
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
 - [画面のコードの説明を理由ベースへ整えた反映履歴（第9束・受信箱）](release-log/unreleased/q04-v8-i.md) — 反映履歴、確認 2026-12-02。
+- [受信箱検索・流入経路・通知・ログイン・AI接続・マイル画面のコード説明を整理](release-log/unreleased/q04-v8-j.md) — 反映履歴、確認 2026-12-02。
