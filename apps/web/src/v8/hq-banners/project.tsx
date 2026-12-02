@@ -121,7 +121,7 @@ function ProjectInner() {
   const distributionTargets = useMemo(() => accounts.filter((account) => !account.archivedAt).map((account) => ({ id: account.id, name: account.displayName ?? account.name })), [accounts])
   const [actionError, setActionError] = useState('')
   const [generationError, setGenerationError] = useState('')
-  // 用途寸法へ整形できなかった生成があった（binding の無い環境）。R120。
+  // 画像変換 binding が無い環境などで用途寸法へ整形できなかった生成があった場合の通知フラグ。
   const [sizeNotice, setSizeNotice] = useState(false)
   const [running, setRunning] = useState<BannerGeneration | null>(null)
   const [cancelling, setCancelling] = useState(false)
@@ -306,8 +306,7 @@ function ProjectInner() {
       : validation ?? refusal)
 
   /*
-   * WEB205：作り始める要求が返るまでは、もう一度押せない（連打で別の生成が2つ並ばない）。
-   * 同じ依頼を見分ける鍵を口に渡すのは Codex に依頼（口が鍵を受けない）。
+   * 生成開始の要求が返るまでは二重押しを止め、同じ生成が2つ並ばないようにする。
    */
   const startingRef = useRef(false)
   const [starting, setStarting] = useState(false)
