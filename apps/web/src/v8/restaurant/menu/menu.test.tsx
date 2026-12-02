@@ -76,7 +76,7 @@ describe('MJoJR メニュー管理', () => {
     expect(screen.getAllByRole('button', { name: '再開' })).toHaveLength(1)
   })
 
-  it('「…」の変更と名称のクリックは、モーダルではなく 1 枚の編集ページへ進む', async () => {
+  it('「…」の「変更」はモーダルを開かず編集ページへ遷移する', async () => {
     render(<MenuPage />)
     await screen.findByText('メニュー一覧')
     openMenu('秋の鹿肉コース')
