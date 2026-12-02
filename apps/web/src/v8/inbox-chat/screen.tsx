@@ -255,6 +255,7 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
     overdueTotal,
     setSlaReload,
     listFilterKey,
+    emailFilterKey,
     chatListCompletedKey,
     emailListCompletedKey,
     loadingMoreEmails,
@@ -281,7 +282,7 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
   const nameQueryPending = nameQuery.trim() !== debouncedNameQuery
 
   const currentFilterNotLoaded = (channel !== 'email' && chatListCompletedKey !== listFilterKey)
-    || (channel !== 'line' && emailListCompletedKey !== listFilterKey)
+    || (channel !== 'line' && emailListCompletedKey !== emailFilterKey)
 
   const inboxListLoading = nameQueryPending
     || currentFilterNotLoaded
