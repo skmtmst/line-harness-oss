@@ -8,7 +8,8 @@ const fx = vi.hoisted(() => ({
   params: new URLSearchParams(''),
   list: vi.fn(),
   get: vi.fn(),
-  update: vi.fn(),
+  saveDraft: vi.fn(),
+  createDraft: vi.fn(),
   test: vi.fn(),
   validate: vi.fn(),
   publish: vi.fn(),
@@ -52,7 +53,8 @@ vi.mock('@/lib/api', async (orig) => {
         ...actual.api.friendAddRules,
         list: fx.list,
         get: fx.get,
-        update: fx.update,
+        saveDraft: fx.saveDraft,
+        createDraft: fx.createDraft,
         test: fx.test,
         validate: fx.validate,
         publish: fx.publish,
@@ -97,7 +99,8 @@ beforeEach(() => {
     loading: false,
   }
   fx.get.mockReset()
-  fx.update.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop', version: 2 } })
+  fx.saveDraft.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop', version: 2 } })
+  fx.createDraft.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop', version: 1 } })
   fx.test.mockReset().mockResolvedValue({ success: true, data: { matched: true, reasons: [], stateChanged: false } })
   fx.validate.mockReset().mockResolvedValue({ success: true, data: { checks: [{ key: 'routes', status: 'passed', detail: 'ok' }] } })
   fx.publish.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop' } })
@@ -149,10 +152,11 @@ describe('友だち追加時配信の一覧と新規作成の画面配線', () =
 
   it('編集画面でアカウントを切り替えた後、旧アカウントの遅い応答で表示を上書きせず別アカウントへ保存できない', async () => {
     let resolveStaleA!: (value: unknown) => void
+    let resolveFailC!: (value: unknown) => void
     fx.get.mockImplementation((accountId: string, id: string) => {
       if (accountId === 'account-a') return new Promise((resolve) => { resolveStaleA = resolve })
       if (accountId === 'account-b') return Promise.resolve({ success: true, data: makeRuleDetail('account-b', id, 'B店の設定') })
-      return Promise.resolve({ success: false, error: '対象の設定が見つかりません' })
+      return new Promise((resolve) => { resolveFailC = resolve })
     })
     fx.params = new URLSearchParams('view=edit&id=rule-shop&step=basic')
     const view = render(React.createElement(FriendAddSettingsPage))
@@ -170,13 +174,35 @@ describe('友だち追加時配信の一覧と新規作成の画面配線', () =
     expect(screen.getByDisplayValue('B店の設定')).toBeTruthy()
     expect(screen.queryByDisplayValue('A店の古い設定')).toBeNull()
 
-    // 読み込みに失敗する account-c へ切り替えたとき、B店の設定を残して保存できない
+    // 表示中の account-b とは一致しているため、下書き保存は account-b 宛てに saveDraft を呼ぶ
+    fireEvent.click(screen.getByRole('button', { name: '下書きを保存' }))
+    await waitFor(() => expect(fx.saveDraft).toHaveBeenCalledTimes(1))
+    expect(fx.saveDraft).toHaveBeenCalledWith(
+      'rule-shop',
+      expect.objectContaining({ accountId: 'account-b', name: 'B店の設定' }),
+      expect.any(String),
+    )
+
+    // account-c へ切り替えた直後の読み込み中は、B店の設定を残して保存できない
     fx.account = { ...fx.account, selectedAccountId: 'account-c', selectedAccount: { id: 'account-c', name: '別館' } }
     view.rerender(React.createElement(FriendAddSettingsPage))
-    expect(await screen.findByText('対象の設定が見つかりません')).toBeTruthy()
+    expect(await screen.findByLabelText('設定を読み込んでいます')).toBeTruthy()
     expect(screen.queryByDisplayValue('B店の設定')).toBeNull()
     expect(screen.queryByRole('button', { name: '下書きを保存' })).toBeNull()
-    expect(fx.update).not.toHaveBeenCalled()
+    expect(fx.saveDraft).toHaveBeenCalledTimes(1)
+    expect(fx.createDraft).not.toHaveBeenCalled()
+
+    // account-c の読み込みが失敗した後も、B店の設定を残して別アカウントへ保存できない
+    await act(async () => {
+      resolveFailC({ success: false, error: '対象の設定が見つかりません' })
+    })
+    expect(await screen.findByText('対象の設定が見つかりません')).toBeTruthy()
+    expect(screen.queryByDisplayValue('B店の設定')).toBeNull()
+    const staleSaveButton = screen.queryByRole('button', { name: '下書きを保存' })
+    if (staleSaveButton) fireEvent.click(staleSaveButton)
+    expect(staleSaveButton).toBeNull()
+    expect(fx.saveDraft).toHaveBeenCalledTimes(1)
+    expect(fx.createDraft).not.toHaveBeenCalled()
   })
 
   it('テスト実行後に設定を変更すると、古いテスト結果を現在の設定の判定として扱わない', async () => {
