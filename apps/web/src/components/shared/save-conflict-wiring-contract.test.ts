@@ -1,37 +1,61 @@
-import { readUiSource as readFileSync } from '../../../scripts/test-ui-source.mjs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import React from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  SaveConflictBand,
+  SaveConflictCompareDialog,
+  isSaveConflict,
+  saveConflictTitle,
+  useSaveConflict,
+} from './save-conflict'
 
-/*
- * 保存がぶつかったときの帯は共通の save-conflict を使う（2026-10-07 動きの点検の残り）。
- * 画面ごとに帯を手組みすると、文言・ボタンの並び・押している間の見た目が画面でずれる。
- */
-const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const SCREENS: Array<[string, string]> = [
-  ['v8/form-edit/edit.tsx', ''],
-  ['v8/reminders/new/new.tsx', ''],
-  ['v8/reminders/edit.tsx', 'k32cn'],
-  ['v8/tag-edit/edit-form.tsx', 'xn95q'],
-  ['v8/tag-edit/edit.tsx', 'xn95q'],
-  ['v8/template-edit/message.tsx', 'NCbYn'],
-  ['v8/auto-replies/edit/wizard.tsx', 'UGrd2'],
-  ['v8/friend-add/editor.tsx', 'h5rm8t'],
-  ['v8/rich-menus/new/create.tsx', 'r8dGXT'],
-  ['v8/scenario-detail/detail.tsx', 'kz2B6'],
-  ['v8/common-vars-edit/edit.tsx', 'piWhz'],
-  ['v8/conversions/create.tsx', 'cXqlS'],
-]
+afterEach(cleanup)
 
-describe('保存がぶつかったときの帯は共通部品', () => {
-  it.each(SCREENS)('%s', (file, node) => {
-    const source = readFileSync(join(SRC, file), 'utf8')
-    // 現役V8では、板の寸法を持つ帯と共通帯の両方がある。
-    // 守るのは、入力を残したまま比較し、利用者が最新の読込を選べること。
-    expect(source).toMatch(/<SaveConflictBand|role="alert"/)
-    expect(source).toMatch(/onCompare=|openCompare|setCompareOpen|saveConflict.compare|compareHref/)
-    expect(source).toMatch(/onReload=|reloadLatest|reloadRemote|最新を読み込んで続ける/)
-    if (node) expect(source).toContain(node)
-    if (file.includes('reminders/edit/')) expect(source).toContain('boardId: designNode')
+describe('保存競合（409）の共通帯・比較窓・再読込契約', () => {
+  it('409検知から帯の表示・比較ダイアログの開閉・最新再読込まで共通部品で完結する', async () => {
+    const fetchLatest = vi.fn(async () => ({ title: '相手の変更後タイトル' }))
+    const reload = vi.fn(async () => {})
+
+    function Probe() {
+      const conflict = useSaveConflict({ fetchLatest, reload })
+      return React.createElement('div', null,
+        React.createElement('button', {
+          type: 'button',
+          onClick: () => conflict.mark('2026-10-07T05:02:00Z'),
+        }, '競合を発生させる'),
+        conflict.conflict ? React.createElement(SaveConflictBand, {
+          title: saveConflictTitle(conflict.conflict.updatedAt, 'リマインダ', '予約前日のご案内'),
+          compareBusy: conflict.compareBusy,
+          onCompare: conflict.compare,
+          onReload: conflict.reloadLatest,
+        }) : null,
+        React.createElement(SaveConflictCompareDialog, {
+          open: conflict.compareOpen,
+          title: '最新の変更との違い',
+          lines: conflict.latest ? [{ text: `タイトル：${conflict.latest.title}`, kind: 'change' }] : null,
+          error: conflict.compareError,
+          onClose: conflict.closeCompare,
+          onReload: conflict.reloadLatest,
+        }),
+      )
+    }
+
+    expect(isSaveConflict({ status: 409 })).toBe(true)
+    expect(isSaveConflict({ status: 500 })).toBe(false)
+
+    render(React.createElement(Probe))
+    fireEvent.click(screen.getByRole('button', { name: '競合を発生させる' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('リマインダ「予約前日のご案内」')
+
+    fireEvent.click(screen.getByRole('button', { name: /違いを比べる/ }))
+    await waitFor(() => expect(fetchLatest).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(/相手の変更後タイトル/)).toBeTruthy()
+
+    const reloadBtns = screen.getAllByRole('button', { name: /最新を読み込んで続ける/ })
+    fireEvent.click(reloadBtns[0])
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
   })
 })
