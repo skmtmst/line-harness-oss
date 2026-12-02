@@ -38,7 +38,7 @@ import SegmentedControl from '@/components/shared/segmented'
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
 import { api, ApiError } from '@/lib/api'
 import { fetchHqBillingMetrics } from '@/lib/api/helpers/hq-billing'
-import { useStaffRole, canAdministerRole } from '@/lib/staff-role'
+import { useStaffRole, canAdministerRole, useTenantAdministratorAccess } from '@/lib/staff-role'
 import {
   INVOICE_STATUS_LABELS,
   billingBanner,
@@ -103,6 +103,7 @@ function BillingInner() {
   const checkoutResult = params.get('checkout')
   /* 役割はサーバ（/api/staff/me）から読む。手元の保存値は使わない。 */
   const role = useStaffRole() ?? ''
+  const tenantWide = useTenantAdministratorAccess()
 
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [summary, setSummary] = useState<BillingSummary | null>(null)
@@ -189,7 +190,7 @@ function BillingInner() {
       window.location.href = res.data.url
     } catch (caught) {
       // M023/M024：原文のまま出さず、共通の案内へ渡す（502 は決済サービスの案内）。
-      setError(billingFailureMessage(caught, '申込画面の表示', 'プランの申込はオーナーだけができます。オーナーの方に操作してもらってください。'))
+      setError(billingFailureMessage(caught, '申込画面の表示', 'プランの申込はオーナーだけができます。オーナーの方に操作してもらってください。', { role, tenantWide }))
       setBusy(null)
     }
   }
@@ -203,7 +204,7 @@ function BillingInner() {
       window.location.href = res.data.url
       return true
     } catch (caught) {
-      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。'))
+      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。', { role, tenantWide }))
       setBusy(null)
       return false
     }

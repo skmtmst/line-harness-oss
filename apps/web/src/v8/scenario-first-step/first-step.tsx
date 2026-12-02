@@ -3,6 +3,8 @@
 import { firstQuestionChoiceLabelProblem } from '@/components/scenarios/question-choice-label-validation'
 import { useInsertTokenNames } from '@/lib/use-insert-token-names'
 import { describeApiFailure, isForbiddenOrRateLimited } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { jstDate } from '@/lib/jst-datetime';
 import { formatNumber } from '@/lib/format';
 import { notifySaved } from '@/components/shared/toast';
@@ -57,10 +59,10 @@ import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/
 import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-select';
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
 
-export function firstStepFailureMessage(reason: unknown, phase: 'load' | 'save'): string {
-  if (phase === 'load') return describeApiFailure(reason, '読み込み')
+export function firstStepFailureMessage(reason: unknown, phase: 'load' | 'save', role?: string | null): string {
+  if (phase === 'load') return describeApiFailureForRole(reason, '読み込み', role, 'store')
   if (!(reason instanceof ApiError) || reason.status >= 500) return '保存できませんでした。入力内容は残っています。通信状態を確認して、もう一度お試しください。'
-  return `${describeApiFailure(reason, '保存')}入力内容は残っています。`
+  return `${describeApiFailureForRole(reason, '保存', role, 'store')}入力内容は残っています。`
 }
 
 /*
@@ -104,6 +106,8 @@ export default function ScenarioFirstStepV8() {
   const narrow = useNarrowViewport()
   const access = useScenarioWriteAccess()
   const canEdit = access.allowed
+  const staffRole = useStaffRole()
+  const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const { accounts, selectedAccountId, loading: accountLoading } = useAccount()
 
   const [scenario, setScenario] = useState<(Scenario & { steps: ScenarioStep[] }) | null>(null)
@@ -214,7 +218,7 @@ export default function ScenarioFirstStepV8() {
           scenarioReferenceData.invalidateScenario(id)
           const loadFailure = new Error(res.error)
           setLoadError(loadFailure)
-          setError(firstStepFailureMessage(loadFailure, 'load'))
+          setError(firstStepFailureMessage(loadFailure, 'load', staffRoleRef.current))
           setLoadState('error')
           return
         }
@@ -267,7 +271,7 @@ export default function ScenarioFirstStepV8() {
         } else {
           { if (!fieldFailure) {
           setLoadError(caught)
-          setError(firstStepFailureMessage(caught, 'load'))
+          setError(firstStepFailureMessage(caught, 'load', staffRoleRef.current))
         } }
         }
         { if (!fieldFailure)
@@ -494,7 +498,7 @@ export default function ScenarioFirstStepV8() {
       // 例外でも「保存中」のままにしない（SCENARIO-05）。入力は残し、同じ場所からやり直せる。
       { if (!fieldFailure)
 
-      setError(firstStepFailureMessage(submitError, 'save')) }
+      setError(firstStepFailureMessage(submitError, 'save', staffRoleRef.current)) }
     } finally {
       if (saveOperation.current === ticket) saveOperation.current = null
       if (currentScope()) setSaving(false)
@@ -526,6 +530,7 @@ export default function ScenarioFirstStepV8() {
         kind="error"
         title={isForbiddenOrRateLimited(loadError) ? undefined : 'シナリオを読み込めませんでした'}
         description={isForbiddenOrRateLimited(loadError) ? undefined : '1通目の作成・保存はできません。通信が切れたか、サーバが応えませんでした。しばらくしてから、もう一度読み込んでください。'}
+        forbiddenDescription={forbiddenMessageForRole(staffRole, 'store')}
         error={loadError ?? undefined}
         onRetry={() => setReloadKey((k) => k + 1)}
       /></SaveErrorScope>

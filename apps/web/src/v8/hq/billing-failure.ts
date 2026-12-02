@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib/api'
-import { describeApiFailure, japaneseDetailOf } from '@/components/shared/api-error-message'
+import { japaneseDetailOf } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
 
 /**
  * M023/M024：課金の操作失敗の言い換え。
@@ -10,7 +11,12 @@ import { describeApiFailure, japaneseDetailOf } from '@/components/shared/api-er
  */
 export const BILLING_UNREACHABLE = '決済サービスにつながりませんでした。少し待って、もう一度お試しください。'
 
-export function billingFailureMessage(caught: unknown, action: string, forbidden: string): string {
+export function billingFailureMessage(
+  caught: unknown,
+  action: string,
+  _forbidden: string,
+  options?: { role?: string | null; tenantWide?: boolean },
+): string {
   if (caught instanceof ApiError && caught.status === 502) return BILLING_UNREACHABLE
-  return japaneseDetailOf(caught) || describeApiFailure(caught, action, { forbidden })
+  return japaneseDetailOf(caught) || describeApiFailureForRole(caught, action, options?.role, 'hq', { tenantWide: options?.tenantWide })
 }

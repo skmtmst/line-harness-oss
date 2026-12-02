@@ -12,7 +12,8 @@ import { deleteMediaItem } from './list-delete-action'
 import { MediaCardV8 } from './list-media-card'
 import { isKnownUnused,KINDS,MediaDetailFailure,mediaDetailIdFromLocation,mediaDetailPath,MediaDetailPhase,MediaKpis,MediaManagementPermission,MediaSort,MediaView,PAGE_SIZE_OPTIONS,SORT_OPTIONS,UNGROUPED,usableMediaCounts } from './list-model'
 
-import { describeApiFailure, classifyApiFailure,permissionDeniedMessage } from '@/components/shared/api-error-message'
+import { describeApiFailure, classifyApiFailure } from '@/components/shared/api-error-message'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 import BulkBar from '@/components/shared/bulk-bar'
 import Button from '@/components/shared/button'
 import TextLink from '@/components/shared/text-link'
@@ -837,7 +838,7 @@ export default function MediaLibraryListV8() {
           kind="forbidden"
           onRetry={retryDetail}
           title="メディアの詳細を見る権限がありません"
-          description={permissionDeniedMessage('store')}
+          description={forbiddenMessageForRole(staffRole, 'store')}
           action={<Button type="button" onClick={() => setDetailUrl(null)}>登録メディア一覧へ戻る</Button>}
         /></SaveErrorScope>
       )
@@ -996,7 +997,7 @@ export default function MediaLibraryListV8() {
                     {folderReloading ? '読み込んでいます' : 'もう一度読み込む'}
                   </Button>
                 )} </>} >{folderForbidden
-                    ? permissionDeniedMessage('store')
+                    ? forbiddenMessageForRole(staffRole, 'store')
                     : 'フォルダを読み込めませんでした。登録したメディアは消えていません。'}</Notice>
             ) : null}
           </ManagedFolderPanel>

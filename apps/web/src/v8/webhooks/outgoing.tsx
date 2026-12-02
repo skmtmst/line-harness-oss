@@ -40,7 +40,8 @@ import { type ActionMenuItem } from '@/components/shared/action-menu'
 import ContextMenu from '@/components/shared/context-menu'
 import { DelayedSkeleton, Skeleton } from '@/components/shared/skeleton'
 import { notifyToast } from '@/components/shared/toast'
-import { describeApiFailure, permissionDeniedMessage } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import StepUpPrompt, { isStepUpRequired, type StepUpRequest } from '@/components/step-up-prompt'
 import {
   MANAGE_REASON,
@@ -102,6 +103,7 @@ export default function WebhooksOutgoingV8() {
   const accountScopeRef = useRef({ accountId: selectedAccountId })
   if (accountScopeRef.current.accountId !== selectedAccountId) accountScopeRef.current = { accountId: selectedAccountId }
   const narrow = useNarrowViewport()
+  const staffRole = useStaffRole()
   const management = useWebhookWriteAccess()
   const ownership = useWebhookWriteAccess(true)
   const canManage = management.allowed
@@ -265,7 +267,7 @@ export default function WebhooksOutgoingV8() {
 
  return
       fail(forbidden
-        ? permissionDeniedMessage('store')
+        ? forbiddenMessageForRole(staffRole, 'store')
         : `「${item.name}」は切り替えの応答を受け取れませんでした。一覧の表示を確かめてください。変わっている可能性があります。`)
     } finally {
       if (isCurrent()) {
@@ -339,7 +341,7 @@ export default function WebhooksOutgoingV8() {
       const forbidden = caught instanceof ApiError && caught.status === 403
       { if (!fieldFailure)
       setDeleteError(forbidden
-        ? permissionDeniedMessage('store')
+        ? forbiddenMessageForRole(staffRole, 'owner')
         : 'この送り先を削除できませんでした。状態を読み直してから、もう一度お試しください。') }
     } finally {
       if (accountScopeRef.current === deleteTarget.scope) setDeleting(false)
@@ -391,9 +393,7 @@ export default function WebhooksOutgoingV8() {
       }
       if (accountRef.current !== accountId) return
       { if (!fieldFailure)
-      setRotateError(describeApiFailure(caught, 'シークレットの更新', {
-        scope: 'store',
-      })) }
+      setRotateError(describeApiFailureForRole(caught, 'シークレットの更新', staffRole, 'owner')) }
     } finally {
       if (accountScopeRef.current === rotateTarget.scope) setRotating(false)
     }

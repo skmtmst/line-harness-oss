@@ -111,6 +111,7 @@ export default function ListState({
   permissionScope = 'store',
   title,
   description,
+  forbiddenDescription,
   permissionReason,
   action,
   onRetry,
@@ -132,6 +133,8 @@ export default function ListState({
   /** 設計どおりの文言で足りないとき（「まだタグがありません」など）だけ渡す。 */
   title?: string
   description?: string
+  /** 403 のときだけ使う役割別の案内文。未指定なら共通の permissionScope 文を使う。 */
+  forbiddenDescription?: string
   /** 権限以外にも分かっている制約。頼む先の文は部品が出す。 */
   permissionReason?: string
   /** 作成導線つきの空状態（設計 `fRgeK`）。押せる操作が画面の他所にあるなら渡さない。 */
@@ -168,7 +171,7 @@ export default function ListState({
         <TargetMissing
           kind="error"
           title={title ?? failure?.title ?? preset.title}
-          description={failure && !failure.retryable ? failure.description : description ?? failure?.description ?? preset.description}
+          description={failure && !failure.retryable ? (forbiddenDescription ?? failure.description) : description ?? failure?.description ?? preset.description}
           onRetry={onRetry ?? (() => window.location.reload())}
           retrying={retrying}
           action={onRetry ? undefined : action}

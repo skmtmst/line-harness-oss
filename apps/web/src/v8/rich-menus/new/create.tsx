@@ -29,6 +29,7 @@ import { type Group,type Page,type PendingImage,type PrepublishState } from './c
 import { HQ_NEXT_LABEL,HQ_STEP_LABEL,NEXT_LABEL,STEP_KEYS,STEP_LABEL,V8_LAYOUT_KEYS,type StepKey } from './create-options'
 
 import ListState from '@/components/shared/list-state'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 
 import { MediaPickerDialog } from '@/v8/contents/public/media-picker-dialog/index'
 import { ManualPublishAttempt } from '@/v8/rich-menus/edit/manual-publish-attempt'
@@ -1235,6 +1236,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
     if (editLoad === 'forbidden') {
       return <SaveErrorScope errors={saveErrors}><ListState kind="forbidden"
         permissionScope="store"
+        description={forbiddenMessageForRole(staffRole, 'store')}
         action={<Button href="/rich-menus">リッチメニュー一覧へ戻る</Button>} /></SaveErrorScope>
     }
     if (editLoad === 'missing') {

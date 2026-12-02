@@ -25,7 +25,7 @@ import Notice from '@/components/shared/notice'
 import ListState from '@/components/shared/list-state'
 import { Tabs } from '@/components/shared/tabs'
 import { STATE_TEXT } from '@/components/shared/not-connected'
-import { loadFailureCopy, loadFailureNotice } from '@/components/shared/api-error-message'
+import { forbiddenMessageForRole, loadFailureCopyForRole, loadFailureNoticeForRole } from '@/components/shared/role-forbidden-message'
 import { runOptimistic } from '@/lib/undoable'
 import { isDashboardNotificationData } from '@/components/dashboard/notification-summary'
 import { formatDateTime, formatRelative } from '@/lib/format'
@@ -52,6 +52,7 @@ export default function NotificationsV8() {
   const params = useSearchParams()
   const { selectedAccountId, loading: accountLoading } = useAccount()
   const role = useStaffRole()
+  const roleRef = useRef(role); roleRef.current = role
   // 既読は自分の印なので担当者まで付けられる。閲覧のみ・権限が分からない間は操作を出さない。
   const canMarkRead = role === 'owner' || role === 'admin' || role === 'staff'
   const destinationContext = { accountId: selectedAccountId, hqOrigin: params.get('from') === 'hq' }
@@ -129,7 +130,7 @@ export default function NotificationsV8() {
         setItems([])
         setCounts(null)
       }
-      const message = loadFailureNotice(caught, '通知')
+      const message = loadFailureNoticeForRole(caught, '通知', roleRef.current, 'store')
       lastListFailure.current = message
       setLoadError(caught)
       setError(message)
@@ -216,7 +217,7 @@ export default function NotificationsV8() {
   const total = counts ? notificationTabCount(counts, filter) : 0
   const hasMore = items.length < total
   const listFailed = loadError !== null && items.length === 0
-  const listFailure = loadError !== null ? loadFailureCopy(loadError, '通知') : null
+  const listFailure = loadError !== null ? loadFailureCopyForRole(loadError, '通知', role, 'store') : null
 
   return (
     <ListPage
@@ -257,6 +258,7 @@ export default function NotificationsV8() {
             <ListState
               kind="error"
               error={loadError ?? undefined}
+              forbiddenDescription={forbiddenMessageForRole(role, 'store')}
               onRetry={listFailure?.retryable ? () => void load(0, false) : undefined}
             />
           ) : items.length === 0 && !loading ? (
