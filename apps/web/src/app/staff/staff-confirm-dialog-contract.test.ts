@@ -3,7 +3,7 @@ import '@/test-utils/staff-location-reset'
 import React from 'react'
 import { join } from 'node:path'
 import { readUiSource } from '../../../scripts/test-ui-source.mjs'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -118,6 +118,39 @@ describe('ログインユーザーの確認ダイアログ動作', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /解除/ }))
     expect(await within(dialog).findByText('二段階認証を解除できませんでした。状態を読み直してから、もう一度お試しください。')).toBeTruthy()
     expect(dialog.textContent).not.toContain('RAW_2FA_ERR')
+  })
+
+  it('二段階認証の解除は処理中の二度押しを防ぎ、完了後に再び操作できる', async () => {
+    let resolveFirst!: (value: { success: boolean; error?: string }) => void
+    mocks.disableTwoFactor
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce({ success: true })
+
+    render(React.createElement(StaffPage))
+    const table = await screen.findByRole('table', { name: 'ユーザーの一覧' })
+    await waitFor(() => expect(within(table).getByRole('button', { name: '自分オーナーの操作' })).toBeTruthy())
+    fireEvent.click(within(table).getByRole('button', { name: '自分オーナーの操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '二段階認証を解除する' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const confirmBtn = () => within(dialog).getByRole('button', { name: /解除|処理中/ }) as HTMLButtonElement
+    fireEvent.click(confirmBtn())
+    fireEvent.click(confirmBtn())
+    expect(mocks.disableTwoFactor).toHaveBeenCalledTimes(1)
+    expect(confirmBtn().disabled).toBe(true)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    await act(async () => {
+      resolveFirst({ success: false, error: 'RAW_2FA_ERR' })
+    })
+    expect(await within(dialog).findByText('二段階認証を解除できませんでした。状態を読み直してから、もう一度お試しください。')).toBeTruthy()
+    await waitFor(() => expect(confirmBtn().disabled).toBe(false))
+
+    fireEvent.click(confirmBtn())
+    await waitFor(() => expect(mocks.disableTwoFactor).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('編集画面のLINE連携解除の確認窓は戻し方の説明と安全なエラー表示を備える', async () => {
