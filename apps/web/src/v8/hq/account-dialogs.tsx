@@ -30,6 +30,8 @@ import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/
 /*
  * 統括アカウント管理の3つのダイアログ（設定・アーカイブ・復元）。
  * 統括ホームのカードの「設定」・「戻す」から開く。
+ * 読み書きの口・本人確認の処理は旧画面（app/hq/account-settings-dialogs.tsx）と対応している
+ * （src/v8 からは @/app を import できないため独立実装。変えるときは両方を同じに変える）。
  */
 
 /** 絵  の窓の幅と上からの位置（px）。 */
