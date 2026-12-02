@@ -517,7 +517,7 @@ export function ScenarioDetailBody({
                       const q = shownStep.question as { intro?: string; text?: string; choices?: { label?: string }[] }
                       return (
                         <div className={styles.talkBubble}>
-                          {q.intro?.trim() ? <p>{fillPreviewSample(q.intro).text}</p> : null}
+                          {q.intro?.trim() ? <p className={styles.talkIntro}>{fillPreviewSample(q.intro).text}</p> : null}
                           {fillPreviewSample(q.text ?? shownStep.messageContent).text}
                           {(q.choices ?? []).map((choice, i) => (
                             <span key={i} className={styles.talkChoice}>
