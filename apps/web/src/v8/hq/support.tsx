@@ -87,7 +87,7 @@ export default function HqSupportV8() {
     let cancelled = false
     void api.hqSupport.context().then((res) => {
       if (cancelled || !res.success) return
-      // 形が違っても入力欄は出す（偽APIの既定の器で `kinds.map` が落ちた 2026-09-25 の守り）。
+      // 想定外の応答形式でも `kinds.map` で画面が落ちないよう配列であることを確認する。
       const data = res.data as Partial<HqSupportContext> | undefined
       setKinds(Array.isArray(data?.kinds) ? data.kinds : [])
       setAccounts(Array.isArray(data?.accounts) ? data.accounts : [])

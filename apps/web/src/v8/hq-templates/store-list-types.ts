@@ -22,7 +22,7 @@ export interface HqStoreListProps {
   onAddFolder: (name: string, color: string | null) => Promise<void>
   onRenameFolder: (folder: HqTemplateFolder, name: string, color: string | null) => Promise<void>
   onDeleteFolder: (folder: HqTemplateFolder) => Promise<void>
-  /** ほかの人が先に直した・消した（409・404）ときにフォルダの一覧を読み直す。 */
+  /** 他者が先に更新・削除した（409・404）ときにフォルダ一覧を再取得する。 */
   onReloadFolders?: () => Promise<void>
   onCreate: () => void
   onEdit: (row: HqTemplate) => void
