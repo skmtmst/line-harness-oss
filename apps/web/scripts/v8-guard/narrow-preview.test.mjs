@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { connectGuardBrowser } from './browser-session.mjs'
 import { PARITY_INIT } from '../../../../scripts/visual-qa/v8-parity.mjs'
+import { verifyScenarioNarrowContainer, withBuiltAdminServer } from '../../../../scripts/visual-qa/scenario-narrow-container.mjs'
 import { stubApi } from './speed-budget.mjs'
 import { mockFetch } from './mock-local.mjs'
 
@@ -107,4 +108,8 @@ test('狭い作成画面の見え方は1回で開き、二重の入口を出さ�
     await browser.close()
     await new Promise(resolve => server.close(resolve))
   }
+})
+
+test('シナリオ作成と共通型の実画面でコンテナ幅と画面幅に応じた右欄折りたたみ・種類折り返し・縦積みを保つ', async () => {
+  await withBuiltAdminServer(root, verifyScenarioNarrowContainer)
 })
