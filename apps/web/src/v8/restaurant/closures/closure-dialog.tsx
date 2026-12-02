@@ -71,7 +71,7 @@ function saveMessage(error: unknown): string {
 }
 
 export default function ClosureDialog({
-  target, accountId, storeId, timezone, today, tables, reservations, media, canGoogle, onClose, onSaved,
+  target, accountId, storeId, timezone, today, tables, reservations, media, mediaStatus = 'ready', canGoogle, googleStatus = 'ready', onClose, onSaved,
 }: {
   /** null のとき閉じている。 */
   target: ClosureDialogTarget | null
@@ -84,8 +84,12 @@ export default function ClosureDialog({
   reservations: RestaurantReservation[]
   /** 閉じる知らせを出す媒体（店が「予約が入ったら閉じる」を選んだ媒体）。 */
   media: Array<{ code: string; name: string }>
+  /** 予約サイトの読み込み状態。本当に無い・読み込み中・失敗を言い分ける。 */
+  mediaStatus?: 'loading' | 'error' | 'ready'
   /** Google の営業時間の案を作れる人（owner・admin）か。 */
   canGoogle: boolean
+  /** Google の営業時間の読み込み状態。読み込み中・失敗は押せない形にして案を作らない。 */
+  googleStatus?: 'loading' | 'error' | 'none' | 'ready'
   onClose: () => void
   onSaved: (result: ClosureSaved) => void
 }) {
@@ -212,7 +216,7 @@ export default function ClosureDialog({
         : await restaurantTestApi.createClosure(accountId, body)
       const saved = res.data.closure
       let googleResult: ClosureSaved['google'] = 'skipped'
-      if (google && canGoogle && !partial && !editing) {
+      if (google && canGoogle && googleStatus === 'ready' && !partial && !editing) {
         try {
           await restaurantGoogleApi.proposeClosureHours(accountId, saved.id, saved.version, saved.kind === 'private_event')
           googleResult = 'made'
@@ -236,6 +240,14 @@ export default function ClosureDialog({
   const days = input.startDate === input.endDate ? 'この日' : 'この期間'
   const rows = preview?.rows ?? []
   const mediaNames = media.map((m) => m.name).join('・')
+  const googleDisabled = partial || googleStatus !== 'ready'
+  const googleDisabledReason = partial
+    ? '卓を選んだ貸切は、Google では店全体の休みになるので案を作りません。'
+    : googleStatus === 'loading'
+      ? 'Google の営業時間を読み込んでいます。読み込みが終わるまで選べません。'
+      : googleStatus === 'error'
+        ? 'Google の営業時間を読み込めなかったため、いまは選べません。'
+        : undefined
 
   return (
     <SaveErrorScope errors={saveErrors}><Dialog
@@ -370,7 +382,11 @@ export default function ClosureDialog({
         <div className={styles.field}>
           <span className={styles.label}>他の予約サイトと Google</span>
           <div className={styles.checks}>
-            {media.length > 0 ? (
+            {mediaStatus === 'loading' ? (
+              <p className={styles.hint} aria-live="polite">予約サイトを読み込んでいます。</p>
+            ) : mediaStatus === 'error' ? (
+              <p className={styles.hint} role="alert">予約サイトを読み込めませんでした。閉じて再読み込みしてから確かめてください。</p>
+            ) : media.length > 0 ? (
               <SaveErrorField names={["notifyMedia","input.notifyMedia","notify_media","input.notify_media"]}><Checkbox
                 checked={input.notifyMedia !== false}
                 onCheckedChange={(on) => set({ notifyMedia: on })}
@@ -381,12 +397,12 @@ export default function ClosureDialog({
             ) : (
               <p className={styles.hint}>閉じる知らせを出す予約サイトはありません（予約経路の連携で選べます）。</p>
             )}
-            {canGoogle && !editing ? (
+            {canGoogle && googleStatus !== 'none' && !editing ? (
               <SaveErrorField names={["google"]}><Checkbox
-                checked={google && !partial}
-                disabled={partial}
+                checked={google && !googleDisabled}
+                disabled={googleDisabled}
+                disabledReason={googleDisabledReason}
                 onCheckedChange={setGoogle}
-                description={partial ? '卓を選んだ貸切は、Google では店全体の休みになるので案を作りません。' : undefined}
               >
                 Google の営業時間にも臨時休業を入れる案を作る
               </Checkbox></SaveErrorField>

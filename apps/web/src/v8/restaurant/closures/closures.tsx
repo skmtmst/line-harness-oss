@@ -99,7 +99,7 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
   const mediaRequest = useRef(0)
   const googleRequest = useRef(0)
   const [tasks, setTasks] = useState<RestaurantChannelCloseTask[]>([])
-  const [mediaState, setMediaState] = useState<{ gen: number; value: MediaLink[] }>({ gen: 0, value: [] })
+  const [mediaState, setMediaState] = useState<{ gen: number; value: MediaLink[] | null }>({ gen: 0, value: null })
   const [reservations, setReservations] = useState<RestaurantReservation[] | null>(null)
   const [specialState, setSpecialState] = useState<{ gen: number; value: GoogleSpecialDay[] | null | 'none' | 'error' }>({ gen: 0, value: null })
   const [madeGoogle, setMadeGoogle] = useState<string[]>([])
@@ -107,12 +107,13 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
   const [busy, setBusy] = useState('')
   const [removeError, setRemoveError] = useState('')
   const hours = hoursState.gen === currentGeneration ? hoursState.value : null
-  const media = mediaState.gen === currentGeneration ? mediaState.value : []
+  const media = mediaState.gen === currentGeneration ? mediaState.value : null
+  const mediaList = useMemo(() => media ?? [], [media])
   const special = specialState.gen === currentGeneration ? specialState.value : null
   useEffect(() => {
     setRemoving(null); setRemoveError(''); setBusy(''); setMadeGoogle([])
     setHoursState({ gen: currentGeneration, value: null })
-    setMediaState({ gen: currentGeneration, value: [] })
+    setMediaState({ gen: currentGeneration, value: null })
     setSpecialState({ gen: currentGeneration, value: null })
     setHoursError(null); setMediaError(null); setGoogleError(null); setTasksError(false)
   }, [currentGeneration])
@@ -189,7 +190,7 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
       })
     } catch (caught) {
       if (scope.current.generation !== generation || mediaRequest.current !== request) return
-      setMediaState({ gen: generation, value: [] })
+      setMediaState({ gen: generation, value: null })
       setMediaError(caught)
     }
   }, [accountId, storeId])
@@ -257,13 +258,13 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
     if (!reservations || closure.startDate < range.from || closure.endDate >= range.to) return null
     return overlapping(closure, reservations, timezone).length
   }, [reservations, range, timezone])
-  const nameOf = useCallback((code: string) => media.find((m) => m.code === code)?.name ?? code, [media])
+  const nameOf = useCallback((code: string) => mediaList.find((m) => m.code === code)?.name ?? code, [mediaList])
 
   /* 上の知らせ：まだ閉じていない媒体がある、いちばん近い休業・貸切。 */
   const pending = useMemo(() => list.map((c) => ({ closure: c, t: tasksFor(c, tasks) })).filter((x) => x.t.open.length > 0), [list, tasks])
   const first = pending[0] ?? null
   const firstItem = first?.t.open[0] ?? null
-  const firstMedium = firstItem ? media.find((m) => m.code === firstItem.channel) ?? null : null
+  const firstMedium = firstItem ? mediaList.find((m) => m.code === firstItem.channel) ?? null : null
 
   /* Google：まだ Google の営業時間に入っていない、いちばん近い店全体の休み（貸切は既定で作らない）。 */
   const googleTarget = useMemo(() => {
@@ -341,7 +342,9 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
   }
 
   const weeks = monthWeeks(month)
-  const closeMedia = media.filter((m) => m.closeOnBooking)
+  const closeMedia = mediaList.filter((m) => m.closeOnBooking)
+  const mediaStatus: 'loading' | 'error' | 'ready' = mediaError ? 'error' : media === null ? 'loading' : 'ready'
+  const googleStatus: 'loading' | 'error' | 'none' | 'ready' = special === null ? 'loading' : special === 'error' ? 'error' : special === 'none' ? 'none' : 'ready'
 
   return (
     <SaveErrorScope errors={saveErrors}><>
@@ -520,7 +523,9 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
           tables={tables}
           reservations={reservations ?? []}
           media={closeMedia}
-          canGoogle={canGoogle && special !== 'none' && special !== 'error'}
+          mediaStatus={mediaStatus}
+          canGoogle={canGoogle && special !== 'none'}
+          googleStatus={googleStatus}
           onClose={() => onDialog(null)}
           onSaved={saved}
         />

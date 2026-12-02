@@ -441,4 +441,65 @@ describe('c5 失敗した API ごとの再読み込み分離', () => {
     expect(within(grid).getByRole('gridcell', { name: `${dayTitle(day(13))}・定休を閉じる` })).toBeTruthy()
     expect(within(grid).queryByRole('gridcell', { name: `${dayTitle(day(12))}・定休を閉じる` })).toBeNull()
   })
+
+  it('Google の情報が読み込み中・失敗のあいだは連携選択肢を入力不足の形（押せない＋理由）にし、保存しても案を作らない', async () => {
+    google.profile.mockImplementationOnce(() => new Promise(() => {}))
+    render(<InventoryPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const dialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(dialog).findByText(/予約が 2 件あります/)
+    const checkbox = within(dialog).getByRole('checkbox', { name: 'Google の営業時間にも臨時休業を入れる案を作る' }) as HTMLInputElement
+    expect(checkbox.disabled).toBe(true)
+    expect(checkbox.checked).toBe(false)
+    expect(checkbox.closest('[data-incomplete="true"]')).not.toBeNull()
+    expect(within(dialog).getByText('Google の営業時間を読み込んでいます。読み込みが終わるまで選べません。')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'この日を閉じる' }))
+    await waitFor(() => expect(fixture.createClosure).toHaveBeenCalledTimes(1))
+    expect(google.proposeClosureHours).not.toHaveBeenCalled()
+
+    cleanup()
+    google.profile.mockRejectedValueOnce(new ApiError(500, '一時エラー'))
+    render(<InventoryPage />)
+    await screen.findByText('Google の営業時間を読み込めませんでした')
+    fireEvent.click(screen.getByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const errDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(errDialog).findByText(/予約が 2 件あります/)
+    const errCheckbox = within(errDialog).getByRole('checkbox', { name: 'Google の営業時間にも臨時休業を入れる案を作る' }) as HTMLInputElement
+    expect(errCheckbox.disabled).toBe(true)
+    expect(errCheckbox.checked).toBe(false)
+    expect(errCheckbox.closest('[data-incomplete="true"]')).not.toBeNull()
+    expect(within(errDialog).getByText('Google の営業時間を読み込めなかったため、いまは選べません。')).toBeTruthy()
+    fireEvent.click(within(errDialog).getByRole('button', { name: 'この日を閉じる' }))
+    await waitFor(() => expect(fixture.createClosure).toHaveBeenCalledTimes(2))
+    expect(google.proposeClosureHours).not.toHaveBeenCalled()
+  })
+
+  it('保存の窓で予約サイトの読み込み中・失敗・本当に無い（0件）を分けて出す', async () => {
+    // 読み込み中
+    fixture.mediaLinks.mockImplementationOnce(() => new Promise(() => {}))
+    render(<InventoryPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const loadingDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    expect(within(loadingDialog).getByText('予約サイトを読み込んでいます。')).toBeTruthy()
+    expect(within(loadingDialog).queryByText(/閉じる知らせを出す予約サイトはありません/)).toBeNull()
+
+    // 失敗
+    cleanup()
+    fixture.mediaLinks.mockRejectedValueOnce(new Error('media failed'))
+    render(<InventoryPage />)
+    await screen.findByText('予約サイトを読み込めませんでした')
+    fireEvent.click(screen.getByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const errorDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    expect(within(errorDialog).getByText('予約サイトを読み込めませんでした。閉じて再読み込みしてから確かめてください。')).toBeTruthy()
+    expect(within(errorDialog).queryByText(/閉じる知らせを出す予約サイトはありません/)).toBeNull()
+
+    // 本当に無い（0件）
+    cleanup()
+    fixture.mediaLinks.mockResolvedValueOnce({ data: [] })
+    render(<InventoryPage />)
+    await waitFor(() => expect(fixture.mediaLinks).toHaveBeenCalledTimes(3))
+    fireEvent.click(await screen.findByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const emptyDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    expect(within(emptyDialog).getByText('閉じる知らせを出す予約サイトはありません（予約経路の連携で選べます）。')).toBeTruthy()
+  })
 })
