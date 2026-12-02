@@ -40,7 +40,9 @@ import DetailPanel, { useDetailPanelUrl } from '@/components/shared/detail-panel
 import ContextMenu, { type ContextMenuItem } from '@/components/shared/context-menu';
 import { withViewTransition } from '@/components/shared/view-transition';
 import { notifyToast } from '@/components/shared/toast';
-import { japaneseDetailOf, describeApiFailure } from '@/components/shared/api-error-message';
+import { japaneseDetailOf } from '@/components/shared/api-error-message';
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message';
+import { useStaffRole } from '@/lib/staff-role';
 import Button from '@/components/shared/button'
 import EmptyList from '@/components/shared/empty-list'
 import Select from '@/components/shared/select'
@@ -207,6 +209,7 @@ export default function TagsTab({
   onCsvClose: () => void
 }) {
   const saveErrors = useSaveFormErrors()
+  const staffRole = useStaffRole(); const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const router = useRouter()
   const { value: items, setValue: setItems, hasValue: loaded } = useListSnapshot<Tag[]>(accountId ?? '', fixture?.items ?? [])
   const { value: groups, setValue: setGroups } = useListSnapshot<TagGroup[]>(accountId ?? '', fixture?.groups ?? [])
@@ -448,10 +451,8 @@ export default function TagsTab({
     } catch (reason) {
       const fieldFailure = saveErrors.capture(reason)
       setItems((current) => current.map((item) => item.id === tag.id ? { ...item, groupId: previous } : item));
-
-      const message = describeApiFailure(reason, 'フォルダへの移動')
-      { if (!fieldFailure)
-      setActionError(message) }
+      const message = describeApiFailureForRole(reason, 'フォルダへの移動', staffRoleRef.current, 'store')
+      { if (!fieldFailure) setActionError(message) }
       notifyToast(message, {
         tone: 'error',
         actionLabel: 'もう一度',
@@ -484,10 +485,8 @@ export default function TagsTab({
     } catch (reason) {
       const fieldFailure = saveErrors.capture(reason)
       setGroups(previous);
-
-      const message = describeApiFailure(reason, '保存')
-      { if (!fieldFailure)
-      setFolderError(message) }
+      const message = describeApiFailureForRole(reason, '保存', staffRoleRef.current, 'store')
+      { if (!fieldFailure) setFolderError(message) }
       notifyToast(message, {
         tone: 'error',
         actionLabel: 'もう一度',
@@ -515,9 +514,7 @@ export default function TagsTab({
     } catch (reason) {
       if (renderedDeleteTicket !== deleteTicket.current || accountId !== currentAccount.current) return
       const fieldFailure = saveErrors.capture(reason)
-
-      { if (!fieldFailure)
-      setFolderError(describeApiFailure(reason, '削除')) }
+      { if (!fieldFailure) setFolderError(describeApiFailureForRole(reason, '削除', staffRoleRef.current, 'store')) }
     } finally {
       deleteLock.current = false
       setFolderBusy(false)
@@ -571,7 +568,7 @@ export default function TagsTab({
       notifyToast(`「${tag.name}」を保管から戻しました`)
       await load()
     } catch (error) {
-      if (loadRequestRef.current.accountId === account) setRestoreError(describeApiFailure(error, '保管から戻す操作', { forbidden: 'この操作はオーナーか管理者に頼んでください。' }))
+      if (loadRequestRef.current.accountId === account) setRestoreError(describeApiFailureForRole(error, '保管から戻す操作', staffRoleRef.current, 'store'))
     } finally { setRestoring(false) }
   }
   useEffect(() => { restoreScopeRef.current = null; setRestoreTarget(null); setRestoreError('') }, [accountId])
@@ -720,7 +717,7 @@ export default function TagsTab({
   const hasStatusColumn = liveOrder.shown.some(tag => tag.status === 'archived' || tag.cleanupReasons?.includes('duplicate_name'))
 
   const table = status === 'forbidden' ? (
-    <ListState kind="error" title="タグを見る権限がありません" description="タグを見るには権限が要ります。オーナーか管理者に追加を依頼してください。"  />
+    <ListState kind="error" title="タグを見る権限がありません" description={forbiddenMessageForRole(staffRole, 'store', { error: loadErrorCause })} onRetry={() => load({ userInitiated: true })} />
   ) : status === 'error' ? (
     <ListState kind="error" error={loadErrorCause} title="タグを読み込めませんでした" description={loadErrorCause instanceof ApiError && loadErrorCause.status === 429 ? undefined : '再読み込みしても直らない場合はエラー報告へ。'} data-design-node="U0aKD" onRetry={() => load({ userInitiated: true })} />
   ) : ready && visible.length === 0 ? (

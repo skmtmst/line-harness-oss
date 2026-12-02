@@ -45,7 +45,8 @@ import { filterSavedSearches, savedSearchKpiValues, type SavedSearchUsageFilter 
 import { formatDay, formatNumber } from '@/lib/format';
 import styles from './list.module.css'
 import TruncatedText from '@/components/shared/truncated-text'
-import { permissionDeniedMessage, describeApiFailure } from '@/components/shared/api-error-message';
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message';
+import { useStaffRole } from '@/lib/staff-role';
 import { emptyValue } from '@/components/shared/empty-value';
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import { ListToolbarEnd, ListToolbarSearchSlot } from '@/components/shared/list-toolbar';
@@ -106,6 +107,8 @@ function updatedText(search: SavedSearch): string {
 }
 
 export default function SearchesTab({ accountId, canEdit, explanation = false }: { accountId: string | null; canEdit: boolean; explanation?: boolean }) {
+  const staffRole = useStaffRole()
+  const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const saveErrors = useSaveFormErrors()
   const router = useRouter()
   const { value: items, setValue: setItems, hasValue: loaded } = useListSnapshot<SavedSearch[]>(accountId ?? '', [])
@@ -219,7 +222,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
       if (sequence === loadSequence.current) {
         setLoadErrorCause(reason)
         if (reason instanceof ApiError && reason.status === 403) setForbidden(true)
-        else { if (!fieldFailure) setLoadError(describeApiFailure(reason, '保存した検索の読み込み')) }
+        else { if (!fieldFailure) setLoadError(describeApiFailureForRole(reason, '保存した検索の読み込み', staffRoleRef.current, 'store')) }
       }
     } finally {
       if (sequence === loadSequence.current) {
@@ -260,7 +263,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
     } catch (reason) {
       if (renderedDeleteTicket !== deleteTicket.current || accountId !== currentAccount.current) return false
       saveErrors.capture(reason)
-      setError(describeApiFailure(reason, '削除'))
+      setError(describeApiFailureForRole(reason, '削除', staffRoleRef.current, 'store'))
       return false
     } finally {
       deleteLock.current = false
@@ -287,7 +290,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
 
       { if (!fieldFailure)
 
-      setError(describeApiFailure(reason, '複製')) }
+      setError(describeApiFailureForRole(reason, '複製', staffRoleRef.current, 'store')) }
     } finally {
       duplicateInFlight.current = false
     }
@@ -309,7 +312,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
       const fieldFailure = saveErrors.capture(reason)
       setItems(previous);
 
-      const message = describeApiFailure(reason, '並び順の保存')
+      const message = describeApiFailureForRole(reason, '並び順の保存', staffRoleRef.current, 'store')
       { if (!fieldFailure)
 
       setError(message) }
@@ -416,7 +419,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
   const table = !accountId ? (
     <ListState kind="empty" title="上部でLINE公式アカウントを選んでください"   />
   ) : forbidden ? (
-    <ListState kind="error" title="保存した検索を見る権限がありません" description={permissionDeniedMessage('store')}  />
+    <ListState kind="error" title="保存した検索を見る権限がありません" description={forbiddenMessageForRole(staffRole, 'store', { error: loadErrorCause })} onRetry={() => load({ userInitiated: true })} />
   ) : loadError ? (
     <ListState kind="error" error={loadErrorCause} title="保存した検索を読み込めませんでした" description={loadErrorCause instanceof ApiError && loadErrorCause.status === 429 ? undefined : loadError} onRetry={() => load({ userInitiated: true })} />
   ) : ready && items.length === 0 ? (

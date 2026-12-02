@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushListUrlState } from '@/components/shared/list-url-state'
 
 const net = vi.hoisted(() => ({
+  role: 'staff' as 'owner' | 'admin' | 'staff' | 'viewer',
   tags: vi.fn(),
   groups: vi.fn(),
   marks: vi.fn(),
@@ -18,6 +19,7 @@ const net = vi.hoisted(() => ({
 vi.mock('next/navigation', async () => (await import('@/test-utils/navigation-mock')).navigationMock())
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'acc-1' }) }))
+vi.mock('@/lib/staff-role', () => ({ useStaffRole: () => net.role }))
 vi.mock('@/lib/api', async (original) => {
   const actual = await original<typeof import('@/lib/api')>()
   return {
@@ -51,6 +53,7 @@ function deferred<T>() {
 beforeEach(() => {
   flushListUrlState()
   window.history.replaceState(null, '', '/tags')
+  net.role = 'staff'
   net.tags.mockReset().mockResolvedValue({ success: true, data: [] })
   net.groups.mockReset().mockResolvedValue({ success: true, data: [] })
   net.marks.mockReset().mockResolvedValue({ success: true, data: [] })
@@ -142,5 +145,61 @@ describe('タグ系一覧の429案内と再読み込みの二重実行防止', (
 
     await act(async () => { pending.resolve({ success: true, data: [] }) })
     await waitFor(() => expect(screen.getByText('まだ項目はありません')).toBeTruthy())
+  })
+})
+
+describe('タグ系一覧の403案内（役割別と理由コード優先）', () => {
+  it.each([
+    { role: 'owner' as const, expected: 'この操作の権限がありません。権限や対象範囲を確認してください。' },
+    { role: 'admin' as const, expected: 'この操作の権限がありません。オーナーに頼んでください。' },
+    { role: 'staff' as const, expected: 'この操作の権限がありません。オーナーか管理者に頼んでください。' },
+    { role: 'viewer' as const, expected: 'この操作の権限がありません。オーナーか管理者に頼んでください。' },
+  ])('対応マーク・保存した検索・タグ・友だち情報欄は役割 $role に応じた403案内を表示する', async ({ role, expected }) => {
+    net.role = role
+
+    net.marks.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<MarksTab accountId="acc-1" canEdit={role === 'owner' || role === 'admin'} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    cleanup()
+
+    net.searches.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<SearchesTab accountId="acc-1" canEdit={role === 'owner' || role === 'admin'} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    cleanup()
+
+    net.tags.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<TagsTab accountId="acc-1" canEdit={role === 'owner' || role === 'admin'} narrow={false} csvOpen={false} onCsvClose={() => {}} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    cleanup()
+
+    net.fields.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<FieldsTab accountId="acc-1" canEdit={role === 'owner' || role === 'admin'} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    cleanup()
+  })
+
+  it('403にサーバー理由コード（TENANT_SUSPENDED）がある場合は役割文より理由コードを優先する', async () => {
+    net.role = 'owner'
+    const suspended = new ApiError(403, 'Tenant is suspended', 'TENANT_SUSPENDED')
+
+    net.marks.mockRejectedValueOnce(suspended)
+    render(<MarksTab accountId="acc-1" canEdit />)
+    expect(await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')).toBeTruthy()
+    cleanup()
+
+    net.searches.mockRejectedValueOnce(suspended)
+    render(<SearchesTab accountId="acc-1" canEdit />)
+    expect(await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')).toBeTruthy()
+    cleanup()
+
+    net.tags.mockRejectedValueOnce(suspended)
+    render(<TagsTab accountId="acc-1" canEdit narrow={false} csvOpen={false} onCsvClose={() => {}} />)
+    expect(await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')).toBeTruthy()
+    cleanup()
+
+    net.fields.mockRejectedValueOnce(suspended)
+    render(<FieldsTab accountId="acc-1" canEdit />)
+    expect(await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')).toBeTruthy()
+    cleanup()
   })
 })

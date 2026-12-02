@@ -3,6 +3,8 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { japaneseDetailOf } from '@/components/shared/api-error-message'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { FolderCreateError } from '@/components/shared/folder-select'
 import { FileText, Plus } from 'lucide-react'
 import BroadcastAssetManager, { type BroadcastAssetListLayout } from '@/components/broadcasts/broadcast-asset-manager'
@@ -49,6 +51,7 @@ export default function AssetTemplatesList(props: Props) {
 
 function AssetListLayout({ kind, accountId, tabs, canMutate, lockedReason, query, setQuery, items, loadState,
   loadErrorCause, reload, onEdit, onDelete, editor, deleteDialog }: Props & BroadcastAssetListLayout) {
+  const staffRole = useStaffRole()
   const saveErrors = useSaveFormErrors()
   const [folders, setFolders] = useState<AssetFolder[]>([])
   const [folderError, setFolderError] = useState('')
@@ -154,6 +157,7 @@ function AssetListLayout({ kind, accountId, tabs, canMutate, lockedReason, query
     {editor}
     {loadState !== 'ready' ? <ListState kind={loadState === 'error' ? 'error' : 'loading'}
       error={loadState === 'error' ? loadErrorCause : undefined}
+      forbiddenDescription={loadState === 'error' ? forbiddenMessageForRole(staffRole, 'store', { error: loadErrorCause }) : undefined}
       title={loadState === 'error' ? `${meta.title}を読み込めませんでした` : undefined}
       onRetry={loadState === 'error' ? () => reload() : undefined} />
       : filtered.length === 0 ? <EmptyList icon={<FileText />} title={`まだ${meta.title}がありません`}

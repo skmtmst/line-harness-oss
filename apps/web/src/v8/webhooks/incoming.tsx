@@ -39,7 +39,7 @@ import InlineEdit from '@/components/shared/inline-edit'
 import { DelayedSkeleton, Skeleton } from '@/components/shared/skeleton'
 import { notifyToast } from '@/components/shared/toast'
 import { withViewTransition } from '@/components/shared/view-transition'
-import { describeApiFailure, permissionDeniedMessage } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 import StepUpPrompt, { isStepUpRequired, type StepUpRequest } from '@/components/step-up-prompt'
 import { MANAGE_REASON, ViewerBand, WEBHOOKS_DESCRIPTION, WebhookBand, WebhookTabs, useWebhookOverview } from './shell'
 import { MIN_SECRET_LENGTH, generateSecret } from './secret'
@@ -374,7 +374,7 @@ export default function WebhooksIncomingV8() {
 
       const forbidden = caught instanceof ApiError && caught.status === 403
       fail(forbidden
-        ? permissionDeniedMessage('store')
+        ? forbiddenMessageForRole(staffRole, 'store', { error: caught })
         : `「${item.name}」は切り替えに失敗しました。状態は変わっていません。時間をおいて、もう一度お試しください。`)
     } finally {
       if (isCurrent()) {
@@ -433,7 +433,7 @@ export default function WebhooksIncomingV8() {
       const forbidden = caught instanceof ApiError && caught.status === 403
       { if (!fieldFailure)
       setDeleteError(forbidden
-        ? permissionDeniedMessage('store')
+        ? forbiddenMessageForRole(staffRole, 'owner', { error: caught })
         : 'この受け取り口を削除できませんでした。状態を読み直してから、もう一度お試しください。') }
     } finally {
       if (accountScopeRef.current === deleteTarget.scope) setDeleting(false)
@@ -487,9 +487,7 @@ export default function WebhooksIncomingV8() {
       }
       if (accountRef.current !== accountId) return
       { if (!fieldFailure)
-      setRotateError(describeApiFailure(caught, 'シークレットの更新', {
-        scope: 'store',
-      })) }
+      setRotateError(describeApiFailureForRole(caught, 'シークレットの更新', staffRole, 'owner')) }
     } finally {
       if (accountScopeRef.current === rotateTarget.scope) setRotating(false)
     }
@@ -553,9 +551,7 @@ export default function WebhooksIncomingV8() {
       if (accountRef.current !== accountId) return
       { if (!fieldFailure)
       setCreateFieldError({
-        form: describeApiFailure(caught, '作成', {
-          scope: 'store',
-        }),
+        form: describeApiFailureForRole(caught, '作成', staffRole, 'store'),
       }) }
     } finally {
       if (accountRef.current === accountId) setCreating(false)
@@ -595,9 +591,7 @@ export default function WebhooksIncomingV8() {
         { if (!fieldFailure)
         setUnmatchedActionError({
           id: item.id,
-          message: describeApiFailure(caught, '確認', {
-            scope: 'store',
-          }),
+          message: describeApiFailureForRole(caught, '確認', staffRole, 'store'),
         }) }
         return
       }
@@ -637,7 +631,7 @@ export default function WebhooksIncomingV8() {
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
-      setTestError(describeApiFailure(caught, '試し', { scope: 'store' })) }
+      setTestError(describeApiFailureForRole(caught, '試し', staffRole, 'store')) }
       { if (!fieldFailure)
       setTestResult(null) }
     } finally {

@@ -1,7 +1,8 @@
 'use client'
 
 import PermissionGatedButton from '@/components/shared/permission-gated-button'
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { useListSnapshot } from '@/lib/use-list-snapshot'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -27,6 +28,7 @@ import type { AttributeListHost } from './attribute-host'
 import { LoadStatus, UNFILED } from './fields-list-model'
 
 export function useFieldsTab({ accountId, canEdit, narrow = false, host, explanation = false }: { accountId: string | null; canEdit: boolean; narrow?: boolean; host?: AttributeListHost<FriendField>; explanation?: boolean }) {
+  const staffRole = useStaffRole(); const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const router = useRouter()
   const { value: items, setValue: setItems, hasValue: loaded } = useListSnapshot<FriendField[]>(accountId ?? '', [])
   const { value: summary, setValue: setSummary } = useListSnapshot<FriendFieldListSummary | null>(accountId ?? '', null)
@@ -180,7 +182,7 @@ export function useFieldsTab({ accountId, canEdit, narrow = false, host, explana
       await load()
     } catch (reason) {
       setItems(previous)
-      const message = describeApiFailure(reason, '並び順の保存')
+      const message = describeApiFailureForRole(reason, '並び順の保存', staffRoleRef.current, host ? 'hq' : 'store')
       setActionError(message)
       setRetryOrder(next)
       notifyToast(message, { tone: 'error', actionLabel: 'もう一度', onAction: () => { void applyOrder(next) } })
@@ -230,7 +232,7 @@ export function useFieldsTab({ accountId, canEdit, narrow = false, host, explana
       return true
     } catch (reason) {
       if (accountRef.current !== accountId) return
-      const message = describeApiFailure(reason, '削除')
+      const message = describeApiFailureForRole(reason, '削除', staffRoleRef.current, host ? 'hq' : 'store')
       const conflict = reason instanceof ApiError && reason.status === 409
       setActionError(message)
       setDeleteNeedsReview(conflict)

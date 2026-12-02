@@ -11,7 +11,8 @@ export { formDistributedLine,formStatusLine } from './form-status-line'
 import type { ConsoleProps,DefinitionEditorProps } from './console-types'
 
 import { hqFormDefinitionToEditor,hqFormEditorToDefinition } from '@/components/forms/hq-form-definition-adapter'
-import { describeApiFailure, japaneseDetailOf } from '@/components/shared/api-error-message'
+import { japaneseDetailOf } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
 import Button from '@/components/shared/button'
 import Card from '@/components/shared/card'
 import Checkbox from '@/components/shared/checkbox'
@@ -103,7 +104,6 @@ const EDIT_TITLES: Record<TemplateType, string> = { tag: 'タグのひな形', t
 const MODE_LABELS: Record<DistributionMode, string> = { create: '新しく作る', overwrite: '上書き', alias: '別名で作る' }
 
 type Stage = 'saved' | 'list' | 'detail' | 'edit' | 'accounts' | 'duplicates' | 'result'
-const errorText = (error: unknown) => describeApiFailure(error, '読み込み', { scope: 'hq' })
 /* メッセージ系の復元タブ。タグ・回答フォームは固有の初期値を下で復元する。 */
 const DRAFT_RESTORE_KINDS = ['message', 'carousel', 'question', 'rich_message', 'rich_video', 'coupon', 'research'] as const
 
@@ -122,6 +122,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
   const saveErrors = useSaveFormErrors()
   const staffRole = useStaffRole()
   const canEdit = useTenantWideAccess()
+  const errorText = (error: unknown) => describeApiFailureForRole(error, '読み込み', staffRole, 'hq', { tenantWide: canEdit })
   const router = useRouter()
   const { setSelectedAccountId } = useAccount()
   const location = useListLocation()

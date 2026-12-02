@@ -5,6 +5,7 @@ import { isConflictResponse } from '@/components/shared/save-conflict'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, type RichMenuTestApplyItem, type RichMenuTestApplyUserMenuAction } from '@/lib/api'
 import { describeApiFailure } from '@/components/shared/api-error-message'
+import { specificForbiddenDetail } from '@/components/shared/role-forbidden-message'
 import Button from '@/components/shared/button'
 import Dialog from '@/components/shared/dialog'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
@@ -87,7 +88,7 @@ export default function RichMenuTestApply({ groupId, accountId }: { groupId: str
       if (request !== generation.current) return
       if (e instanceof ApiError && e.status === 403) {
         setLoadErrorRetryable(false)
-        setLoadError('テスト適用の状態を見る権限がありません。')
+        setLoadError(specificForbiddenDetail(e) || 'テスト適用の状態を見る権限がありません。')
       } else if (e instanceof ApiError && e.status === 429) {
         setLoadErrorRetryable(true)
         setLoadError(describeApiFailure(e, 'テスト適用の状態の読み込み'))

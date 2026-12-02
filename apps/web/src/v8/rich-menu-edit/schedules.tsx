@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '@/lib/api'
 import { describeApiFailure } from '@/components/shared/api-error-message'
+import { specificForbiddenDetail } from '@/components/shared/role-forbidden-message'
 import Button from '@/components/shared/button'
 import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import Dialog from '@/components/shared/dialog'
@@ -49,7 +50,7 @@ export default function RichMenuSchedules({ groupId, canOperate, restoreMenus }:
     } catch (e) {
       if (request !== generation.current) return
       if (e instanceof ApiError && e.status === 403) {
-        setError('公開予約の一覧を見る権限がありません。')
+        setError(specificForbiddenDetail(e) || '公開予約の一覧を見る権限がありません。')
         setErrorRetryable(false)
       } else if (e instanceof ApiError && e.status === 429) {
         setError(describeApiFailure(e, '公開予約の一覧の読み込み'))
