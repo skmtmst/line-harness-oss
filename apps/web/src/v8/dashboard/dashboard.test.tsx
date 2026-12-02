@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { canEditDashboardLayout, greeting, headline } from './dashboard'
 import { shouldShowFirstSteps, summarizeFirstSteps } from './first-steps'
@@ -66,5 +68,11 @@ describe('ダッシュボード編集の入口', () => {
     expect(canEditDashboardLayout('owner')).toBe(true)
     expect(canEditDashboardLayout(null)).toBe(false)
     expect(canEditDashboardLayout('viewer')).toBe(false)
+  })
+
+  it('編集を開く参照を一か所に保つ', () => {
+    // 画面に出ない重複参照は描画試験では検出できないため残す。
+    const src = readFileSync(join(__dirname, 'dashboard.tsx'), 'utf8')
+    expect(src.match(/onClick=\{d\.openEditor\}|onSelect: d\.openEditor/g)).toHaveLength(1)
   })
 })
