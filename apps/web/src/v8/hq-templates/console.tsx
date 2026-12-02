@@ -164,6 +164,8 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
   const [overrideOpen, setOverrideOpen] = useState<string | null>(null)
   const duplicateAttempts = useRef(new Map<string, string>())
   const [templates, setTemplates] = useState<HqTemplate[]>([])
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [loadSeq, setLoadSeq] = useState(0)
   const [accounts, setAccounts] = useState<HqAccount[]>([])
   const [detail, setDetail] = useState<TemplateDetail | null>(null)
   const [name, setName] = useState('')
@@ -284,7 +286,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
   }, [])
   useEffect(() => {
     let current = true
-    setBusy(true)
+    setBusy(true); setLoadError(null)
     void Promise.all([hqTemplatesApi.list(type), hqTemplatesApi.accounts(), hqTemplatesApi.context()]).then(([rows, stores, scope]) => {
       if (!current) return
       const attempt = loadCreationAttempt(window.sessionStorage, scope, type)
@@ -295,7 +297,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
         setName(attempt.input.name); setDescription(attempt.input.description ?? ''); setDefinition(attempt.input.definition); setFolderId(attempt.input.folderId ?? null); setStage('edit')
       }
       setTemplates(rows); setAccounts(stores); setReady(true)
-    }).catch((e) => { if (current) setError(errorText(e)) }).finally(() => { if (current) setBusy(false) })
+    }).catch((e) => { if (current) { setLoadError(e); setError(errorText(e)) } }).finally(() => { if (current) setBusy(false) })
     void hqTemplatesApi.listStats(type).then((stats) => { if (current) setListStats(stats ?? null) }).catch(() => { if (current) setListStats(null) })
     // R119: 目録だけの失敗で一覧や保存まで止めない。
     void hqTemplatesApi.list().then(
@@ -303,7 +305,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
       () => { if (current) { setCatalog(null); setCatalogFailed(true) } },
     )
     return () => { current = false }
-  }, [type])
+  }, [type, loadSeq])
   useEffect(() => {
     if (type !== 'template' || (stage !== 'list' && stage !== 'saved')) return
     let current = true
@@ -880,6 +882,8 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
         rows={listRows}
         ready={ready}
         busy={busy}
+        loadError={loadError}
+        onRetry={() => { if (!busy) setLoadSeq((n) => n + 1) }}
         canEdit={canEdit}
         accountTotal={accounts.length}
         stats={listStats}
