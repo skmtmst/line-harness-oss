@@ -69,13 +69,13 @@ export { inlineActionsText } from './carousel-button-options'
  * 読み込み・保存（作成だけ済んだあとのやり直しは作り直さない）・公開（使用先があれば確認の窓 ）・離れる確認は
  * 現役の組み立てと保存の正本は carousel-core。
  * ボタンの「動きを実行する」は要約からその場の設定を開く。保存する処理は InlineActionList で編集する。
- * ボタンの「押したら」（絵 JkLOF・2026-10-08）：URLを開く／テキストを送る／回答フォームを開く／予約ページを開く／予約履歴を開く／
+ * ボタンの「押したら」：URLを開く／テキストを送る／回答フォームを開く／予約ページを開く／予約履歴を開く／
  * 動きを実行する（店だけ）。回答フォーム・予約・予約履歴はそのアカウントの LIFF の URL を保存の時点で作る（LIFF の無いアカウントでは出さない）。
  * 統括（host）は URLを開く・テキストを送るだけ（配った先で LIFF ID・回答フォームの ID を付け替える口がまだ無いため）。
  * 受け付ける URL：`/templates/carousel`・`?id=<テンプレート>`・`?visual=1`（見本の3枚で開く。撮影用）。
  */
 
-/** 札の名前：タイトルの書きを外した短い名前（絵：「夏の定番セット（送料込み）」→「夏の定番セット」）。 */
+/** 札のラベル：タイトルの末尾の括弧書きを除いた短い名称（「夏の定番セット（送料込み）」→「夏の定番セット」）。 */
 export function chipName(title: string): string {
   return title.replace(/[（(][^）)]*[）)]\s*$/, '').trim() || title.trim()
 }
@@ -315,8 +315,8 @@ function Carousel({ host }: { host?: TemplateEditHost }) {
   const textMaxFor = (panel: Panel) => (panel.title.trim() || panel.thumbnailImageUrl.trim() ? TEXT_MAX_WITH_IMAGE : TEXT_MAX_WITHOUT_IMAGE)
 
   /*
-   * 保存で落ちた欄（・オーナーの写真の指摘：「すべてのカードに本文を入力してください」の帯だけだった）。
-   * 欄の真下に理由を出して赤くし、別のカードの欄ならそのカードを選んでから移る。カードの札には直す欄の数の赤い丸。
+   * 保存時の入力エラー表示（帯の要約だけに留めず、
+   * 欄の真下に理由を出して赤くし、別のカードの欄ならそのカードを選んでから移る。カードの札には直す欄の数の赤い丸）。
    */
   const fields = useFormErrors()
   if (!inline) fields.define('name', 'テンプレート名', () => (name.trim() ? null : '名前を入力してください'), { required: true })
