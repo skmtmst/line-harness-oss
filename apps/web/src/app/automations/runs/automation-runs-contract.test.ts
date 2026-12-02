@@ -265,14 +265,14 @@ function keysOfBlock(source: string, opener: string): string[] {
 
 describe('実行記録のキーと状態写像が画面・Worker・見本で揃っている', () => {
   it('集計のキーが画面の型・Worker応答・見本で一致する', () => {
-    const screenKeys = keysOfBlock(PAGE, 'type RunsResponse = {').filter((k) => k !== 'summary')
+    const screen = keysOfBlock(PAGE, 'type RunsResponse = {').filter((k) => k !== 'summary')
     const screenSummary = keysOfBlock(PAGE.slice(PAGE.indexOf('type RunsResponse')), 'summary: {')
     const routeSummary = keysOfBlock(ROUTE.slice(ROUTE.indexOf('const body: AutomationExecutionRunsResponse')), 'summary: {')
     const fixtureSummary = Object.keys((AUTOMATION_RUNS as { summary: Record<string, unknown> }).summary)
     expect(screenSummary.length).toBeGreaterThan(0)
     expect([...routeSummary].sort()).toEqual([...screenSummary].sort())
     expect([...fixtureSummary].sort()).toEqual([...screenSummary].sort())
-    expect(screenKeys).toEqual(expect.arrayContaining(['items', 'pagination']))
+    expect(screen).toEqual(expect.arrayContaining(['items', 'pagination']))
   })
 
   it('画面が知っている状態だけをWorkerが返す', () => {

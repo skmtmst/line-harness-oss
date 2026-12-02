@@ -149,7 +149,7 @@ describe('属性管理の世代管理・編集・マーク作成・移行・演�
     expect(CSV_CSS).toMatch(/\.body\s*\{[^}]*overflow-y:\s*auto/)
     for (const cls of ['selectPanel', 'previewPanel', 'partialPanel', 'successPanel']) {
       expect(CSV_CSS, `.${cls} に固定 height を置かない`).not.toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*(?:^|[\\s;{])height:`, 'm'))
-      expect(CSV_CSS, `.${cls} は上限だけ決める`).toContain('max-height: min(')
+      expect(CSV_CSS, `.${cls} は上限だけ決める`).toContain(`max-height: min(`)
     }
   })
 })
