@@ -262,7 +262,7 @@ describe('HQひな形の配布フロー', () => {
     expect(calls.create).toHaveBeenCalledWith(expect.objectContaining({ type, name, definition: expect.objectContaining(type === 'form' ? { form: expect.objectContaining({ name }) } : type === 'template' ? { template: expect.objectContaining({ name, messageContent: fieldValue }) } : { richMenu: expect.objectContaining({ name }) }) }), expect.any(String))
   })
   it('権限不足のAPI応答後に作成・配布を許可しない', async () => {
-    calls.accounts.mockRejectedValue(new Error('操作する権限がありません。')); render(<><TemplateConsole type="tag" /><ToastHost /></>); await screen.findByRole('alert')
+    calls.accounts.mockRejectedValue(new Error('操作する権限がありません。')); render(<><TemplateConsole type="tag" /><ToastHost /></>); await screen.findAllByRole('alert')
     expect((screen.getAllByRole('button', { name: 'タグを作る' })[0] as HTMLButtonElement).disabled).toBe(true); expect(calls.create).not.toHaveBeenCalled()
   })
   it('競合した編集は入力を保持し、自動で期待版を更新・再送しない', async () => {

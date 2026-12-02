@@ -859,7 +859,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
     {!canEdit && stage === 'list' ? <div className={styles.readonlyBand}><ReadOnlyNotice role="note">閲覧のみで見ています。変える操作は統括の管理者に頼んでください。</ReadOnlyNotice></div> : null}
     {draftFailureNotice}
     {conflictNotice}
-    {error && !conflictNotice && stage !== 'saved' ? <Notice tone="danger" message={error} /> : null}
+    {error && !conflictNotice && stage !== 'saved' && !(stage === 'list' && !ready && Boolean(loadError)) ? <Notice tone="danger" message={error} /> : null}
     {message ? <Notice tone="success" message={message} onClose={() => setMessage('')} /> : null}
   </>
 

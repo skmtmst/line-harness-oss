@@ -34,6 +34,8 @@ import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import ListDateTime from '@/components/shared/list-date-time'
 import ListState from '@/components/shared/list-state'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import ListToolbar from '@/components/shared/list-toolbar'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import Notice from '@/components/shared/notice'
@@ -67,6 +69,7 @@ const PAGE_SIZE_OPTIONS = PAGE_SIZE_SELECT_OPTIONS
 
 export default function HqStoreList(props: HqStoreListProps) {
   const saveErrors = useSaveFormErrors()
+  const staffRole = useStaffRole()
   const {
     type, rows, ready, busy, loadError, onRetry, canEdit, accountTotal, stats, kind, kindCounts, onKindChange, folders, folderLoadFailed, folderFilter, onFolderFilter,
     onAddFolder, onRenameFolder, onDeleteFolder, onReloadFolders, onCreate, onEdit, onOpen, itemHref, onDistribute, onDistributeFolder, folderContents, onDuplicate, onRemove, notices, overlays,
@@ -461,6 +464,7 @@ export default function HqStoreList(props: HqStoreListProps) {
         permissionScope="hq"
         title="ひな形を読み込めませんでした"
         error={loadError ?? undefined}
+        forbiddenDescription={forbiddenMessageForRole(staffRole, 'hq', { tenantWide: canEdit, error: loadError })}
         onRetry={onRetry}
         retrying={busy}
       />
