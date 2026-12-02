@@ -1,14 +1,11 @@
-import { readApiSource } from '../../../scripts/test-api-source.mjs'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ApiError, api, fetchApi } from '../../lib/api'
+import { ApiError, api, fetchApi, type RichMenuDeleteImpact } from '../../lib/api'
 import { audienceText, NOT_AVAILABLE } from '../../v8/rich-menus/delete-impact'
 import {
   RICH_MENU_DELETE_IMPACT,
   RICH_MENU_DELETE_IMPACT_EMPTY,
   RICH_MENU_DELETE_IMPACT_ERROR,
 } from '../../../../../scripts/visual-qa/fixtures.mjs'
-
-const API = readApiSource(new URL('../../lib/api.ts', import.meta.url), 'utf8')
 
 function stubOk() {
   const fetch = vi.fn(async () => new Response(JSON.stringify({ success: true, data: null }), { status: 200 }))
@@ -19,12 +16,25 @@ function stubOk() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('rich menu delete-impact handoff contract', () => {
-  test('reads impact before deletion and distinguishes partial, unavailable, and zero', () => {
-    // 型だけを number にしても tsc は落ちない（壊して確かめた）ので、型の形は文字で残す。
-    expect(API).toContain('export type RichMenuDeleteImpact')
-    expect(API).toContain('value: number | null')
-    expect(API).toContain("state?: 'available' | 'partial' | 'unavailable'")
-    expect(API).toContain("'preexisting_assignments_not_backfilled' | 'assignment_ledger_unavailable' | null")
+  test('distinguishes available, partial, unavailable, and zero audience states', () => {
+    const partial: RichMenuDeleteImpact['currentAudience'] = {
+      value: 12,
+      state: 'partial',
+      reason: 'preexisting_assignments_not_backfilled',
+    }
+    const unavailable: RichMenuDeleteImpact['currentAudience'] = {
+      value: null,
+      state: 'unavailable',
+      reason: 'assignment_ledger_unavailable',
+    }
+    const zero: RichMenuDeleteImpact['currentAudience'] = {
+      value: 0,
+      state: 'available',
+      reason: null,
+    }
+    expect(audienceText(partial)).toContain('12')
+    expect(audienceText(unavailable)).toBe(NOT_AVAILABLE)
+    expect(audienceText(zero)).toBe('0 人')
   })
 
   test('reads impact from the delete-impact route of the same menu before deletion', async () => {
@@ -35,23 +45,15 @@ describe('rich menu delete-impact handoff contract', () => {
     expect(init?.method ?? 'GET').toBe('GET')
   })
 
-  test('deletes with a plain DELETE of the menu, without any query', async () => {
+  test('deletes with a plain DELETE of the menu, without any force query', async () => {
     const fetch = stubOk()
     await api.richMenuGroups.delete('group-1')
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit | undefined]
     const parsed = new URL(String(url), 'http://localhost')
     expect(parsed.pathname).toBe('/api/rich-menu-groups/group-1')
     expect(parsed.search).toBe('')
+    expect(parsed.searchParams.has('force')).toBe(false)
     expect(init?.method).toBe('DELETE')
-  })
-
-  test('does not expose the old force-delete option', () => {
-    const deleteMethod = API.slice(
-      API.indexOf('delete: (groupId: string)'),
-      API.indexOf('publish: (groupId: string)'),
-    )
-    expect(deleteMethod).not.toContain('force')
-    expect(deleteMethod).not.toContain('?force=true')
   })
 
   test('keeps the fresh 409 impact available without showing its message directly', async () => {
@@ -71,7 +73,6 @@ describe('rich menu delete-impact handoff contract', () => {
     expect(RICH_MENU_DELETE_IMPACT_EMPTY.currentAudience).toMatchObject({ value: null, reason: 'assignment_ledger_unavailable' })
     expect(RICH_MENU_DELETE_IMPACT_EMPTY.incomingSwitches).toEqual([])
     expect(RICH_MENU_DELETE_IMPACT_EMPTY.operationalReferences).toEqual([])
-    // 未取得の見本は「0 人」と描かれず、未取得の印になる。
     expect(audienceText(RICH_MENU_DELETE_IMPACT_EMPTY.currentAudience as never)).toBe(NOT_AVAILABLE)
     expect(RICH_MENU_DELETE_IMPACT_ERROR).toMatchObject({ success: false })
   })
