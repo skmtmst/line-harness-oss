@@ -531,7 +531,7 @@ export default function MediaDetailDialog({
             ) : item.kind === 'audio' ? (
               <audio src={displaySrc} controls />
             ) : (
-              <TextLink external href={displaySrc}   className="text-action text-sm font-semibold">PDFへ</TextLink>
+              <TextLink external href={displaySrc}>PDFへ</TextLink>
             )}
           </div>
 
@@ -733,7 +733,7 @@ export default function MediaDetailDialog({
                           ) : null}
                         </div>
                       ) : null}
-                      {reference.href ? <a href={reference.href} className="text-action mt-2 inline-flex font-semibold">ここを開く</a> : <p className="text-xs text-ink-faint mt-2">この画面からは開けません</p>}
+                      {reference.href ? <TextLink href={reference.href} className="mt-2">ここを開く</TextLink> : <p className="text-xs text-ink-faint mt-2">この画面からは開けません</p>}
                     </li>
                   )
                 })}

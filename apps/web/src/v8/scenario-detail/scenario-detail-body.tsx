@@ -11,7 +11,7 @@ import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import LinePreview from '@/components/shared/line-preview'
 import { fillPreviewSample } from '@/components/shared/preview-sample'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import Notice from '@/components/shared/notice'
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
 import { reorderMoveReason } from '@/components/shared/reorder-handle'
@@ -123,10 +123,10 @@ export function ScenarioDetailBody({
               <span className={styles.startedText}>
                 {startedAudience == null ? '配信を始めました。人数を確認できません。' : `配信を始めました。予約中の ${formatNumber(startedAudience)} 人へ、条件を満たした人から順に送ります`}
               </span>
-              <Link href={`/scenarios/results?id=${id}`} className={styles.startedLink}
+              <TextLink inline href={`/scenarios/results?id=${id}`}
                 title={startedAt ? `開始日時：${startedAt}` : '開始日時を読み込めませんでした。始めた記録を読み直してください。'}>
                 始めた記録を見る
-              </Link>
+              </TextLink>
             </div>
           )}
 
@@ -139,7 +139,7 @@ export function ScenarioDetailBody({
             <Button type="button" disabled={duplicating} onClick={() => void handleDuplicate()} variant="text" size="inline" busy={duplicating} busyLabel="複製中…">
               続きからやり直す
             </Button>
-            <Link href={`/scenarios/detail?id=${duplicateRemainder.copyId}`}>コピーを確認する</Link>
+            <TextLink inline href={`/scenarios/detail?id=${duplicateRemainder.copyId}`}>コピーを確認する</TextLink>
             <Button variant="text" size="inline" data-notice-inline-action textTone="danger"
               type="button"
               disabled={discardingDuplicate}

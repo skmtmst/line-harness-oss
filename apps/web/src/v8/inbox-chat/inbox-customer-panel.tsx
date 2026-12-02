@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import CloseButton from '@/components/shared/close-button';
 import { InboxEmailHeading, InboxInfoBackdrop } from '@/components/shared/inbox-content';
 import { InboxSummaryPane } from '@/components/templates/inbox-page';
-import Link from 'next/link';
+import TextLink from '@/components/shared/text-link';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { EmailInboxItem } from './inbox-model';
 
@@ -125,9 +125,9 @@ export default function InboxCustomerPanel({ lineContent, showFriendInfo, select
                     <p className="text-ink-faint mt-2 text-xs leading-relaxed">
                       このメールアドレスは、まだLINEの友だちと結びついていません。
                     </p>
-                    <Link href="/friends" className="text-action mt-2 inline-flex text-xs font-semibold hover:underline">
+                    <TextLink href="/friends" className="mt-2">
                       友だち一覧で確認する
-                    </Link>
+                    </TextLink>
                   </section>
 
                 </div>

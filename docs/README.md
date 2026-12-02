@@ -1545,3 +1545,4 @@
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
 - [オーナー・管理者本人への権限不足の案内を役割に合わせて修正](release-log/unreleased/c1.md) — 反映履歴、確認 2026-12-02。
 - [休業日・貸切画面の再読み込みを失敗した項目ごとに分離](release-log/unreleased/c5.md) — 反映履歴、確認 2026-12-02。
+- [通知一覧や各画面に残っていた文字リンクの表示を統一](release-log/unreleased/f3.md) — 反映履歴、確認 2026-12-02。

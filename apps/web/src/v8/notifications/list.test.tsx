@@ -106,10 +106,17 @@ describe('V8 通知', () => {
       expect.stringContaining('既読の新しい版'),
       expect.stringContaining('メンテナンス予定'),
     ])
-    expect(within(rows[0]).getByText('運用状態を開く →')).toBeTruthy()
-    expect(within(rows[1]).getByText('EC連携を開く →')).toBeTruthy()
-    expect(within(rows[2]).getByText('更新履歴を見る →')).toBeTruthy()
-    expect(within(rows[3]).getByText('詳細を見る →')).toBeTruthy()
+    expect(within(rows[0]).getByText('運用状態を開く')).toBeTruthy()
+    expect(within(rows[1]).getByText('EC連携を開く')).toBeTruthy()
+    expect(within(rows[2]).getByText('更新履歴を見る')).toBeTruthy()
+    expect(within(rows[3]).getByText('詳細を見る')).toBeTruthy()
+    for (const row of rows) {
+      const link = row.querySelector('a')!
+      expect(link.querySelectorAll('a')).toHaveLength(0)
+      const cue = link.querySelector('[data-text-link-label="true"]')
+      expect(cue).toBeTruthy()
+      expect(cue?.querySelector('svg')).toBeTruthy()
+    }
   })
 
   test('タブは「すべて・未読・システム」で「すべて 4」の1つの文字。アップデートのタブは無い', async () => {
@@ -143,8 +150,8 @@ describe('V8 通知', () => {
   })
 
   test.each([
-    ['owner', 'アカウントを見る →'],
-    ['viewer', 'アカウントを見る →'],
+    ['owner', 'アカウントを見る'],
+    ['viewer', 'アカウントを見る'],
   ])('LINE の鍵の知らせはそのアカウントの設定へ。権限 %s は %s', async (role, label) => {
     fx.role = role
     const body = 'LINE Developersでチャネルシークレットを確かめ、アカウントの資格情報で入れ直してください。'

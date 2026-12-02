@@ -4,8 +4,7 @@ import { knownValue } from '@/lib/known-value'
 import TextLink from '@/components/shared/text-link'
 import FilterLink from '@/components/shared/filter-link'
 import HelpTip from '@/components/shared/help-tip'
-import Link from '@/components/shared/list-navigation'
-import { ArrowUpRight, Lock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { BASIC_FRIEND_FIELDS, ageFromBirthday, type FriendField } from '@line-crm/shared'
 import Button from '@/components/shared/button'
 import PermissionGatedButton from '@/components/shared/permission-gated-button'
@@ -198,7 +197,7 @@ export default function InfoTab({ friendId, group, data, perms }: {
           return <section key={groupKey} className={styles.infoGroup} aria-label={groupAria(groupKey)}>
           <div className={styles.infoGroupHead}>
             <h3 className={styles.infoGroupTitle}>{groupName(groupKey)}<HelpTip label={`${groupName(groupKey)}の説明`}>{groupNote(groupKey)}</HelpTip>{hasPersonal ? <span className={styles.faint}>個人情報を含む</span> : null}</h3>
-            {groupKey === manageGroup ? <Link className={styles.manageLink} href="/tags?tab=fields">情報欄を管理<ArrowUpRight size={16} aria-hidden="true" /></Link> : null}
+            {groupKey === manageGroup ? <TextLink href="/tags?tab=fields">情報欄を管理</TextLink> : null}
           </div>
           <div className={styles.fieldGrid}>
             {groupFields.map((field) => {
