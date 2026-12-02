@@ -314,7 +314,7 @@ export default function PhotoSafetyDrawer({ open, photoId, accountId, photoLabel
           </DetailFields>
         </DetailSection>
         <DetailSection title="履歴">
-          {history.events.length === 0 ? <p>まだ操作の記録はありません。</p> : <DetailFields>
+          {history.events.length === 0 ? <p className="text-body text-ink-secondary">まだ操作の記録はありません。</p> : <DetailFields>
             {[...history.events].reverse().map((event, index) => <DetailField key={`${event.created_at}-${index}`} label={formatDateTime(event.created_at)} note={event.reason ?? undefined}>
               {safetyEventLabel(event)}{event.actor_id ? `（${staffName(event.actor_id)}）` : ''}
             </DetailField>)}
