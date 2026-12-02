@@ -286,7 +286,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
   }, [])
   useEffect(() => {
     let current = true
-    setBusy(true); setLoadError(null)
+    setBusy(true); setLoadError(null); setError('')
     void Promise.all([hqTemplatesApi.list(type), hqTemplatesApi.accounts(), hqTemplatesApi.context()]).then(([rows, stores, scope]) => {
       if (!current) return
       const attempt = loadCreationAttempt(window.sessionStorage, scope, type)
@@ -296,8 +296,8 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
         if (type === 'template' && 'template' in attempt.input.definition) setKind(templateKind(attempt.input.definition))
         setName(attempt.input.name); setDescription(attempt.input.description ?? ''); setDefinition(attempt.input.definition); setFolderId(attempt.input.folderId ?? null); setStage('edit')
       }
-      setTemplates(rows); setAccounts(stores); setReady(true)
-    }).catch((e) => { if (current) { setLoadError(e); setError(errorText(e)) } }).finally(() => { if (current) setBusy(false) })
+      setLoadError(null); setError(''); setTemplates(rows); setAccounts(stores); setReady(true)
+    }).catch((e) => { if (current) setLoadError(e) }).finally(() => { if (current) setBusy(false) })
     void hqTemplatesApi.listStats(type).then((stats) => { if (current) setListStats(stats ?? null) }).catch(() => { if (current) setListStats(null) })
     // R119: 目録だけの失敗で一覧や保存まで止めない。
     void hqTemplatesApi.list().then(
@@ -855,11 +855,12 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
   </> : null
 
   const draftFailureNotice = draftFailure ? <Notice tone="danger" message="一時保存できなかった入力があります。この画面の内容を確認し、再読み込み前に控えるか下書きを保存してください。" /> : null
+  const listLoadNotice = stage !== 'list' && !ready && !busy && loadError ? errorText(loadError) : ''
   const notices = <>
     {!canEdit && stage === 'list' ? <div className={styles.readonlyBand}><ReadOnlyNotice role="note">閲覧のみで見ています。変える操作は統括の管理者に頼んでください。</ReadOnlyNotice></div> : null}
     {draftFailureNotice}
     {conflictNotice}
-    {error && !conflictNotice && stage !== 'saved' && !(stage === 'list' && !ready && Boolean(loadError)) ? <Notice tone="danger" message={error} /> : null}
+    {(error || listLoadNotice) && !conflictNotice && stage !== 'saved' ? <Notice tone="danger" message={error || listLoadNotice} /> : null}
     {message ? <Notice tone="success" message={message} onClose={() => setMessage('')} /> : null}
   </>
 

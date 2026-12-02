@@ -265,6 +265,29 @@ describe('HQひな形の配布フロー', () => {
     calls.accounts.mockRejectedValue(new Error('操作する権限がありません。')); render(<><TemplateConsole type="tag" /><ToastHost /></>); await screen.findAllByRole('alert')
     expect((screen.getAllByRole('button', { name: 'タグを作る' })[0] as HTMLButtonElement).disabled).toBe(true); expect(calls.create).not.toHaveBeenCalled()
   })
+  it('一覧の取得失敗後に再読み込みすると、読み込み中も成功後も古い失敗案内を残さない', async () => {
+    let resolveReload: ((rows: Array<typeof template>) => void) | null = null
+    let tagCalls = 0
+    calls.list.mockImplementation((arg?: TemplateType) => {
+      if (arg !== 'tag') return Promise.resolve([template])
+      tagCalls += 1
+      if (tagCalls === 1) return Promise.reject(new Error('一時的な通信エラー'))
+      return new Promise<Array<typeof template>>((resolve) => { resolveReload = resolve })
+    })
+    render(<><TemplateConsole type="tag" /><ToastHost /></>)
+    await screen.findByText('ひな形を読み込めませんでした')
+    expect(screen.queryByText('一時的な通信エラー')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
+    await waitFor(() => expect(tagCalls).toBe(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('一時的な通信エラー')).toBeNull()
+
+    await act(async () => { resolveReload?.([template]) })
+    await screen.findByLabelText('タグ「来店済み」の操作')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('一時的な通信エラー')).toBeNull()
+  })
   it('競合した編集は入力を保持し、自動で期待版を更新・再送しない', async () => {
     calls.update.mockRejectedValueOnce(Object.assign(new Error('別の担当者が更新しました。'), { status: 409, responseReceived: true })); await list(); fireEvent.click(screen.getByRole('menuitem', { name: '編集する' }))
     fireEvent.change(await editableControl(), { target: { value: '手元の編集' } }); fireEvent.click(getPageAction({ name: '下書きを保存' })); await screen.findByRole('alert')
