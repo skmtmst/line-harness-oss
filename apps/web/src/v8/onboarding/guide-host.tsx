@@ -185,18 +185,18 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
     setupActions.current.guide.resume()
   }, [setupScopeKey])
   const sharedGuide = useMemo(() => ({ ...guide, resume: resumeGuide }), [guide, resumeGuide])
+  const currentStyle = style.data?.style ?? retained.current.style
   /* 読まない人には進み具合を貸さない（画面側が自分で持つ形に戻る）。 */
   const shared = useMemo<SharedGuide>(() => ({
-    guide: sharedGuide, summary, dismissed, refresh,
+    guide: sharedGuide, summary, style: currentStyle, dismissed, refresh,
     ...(setupEligible ? { setup: { accountId, run: first.runState, progress: first.styleProgress, setWatch } } : {}),
-  }), [sharedGuide, summary, dismissed, refresh, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
+  }), [sharedGuide, summary, currentStyle, dismissed, refresh, setupEligible, first.runState, first.styleProgress, accountId, setWatch])
 
   const index = summary?.steps.findIndex(step => step.key === guide.stepKey) ?? -1
   const step = index >= 0 ? summary?.steps[index] ?? null : null
   /** 9項目の済みは実データ計測の値のまま渡す（ガイドで済みにしない）。 */
   const segments = useMemo(() => summary?.steps.map(item => item.done) ?? [], [summary])
 
-  const currentStyle = style.data?.style ?? retained.current.style
   const scripted = currentStyle === 'restaurant'
   const firstMessageWindow = opensFirstMessageWindow(currentStyle)
   const procedure = scripted ? guideProcedure(guide.stepKey, guide.procedureIndex) : null
@@ -304,6 +304,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
         onTargetScreen={!leavingGuideScreen}
         showOverlay={onTargetScreen}
         scripted={scripted}
+        guideTitle={currentStyle === 'standard' ? 'はじめの設定ガイド' : '開店準備ガイド'}
         showProcedure={!inPublishReview}
         nextLabel={next?.label}
         segments={segments}
@@ -314,7 +315,7 @@ function GuideSession({ accountId, staffId, role, armed, active, watchFirstMessa
         version={style.data.version} step={index + 1} total={summary.total} onLater={advance} onClose={pause} onSaved={advance}
         onCreate={() => { pause(); router.push('/rich-menus/new') }} onReload={style.reload} /> : null}
       {showReceive && summary ? <GuideFirstMessage key={JSON.stringify([accountId, staffId])}
-        accountId={accountId} accountName={account?.selectedAccount?.name}
+        accountId={accountId} accountName={account?.selectedAccount?.name} style={currentStyle}
         step={index + 1} total={summary.total} onReceived={first.refresh} onLater={pause} /> : null}
       {showComplete ? <GuideSetupComplete key={accountId} exposure={first.progress?.bookingExposure}
         onAcknowledge={async () => {
