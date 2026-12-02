@@ -293,3 +293,70 @@ it.each(['tasks','media'])('closure auxiliary %s failure is visible and retryabl
  fireEvent.click(error.closest('[data-list-state="error"]')!.querySelector('button')!)
  await waitFor(()=>expect(screen.queryByText(kind==='tasks'?'枠を閉じる知らせを読み込めませんでした':'予約サイトを読み込めませんでした')).toBeNull())
 })
+
+describe('c5 失敗した API ごとの再読み込み分離', () => {
+  it('予約サイトの取得に失敗して再読み込みしても、営業時間と Google の営業時間は呼び直さない', async () => {
+    fixture.mediaLinks.mockRejectedValueOnce(new Error('media failed'))
+    render(<InventoryPage />)
+    const error = await screen.findByText('予約サイトを読み込めませんでした')
+    await waitFor(() => {
+      expect(fixture.openingHours).toHaveBeenCalledTimes(1)
+      expect(fixture.mediaLinks).toHaveBeenCalledTimes(1)
+      expect(google.profile).toHaveBeenCalledTimes(1)
+      expect(fixture.closures).toHaveBeenCalledTimes(1)
+      expect(fixture.channelCloseTasks).toHaveBeenCalledTimes(1)
+    })
+
+    fireEvent.click(error.closest('[data-list-state="error"]')!.querySelector('button')!)
+    await waitFor(() => expect(screen.queryByText('予約サイトを読み込めませんでした')).toBeNull())
+    expect(fixture.mediaLinks).toHaveBeenCalledTimes(2)
+    expect(fixture.openingHours).toHaveBeenCalledTimes(1)
+    expect(google.profile).toHaveBeenCalledTimes(1)
+    expect(fixture.closures).toHaveBeenCalledTimes(1)
+    expect(fixture.channelCloseTasks).toHaveBeenCalledTimes(1)
+  })
+
+  it('営業時間の取得に失敗したときは営業時間だけを再読み込みでき、定休表示が戻る', async () => {
+    fixture.openingHours.mockRejectedValueOnce(new Error('hours failed'))
+    render(<InventoryPage />)
+    const error = await screen.findByText('営業時間を読み込めませんでした')
+    await waitFor(() => {
+      expect(fixture.openingHours).toHaveBeenCalledTimes(1)
+      expect(fixture.mediaLinks).toHaveBeenCalledTimes(1)
+      expect(google.profile).toHaveBeenCalledTimes(1)
+    })
+
+    fireEvent.click(error.closest('[data-list-state="error"]')!.querySelector('button')!)
+    await waitFor(() => expect(screen.queryByText('営業時間を読み込めませんでした')).toBeNull())
+    expect(fixture.openingHours).toHaveBeenCalledTimes(2)
+    expect(fixture.mediaLinks).toHaveBeenCalledTimes(1)
+    expect(google.profile).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText('定休').length).toBeGreaterThan(1)
+  })
+
+  it('Google の営業時間の一時エラーは Google の営業時間だけを再読み込みできる', async () => {
+    google.profile.mockRejectedValueOnce(new ApiError(500, '一時エラー'))
+    render(<InventoryPage />)
+    const error = await screen.findByText('Google の営業時間を読み込めませんでした')
+    await waitFor(() => {
+      expect(fixture.openingHours).toHaveBeenCalledTimes(1)
+      expect(fixture.mediaLinks).toHaveBeenCalledTimes(1)
+      expect(google.profile).toHaveBeenCalledTimes(1)
+    })
+
+    fireEvent.click(error.closest('[data-list-state="error"]')!.querySelector('button')!)
+    await waitFor(() => expect(screen.queryByText('Google の営業時間を読み込めませんでした')).toBeNull())
+    expect(google.profile).toHaveBeenCalledTimes(2)
+    expect(fixture.openingHours).toHaveBeenCalledTimes(1)
+    expect(fixture.mediaLinks).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('button', { name: /Google にも臨時休業を入れる案を作る/ })).not.toBeNull()
+  })
+
+  it('Google ビジネス未接続（not_connected）はエラー再読み込みではなく未接続の案内を出す', async () => {
+    google.profile.mockRejectedValueOnce(new ApiError(409, 'Googleアカウントが接続されていません', 'not_connected'))
+    render(<InventoryPage />)
+    expect(await screen.findByText(/Google ビジネスとつないでいないため、営業時間を確かめられません。/)).not.toBeNull()
+    expect(screen.queryByText('Google の営業時間を読み込めませんでした')).toBeNull()
+    expect(screen.getByRole('link', { name: 'つなぐ' }).getAttribute('href')).toBe('/settings/sns')
+  })
+})
