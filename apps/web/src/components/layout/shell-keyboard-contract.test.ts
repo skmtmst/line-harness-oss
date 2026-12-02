@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,5 +59,12 @@ describe('本文へ移動', () => {
     const allLinks = Array.from(container.querySelectorAll('a'))
     expect(allLinks[0]).toBe(skipLink)
     expect(skipLink.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // happy-dom/jsdomではCSSのtransformと:focus-visibleによる表示切替を実測できないため、このCSS条件だけは文字で確認を残す。
+    const shellCss = readFileSync(join(__dirname, '..', 'app-shell.module.css'), 'utf8')
+    const block = shellCss.match(/\.skipLink \{[\s\S]*?\}/)?.[0] ?? ''
+    expect(block).toContain('transform: translateY(-200%)')
+    expect(block).not.toContain('display: none')
+    expect(shellCss).toMatch(/\.skipLink:focus-visible \{\s*transform: none;/)
   })
 })
