@@ -232,14 +232,14 @@ describe('フォルダ件数は現在ページの行数で代用せずサーバ�
   })
 
   it('自動応答一覧: ルール一覧の取得失敗時は偽の0件を出さず件数を隠す', async () => {
-    // 自動応答はページ分割せず全件を取得する設計のため、取得完了前/失敗時に件数を隠すことを検証する。
+    // 自動応答はページ分割せず全件を取得する設計のため、失敗状態へ遷移したあとに件数が隠れることを検証する。
     fx.autoRepliesList.mockRejectedValueOnce(new Error('network error'))
     const view = render(React.createElement(AutoRepliesListV8))
+    await screen.findByText('自動応答を読み込めませんでした')
     await waitFor(() => expect(folderButton(view.container, '主要フォルダ')).toBeTruthy())
-    await waitFor(() => {
-      expect(folderButton(view.container, '主要フォルダ').textContent?.trim()).toBe('主要フォルダ')
-      expect(folderButton(view.container, '未分類').textContent?.trim()).toBe('未分類')
-    })
+    expect(folderButton(view.container, 'すべて').textContent?.trim()).toBe('すべて')
+    expect(folderButton(view.container, '主要フォルダ').textContent?.trim()).toBe('主要フォルダ')
+    expect(folderButton(view.container, '未分類').textContent?.trim()).toBe('未分類')
   })
 
   it('登録メディアと共通変数は選択中アカウントIDを渡してフォルダ一覧を取得する', async () => {
