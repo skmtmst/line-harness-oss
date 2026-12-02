@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -9,12 +10,13 @@ import Dialog from './dialog'
 import NotificationPanel from './notification-panel'
 import LinkedActionList from '../friend-fields/linked-action-list'
 
-const read = (name: string) => readFileSync(join(__dirname, name), 'utf8')
+const HERE = dirname(fileURLToPath(import.meta.url))
+const read = (name: string) => readFileSync(join(HERE, name), 'utf8')
 const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 afterEach(cleanup)
 
-describe('オーバーレイ共通部品とタグ連動アクション契約', () => {
+describe('V5 B4 オーバーレイ共通部品', () => {
   it('標準・重要操作ダイアログが確認中と失敗の状態を持つ', () => {
     const html = renderToStaticMarkup(<div>
       <Dialog open modal={false} title="保存しますか？" description="次回から反映します" onCancel={vi.fn()} onConfirm={vi.fn()} />
@@ -73,6 +75,8 @@ describe('オーバーレイ共通部品とタグ連動アクション契約', (
   it('ダイアログのボタンは最小幅を保ち、長いラベルを折り返さない', () => {
     const css = read('dialog.module.css')
     expect(css).toMatch(/:root \.designButton \{[^}]*min-width: 0;/s)
-    expect(css).toMatch(/\.designButton \{[^}]*width: auto;[^}]*white-space: nowrap;/s)
+    for (const className of ['designButton']) {
+      expect(css).toMatch(new RegExp(`\\.${className} \\{[^}]*width: auto;[^}]*white-space: nowrap;`, 's'))
+    }
   })
 })

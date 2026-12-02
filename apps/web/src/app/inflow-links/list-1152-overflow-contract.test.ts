@@ -35,10 +35,6 @@ vi.mock('@/lib/staff-role', async (orig) => ({
 
 import InflowLinksPage from './page'
 
-// happy-dom ではCSSモジュールの min-width / text-overflow を計測できないためCSSのみ静的確認を残す。
-const LIST_CSS = readFileSync(resolve(__dirname, '../../v8/inflow-links/list.module.css'), 'utf8')
-const ADS_CSS = readFileSync(resolve(__dirname, '../../v8/inflow-links/ads.module.css'), 'utf8')
-
 beforeEach(() => {
   clearFeatureVisibilityCache()
   verifiedStaffRole('owner')
@@ -61,7 +57,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('流入リンク一覧の1152幅レイアウトと主要列・URLコピー操作', () => {
+describe('inflow-links 一覧の1152幅', () => {
+  it('表は共通の列の並びで幅の中に収める', () => {
+    // happy-dom ではCSSモジュールの min-width を計測できないためCSSのみ静的確認を残す。
+    const css = readFileSync(resolve(__dirname, '../../v8/inflow-links/list.module.css'), 'utf8')
+    expect(css).toContain('min-width: 0')
+  })
+
   it('横スクロールラッパを使わず7つの主要列を描画し、行メニューにURLをコピーを持つ', async () => {
     const { container } = render(React.createElement(InflowLinksPage))
     await screen.findByText('夏の投稿')
@@ -77,10 +79,12 @@ describe('流入リンク一覧の1152幅レイアウトと主要列・URLコピ
     fireEvent.click(menuTrigger)
     expect(await screen.findByRole('menuitem', { name: '夏の投稿のURLをコピー' })).toBeTruthy()
   })
+})
 
-  it('一覧と広告費テーブルのCSSで省略と最小幅0を保つ', () => {
-    expect(LIST_CSS).toContain('min-width: 0')
-    expect(ADS_CSS).toContain('min-width: 0')
-    expect(ADS_CSS).toContain('text-overflow: ellipsis')
+describe('inflow-links 広告費の表の1152幅（板 y1ztx の横展開）', () => {
+  it('費用の表も幅の中に収める', () => {
+    const css = readFileSync(resolve(__dirname, '../../v8/inflow-links/ads.module.css'), 'utf8')
+    expect(css).toContain('min-width: 0')
+    expect(css).toContain('text-overflow: ellipsis')
   })
 })

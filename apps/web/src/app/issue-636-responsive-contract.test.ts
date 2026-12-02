@@ -8,9 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FolderDotName } from '@/components/shared/folder-dot'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-// happy-dom ではCSSモジュールの min-width / flex 制約を計測できないためCSSのみ静的確認を残す。
-const TOOLBAR_CSS = readFileSync(join(HERE, '../components/shared/list-toolbar.module.css'), 'utf8')
-const FRIENDS_LIST_CSS = readFileSync(join(HERE, '../v8/friends/list/list.module.css'), 'utf8')
+const read = (path: string) => readFileSync(join(HERE, path), 'utf8')
 
 const fx = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() },
@@ -76,11 +74,15 @@ describe('レスポンシブ構造と共通検索・フォルダ表示の実描�
       view.unmount()
     }
   })
+})
 
-  it('共通ツールバーと友だち一覧のCSSは幅制約で横はみ出しを防ぐ', () => {
-    expect(TOOLBAR_CSS).toMatch(/\.slotsRow\s*\{[^}]*min-width: 0/s)
-    expect(TOOLBAR_CSS).toMatch(/\.searchSlot\s*\{[^}]*flex:\s*0 1 var\(--list-search-width, var\(--tpl-list-search-w\)\)/s)
-    expect(TOOLBAR_CSS).toMatch(/\.searchSlot\s*\{[^}]*min-width: min\(var\(--list-search-width, var\(--tpl-list-search-min\)\), 100%\)/s)
-    expect(FRIENDS_LIST_CSS).not.toMatch(/min-width:\s*(?:880|1180)px/)
+describe('03-C-はみ1: 友だち一覧の検索行は収まらない分を折り返す', () => {
+  it('V8の検索欄と道具の段は縮められる', () => {
+    const css = read('../v8/friends/list/list.module.css')
+    const toolbarCss = read('../components/shared/list-toolbar.module.css')
+    expect(toolbarCss).toMatch(/\.slotsRow\s*\{[^}]*min-width: 0/s)
+    expect(toolbarCss).toMatch(/\.searchSlot\s*\{[^}]*flex:\s*0 1 var\(--list-search-width, var\(--tpl-list-search-w\)\)/s)
+    expect(toolbarCss).toMatch(/\.searchSlot\s*\{[^}]*min-width: min\(var\(--list-search-width, var\(--tpl-list-search-min\)\), 100%\)/s)
+    expect(css).not.toMatch(/min-width:\s*(?:880|1180)px/)
   })
 })

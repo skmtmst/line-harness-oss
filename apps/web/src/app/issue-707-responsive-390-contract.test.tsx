@@ -22,7 +22,6 @@ const SRC = join(HERE, '..')
 // happy-dom ではCSSモジュールの overflow-x / flex-direction / @container を計測できないためCSSのみ静的確認を残す。
 const SETTINGS_CSS = readFileSync(join(HERE, '..', 'v8', 'settings', 'features', 'screen.module.css'), 'utf8')
 const DATA_TABLE_CSS = readFileSync(join(SRC, 'components', 'shared', 'data-table.module.css'), 'utf8')
-const BOOKING_SETTINGS_CSS = readFileSync(join(HERE, '..', 'v8', 'booking-menus', 'settings.module.css'), 'utf8')
 
 vi.mock('next/link', () => ({
   default: ({ href, children }: { href: string; children?: React.ReactNode }) =>
@@ -177,12 +176,15 @@ describe('16: 6タブ行は続きの手がかりと送りを持つ', () => {
   })
 })
 
-describe('28: 予約メニューは狭い板でも操作を残す', () => {
-  it('名前の列を縮め、狭い板は担当と件数を畳み、実描画に行メニューと停止切替を持つ', async () => {
-    expect(BOOKING_SETTINGS_CSS).toMatch(/\.colName\s*\{[^}]*flex: 1 1 0;[^}]*min-width: 0;/)
-    expect(BOOKING_SETTINGS_CSS).toMatch(/@container \(max-width: 1080px\)/)
-    expect(BOOKING_SETTINGS_CSS).toMatch(/\.colStaff,\s*\.colCount\s*\{\s*display: none;/)
+describe('28: V8予約メニューは狭い板でも操作を残す', () => {
+  it('名前の列を縮め、狭い板は担当と件数を畳む', () => {
+    const css = readFileSync(join(HERE, '..', 'v8', 'booking-menus', 'settings.module.css'), 'utf8')
+    expect(css).toMatch(/\.colName\s*\{[^}]*flex: 1 1 0;[^}]*min-width: 0;/)
+    expect(css).toMatch(/@container \(max-width: 1080px\)/)
+    expect(css).toMatch(/\.colStaff,\s*\.colCount\s*\{\s*display: none;/)
+  })
 
+  it('実描画に行メニューと停止切替を持つ', async () => {
     await mount(
       <MenusTabV8
         accountId="account-a"

@@ -8,8 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-// happy-dom ではCSSモジュールの列幅トークンを計測できないためCSSのみ静的確認を残す。
-const RICH_MENUS_CSS = readFileSync(join(HERE, '../v8/rich-menus/list.module.css'), 'utf8')
+const read = (path: string) => readFileSync(join(HERE, path), 'utf8')
 
 const fx = vi.hoisted(() => ({
   reorderMenus: vi.fn(),
@@ -129,9 +128,12 @@ describe('一覧構造（フォルダ総数・フォームフォルダ追加・�
       ],
     })
   })
+})
 
-  it('リッチメニュー一覧CSSは固定min-widthを持たず列幅トークンを使う', () => {
-    expect(RICH_MENUS_CSS).not.toMatch(/min-width:\s*\d+px/)
-    expect(RICH_MENUS_CSS).toContain('.colMenu { width: var(--tpl-rml-col-menu); }')
+describe('Issue #709: 一覧表は1440pxの初期表示に操作列まで収める', () => {
+  it('リッチメニュー一覧は最小幅を実効幅内に収める', () => {
+    const css = read('../v8/rich-menus/list.module.css')
+    expect(css).not.toMatch(/min-width:\s*\d+px/)
+    expect(css).toContain('.colMenu { width: var(--tpl-rml-col-menu); }')
   })
 })

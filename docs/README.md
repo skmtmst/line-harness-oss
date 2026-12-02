@@ -1181,7 +1181,6 @@
 - [見た目の自動点検の整理](release-log/unreleased/1819-kenta-q02d-tests.md)
 - [部品の弱点とコードの自動点検](release-log/unreleased/1828-kenta-security-ci.md)
 - [マイレージの試験の書き換え（B-04）](release-log/unreleased/1829-kenta-q02b-b04.md)
-- [V8 ダッシュボード・受信箱の自動点検整理（Q02-B E16）](release-log/unreleased/q02b-16.md)
 - [不安定な試験の直し](release-log/unreleased/1830-kenta-flaky-iat-1026.md)
 - [直し①②（不具合とiPad横の幅）](release-log/unreleased/1831-kenta-train-m1-1026.md)
 - [Next.js の版上げ](release-log/unreleased/1833-kenta-next-patch.md)
@@ -1545,3 +1544,4 @@
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
 - [標準スタイルのはじめの設定を5項目にそろえる](release-log/unreleased/320-kenta-standard-steps.md) — 反映履歴、確認 2026-12-01。
+- [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/TBD-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。

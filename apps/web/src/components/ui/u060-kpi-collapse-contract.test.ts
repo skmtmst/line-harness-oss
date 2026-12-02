@@ -8,11 +8,9 @@ import KpiCollapse from './kpi-collapse'
 import KpiBand from '../shared/kpi-band'
 import KpiCard from '../shared/kpi-card'
 
-const read = (rel: string) => readFileSync(join(__dirname, '..', '..', rel), 'utf8')
-
 afterEach(cleanup)
 
-describe('KPIの折りたたみ部品とV8数の帯のレスポンシブ契約', () => {
+describe('KPIの折りたたみ部品と数の帯の実描画', () => {
   it('KpiCollapseは初期状態で先頭2件以外を狭幅非表示にし、開閉ボタンで展開・折りたたみできる', () => {
     const { container } = render(
       React.createElement(KpiCollapse, { gridClassName: 'grid-cols-4' },
@@ -34,7 +32,7 @@ describe('KPIの折りたたみ部品とV8数の帯のレスポンシブ契約',
     expect(container.querySelectorAll('.max-sm\\:hidden')).toHaveLength(0)
   })
 
-  it('共通KpiBandとKpiCardは帯の属性を描画し、CSSで狭幅折り返しを持つ', () => {
+  it('共通KpiBandとKpiCardは帯の属性を描画する', () => {
     const { container } = render(
       React.createElement(KpiBand, null,
         React.createElement(KpiCard, { presentation: 'band', title: '総数', value: 10, unit: '件', detail: '説明' }),
@@ -43,7 +41,18 @@ describe('KPIの折りたたみ部品とV8数の帯のレスポンシブ契約',
     )
     expect(container.querySelector('[data-kpi-strip][data-kpi-presentation="band"]')).not.toBeNull()
     expect(container.querySelectorAll('[data-design-version="v8"]')).toHaveLength(2)
+  })
+})
+
+describe('V8の数の帯とメンバー一覧', () => {
+  const read = (path: string) => readFileSync(join(__dirname, '..', '..', path), 'utf8')
+
+  it('ウェビナーは数の帯を狭い幅で1列にする', () => {
     expect(read('components/shared/kpi-card.module.css')).toMatch(/@media \(max-width: 639px\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/)
-    expect(read('components/shared/kpi-band-v8.css')).toMatch(/@media \(max-width: 639px\)[\s\S]*?grid-auto-flow: row;/)
+  })
+
+  it('自動応答V8は集計を共通の数の帯へ渡す', () => {
+    const css = read('components/shared/kpi-band-v8.css')
+    expect(css).toMatch(/@media \(max-width: 639px\)[\s\S]*?grid-auto-flow: row;/)
   })
 })
