@@ -5,6 +5,9 @@
  * 編集の競合帯（kz2B6）と比べる・読み直しは v8/scenario-detail/detail.test.tsx が実描画で確かめる。
  */
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StaffMember } from '@line-crm/shared'
@@ -125,12 +128,24 @@ describe('シナリオ配信の一覧と狭幅表示', () => {
     expect(toolbar?.querySelector('[aria-label="フォルダ"]')).not.toBeNull()
   })
 
-  it('作る2の狭い板（1152）は板ID U5rxyH の作成の型で描かれる', async () => {
+  it('作る2の狭い板（1152）は板ID U5rxyH の作成の型で描かれ、狭い幅のCSS条件で右の欄を畳む・下へ移す', async () => {
     fx.narrow = true
     render(React.createElement(ScenarioFirstStepV8))
     await screen.findByRole('heading', { name: '1通目を設定' })
     const board = document.querySelector('[data-design-node="U5rxyH"]')
     expect(board).not.toBeNull()
     expect(board?.getAttribute('data-page-template')).toBe('create')
+    const preview = board?.querySelector('[data-template-region="preview"]')
+    expect(preview?.getAttribute('data-preview-narrow')).toBe('hidden')
+
+    // happy-dom/jsdomでは@containerや幅の閾値による実際の配置変更を測れないため、このCSS条件だけは文字で確認を残す。
+    const here = dirname(fileURLToPath(import.meta.url))
+    const firstCss = readFileSync(join(here, '../../v8/scenario-first-step/first-step.module.css'), 'utf8')
+    const templateCss = readFileSync(join(here, '../../components/templates/page-templates.module.css'), 'utf8')
+    expect(firstCss).toContain('@container v8-page (max-width: 1099px)')
+    expect(templateCss).toContain('@container v8-page (max-width: 1099px)')
+    expect(templateCss).toContain(".preview[data-preview-narrow='hidden'] { display: none; }")
+    expect(templateCss).toContain('@media (max-width: 1023px)')
+    expect(templateCss).toContain('.split, :global(:root) .dashboardRow { flex-direction: column; }')
   })
 })

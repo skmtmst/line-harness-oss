@@ -3,14 +3,16 @@
  * LINE通知の「送れなかった」KPIカードから失敗一覧タブへの導線・0件時の非リンク・
  * アカウント切替時の前集計クリアを、純粋関数と実描画の両方で確かめる。
  */
-import React from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import React, { useState } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canOpenCustomerNotificationKpi, customerNotificationKpis } from '@/v8/settings/line-notifications/customer-kpis'
 
 const fx = vi.hoisted(() => ({
   accountId: 'account-a',
   tab: 'customer',
+  failedOverride: undefined as number | null | undefined,
+  onNavigate: null as ((href: string) => void) | null,
   settings: vi.fn(),
   overview: vi.fn(),
   operatorList: vi.fn(),
@@ -20,9 +22,33 @@ const fx = vi.hoisted(() => ({
   sendCounts: vi.fn(),
 }))
 
+vi.mock('@/v8/settings/line-notifications/customer-kpis', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/v8/settings/line-notifications/customer-kpis')>()
+  return {
+    ...actual,
+    customerNotificationKpis: (input: Parameters<typeof actual.customerNotificationKpis>[0]) =>
+      actual.customerNotificationKpis(
+        fx.failedOverride !== undefined ? { ...input, failed: fx.failedOverride } : input,
+      ),
+  }
+})
 vi.mock('next/link', () => ({
-  default: ({ children, href, prefetch: _prefetch, replace: _replace, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean; replace?: boolean }) =>
-    React.createElement('a', { href, ...props }, children),
+  default: ({ children, href, prefetch: _prefetch, replace: _replace, onClick, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean; replace?: boolean }) =>
+    React.createElement(
+      'a',
+      {
+        href,
+        ...props,
+        onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+          onClick?.(event)
+          if (fx.onNavigate) {
+            event.preventDefault()
+            fx.onNavigate(href)
+          }
+        },
+      },
+      children,
+    ),
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -67,10 +93,22 @@ vi.mock('@/lib/api', () => ({
 
 import LineNotificationsPage from './page'
 
+function NavigableLineNotificationsPage() {
+  const [, setTick] = useState(0)
+  fx.onNavigate = (href: string) => {
+    const nextTab = new URL(href, 'http://localhost').searchParams.get('tab') ?? 'customer'
+    fx.tab = nextTab
+    setTick((n) => n + 1)
+  }
+  return React.createElement(LineNotificationsPage)
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fx.accountId = 'account-a'
   fx.tab = 'customer'
+  fx.failedOverride = undefined
+  fx.onNavigate = null
   fx.operatorList.mockResolvedValue({ success: true, data: { summary: { total: 0 }, items: [] } })
   fx.settings.mockResolvedValue({ success: true, data: [] })
   fx.overview.mockResolvedValue({ success: true, data: { last24h: 20, failed: 2, byType: [] } })
@@ -86,36 +124,52 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  fx.onNavigate = null
   vi.unstubAllGlobals()
 })
 
 describe('管理画面 LINE通知のKPIと失敗一覧リンク', () => {
-  it('送れなかった件数があるときは失敗一覧タブへのリンク先を返し、渡す先のタブが実在する', async () => {
+  it('失敗が1件以上あるとき、数のカードに「見る」が出て、押すと失敗の一覧タブへ移る', async () => {
     const failed = customerNotificationKpis({
       ready: true, sentToday: 20, sentLast30d: 300, sentBreakdown: '注文 12・発送 8', failed: 2, quota: null,
     }).find((kpi) => kpi.label === '送れなかった')!
     expect(failed.href).toBe('/line-notifications?tab=failures')
     expect(canOpenCustomerNotificationKpi(failed)).toBe(true)
 
-    const view = render(React.createElement(LineNotificationsPage))
+    fx.failedOverride = 2
+    render(React.createElement(NavigableLineNotificationsPage))
+
     const failuresTab = await screen.findByRole('tab', { name: /送れなかったもの/ })
     expect(failuresTab.getAttribute('href')).toBe('/line-notifications?tab=failures')
-    view.unmount()
 
-    fx.tab = 'failures'
-    render(React.createElement(LineNotificationsPage))
+    const seeLink = await screen.findByRole('link', { name: '見る' })
+    expect(seeLink.getAttribute('href')).toBe('/line-notifications?tab=failures')
+    const failedCard = seeLink.closest('[data-shared-part="kpi-card"], [data-shared-part="kpi-band"]') as HTMLElement
+    expect(within(failedCard).getByText('送れなかった')).toBeTruthy()
+    expect(failedCard.textContent).toContain('2')
+
+    fireEvent.click(seeLink)
     expect(await screen.findByTestId('runs-tab-failures')).toBeTruthy()
   })
 
-  it('0件または未取得のときは押せるリンクを出さない', async () => {
+  it('0件のとき、読み込みが終わったあとに「見る」が出ない', async () => {
     const zero = customerNotificationKpis({
       ready: true, sentToday: 0, sentLast30d: 0, sentBreakdown: '', failed: 0, quota: null,
     }).find((kpi) => kpi.label === '送れなかった')!
     expect(zero.value).toBe(0)
     expect(canOpenCustomerNotificationKpi(zero)).toBe(false)
 
+    fx.failedOverride = 0
     render(React.createElement(LineNotificationsPage))
-    await screen.findByText('送れなかった')
+
+    await waitFor(() => {
+      const band = screen.getByText('送れなかった').closest('[data-shared-part="kpi-band"]')
+      expect(band).not.toBeNull()
+      expect(band!.textContent).toContain('300')
+      expect(band!.textContent).toContain('0')
+      expect(band!.textContent).not.toContain('取得中')
+      expect(band!.querySelector('[aria-busy="true"]')).toBeNull()
+    })
     expect(screen.queryByRole('link', { name: '見る' })).toBeNull()
   })
 
