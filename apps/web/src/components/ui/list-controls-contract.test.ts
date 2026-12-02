@@ -232,13 +232,17 @@ describe('一覧フィルターバーと並び順・表示件数の実画面配�
     await waitFor(() => expect(table.querySelectorAll('tbody tr')).toHaveLength(20))
 
     // ツールバー順：検索 → 絞り込み → 並び順（SortSelect）→ 表示件数
-    const search = screen.getByRole('searchbox')
-    const sortWrap = document.querySelector<HTMLElement>('[data-sort-select]')!
-    const perPageWrap = document.querySelector<HTMLElement>('[data-per-page-select]')!
+    const toolbar = document.querySelector<HTMLElement>('[data-template-region="toolbar"]')!
+    expect(toolbar).not.toBeNull()
+    const search = within(toolbar).getByRole('searchbox')
+    const filterChip = within(toolbar).getByRole('button', { name: '停止中のみ' })
+    const sortWrap = toolbar.querySelector<HTMLElement>('[data-sort-select]')!
+    const perPageWrap = toolbar.querySelector<HTMLElement>('[data-per-page-select]')!
     expect(sortWrap).not.toBeNull()
     expect(perPageWrap).not.toBeNull()
-    assertFollows(search, sortWrap, '自動応答: 検索の後ろに並び順')
-    assertFollows(sortWrap, perPageWrap, '自動応答: 並び順の後ろに表示件数')
+    assertFollows(search, filterChip, '自動応答: 検索 → 絞り込み')
+    assertFollows(filterChip, sortWrap, '自動応答: 絞り込み → 並び順')
+    assertFollows(sortWrap, perPageWrap, '自動応答: 並び順 → 表示件数')
 
     // 初期(評価順 priority 昇順): 1行目は priority=1 の「ん末尾ルール」
     const firstRowName = () => table.querySelector('tbody tr')?.textContent ?? ''
