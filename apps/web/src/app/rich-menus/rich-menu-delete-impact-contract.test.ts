@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import path from 'node:path'
+import ts from 'typescript'
+import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import { ApiError, api, fetchApi, type RichMenuDeleteImpact } from '../../lib/api'
 import { audienceText, NOT_AVAILABLE } from '../../v8/rich-menus/delete-impact'
 import {
@@ -16,7 +18,44 @@ function stubOk() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('rich menu delete-impact handoff contract', () => {
-  test('distinguishes available, partial, unavailable, and zero audience states', () => {
+  test('distinguishes available, partial, unavailable, and zero audience states and enforces nullable type contract', () => {
+    expectTypeOf<RichMenuDeleteImpact['currentAudience']['value']>().toEqualTypeOf<number | null>()
+    expectTypeOf<RichMenuDeleteImpact['currentAudience']['state']>().toEqualTypeOf<'available' | 'partial' | 'unavailable' | undefined>()
+    expectTypeOf<RichMenuDeleteImpact['currentAudience']['reason']>().toEqualTypeOf<'preexisting_assignments_not_backfilled' | 'assignment_ledger_unavailable' | null>()
+
+    // apps/web/tsconfig.json は *.test.ts を除外するため、Vitest 実行時にも TypeScript コンパイラで型契約を検査する。
+    const pubDir = path.resolve(import.meta.dirname, '../../lib/api/types')
+    const virtualFile = path.join(pubDir, '__rich-menu-delete-impact-type-check.ts')
+    const virtualCode = `
+      import type { RichMenuDeleteImpact } from './publication'
+      type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+      const checkValue: Exact<RichMenuDeleteImpact['currentAudience']['value'], number | null> = true
+      const checkState: Exact<RichMenuDeleteImpact['currentAudience']['state'], 'available' | 'partial' | 'unavailable' | undefined> = true
+      const checkReason: Exact<RichMenuDeleteImpact['currentAudience']['reason'], 'preexisting_assignments_not_backfilled' | 'assignment_ledger_unavailable' | null> = true
+      export const verified = [checkValue, checkState, checkReason]
+    `
+    const options: ts.CompilerOptions = {
+      strict: true,
+      noEmit: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true,
+    }
+    const baseHost = ts.createCompilerHost(options)
+    const host: ts.CompilerHost = {
+      ...baseHost,
+      fileExists: (fileName) => fileName === virtualFile || baseHost.fileExists(fileName),
+      readFile: (fileName) => (fileName === virtualFile ? virtualCode : baseHost.readFile(fileName)),
+      getSourceFile: (fileName, languageVersion) =>
+        fileName === virtualFile
+          ? ts.createSourceFile(fileName, virtualCode, languageVersion)
+          : baseHost.getSourceFile(fileName, languageVersion),
+    }
+    const program = ts.createProgram([virtualFile], options, host)
+    const diagnostics = program.getSemanticDiagnostics(program.getSourceFile(virtualFile))
+    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([])
+
     const partial: RichMenuDeleteImpact['currentAudience'] = {
       value: 12,
       state: 'partial',
