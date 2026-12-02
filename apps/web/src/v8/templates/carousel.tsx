@@ -22,6 +22,7 @@ import Button from '@/components/shared/button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import Dialog from '@/components/shared/dialog'
 import LinePreview from '@/components/shared/line-preview'
+import { fillPreviewSample } from '@/components/shared/preview-sample'
 import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
@@ -479,10 +480,10 @@ function Carousel({ host }: { host?: TemplateEditHost }) {
               {index === 0 ? (
                 <>
                   <span className={own.slideBody}>
-                    <span className={own.slideTitle}>{item.title || '（タイトル）'}</span>
-                    <span className={own.slideText}>{item.text}</span>
+                    <span className={own.slideTitle}>{item.title ? fillPreviewSample(item.title).text : '（タイトル）'}</span>
+                    <span className={own.slideText}>{fillPreviewSample(item.text).text}</span>
                   </span>
-                  {item.actions.map((action, ai) => <span key={ai} className={own.slideButton}>{action.label || '（ボタン）'}</span>)}
+                  {item.actions.map((action, ai) => <span key={ai} className={own.slideButton}>{action.label ? fillPreviewSample(action.label).text : '（ボタン）'}</span>)}
                 </>
               ) : null}
             </div>
