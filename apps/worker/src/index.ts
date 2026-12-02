@@ -232,7 +232,11 @@ import { createQrImage, isQrDataAllowed, normalizeQrFormat, normalizeQrSize, qrR
 import { storedRedirectTarget } from './lib/safe-redirect.js';
 import { isLinkPreviewBot } from './lib/og-bot.js';
 
+import { readonlyCount } from './routes/readonly-count.js';
+
 export const app = new Hono<Env>();
+// Isolated before staff authentication, audit and application middleware.
+app.route('/', readonlyCount);
 
 /**
  * 管理画面から送られてくるヘッダ。
