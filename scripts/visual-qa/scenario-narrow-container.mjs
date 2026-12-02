@@ -19,24 +19,29 @@ const mime = {
 
 async function openScenarioPage(browser, baseUrl, route, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } })
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  await stubApi(page, async (method, path) => {
-    const response = await mockFetch(method, path)
-    if (method === 'GET' && new URL(path, 'http://localhost').pathname === '/api/dashboard/style') {
-      const body = JSON.parse(response.body)
-      body.data = { ...body.data, style: 'standard', styleSelected: true, styleMode: 'configured' }
-      return { ...response, body: JSON.stringify(body) }
-    }
-    return response
-  })
-  await page.addInitScript((init) => {
-    for (const [key, value] of Object.entries(init)) localStorage.setItem(key, value)
-  }, PARITY_INIT)
-  const response = await page.goto(baseUrl + route)
-  assert.ok(response?.ok(), `${route}: 応答失敗`)
-  await page.waitForLoadState('networkidle')
-  return { page, errors }
+  try {
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await stubApi(page, async (method, path) => {
+      const response = await mockFetch(method, path)
+      if (method === 'GET' && new URL(path, 'http://localhost').pathname === '/api/dashboard/style') {
+        const body = JSON.parse(response.body)
+        body.data = { ...body.data, style: 'standard', styleSelected: true, styleMode: 'configured' }
+        return { ...response, body: JSON.stringify(body) }
+      }
+      return response
+    })
+    await page.addInitScript((init) => {
+      for (const [key, value] of Object.entries(init)) localStorage.setItem(key, value)
+    }, PARITY_INIT)
+    const response = await page.goto(baseUrl + route)
+    assert.ok(response?.ok(), `${route}: 応答失敗`)
+    await page.waitForLoadState('networkidle')
+    return { page, errors }
+  } catch (error) {
+    await page.close().catch(() => {})
+    throw error
+  }
 }
 
 async function measureFirstStep(page) {
@@ -203,7 +208,7 @@ export async function verifyScenarioNarrowContainer(browser, baseUrl) {
   }
 }
 
-export async function withBuiltAdminServer(outRoot, run) {
+export async function withBuiltAdminServer(outRoot, run, { connectBrowser = connectGuardBrowser } = {}) {
   assert.ok(existsSync(join(outRoot, 'version.json')), '本物の静的出力を先に組み立てる')
   const server = createServer((req, res) => {
     const path = resolve(outRoot, `.${new URL(req.url, 'http://localhost').pathname}`)
@@ -212,14 +217,31 @@ export async function withBuiltAdminServer(outRoot, run) {
     res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream' })
     res.end(readFileSync(file))
   })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  const baseUrl = `http://127.0.0.1:${server.address().port}`
-  const browser = await connectGuardBrowser()
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject)
+      resolve()
+    })
+  })
+  let browser
+  let primaryError
   try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`
+    browser = await connectBrowser()
     await run(browser, baseUrl)
+  } catch (error) {
+    primaryError = error
+    throw error
   } finally {
-    await browser.close()
-    await new Promise((done) => server.close(done))
+    try {
+      await browser?.close()
+    } catch (closeError) {
+      if (!primaryError) throw closeError
+    } finally {
+      server.closeAllConnections?.()
+      await new Promise((resolve) => server.close(() => resolve()))
+    }
   }
 }
 
