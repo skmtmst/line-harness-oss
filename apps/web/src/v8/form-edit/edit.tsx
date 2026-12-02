@@ -124,7 +124,7 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
   const bookingStaffAccount = useRef(selectedAccountId)
   const [referencesError,setReferencesError]=useState(false)
   const savedSnapshot = useRef<string | null>(null)
-  /** 読み込んだ時点の編集の版(#723)。読み込みと保存成功のときだけ入れ替える。 */
+  /** 読み込んだ時点の編集版番号。読み込みと保存成功のときだけ更新する。 */
   const [contentRevision, setContentRevision] = useState<number | null>(null)
   /* 保存の直前に読む版。自動保存のあと描き直す前に手の保存が走っても、新しい版で送る。 */
   const contentRevisionRef = useRef<number | null>(null)

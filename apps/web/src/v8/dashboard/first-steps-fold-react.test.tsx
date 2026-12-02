@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /*
- * はじめにやることは「閉じる」ではなく畳める（オーナー 2026-10-08・絵 r3X34 の「畳む ⌃」、畳んだ形は DIHFx A9uRGq）。
- * 畳む→頭の1行だけ・開く→手順が戻る・アカウントごとに覚える・前の「閉じる」は畳んだ形で出す、を見張る。
+ * はじめにやることは「閉じる」ではなく畳める仕様の検証。
+ * 畳む→頭の1行だけ・開く→手順が戻る・アカウントごとに覚える・旧「閉じる」保存値は畳んだ形で出す、を確かめる。
  */
 import { act, useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
