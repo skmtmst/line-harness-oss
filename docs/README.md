@@ -1181,6 +1181,7 @@
 - [見た目の自動点検の整理](release-log/unreleased/1819-kenta-q02d-tests.md)
 - [部品の弱点とコードの自動点検](release-log/unreleased/1828-kenta-security-ci.md)
 - [マイレージの試験の書き換え（B-04）](release-log/unreleased/1829-kenta-q02b-b04.md)
+- [V8 ダッシュボード・受信箱の自動点検整理（Q02-B E16）](release-log/unreleased/q02b-16.md)
 - [不安定な試験の直し](release-log/unreleased/1830-kenta-flaky-iat-1026.md)
 - [直し①②（不具合とiPad横の幅）](release-log/unreleased/1831-kenta-train-m1-1026.md)
 - [Next.js の版上げ](release-log/unreleased/1833-kenta-next-patch.md)
