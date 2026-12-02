@@ -74,7 +74,7 @@ export default function HqHomeV8() {
   const role = useStaffRole()
   /*
    * 運営が「閲覧のみ」で代理ログインしているあいだは、役割がオーナーでも変える口を出さない。
-   * サーバも書き込みを断る。決まり：閲覧のみには押せないボタンを置かず隠す（2026-10-06）。
+   * サーバも書き込みを断るため、閲覧のみには押せないボタンを置かず隠す。
    */
   const readOnlyImpersonation = readSessionSnapshot()?.impersonation?.mode === 'read'
   const canManage = !readOnlyImpersonation && (canManageRole(role))
