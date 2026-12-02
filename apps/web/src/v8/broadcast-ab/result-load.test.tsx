@@ -51,3 +51,20 @@ it('権限不足を未設定と偽らず、失敗として示す', async () => {
   expect(await screen.findByText('結果を読めませんでした。')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'A を送る' })).toBeNull()
 })
+
+it('読み込み中は共通の読み込み状態を出し、再試行を連続で押しても1回しか要求しない', async () => {
+  let resolveRetry!: (res: Response) => void
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(json({ success: false, error: 'unavailable' }))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveRetry = resolve }))
+  vi.stubGlobal('fetch', fetchMock)
+  const view = render(<Page />)
+  const retry = await screen.findByRole('button', { name: 'もう一度試す' })
+  const beforeRetry = fetchMock.mock.calls.length
+  fireEvent.click(retry)
+  fireEvent.click(retry)
+  expect(fetchMock).toHaveBeenCalledTimes(beforeRetry + 1)
+  expect(view.container.querySelector('[data-list-state="loading"]')).not.toBeNull()
+  resolveRetry(json({ success: true, data: { status: 'testing', variants: [], remainder: { count: 0 } } }))
+  await waitFor(() => expect(view.container.querySelector('[data-list-state="loading"]')).toBeNull())
+})

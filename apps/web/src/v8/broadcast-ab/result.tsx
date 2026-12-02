@@ -5,11 +5,12 @@ import { knownValue } from '@/lib/known-value'
 import Card from '@/components/shared/card'
 import KpiCard from '@/components/shared/kpi-card'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import Button from '@/components/shared/button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import HelpTip from '@/components/shared/help-tip'
+import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import OperationTargetSummary, { type OperationAccountTarget } from '@/components/shared/operation-target-summary'
 import StatusBadge from '@/components/shared/status-badge'
@@ -42,8 +43,10 @@ export function abStatusDefinition(result: AbResult | null): { label: string; to
 export function useAbResult(broadcastId: string | null) {
   const [result, setResult] = useState<AbResult | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'none' | 'error'>('idle')
+  const inFlight = useRef(false)
   const load = useCallback(async () => {
-    if (!broadcastId) return
+    if (!broadcastId || inFlight.current) return
+    inFlight.current = true
     setState('loading')
     try {
       const res = await broadcastAbApi.result(broadcastId)
@@ -54,9 +57,11 @@ export function useAbResult(broadcastId: string | null) {
       /* A/B を使っていない配信は 404。区画を出さない。 */
       if ((caught as { status?: number })?.status === 404) { setResult(null); setState('none'); return }
       setState('error')
+    } finally {
+      inFlight.current = false
     }
   }, [broadcastId])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { inFlight.current = false; void load() }, [load])
   return { result, state, reload: load }
 }
 
@@ -120,8 +125,8 @@ export default function BroadcastAbResult({ broadcastId, ab, canSend, accounts }
       </div>
       {result?.testMode ? <p className={styles.note}>今は試しの送信です（本物の LINE には送っていません）。</p> : null}
       {ab.state === 'error' ? (
-        <Notice tone="danger" action={<Button onClick={() => void ab.reload()}>もう一度試す</Button>}>結果を読めませんでした。</Notice>
-      ) : !result ? <p className={styles.note} role="status">読み込んでいます…</p> : (
+        <Notice tone="danger" action={<Button onClick={() => ab.reload()} busyLabel="読み込んでいます…">もう一度試す</Button>}>結果を読めませんでした。</Notice>
+      ) : !result ? <ListState kind="loading" title="A/B の結果を読み込んでいます" /> : (
         <>
           {result.status === 'testing' && result.variants.every((variant) => variant.sent === 0) ? (
             <p className={styles.note}>{`まだ結果がありません（${result.decideAt ? hm(new Date(result.decideAt)) : '—'} に決まります）`}</p>

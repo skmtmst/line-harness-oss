@@ -6,6 +6,8 @@ export interface HqStoreListProps {
   rows: HqTemplate[]
   ready: boolean
   busy: boolean
+  loadError?: unknown
+  onRetry?: () => void
   canEdit: boolean
   /** 配る先になるアカウントの数（数の帯の「全 N アカウントのうち」）。 */
   accountTotal: number
