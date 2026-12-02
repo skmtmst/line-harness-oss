@@ -57,7 +57,7 @@ vi.mock('@/lib/api', async (orig: () => Promise<typeof import('@/lib/api')>) => 
 import OperatorTab from '@/v8/settings/line-notifications/operator-tab'
 import RunsTab from '@/v8/settings/line-notifications/runs-tab'
 
-const CSS = readFileSync(join(__dirname, '../../v8/settings/line-notifications/screen.module.css'), 'utf8')
+const css = readFileSync(join(__dirname, '../../v8/settings/line-notifications/screen.module.css'), 'utf8')
 
 afterEach(() => {
   cleanup()
@@ -83,7 +83,7 @@ describe('LINE通知の検索欄・履歴行の文字契約', () => {
     expect(await screen.findByText('山田太郎')).toBeTruthy()
     expect(document.body.textContent).toContain('2')
     // font-weight / font-size トークンは happy-dom で実測できないため CSS を確認する。
-    expect(CSS).toMatch(/\.runWhen\s*\{[\s\S]*?font-weight: 600/)
-    expect(CSS).toMatch(/\.runAttempts\s*\{[\s\S]*?font-size: var\(--tpl-sb-row-sub\)/)
+    expect(css).toMatch(/\.runWhen\s*\{[\s\S]*?font-weight: 600/)
+    expect(css).toMatch(/\.runAttempts\s*\{[\s\S]*?font-size: var\(--tpl-sb-row-sub\)/)
   })
 })

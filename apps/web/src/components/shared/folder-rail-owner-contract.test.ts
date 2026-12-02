@@ -81,12 +81,13 @@ afterEach(() => {
 describe('フォルダ欄の共通幅・権限・専用種別の契約', () => {
   it('ListPageのフォルダ列幅とリマインダの折り返しCSSを保つ', () => {
     const templateCss = readFileSync(join(SRC, 'components/templates/page-templates.module.css'), 'utf8')
+    const styles = templateCss
     expect(templateCss).toMatch(/\.folders \{[^}]*width: var\(--tpl-folder-width\)/)
-    expect(templateCss).toContain('flex-shrink: 0')
+    expect(styles).toContain('flex-shrink: 0')
 
-    const reminderCss = readFileSync(join(SRC, 'app/reminders/list-v8.module.css'), 'utf8')
-    expect(reminderCss).toMatch(/grid-template-columns:\s*200px minmax\(0, 1fr\)/)
-    expect(reminderCss).toMatch(/@container[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s)
+    const css = readFileSync(join(SRC, 'app/reminders/list-v8.module.css'), 'utf8')
+    expect(css).toMatch(/grid-template-columns:\s*200px minmax\(0, 1fr\)/)
+    expect(css).toMatch(/@container[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s)
 
     const richMenus = readFileSync(join(SRC, 'app/rich-menus/page.tsx'), 'utf8')
     expect(richMenus).not.toContain('lg:grid-cols-[16rem_minmax(0,1fr)]')

@@ -1544,3 +1544,4 @@
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
 - [標準スタイルのはじめの設定を5項目にそろえる](release-log/unreleased/320-kenta-standard-steps.md) — 反映履歴、確認 2026-12-01。
+- [画面の自動検査を操作ベースへ置き換えた反映履歴（列車4）](release-log/unreleased/TBD-kenta-train-1203d.md) — 反映履歴、確認 2026-12-03。

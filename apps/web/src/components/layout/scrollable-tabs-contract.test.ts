@@ -8,7 +8,7 @@ import ScrollableTabs from './scrollable-tabs'
 import { Tabs } from '../shared/tabs'
 import HqSettingsNavV8 from '@/v8/hq/settings-nav'
 
-const TABS_CSS = readFileSync(join(__dirname, '..', 'shared', 'tabs.module.css'), 'utf8')
+const SRC = join(__dirname, '..', '..')
 
 beforeEach(() => {
   if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -83,7 +83,7 @@ describe('横スクロールタブ・キーボード移動・統括設定ナビ�
     fireEvent.keyDown(tab1, { key: 'ArrowRight' })
     expect(document.activeElement).toBe(tab2)
     // CSS の overflow-x: auto は happy-dom で実測不可のため CSS を確認する。
-    expect(TABS_CSS).toContain('overflow-x: auto')
+    expect(readFileSync(join(SRC, 'components', 'shared', 'tabs.module.css'), 'utf8')).toContain('overflow-x: auto')
   })
 
   it('統括の設定は全4画面へのリンクと現在地を示す', () => {

@@ -27,7 +27,7 @@ vi.mock('@/lib/api', async (orig: () => Promise<typeof import('@/lib/api')>) => 
 
 import PendingInboxCard from '../support/pending-inbox-card'
 
-const DATA_TABLE_CSS = readFileSync(join(__dirname, '..', 'shared', 'data-table.module.css'), 'utf8')
+const frame = readFileSync(join(__dirname, '..', 'shared', 'data-table.module.css'), 'utf8')
 
 const TREND_SAMPLE = [
   { date: '2026-09-27', added: 5, blocked: 1, active: 100, estimated: false },
@@ -87,7 +87,7 @@ describe('管理画面の共通レイアウト・推移表・受信一覧・メ�
     expect(container.querySelectorAll('tbody button')).toHaveLength(0)
     expect(container.querySelector('tbody')?.textContent).toContain('推定')
     // 横スクロールは happy-dom で実測できないため共通テーブルCSSを確認する。
-    expect(DATA_TABLE_CSS).toContain('overflow-x: auto')
+    expect(frame).toContain('overflow-x: auto')
 
     cleanup()
     const allEst = render(React.createElement(FriendTrendTable, { trend: ALL_ESTIMATED_SAMPLE }))
