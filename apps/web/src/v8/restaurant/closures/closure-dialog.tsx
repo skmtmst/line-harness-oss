@@ -196,6 +196,13 @@ export default function ClosureDialog({
 
   const set = (patch: Partial<RestaurantClosureInput>) => { seq.current += 1; previewLoadingRef.current = false; setPreview(null); setPreviewFailed(false); setPreviewError(''); setPreviewLoading(false); setPreviewAttempt(0); setInput((current) => ({ ...current, ...patch })); setError(''); setFieldErrors({}) }
 
+  const mediaUnavailable = mediaStatus !== 'ready'
+  const mediaUnavailableReason = mediaStatus === 'loading'
+    ? '予約サイトを読み込んでいます。読み込みが終わるまで保存できません。'
+    : mediaStatus === 'error'
+      ? '予約サイトを読み込めなかったため、いまは保存できません。閉じて再読み込みしてからお試しください。'
+      : undefined
+
   const save = async () => {
     const errors: typeof fieldErrors = {}
     if ((FIELD_REQUIREMENTS.input_startDate.check(input.startDate) !== null) || input.startDate < today) errors.start = problem
@@ -207,10 +214,11 @@ export default function ClosureDialog({
       requestAnimationFrame(() => { const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]'); field?.focus(); field?.scrollIntoView?.({ block: 'center' }) })
       return
     }
+    if (mediaUnavailable) { setError(mediaUnavailableReason ?? '予約サイトを確認できませんでした。閉じて再読み込みしてからもう一度お試しください。'); return }
     if (!preview?.snapshot) { setError('予約を確認できませんでした。読み直してからもう一度お試しください。'); return }
     setBusy(true); setError('')
     try {
-      const body: RestaurantClosureInput = { ...input, tableIds: pickTables ? input.tableIds : [], memo: input.memo?.trim() || null, notifyMedia: input.notifyMedia !== false, expectedSnapshot: preview.snapshot }
+      const body: RestaurantClosureInput = { ...input, tableIds: pickTables ? input.tableIds : [], memo: input.memo?.trim() || null, notifyMedia: mediaStatus === 'ready' && media.length > 0 ? input.notifyMedia !== false : false, expectedSnapshot: preview.snapshot }
       const res = editing
         ? await restaurantTestApi.updateClosure(accountId, editing.id, { ...body, expectedVersion: editing.version })
         : await restaurantTestApi.createClosure(accountId, body)
@@ -259,6 +267,8 @@ export default function ClosureDialog({
       title={editing ? '臨時休業・貸切を変える' : '臨時休業・貸切を足す'}
       description="閉じた日・時間帯は LINE から予約できなくなります"
       busy={busy}
+      confirmDisabled={mediaUnavailable}
+      confirmDisabledReason={mediaUnavailableReason}
       error={error || undefined}
       confirmLabel={editing ? '変更を保存' : days === 'この日' ? 'この日を閉じる' : 'この期間を閉じる'}
       onConfirm={() => save()}

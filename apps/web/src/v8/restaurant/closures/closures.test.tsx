@@ -502,4 +502,57 @@ describe('c5 失敗した API ごとの再読み込み分離', () => {
     const emptyDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
     expect(within(emptyDialog).getByText('閉じる知らせを出す予約サイトはありません（予約経路の連携で選べます）。')).toBeTruthy()
   })
+
+  it('予約サイトの読み込み中・失敗のあいだは保存を押せない形（理由付き）にして送信せず、0件と確定したときだけ notifyMedia: false で保存する', async () => {
+    // 読み込み中（preview が完了していても予約サイト未確定なので保存できない）
+    fixture.mediaLinks.mockImplementationOnce(() => new Promise(() => {}))
+    render(<InventoryPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const loadingDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(loadingDialog).findByText(/予約が 2 件あります/)
+    const loadingSubmit = within(loadingDialog).getByRole('button', { name: 'この日を閉じる' }) as HTMLButtonElement
+    expect(loadingSubmit.disabled).toBe(true)
+    expect(within(loadingDialog).getByText('予約サイトを読み込んでいます。読み込みが終わるまで保存できません。')).toBeTruthy()
+    fireEvent.click(loadingSubmit)
+    expect(fixture.createClosure).not.toHaveBeenCalled()
+
+    // 失敗（追加・変更のどちらも予約サイト未確定のまま保存できない）
+    cleanup()
+    fixture.mediaLinks.mockRejectedValueOnce(new Error('media failed'))
+    render(<InventoryPage />)
+    await screen.findByText('予約サイトを読み込めませんでした')
+    fireEvent.click(screen.getByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const errorDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(errorDialog).findByText(/予約が 2 件あります/)
+    const errorSubmit = within(errorDialog).getByRole('button', { name: 'この日を閉じる' }) as HTMLButtonElement
+    expect(errorSubmit.disabled).toBe(true)
+    expect(within(errorDialog).getByText('予約サイトを読み込めなかったため、いまは保存できません。閉じて再読み込みしてからお試しください。')).toBeTruthy()
+    fireEvent.click(errorSubmit)
+    expect(fixture.createClosure).not.toHaveBeenCalled()
+    fireEvent.click(within(errorDialog).getByRole('button', { name: 'キャンセル' }))
+
+    const card = document.querySelector('[data-closure-card="cl-1"]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: /の操作$/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '変更する' }))
+    const editDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(editDialog).findByText(/予約が 2 件あります/)
+    const editSubmit = within(editDialog).getByRole('button', { name: '変更を保存' }) as HTMLButtonElement
+    expect(editSubmit.disabled).toBe(true)
+    expect(within(editDialog).getByText('予約サイトを読み込めなかったため、いまは保存できません。閉じて再読み込みしてからお試しください。')).toBeTruthy()
+    fireEvent.click(editSubmit)
+    expect(fixture.updateClosure).not.toHaveBeenCalled()
+
+    // 本当に無い（0件と確定）ときは保存でき、notifyMedia: false を送る
+    cleanup()
+    fixture.mediaLinks.mockResolvedValueOnce({ data: [] })
+    render(<InventoryPage />)
+    await waitFor(() => expect(fixture.mediaLinks).toHaveBeenCalledTimes(3))
+    fireEvent.click(await screen.findByRole('button', { name: /臨時休業・貸切を足す/ }))
+    const emptyDialog = await waitFor(() => document.querySelector('[data-design-node="nVvXy"]') as HTMLElement)
+    await within(emptyDialog).findByText(/予約が 2 件あります/)
+    const emptySubmit = within(emptyDialog).getByRole('button', { name: 'この日を閉じる' }) as HTMLButtonElement
+    expect(emptySubmit.disabled).toBe(false)
+    fireEvent.click(emptySubmit)
+    await waitFor(() => expect(fixture.createClosure).toHaveBeenCalledWith('account-1', expect.objectContaining({ notifyMedia: false })))
+  })
 })
