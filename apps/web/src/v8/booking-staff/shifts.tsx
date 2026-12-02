@@ -932,7 +932,7 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
     setGenerating(true)
     setGenError(null)
     try {
-      // 既存のシフトがある日は上書きしないため、個別調整済みのシフトを失わない。
+      // すでにある日は残す（上書きしない）ため、個別調整済みのシフトを失わない。
       const result = await bookingApi.generateShifts(selectedAccountId, staffId, { from_date: genFrom, weeks, weekly_template: template })
       if (saveGeneration !== requestRef.current) return
       setGeneratedCount(result.inserted)
