@@ -1,14 +1,25 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 
 const fx = vi.hoisted(() => ({
   params: new URLSearchParams(''),
   list: vi.fn(),
+  get: vi.fn(),
+  update: vi.fn(),
+  test: vi.fn(),
+  validate: vi.fn(),
+  publish: vi.fn(),
+  conflicts: vi.fn(),
   router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() },
-  account: { selectedAccountId: 'account-a', selectedAccount: { id: 'account-a', name: '本店' }, accounts: [{ id: 'account-a', name: '本店' }], loading: false },
+  account: {
+    selectedAccountId: 'account-a',
+    selectedAccount: { id: 'account-a', name: '本店' },
+    accounts: [{ id: 'account-a', name: '本店' }, { id: 'account-b', name: '支店' }, { id: 'account-c', name: '別館' }],
+    loading: false,
+  },
 }))
 
 vi.mock('next/link', () => ({
@@ -40,7 +51,12 @@ vi.mock('@/lib/api', async (orig) => {
       friendAddRules: {
         ...actual.api.friendAddRules,
         list: fx.list,
-        conflicts: vi.fn().mockResolvedValue({ success: true, data: { rules: [], conflicts: [] } }),
+        get: fx.get,
+        update: fx.update,
+        test: fx.test,
+        validate: fx.validate,
+        publish: fx.publish,
+        conflicts: fx.conflicts,
       },
     },
   }
@@ -48,9 +64,44 @@ vi.mock('@/lib/api', async (orig) => {
 
 import FriendAddSettingsPage from './page'
 
+function makeRuleDetail(accountId: string, id: string, name: string, status: 'draft' | 'published' = 'draft') {
+  return {
+    rule: {
+      id, accountId, friendKind: 'first_time' as const, name,
+      folderName: '店頭', priority: 1, isFallback: false, status,
+      versionId: 'v1', versionNumber: 1, versionStatus: status, version: 1,
+      lastTestStatus: null, lastTestedAt: null, lastTestedByStaffId: null, lastTestedByStaffName: null,
+      publishedAt: null, matchedLast7Days: 0, routeNames: ['店頭QR'], scenarioName: '初回シナリオ',
+      definition: {
+        routeIds: ['route-1'], scenarioId: 'sc-1', messageType: 'text' as const, messageText: 'ようこそ',
+        timing: 'immediate' as const, actions: [], friendCondition: '', activeFrom: null, activeUntil: null,
+      },
+    },
+    options: {
+      routes: [{ id: 'route-1', name: '店頭QR', code: 'shop-qr' }],
+      scenarios: [{ id: 'sc-1', name: '初回シナリオ' }],
+      tags: [{ id: 't1', name: 'VIP' }],
+      folders: [{ id: 'f1', name: '店頭', color: 'blue' }],
+    },
+    staffNotification: { status: 'connected' },
+  }
+}
+
 beforeEach(() => {
   verifiedStaffRole('owner')
   fx.params = new URLSearchParams('')
+  fx.account = {
+    selectedAccountId: 'account-a',
+    selectedAccount: { id: 'account-a', name: '本店' },
+    accounts: [{ id: 'account-a', name: '本店' }, { id: 'account-b', name: '支店' }, { id: 'account-c', name: '別館' }],
+    loading: false,
+  }
+  fx.get.mockReset()
+  fx.update.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop', version: 2 } })
+  fx.test.mockReset().mockResolvedValue({ success: true, data: { matched: true, reasons: [], stateChanged: false } })
+  fx.validate.mockReset().mockResolvedValue({ success: true, data: { checks: [{ key: 'routes', status: 'passed', detail: 'ok' }] } })
+  fx.publish.mockReset().mockResolvedValue({ success: true, data: { id: 'rule-shop' } })
+  fx.conflicts.mockReset().mockResolvedValue({ success: true, data: { rules: [], conflicts: [] } })
   fx.list.mockReset().mockResolvedValue({
     success: true,
     data: {
@@ -94,5 +145,68 @@ describe('友だち追加時配信の一覧と新規作成の画面配線', () =
     fireEvent.click(addBtn)
     await screen.findByText('タグを付ける')
     expect(container.textContent).not.toContain('準備中')
+  })
+
+  it('編集画面でアカウントを切り替えた後、旧アカウントの遅い応答で表示を上書きせず別アカウントへ保存できない', async () => {
+    let resolveStaleA!: (value: unknown) => void
+    fx.get.mockImplementation((accountId: string, id: string) => {
+      if (accountId === 'account-a') return new Promise((resolve) => { resolveStaleA = resolve })
+      if (accountId === 'account-b') return Promise.resolve({ success: true, data: makeRuleDetail('account-b', id, 'B店の設定') })
+      return Promise.resolve({ success: false, error: '対象の設定が見つかりません' })
+    })
+    fx.params = new URLSearchParams('view=edit&id=rule-shop&step=basic')
+    const view = render(React.createElement(FriendAddSettingsPage))
+    await waitFor(() => expect(fx.get).toHaveBeenCalledWith('account-a', 'rule-shop'))
+
+    // account-a の取得が返る前に account-b へ切り替え、account-b の設定を表示する
+    fx.account = { ...fx.account, selectedAccountId: 'account-b', selectedAccount: { id: 'account-b', name: '支店' } }
+    view.rerender(React.createElement(FriendAddSettingsPage))
+    expect(await screen.findByDisplayValue('B店の設定')).toBeTruthy()
+
+    // 遅れて届いた account-a の応答が B店の表示を上書きしない
+    await act(async () => {
+      resolveStaleA({ success: true, data: makeRuleDetail('account-a', 'rule-shop', 'A店の古い設定') })
+    })
+    expect(screen.getByDisplayValue('B店の設定')).toBeTruthy()
+    expect(screen.queryByDisplayValue('A店の古い設定')).toBeNull()
+
+    // 読み込みに失敗する account-c へ切り替えたとき、B店の設定を残して保存できない
+    fx.account = { ...fx.account, selectedAccountId: 'account-c', selectedAccount: { id: 'account-c', name: '別館' } }
+    view.rerender(React.createElement(FriendAddSettingsPage))
+    expect(await screen.findByText('対象の設定が見つかりません')).toBeTruthy()
+    expect(screen.queryByDisplayValue('B店の設定')).toBeNull()
+    expect(screen.queryByRole('button', { name: '下書きを保存' })).toBeNull()
+    expect(fx.update).not.toHaveBeenCalled()
+  })
+
+  it('テスト実行後に設定を変更すると、古いテスト結果を現在の設定の判定として扱わない', async () => {
+    fx.get.mockResolvedValue({ success: true, data: makeRuleDetail('account-a', 'rule-shop', '店頭QRの初回案内', 'draft') })
+    fx.params = new URLSearchParams('view=edit&id=rule-shop&step=preview')
+    const view = render(React.createElement(FriendAddSettingsPage))
+
+    const testButton = await screen.findByRole('button', { name: 'テストする（送らずに判定）' })
+    const enableButton = () => screen.getByRole('button', { name: '有効にする' }) as HTMLButtonElement
+    expect(enableButton().disabled).toBe(true)
+
+    // テストを実行すると現在の設定に対する判定が通り「有効にする」が押せるようになる
+    fireEvent.click(testButton)
+    expect(await screen.findByText('テストで判定が通りました。')).toBeTruthy()
+    await waitFor(() => expect(enableButton().disabled).toBe(false))
+
+    // 基本設定へ移って名前を変更し、保存・再テストせず確認段へ戻る
+    fx.params = new URLSearchParams('view=edit&id=rule-shop&step=basic')
+    view.rerender(React.createElement(FriendAddSettingsPage))
+    const nameInput = await screen.findByDisplayValue('店頭QRの初回案内')
+    fireEvent.change(nameInput, { target: { value: '変更後の初回案内' } })
+
+    fx.params = new URLSearchParams('view=edit&id=rule-shop&step=preview')
+    view.rerender(React.createElement(FriendAddSettingsPage))
+
+    // 変更後の設定では古いテスト結果が無効になり、有効化できない
+    expect(await screen.findByText('まだテストしていません')).toBeTruthy()
+    expect(screen.queryByText('テストで判定が通りました。')).toBeNull()
+    expect(enableButton().disabled).toBe(true)
+    fireEvent.click(enableButton())
+    expect(fx.publish).not.toHaveBeenCalled()
   })
 })
