@@ -6,6 +6,7 @@ import { Inbox, Lock } from 'lucide-react'
 import Button from './button'
 import TargetMissing from './target-missing'
 import { loadFailureCopy, permissionDeniedMessage, type PermissionScope } from './api-error-message'
+import { specificForbiddenDetail } from './role-forbidden-message'
 import styles from './list-state.module.css'
 import { DelayedSkeleton, ListSkeleton, type LoadingShape } from './skeleton'
 import { ListNavigationAccount } from './list-navigation'
@@ -166,12 +167,13 @@ export default function ListState({
   // className は付けない（見た目は TargetMissing が持つ。余白は親で付ける）。
   if (kind === 'error') {
     const failure = error === undefined ? null : loadFailureCopy(error, 'この画面', permissionScope)
+    const specificForbidden = specificForbiddenDetail(error)
     return (
       <div data-list-state="error" role="alert" data-design={dataDesign} data-design-node={designNode}>
         <TargetMissing
           kind="error"
           title={title ?? failure?.title ?? preset.title}
-          description={failure && !failure.retryable ? (forbiddenDescription ?? failure.description) : description ?? failure?.description ?? preset.description}
+          description={failure && !failure.retryable ? (specificForbidden || forbiddenDescription || failure.description) : description ?? failure?.description ?? preset.description}
           onRetry={onRetry ?? (() => window.location.reload())}
           retrying={retrying}
           action={onRetry ? undefined : action}

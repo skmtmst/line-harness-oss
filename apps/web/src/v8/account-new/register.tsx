@@ -50,7 +50,7 @@ import { useLineAdditionGate } from './use-line-addition-gate'
 import styles from './register.module.css'
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { isForbidden } from '@/components/shared/api-error-message'
-import { forbiddenMessageForRole, specificForbiddenDetail } from '@/components/shared/role-forbidden-message'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 import { describeActionFailure } from '@/lib/use-action-error'
 
 /*
@@ -576,7 +576,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
          登録・接続確認はオーナーと管理者が行える。403 のみ役割別案内へ差し替える。 */
       if (!fieldFailure) {
         setError(isForbidden(saveFailure)
-          ? (specificForbiddenDetail(saveFailure) || forbiddenMessageForRole(role, 'store'))
+          ? forbiddenMessageForRole(role, 'store', { error: saveFailure })
           : describeActionFailure(saveFailure, '接続の確認'))
       }
     } finally {

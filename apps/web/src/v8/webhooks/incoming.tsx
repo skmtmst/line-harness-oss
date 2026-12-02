@@ -374,7 +374,7 @@ export default function WebhooksIncomingV8() {
 
       const forbidden = caught instanceof ApiError && caught.status === 403
       fail(forbidden
-        ? forbiddenMessageForRole(staffRole, 'store')
+        ? forbiddenMessageForRole(staffRole, 'store', { error: caught })
         : `「${item.name}」は切り替えに失敗しました。状態は変わっていません。時間をおいて、もう一度お試しください。`)
     } finally {
       if (isCurrent()) {
@@ -433,7 +433,7 @@ export default function WebhooksIncomingV8() {
       const forbidden = caught instanceof ApiError && caught.status === 403
       { if (!fieldFailure)
       setDeleteError(forbidden
-        ? forbiddenMessageForRole(staffRole, 'owner')
+        ? forbiddenMessageForRole(staffRole, 'owner', { error: caught })
         : 'この受け取り口を削除できませんでした。状態を読み直してから、もう一度お試しください。') }
     } finally {
       if (accountScopeRef.current === deleteTarget.scope) setDeleting(false)

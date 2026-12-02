@@ -25,6 +25,8 @@ import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
  * 管理画面（app/hq/billing/failure-message.ts）の写し（src/v8 から @/app は読めない）。
  */
 export const BILLING_UNREACHABLE = '決済サービスにつながりませんでした。少し待って、もう一度お試しください。'
+export const BILLING_CHECKOUT_FORBIDDEN = 'プランの申込はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。'
+export const BILLING_PORTAL_FORBIDDEN = '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。'
 
 export interface BillingFailureOptions extends RoleForbiddenOptions {
   role?: string | null

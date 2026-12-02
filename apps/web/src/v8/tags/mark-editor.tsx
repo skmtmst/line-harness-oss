@@ -115,6 +115,7 @@ function MarkEditorBody({ markId }: { markId?: string }) {
   const [items, setItems] = useState<MarkRow[]>([])
   /* 一覧の読み込み具合。ready になるまで保存は押せない（R510・R511）。 */
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error' | 'forbidden'>('loading')
+  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
   const [loadMessage, setLoadMessage] = useState('')
   const [reloading, setReloading] = useState(false)
   const [name, setName] = useState('要確認')
@@ -156,6 +157,7 @@ function MarkEditorBody({ markId }: { markId?: string }) {
   /* 編集のときのきまり（読むだけ。変える・作るは窓の部品）。 */
   const [rules, setRules] = useState<SupportMarkAutomationRule[]>([])
   const [rulesState, setRulesState] = useState<'loading' | 'ready' | 'error' | 'forbidden' | 'not-connected'>('loading')
+  const [rulesForbiddenError, setRulesForbiddenError] = useState<unknown>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [stoppingRule, setStoppingRule] = useState<SupportMarkAutomationRule | null>(null)
   const stopScopeRef = useRef<{ accountId: string | null; generation: number } | null>(null)
@@ -239,10 +241,14 @@ function MarkEditorBody({ markId }: { markId?: string }) {
       if (status === 403) {
         { if (!fieldFailure)
         setLoadMessage('') }
-        { if (!fieldFailure)
+        { if (!fieldFailure) {
+        setLoadForbiddenError(reason)
         setLoadState('forbidden')
+        }
       }
       } else {
+        { if (!fieldFailure)
+        setLoadForbiddenError(null) }
         { if (!fieldFailure)
         setLoadMessage('対応マークを読み込めませんでした。入力内容はそのままです。') }
         { if (!fieldFailure)
@@ -272,13 +278,16 @@ function MarkEditorBody({ markId }: { markId?: string }) {
       const res = await api.supportMarks.automationRules(markId, selectedAccountId)
       if (!res.success) throw new Error('failed')
       setRules(inExecutionOrder(res.data))
+      setRulesForbiddenError(null)
       setRulesState('ready')
     } catch (reason) {
       const fieldFailure = saveErrors.capture(reason);
 
-      if (!(reason instanceof ApiError)) { { if (!fieldFailure) setRulesState('error'); } return }
-      { if (!fieldFailure)
+      if (!(reason instanceof ApiError)) { { if (!fieldFailure) { setRulesForbiddenError(null); setRulesState('error') } } return }
+      { if (!fieldFailure) {
+      setRulesForbiddenError(reason.status === 403 ? reason : null)
       setRulesState(reason.status === 403 ? 'forbidden' : reason.status === 404 ? 'not-connected' : 'error')
+      }
     }
   }
   }, [editing, markId, selectedAccountId, saveErrors])
@@ -429,7 +438,7 @@ function MarkEditorBody({ markId }: { markId?: string }) {
 
   const blockedReason =
     loadState === 'error' ? '一覧を読み込めませんでした。再読み込みしてください'
-      : loadState === 'forbidden' ? forbiddenMessageForRole(staffRole, 'store')
+      : loadState === 'forbidden' ? forbiddenMessageForRole(staffRole, 'store', { error: loadForbiddenError })
         : roleBlocked ? '対応マークを作る権限がありません'
           : saveForbidden ? '対応マークを保存する権限がありません'
             : loadState === 'ready' && loadedAccountRef.current !== selectedAccountId ? 'アカウントを切り替えています。一覧を読み込むまでお待ちください'
@@ -506,7 +515,7 @@ function MarkEditorBody({ markId }: { markId?: string }) {
         {hideForm ? (
           <ListState
             kind="forbidden"
-            description={forbiddenMessageForRole(staffRole, 'store')}
+            description={forbiddenMessageForRole(staffRole, 'store', { error: loadForbiddenError })}
           />
         ) : null}
         {!hideForm && loadState === 'error' ? (
@@ -526,7 +535,7 @@ function MarkEditorBody({ markId }: { markId?: string }) {
               {editing ? (
                 <>
                   {rulesState === 'not-connected' ? <p className={styles.fieldNote}>自動で変えるきまりは、まだこの環境で使えません。</p> : null}
-                  {rulesState === 'forbidden' ? <p className={styles.fieldNote}>{forbiddenMessageForRole(staffRole, 'store')}</p> : null}
+                  {rulesState === 'forbidden' ? <p className={styles.fieldNote}>{forbiddenMessageForRole(staffRole, 'store', { error: rulesForbiddenError })}</p> : null}
                   {rulesState === 'error' ? (
                     <div className={styles.inlineRetry}>
                       <Notice tone="danger" className={styles.fieldErrorNoticePlacement} >きまりを読み込めませんでした。</Notice>

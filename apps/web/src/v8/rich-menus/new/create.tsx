@@ -151,6 +151,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   const [maxStepIndex, setMaxStepIndex] = useState(editGroupId || host?.initial ? STEP_KEYS.length - 1 : 0)
   /* 直すとき：下書きを読み込めたか（読み込むまで中身を出さない）。 */
   const [editLoad, setEditLoad] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'forbidden' | 'error'>(editGroupId ? 'loading' : 'idle')
+  const [editForbiddenError, setEditForbiddenError] = useState<unknown>(null)
 
   /* 作った下書き。手順①の「次へ」で create → get で埋まる。 */
   const [group, setGroup] = useState<Group | null>(null)
@@ -501,9 +502,11 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
         return
       }
       hydrate(res.data)
+      setEditForbiddenError(null)
       setEditLoad('ready')
     } catch (caught) {
       saveErrors.capture(caught)
+      setEditForbiddenError(caught instanceof ApiError && caught.status === 403 ? caught : null)
       setEditLoad(caught instanceof ApiError && caught.status === 403 ? 'forbidden' : caught instanceof ApiError && caught.status === 404 ? 'missing' : 'error')
     }
     // hydrate は state の setter だけを使う。
@@ -1236,7 +1239,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
     if (editLoad === 'forbidden') {
       return <SaveErrorScope errors={saveErrors}><ListState kind="forbidden"
         permissionScope="store"
-        description={forbiddenMessageForRole(staffRole, 'store')}
+        description={forbiddenMessageForRole(staffRole, 'store', { error: editForbiddenError })}
         action={<Button href="/rich-menus">リッチメニュー一覧へ戻る</Button>} /></SaveErrorScope>
     }
     if (editLoad === 'missing') {

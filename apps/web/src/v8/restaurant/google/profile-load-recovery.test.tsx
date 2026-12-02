@@ -98,4 +98,15 @@ describe('Googleプロフィール：同期失敗時の再同期操作・403分�
     await act(async () => { resolveOld(makeProfile('古い店舗')) })
     expect(screen.queryByText('古い店舗')).toBeNull()
   })
+
+  it('初回取得が TENANT_SUSPENDED（403 code 付き）のときは役割別の文より利用停止の理由を先に出す', async () => {
+    mocks.role = 'owner'
+    verifiedStaffRole('owner')
+    mocks.profile.mockRejectedValueOnce(new ApiError(403, 'API error: 403', 'TENANT_SUSPENDED'))
+
+    render(<ProfileBoard accountId="acc-1" go={() => {}} />)
+
+    await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')
+    expect(screen.queryByText(/権限や対象範囲を確認してください/)).toBeNull()
+  })
 })

@@ -31,6 +31,8 @@ export interface RoleForbiddenOptions {
   identity?: RoleForbiddenIdentity
   /** 代理ログイン情報。未指定時は readPermissionSessionSnapshot() を参照する。 */
   impersonation?: { mode?: string | null } | null
+  /** サーバーから受け取った 403 エラー。汎用 FORBIDDEN 以外の理由 code があれば役割の文より先に使う。 */
+  error?: unknown
 }
 
 function resolveIdentity(role: string | null | undefined, options?: RoleForbiddenOptions): RoleForbiddenIdentity {
@@ -85,6 +87,9 @@ export function forbiddenMessageForRole(
   scope: PermissionScope = 'store',
   options?: RoleForbiddenOptions,
 ): string {
+  const specific = specificForbiddenDetail(options?.error)
+  if (specific) return specific
+
   if (scope === 'ops') return permissionDeniedMessage('ops')
 
   const impersonation = resolveImpersonation(options)

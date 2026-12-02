@@ -50,7 +50,7 @@ import {
   type BillingPlanView,
   type BillingSummary,
 } from '@/lib/hq-billing'
-import { billingFailureMessage } from './billing-failure'
+import { BILLING_CHECKOUT_FORBIDDEN, BILLING_PORTAL_FORBIDDEN, billingFailureMessage } from './billing-failure'
 import HqSettingsNavV8, { useHqSettingsFolderNav } from './settings-nav'
 import styles from './billing.module.css'
 import MusuboBilling from './musubo-billing'
@@ -190,7 +190,7 @@ function BillingInner() {
       window.location.href = res.data.url
     } catch (caught) {
       // M023/M024：原文のまま出さず、共通の案内へ渡す（502 は決済サービスの案内）。
-      setError(billingFailureMessage(caught, '申込画面の表示', 'プランの申込はオーナーだけができます。オーナーの方に操作してもらってください。', { role, tenantWide, scope: 'owner' }))
+      setError(billingFailureMessage(caught, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role, tenantWide, scope: 'hq' }))
       setBusy(null)
     }
   }
@@ -204,7 +204,7 @@ function BillingInner() {
       window.location.href = res.data.url
       return true
     } catch (caught) {
-      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。', { role, tenantWide, scope: 'hq' }))
+      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', BILLING_PORTAL_FORBIDDEN, { role, tenantWide, scope: 'hq' }))
       setBusy(null)
       return false
     }

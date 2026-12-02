@@ -213,7 +213,7 @@ export default function FileScanScreen() {
             kind="error"
             title={isForbiddenOrRateLimited(loadError) ? undefined : 'ファイルの安全確認を読み込めませんでした'}
             description={isForbiddenOrRateLimited(loadError) ? undefined : '通信状態を確認して、もう一度読み込んでください。'}
-            forbiddenDescription={forbiddenMessageForRole(staffRole, 'store')}
+            forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: loadError })}
             error={loadError ?? undefined}
             onRetry={() => void load()}
           />

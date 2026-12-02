@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api'
 import { forgetStaffIdentity, rememberStaffIdentity } from '@/lib/staff-identity-state'
 import { forgetSessionSnapshot, rememberSessionSnapshot } from '@/lib/session-snapshot'
-import { billingFailureMessage } from '@/v8/hq/billing-failure'
+import { BILLING_CHECKOUT_FORBIDDEN, BILLING_PORTAL_FORBIDDEN, billingFailureMessage } from '@/v8/hq/billing-failure'
 import { PERMISSION_LOCK_REASON } from './permission-lock'
 import {
   SELF_SCOPE_FORBIDDEN_MESSAGE,
@@ -120,6 +120,11 @@ describe('役割と Worker 権限に応じた 403 文の出し分け', () => {
     expect(describeApiFailureForRole(err403, '保存', 'owner', 'store')).toBe(SELF_SCOPE_FORBIDDEN_MESSAGE)
     expect(describeApiFailureForRole(err403GenericCode, '保存', 'owner', 'store')).toBe(SELF_SCOPE_FORBIDDEN_MESSAGE)
     expect(describeApiFailureForRole(err403Specific, '保存', 'owner', 'store')).toBe('契約先の利用が停止されています')
+    expect(forbiddenMessageForRole('owner', 'store', { error: err403Specific })).toBe('契約先の利用が停止されています')
+    expect(forbiddenMessageForRole('admin', 'hq', { error: new ApiError(403, 'API error: 403', 'TENANT_SUSPENDED') }))
+      .toBe('契約先の利用が停止されています。運営にお問い合わせください。')
+    expect(forbiddenMessageForRole('staff', 'store', { error: new ApiError(403, 'API error: 403', 'TENANT_SUSPENDED'), impersonation: { mode: 'read' } }))
+      .toBe('契約先の利用が停止されています。運営にお問い合わせください。')
     expect(describeApiFailureForRole(err429, '保存', 'owner', 'store')).toContain('30秒')
     expect(describeApiFailureForRole(err500, '保存', 'owner', 'store')).toContain('保存に失敗しました')
 
@@ -137,37 +142,36 @@ describe('役割と Worker 権限に応じた 403 文の出し分け', () => {
     expect(loadFailureNoticeForRole(err429, '通知', 'owner', 'store')).toContain('30秒')
   })
 
-  it('billingFailureMessage は操作ごとの 403 案内とサーバーの code を優先し、権限と対象範囲に合わせて出し分ける', () => {
-    const checkoutForbidden = 'プランの申込はオーナーだけができます。オーナーの方に操作してもらってください。'
-    const portalForbidden = '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。'
+  it('billingFailureMessage は操作ごとの 403 案内（オーナーか管理者）とサーバーの code を優先し、権限と対象範囲に合わせて出し分ける', () => {
     const err403 = new ApiError(403, 'API error: 403')
     const err403Code = new ApiError(403, '契約先の利用が停止されています', 'TENANT_SUSPENDED')
     const limitedOwner = { role: 'owner' as const, accountScope: 'accounts' as const, hqRole: null, readOnly: false, roleBundle: null }
     const tenantOwner = { role: 'owner' as const, accountScope: 'all' as const, hqRole: null, readOnly: false, roleBundle: null }
 
+    expect(BILLING_CHECKOUT_FORBIDDEN).toContain('オーナーか管理者')
     // サーバーが操作ごとの code を返したときは最優先（本文あり・403本文省略の両方）
-    expect(billingFailureMessage(err403Code, '申込画面の表示', checkoutForbidden, { role: 'owner', tenantWide: true, scope: 'owner', identity: tenantOwner }))
+    expect(billingFailureMessage(err403Code, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'owner', tenantWide: true, scope: 'hq', identity: tenantOwner }))
       .toBe('契約先の利用が停止されています')
-    expect(billingFailureMessage(new ApiError(403, 'API error: 403', 'TENANT_SUSPENDED'), '申込画面の表示', checkoutForbidden, { role: 'owner', tenantWide: true, scope: 'owner', identity: tenantOwner }))
+    expect(billingFailureMessage(new ApiError(403, 'API error: 403', 'TENANT_SUSPENDED'), '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'owner', tenantWide: true, scope: 'hq', identity: tenantOwner }))
       .toBe('契約先の利用が停止されています。運営にお問い合わせください。')
-    // オーナー専用の申込：管理者にはオーナー案内の操作ごとの文を出す
-    expect(billingFailureMessage(err403, '申込画面の表示', checkoutForbidden, { role: 'admin', tenantWide: true, scope: 'owner' }))
-      .toBe(checkoutForbidden)
-    // 全社オーナー本人には自分への依頼を出さない
-    expect(billingFailureMessage(err403, '申込画面の表示', checkoutForbidden, { role: 'owner', tenantWide: true, scope: 'owner', identity: tenantOwner }))
+    // Worker(requireRole('owner','admin')) と同じ：統括管理者・全社オーナーは確認案内、一般スタッフは「オーナーか管理者」、店舗限定オーナーは統括管理者へ案内
+    expect(billingFailureMessage(err403, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'admin', tenantWide: true, scope: 'hq' }))
       .toBe(SELF_SCOPE_FORBIDDEN_MESSAGE)
-    // 店舗限定オーナーは統括の管理者へ案内
-    expect(billingFailureMessage(err403, '申込画面の表示', checkoutForbidden, { role: 'owner', tenantWide: false, scope: 'owner', identity: limitedOwner }))
+    expect(billingFailureMessage(err403, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'staff', tenantWide: false, scope: 'hq' }))
+      .toBe(BILLING_CHECKOUT_FORBIDDEN)
+    expect(billingFailureMessage(err403, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'owner', tenantWide: true, scope: 'hq', identity: tenantOwner }))
+      .toBe(SELF_SCOPE_FORBIDDEN_MESSAGE)
+    expect(billingFailureMessage(err403, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'owner', tenantWide: false, scope: 'hq', identity: limitedOwner }))
       .toBe('この操作の権限がありません。統括の管理者に頼んでください。')
     // 支払い方法の管理：一般スタッフには操作ごとの文、統括管理者には確認案内、店舗限定オーナーには統括管理者依頼
-    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', portalForbidden, { role: 'staff', tenantWide: false, scope: 'hq' }))
-      .toBe(portalForbidden)
-    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', portalForbidden, { role: 'admin', tenantWide: true, scope: 'hq' }))
+    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', BILLING_PORTAL_FORBIDDEN, { role: 'staff', tenantWide: false, scope: 'hq' }))
+      .toBe(BILLING_PORTAL_FORBIDDEN)
+    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', BILLING_PORTAL_FORBIDDEN, { role: 'admin', tenantWide: true, scope: 'hq' }))
       .toBe(SELF_SCOPE_FORBIDDEN_MESSAGE)
-    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', portalForbidden, { role: 'owner', tenantWide: false, scope: 'hq', identity: limitedOwner }))
+    expect(billingFailureMessage(err403, '支払い方法の管理画面の表示', BILLING_PORTAL_FORBIDDEN, { role: 'owner', tenantWide: false, scope: 'hq', identity: limitedOwner }))
       .toBe('この操作の権限がありません。統括の管理者に頼んでください。')
     // 閲覧の代理ログイン中
-    expect(billingFailureMessage(err403, '申込画面の表示', checkoutForbidden, { role: 'owner', tenantWide: true, scope: 'owner', impersonation: { mode: 'read' } }))
+    expect(billingFailureMessage(err403, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role: 'owner', tenantWide: true, scope: 'hq', impersonation: { mode: 'read' } }))
       .toBe(PERMISSION_LOCK_REASON.impersonation)
   })
 })

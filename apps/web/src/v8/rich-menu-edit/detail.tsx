@@ -64,6 +64,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   usePageCrumbs([{ label: 'ホーム', href: '/' }, { label: 'リッチメニュー', href: '/rich-menus' }])
   const [group, setGroup] = useState<Group | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'forbidden' | 'error'>('loading')
+  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
   usePageTitle(group?.name ?? 'リッチメニュー')
 
   const role = useStaffRole()
@@ -143,13 +144,16 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
       }
       groupGeneration.current = generation
       setGroup(data)
+      setLoadForbiddenError(null)
       setLoadState('ready')
     } catch (caught) {
       if (generation !== scope.current.generation) return
       const fieldFailure = saveErrors.capture(caught)
 
-      { if (!fieldFailure)
+      { if (!fieldFailure) {
+      setLoadForbiddenError(caught instanceof ApiError && caught.status === 403 ? caught : null)
       setLoadState(caught instanceof ApiError && caught.status === 403 ? 'forbidden' : caught instanceof ApiError && caught.status === 404 ? 'missing' : 'error')
+      }
     }
   }
   }, [groupId, samePageUrl, saveErrors]);
@@ -188,7 +192,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
-      setRunsError(caught instanceof ApiError && caught.status === 403 ? forbiddenMessageForRole(role, 'store') : '公開の履歴を読み込めませんでした。')
+      setRunsError(caught instanceof ApiError && caught.status === 403 ? forbiddenMessageForRole(role, 'store', { error: caught }) : '公開の履歴を読み込めませんでした。')
     }
   }
   }, [groupId, saveErrors])
@@ -387,7 +391,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   if (loadState === 'forbidden') {
     return <SaveErrorScope errors={saveErrors}><ListState kind="forbidden"
       permissionScope="store"
-      description={forbiddenMessageForRole(role, 'store')}
+      description={forbiddenMessageForRole(role, 'store', { error: loadForbiddenError })}
       action={<Button href="/rich-menus">リッチメニュー一覧へ戻る</Button>} /></SaveErrorScope>
   }
   if (loadState === 'missing') {

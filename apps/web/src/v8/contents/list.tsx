@@ -182,6 +182,7 @@ export default function MediaLibraryListV8() {
   const [detailFolderName, setDetailFolderName] = useState<string | null>(null)
   const [detailPhase, setDetailPhase] = useState<MediaDetailPhase>('idle')
   const [detailFailure, setDetailFailure] = useState<MediaDetailFailure | null>(null)
+  const [detailForbiddenError, setDetailForbiddenError] = useState<unknown>(null)
   const [detailRetry, setDetailRetry] = useState(0)
   const detailRequestRef = useRef(0)
   const detailAccountRef = useRef<string | null | undefined>(undefined)
@@ -306,10 +307,12 @@ export default function MediaLibraryListV8() {
       }
       setDetailsFor(response.data.item)
       setDetailFolderName(response.data.folderName)
+      setDetailForbiddenError(null)
       setDetailPhase('ready')
     }).catch((caught) => {
       if (detailRequestRef.current === request && latestAccountRef.current === accountAtRequest) {
         setDetailPhase('unavailable')
+        setDetailForbiddenError(caught instanceof ApiError && caught.status === 403 ? caught : null)
         // R588: 404は対象なし、403は権限案内、それ以外は通信失敗として再試行させる。
         setDetailFailure(
           caught instanceof ApiError && caught.status === 404
@@ -838,7 +841,7 @@ export default function MediaLibraryListV8() {
           kind="forbidden"
           onRetry={retryDetail}
           title="メディアの詳細を見る権限がありません"
-          description={forbiddenMessageForRole(staffRole, 'store')}
+          description={forbiddenMessageForRole(staffRole, 'store', { error: detailForbiddenError })}
           action={<Button type="button" onClick={() => setDetailUrl(null)}>登録メディア一覧へ戻る</Button>}
         /></SaveErrorScope>
       )
@@ -997,7 +1000,7 @@ export default function MediaLibraryListV8() {
                     {folderReloading ? '読み込んでいます' : 'もう一度読み込む'}
                   </Button>
                 )} </>} >{folderForbidden
-                    ? forbiddenMessageForRole(staffRole, 'store')
+                    ? forbiddenMessageForRole(staffRole, 'store', { error: folderFailure })
                     : 'フォルダを読み込めませんでした。登録したメディアは消えていません。'}</Notice>
             ) : null}
           </ManagedFolderPanel>

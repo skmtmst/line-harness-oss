@@ -258,7 +258,7 @@ export default function NotificationsV8() {
             <ListState
               kind="error"
               error={loadError ?? undefined}
-              forbiddenDescription={forbiddenMessageForRole(role, 'store')}
+              forbiddenDescription={forbiddenMessageForRole(role, 'store', { error: loadError })}
               onRetry={listFailure?.retryable ? () => void load(0, false) : undefined}
             />
           ) : items.length === 0 && !loading ? (

@@ -368,7 +368,7 @@ export default function ReminderEditV8({ reminderId, stage }: { reminderId: stri
   }
   if (!subjectDraft || !subjectSettings) {
     const failure = isForbiddenOrRateLimited(loadError) ? loadFailureCopyForRole(loadError, 'リマインダ', role, 'store') : null
-    return <SaveErrorScope errors={saveErrors}><ListState kind="error" title={failure?.title ?? '下書きを表示できませんでした'} description={failure?.description ?? (error || '下書きを読み込めませんでした。')} forbiddenDescription={forbiddenMessageForRole(role, 'store')} error={loadError ?? undefined} onRetry={() => void loadDraft()} /></SaveErrorScope>
+    return <SaveErrorScope errors={saveErrors}><ListState kind="error" title={failure?.title ?? '下書きを表示できませんでした'} description={failure?.description ?? (error || '下書きを読み込めませんでした。')} forbiddenDescription={forbiddenMessageForRole(role, 'store', { error: loadError })} error={loadError ?? undefined} onRetry={() => void loadDraft()} /></SaveErrorScope>
   }
 
   const testIssue = testSend.phase.kind === 'failed' || testSend.phase.kind === 'unknown' ? testSend.phase.message : ''

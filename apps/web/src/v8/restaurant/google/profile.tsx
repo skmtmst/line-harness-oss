@@ -75,7 +75,7 @@ export default function ProfileBoard({ accountId, go }: { accountId: string; go:
 
   if (loading && !data) return <div className={styles.stateBox}><ListState kind="loading" title="プロフィールを読み込んでいます" /></div>
   if (!data) {
-    return <ListState kind="error" title="プロフィールを表示できませんでした" error={loadFailure} description={error} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store')} onRetry={() => void load()} action={<TextLink inline href="/settings/sns">SNS連携で接続を確認する</TextLink>} />
+    return <ListState kind="error" title="プロフィールを表示できませんでした" error={loadFailure} description={error} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: loadFailure })} onRetry={() => void load()} action={<TextLink inline href="/settings/sns">SNS連携で接続を確認する</TextLink>} />
   }
 
   const { profile } = data

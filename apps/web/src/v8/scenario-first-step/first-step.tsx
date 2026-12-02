@@ -530,7 +530,7 @@ export default function ScenarioFirstStepV8() {
         kind="error"
         title={isForbiddenOrRateLimited(loadError) ? undefined : 'シナリオを読み込めませんでした'}
         description={isForbiddenOrRateLimited(loadError) ? undefined : '1通目の作成・保存はできません。通信が切れたか、サーバが応えませんでした。しばらくしてから、もう一度読み込んでください。'}
-        forbiddenDescription={forbiddenMessageForRole(staffRole, 'store')}
+        forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: loadError })}
         error={loadError ?? undefined}
         onRetry={() => setReloadKey((k) => k + 1)}
       /></SaveErrorScope>

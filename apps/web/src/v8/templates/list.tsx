@@ -692,7 +692,7 @@ export default function TemplatesListV8() {
       { if (!fieldFailure)
       setDuplicateError(
         reason instanceof ApiError && reason.status === 403
-          ? forbiddenMessageForRole(staffRole, 'store')
+          ? forbiddenMessageForRole(staffRole, 'store', { error: reason })
           : '複製できませんでした。状態を読み直してからお試しください。',
       ) }
     } finally {
@@ -728,7 +728,7 @@ export default function TemplatesListV8() {
       { if (!fieldFailure)
       setBulkDeleteError(
         reason instanceof ApiError && reason.status === 403
-          ? forbiddenMessageForRole(staffRole, 'store')
+          ? forbiddenMessageForRole(staffRole, 'store', { error: reason })
           : '削除できませんでした。状態を読み直してからお試しください。',
       ) }
     } finally {
