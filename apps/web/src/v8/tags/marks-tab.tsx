@@ -70,8 +70,8 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   const router = useRouter()
   const { value: items, setValue: setItems, hasValue: loaded } = useListSnapshot<MarkRow[]>(accountId ?? '', [])
   const [status, setStatus] = useState<LoadStatus>('loading')
-  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
   const [error, setError] = useState('')
+  const [errorCause, setErrorCause] = useState<unknown>(null)
   // 並び替え・保管の失敗は読み込み失敗と別に持つ（ATTR-02）。
   const [actionError, setActionError] = useState('')
   const [retryOrder, setRetryOrder] = useState<MarkRow[] | null>(null)
@@ -102,6 +102,9 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   /* アカウント切替のあとに届いた古い応答で一覧を上書きしない（ATTR-01）。 */
   const gateRef = useRef(createResponseGate())
   const statsGateRef = useRef(createResponseGate())
+  const loadInFlight = useRef(false)
+  const statsInFlight = useRef(false)
+  const reorderInFlight = useRef(false)
   const accountRef = useRef(accountId)
   accountRef.current = accountId
   const archiveScope = useRef<{ accountId: string | null; generation: number }>({ accountId, generation: 0 })
@@ -113,6 +116,8 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   useEffect(() => {
     gateRef.current.invalidate()
     statsGateRef.current.invalidate()
+    loadInFlight.current = false
+    statsInFlight.current = false
     restoreScopeRef.current = null
     setRestoreTarget(null)
     setRestoreError('')
@@ -122,49 +127,55 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
     setDragId(null)
     setPage(1)
     setError('')
+    setErrorCause(null)
     setActionError('')
     setRetryOrder(null)
     setDeleteError('')
     setOpenMenuId(null)
   }, [accountId])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
     if (host) { host.reload(); return }
+    if (userInitiated && loadInFlight.current) return
     const account = accountId
     const token = gateRef.current.begin()
     if (!account) {
       setItems([])
       setStatus('error')
       setError('LINE公式アカウントを選んでください')
+      setErrorCause(null)
       return
     }
+    loadInFlight.current = true
     setStatus('loading')
     setError('')
+    setErrorCause(null)
     try {
       const res = await api.supportMarks.list(account, { includeArchived: true })
       if (!gateRef.current.current(token) || accountRef.current !== account) return
       if (!res.success) throw new Error(res.error)
       setItems(res.data)
-      setLoadForbiddenError(null)
       setStatus('ready')
     } catch (reason) {
       if (!gateRef.current.current(token) || accountRef.current !== account) return
+      setErrorCause(reason)
       if (reason instanceof ApiError && reason.status === 403) {
-        setLoadForbiddenError(reason)
         setStatus('forbidden')
       } else {
-        setLoadForbiddenError(null)
         setStatus('error')
-        setError(describeApiFailureForRole(reason, '対応マークの読み込み', staffRoleRef.current, 'store'))
+        setError(describeApiFailureForRole(reason, '対応マークの読み込み', staffRoleRef.current, host ? 'hq' : 'store'))
       }
+    } finally {
+      if (gateRef.current.current(token)) loadInFlight.current = false
     }
   }, [accountId, host, setItems])
   useEffect(() => { if (!host) void load() }, [load, host])
   useEffect(() => { if (host) { setItems(host.items); setStatus(host.status); setError(host.error ?? '') } }, [host])
 
   /* 帯の人数は受信箱の集計（/api/list-stats）から。一覧とは別の要求。失敗時はその場から読み直せる。 */
-  const loadStats = useCallback(async () => {
+  const loadStats = useCallback(async ({ userInitiated = false } = {}) => {
     if (host) return
+    if (userInitiated && statsInFlight.current) return
     const account = accountId
     const token = statsGateRef.current.begin()
     if (!account) {
@@ -172,6 +183,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
       setStatsStatus('error')
       return
     }
+    statsInFlight.current = true
     setStats(null)
     setStatsStatus('loading')
     try {
@@ -187,6 +199,8 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
     } catch (reason) {
       if (!statsGateRef.current.current(token) || accountRef.current !== account) return
       setStatsStatus(reason instanceof ApiError && reason.status === 403 ? 'forbidden' : 'error')
+    } finally {
+      if (statsGateRef.current.current(token)) statsInFlight.current = false
     }
   }, [accountId, host])
   useEffect(() => {
@@ -218,7 +232,8 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   /* 並び替え：/api/support-marks/reorder へ「動かせる行だけの新しい順」を1回で渡す。共有マークは位置を保つ。 */
   const applyOrder = async (next: MarkRow[]) => {
     if (host) { await host.onOrder(next.map((item) => item.id)); return }
-    if (!accountId) return
+    if (!accountId || reorderInFlight.current) return
+    reorderInFlight.current = true
     const previous = items
     setItems(next)
     setActionError('')
@@ -233,6 +248,8 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
       setActionError(message)
       setRetryOrder(next)
       notifyToast(message, { tone: 'error', actionLabel: 'もう一度', onAction: () => { void applyOrder(next) } })
+    } finally {
+      reorderInFlight.current = false
     }
   }
 
@@ -413,10 +430,15 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   const filterActive = Boolean(query || usage !== 'all' || onlyArchived)
   const archivedCount = useMemo(() => items.filter((mark) => Boolean(mark.archivedAt)).length, [items])
 
+  const retryFromError = () => Promise.all([
+    load({ userInitiated: true }),
+    statsStatus === 'error' ? loadStats({ userInitiated: true }) : Promise.resolve(),
+  ])
+
   const table = status === 'forbidden' ? (
-    <ListState kind="error" title="対応マークを見る権限がありません" description={forbiddenMessageForRole(staffRole, 'store', { error: loadForbiddenError })}  />
+    <ListState kind="error" title="対応マークを見る権限がありません" description={forbiddenMessageForRole(staffRole, host ? 'hq' : 'store', { error: errorCause })} onRetry={retryFromError} />
   ) : status === 'error' ? (
-    <ListState kind="error" title="対応マークを読み込めませんでした" description={error || '再読み込みしても直らない場合はエラー報告へ。'}  action={<><Button type="button" onClick={() => { void load(); if (statsStatus === 'error') void loadStats() }} busyLabel="処理中…">もう一度読み込む</Button></>} />
+    <ListState kind="error" error={errorCause} title="対応マークを読み込めませんでした" description={errorCause instanceof ApiError && errorCause.status === 429 ? undefined : (error || '再読み込みしても直らない場合はエラー報告へ。')} onRetry={retryFromError} />
   ) : listReady && items.length === 0 ? (
     <ListState kind="empty" title="まだ対応マークはありません" description="受信箱で、対応の進み具合を見分ける印です。"  icon={<Flag className={styles.stateIcon} aria-hidden="true" />} action={<>{canEdit ? <Button href={host ? undefined : "/tags/marks/new"} onClick={host?.onCreate} variant="primary">マークを作る</Button> : null}</>} />
   ) : listReady && visible.length === 0 ? (
@@ -587,16 +609,16 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
         {!host && statsStatus === 'error' && status === 'ready' ? (
           <Notice tone="danger">
             受信箱の集計を読み込めませんでした。
-            <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => void loadStats()}>
+            <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => loadStats({ userInitiated: true })}>
               もう一度読み込む
             </Button>
           </Notice>
         ) : null}
         {actionError ? (
           <Notice tone="danger" >{actionError}{retryOrder ? (
-              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { const next = retryOrder; setRetryOrder(null); if (next) void applyOrder(next) }}>再試行</Button>
+              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { const next = retryOrder; setRetryOrder(null); return next ? applyOrder(next) : undefined }}>再試行</Button>
             ) : (
-              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setActionError(''); void load() }}>状態を確認する</Button>
+              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setActionError(''); return load({ userInitiated: true }) }}>状態を確認する</Button>
             )}</Notice>
         ) : null}
         <RefreshCover refreshing={status === 'loading' && loaded}>{table}</RefreshCover>
