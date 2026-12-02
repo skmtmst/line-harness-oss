@@ -1,6 +1,9 @@
 import { describeApiFailure } from '@/components/shared/api-error-message'
 /*
- * 統括テンプレートの定義検証・集計ユーティリティ。
+ * 統括テンプレートの画面に依らない定義検証・集計ユーティリティ。
+ * src/v8 からは @/app を import できないため、旧画面（app/hq/templates/template-console.tsx・
+ * template-definition-editor.tsx・image-size.ts）と同じ判定を持つ。
+ * 片方を変えるときはもう片方も同じに変える。
  */
 import { parseHqMessageCard } from '@line-crm/shared'
 import { freshDefinition } from '@/lib/hq-template-authoring'

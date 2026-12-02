@@ -297,7 +297,7 @@ export default function MessageForm({
   )
 }
 
-/** 画像を選択して送信する。サイズ条件に合わない画像は送信前に止め、送信済みレシートを記録する。 */
+/** 画像を選択して送信する。サイズ条件に合わない画像は送信前に止め、受け取りの記録を先に残す。 */
 function ImagePick({ value = null, disabled, onUploaded, onBusyChange, onReceipt, onRemove }: { value?: string | null; disabled: boolean; onUploaded: (media: TemplateMedia) => void; onBusyChange?: (busy: boolean) => void; onReceipt?: (media: TemplateMedia) => void; onRemove?: () => void }) {
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
