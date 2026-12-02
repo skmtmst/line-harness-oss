@@ -38,11 +38,13 @@ export function useApiTokens() {
   const selectedAccountIdRef = useRef(selectedAccountId)
   selectedAccountIdRef.current = selectedAccountId
   const loadGenerationRef = useRef(0)
+  const loadInFlightRef = useRef(false)
 
   const [tokenList, setTokenList] = useState<{ generation: number; rows: IntegrationApiTokenInfo[] }>({ generation, rows: [] })
   const tokens = tokenList.generation === generation ? tokenList.rows : []
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [loadError, setLoadError] = useState('')
+  const [loadErrorCause, setLoadErrorCause] = useState<unknown>(null)
   const { error: actionError, setError: setActionError } = useActionError(selectedAccountId ?? '')
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState('')
@@ -80,16 +82,20 @@ export function useApiTokens() {
     },
   }]
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
+    if (userInitiated && loadInFlightRef.current) return
     const requestGeneration = ++loadGenerationRef.current
     const requestAccountId = selectedAccountId
     if (!requestAccountId) {
+      loadInFlightRef.current = false
       setTokenList({ generation, rows: [] })
       setStatus('ready')
       return
     }
+    loadInFlightRef.current = true
     setStatus('loading')
     setLoadError('')
+    setLoadErrorCause(null)
     try {
       const res = await api.webhooks.apiTokens.list(requestAccountId)
       if (loadGenerationRef.current !== requestGeneration || accountScope.current.generation !== generation || selectedAccountIdRef.current !== requestAccountId) return
@@ -117,14 +123,18 @@ export function useApiTokens() {
         setStatus('forbidden')
         return
       }
+      setLoadErrorCause(caught)
       setStatus('error')
       { if (!fieldFailure)
       setLoadError(describeApiFailureForRole(caught, '読み込み', staffRoleRef.current, 'store'))
     }
+  } finally {
+    if (loadGenerationRef.current === requestGeneration) loadInFlightRef.current = false
   }
   }, [selectedAccountId, generation, saveErrors])
 
   useEffect(() => {
+    loadInFlightRef.current = false
     void load()
   }, [load])
 
@@ -291,5 +301,5 @@ export function useApiTokens() {
   }
 
 
-  return { saveErrors, ownership, canManage, overview, tokens, status, loadError, actionError, createOpen, setCreateOpen, name, setName, nameError, scopesError, scopes, creating, createError, issued, setIssued, rotateTarget, setRotateTarget, revokeTarget, setRevokeTarget, targetAccountId: selectedAccountId, mutating, dialogError, setDialogError, stepUp, setStepUp, menuId, setMenuId, setCtxId, ctxToken, revokeMenuItemsFor, load, toggleScope, openCreate, handleCreate, handleRotate, handleRevoke }
+  return { saveErrors, ownership, canManage, overview, tokens, status, loadError, loadErrorCause, actionError, createOpen, setCreateOpen, name, setName, nameError, scopesError, scopes, creating, createError, issued, setIssued, rotateTarget, setRotateTarget, revokeTarget, setRevokeTarget, targetAccountId: selectedAccountId, mutating, dialogError, setDialogError, stepUp, setStepUp, menuId, setMenuId, setCtxId, ctxToken, revokeMenuItemsFor, load, toggleScope, openCreate, handleCreate, handleRotate, handleRevoke }
 }

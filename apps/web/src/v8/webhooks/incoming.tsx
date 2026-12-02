@@ -153,6 +153,7 @@ export default function WebhooksIncomingV8() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<DetailType | null>(null)
   const [detailStatus, setDetailStatus] = useState<LoadStatus>('loading')
+  const [detailErrorCause, setDetailErrorCause] = useState<unknown>(null)
   const [detailReloadKey, setDetailReloadKey] = useState(0)
 
   const [unmatched, setUnmatched] = useState<IncomingWebhookUnmatchedItem[]>([])
@@ -262,6 +263,7 @@ export default function WebhooksIncomingV8() {
       return () => { cancelled = true }
     }
     setDetailStatus('loading')
+    setDetailErrorCause(null)
     void api.webhooks.incoming.detail(selectedDetailId, selectedAccountId)
       .then((response) => {
         if (cancelled) return
@@ -272,7 +274,12 @@ export default function WebhooksIncomingV8() {
         setDetail(response.data)
         setDetailStatus('ready')
       })
-      .catch(() => { if (!cancelled) setDetailStatus('error') })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setDetailErrorCause(caught)
+          setDetailStatus('error')
+        }
+      })
     return () => { cancelled = true }
   }, [detailReloadKey, selectedAccountId, selectedDetailId])
 
@@ -675,7 +682,7 @@ export default function WebhooksIncomingV8() {
         </div>
       ) : null}
       {incomingStatus === 'error' ? (
-        <ListState kind="error" title="受け取り口を読み込めませんでした" onRetry={() => void reload()} />
+        <ListState kind="error" error={overview.incomingErrorCause} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: overview.incomingErrorCause })} title="受け取り口を読み込めませんでした" onRetry={() => reload()} />
       ) : null}
       {displayed.map((item) => {
         const isSelected = selected?.id === item.id
@@ -791,7 +798,7 @@ export default function WebhooksIncomingV8() {
           {detailStatus === 'loading' ? (
             <p className={styles.cardNote}>保存されている処理を読み込んでいます。</p>
           ) : detailStatus === 'error' ? (
-            <ListState kind="error" title="届いた後の処理を表示できませんでした" onRetry={() => setDetailReloadKey((key) => key + 1)} />
+            <ListState kind="error" error={detailErrorCause} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: detailErrorCause })} title="届いた後の処理を表示できませんでした" onRetry={() => setDetailReloadKey((key) => key + 1)} />
           ) : detail && selectedAccountId ? (
               <IncomingActions key={`${selectedAccountId}:${detail.id}:${detail.version}`} detail={detail} accountId={selectedAccountId} readOnly={!canManage} onGuardReady={onActionsGuardReady} onSaved={() => setDetailReloadKey(key => key + 1)}/>
             ) :
