@@ -53,7 +53,7 @@ function isUnknownTimeZone(zone: string): boolean {
   }
 }
 
-/** 閲覧のみ：選ぶ部品・つまみの代わりに、選んでいる値を読み取りだけの欄で見せる（2026-10-06 オーナー決定）。 */
+/** 閲覧のみ：選択部品・トグルの代わりに、現在の設定値を読み取り専用の欄で表示する。 */
 function ReadOnlyText({ label, value, spaced = false }: { label: string; value: string; spaced?: boolean }) {
   return <SaveErrorField names={["value"]}><TextField aria-label={label} value={value} readOnly aria-readonly="true" title={value} className={spaced ? 'mt-1' : undefined} /></SaveErrorField>
 }
