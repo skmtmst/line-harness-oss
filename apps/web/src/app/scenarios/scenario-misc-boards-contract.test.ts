@@ -78,6 +78,7 @@ vi.mock('@/lib/api', async (importOriginal: () => Promise<typeof import('@/lib/a
 
 import ScenariosListV8 from '@/v8/scenarios/list'
 import ScenarioFirstStepV8 from '@/v8/scenario-first-step/first-step'
+import pageTemplatesCss from '@/components/templates/page-templates.module.css?inline'
 
 beforeEach(() => {
   forgetStaffIdentity()
@@ -147,7 +148,71 @@ describe('シナリオ配信の一覧と狭幅表示', () => {
     const previewDialog = screen.getByRole('dialog', { name: 'LINEの見え方' })
     expect(previewDialog.textContent).toContain('1通目の内容を入れると、ここに届く形が出ます')
 
-    // happy-domでは@containerの幅閾値による折り返しを実測できないため、元のCSS条件の確認をそのまま保つ。
+    // happy-domでは@containerの幅閾値による配置切り替えを直接計算できないため、画面固有の@container条件と、共通部品の狭幅CSS条件（1099のpreview非表示・1023のsplit/dashboardRow縦積み）を両方検証する。
     expect(FIRST_CSS).toContain('@container v8-page (max-width: 1099px)')
+    expect(pageTemplatesCss.length).toBeGreaterThan(100)
+    const postcss = (await import('postcss')).default
+    const { Window } = await import('happy-dom')
+    const css = postcss.parse(pageTemplatesCss)
+    const classMatch = (base: string) => {
+      const m = pageTemplatesCss.match(new RegExp(`(_${base}_[a-z0-9]+|\\.${base}\\b)`))
+      return m ? m[1].replace(/^\./, '') : base
+    }
+    const previewClass = classMatch('preview')
+    const splitClass = classMatch('split')
+    const rowClass = classMatch('dashboardRow')
+    css.walkAtRules('layer', (rule) => {
+      if (rule.nodes) rule.replaceWith(...rule.nodes)
+      else rule.remove()
+    })
+    let matchedContainer = false
+    css.walkAtRules('container', (rule) => {
+      if (rule.params.replace(/\s+/g, ' ').trim() === 'v8-page (max-width: 1099px)') {
+        matchedContainer = true
+        rule.name = 'media'
+        rule.params = '(max-width: 1099px)'
+      } else {
+        rule.remove()
+      }
+    })
+    expect(matchedContainer).toBe(true)
+
+    const measureAt = async (width: number) => {
+      const win = new Window({ width, height: 800 })
+      try {
+        const sheet = win.document.createElement('style')
+        sheet.textContent = css.toString()
+        win.document.head.append(sheet)
+        win.document.body.innerHTML = [
+          `<aside id="preview-hidden" class="${previewClass}" data-preview-narrow="hidden"></aside>`,
+          `<aside id="preview-visible" class="${previewClass}"></aside>`,
+          `<div id="split-body" class="${splitClass}"></div>`,
+          `<div id="dashboard-row" class="${rowClass}" data-row="restaurant"></div>`,
+        ].join('')
+        return {
+          hiddenDisplay: win.getComputedStyle(win.document.getElementById('preview-hidden')!).display,
+          visibleDisplay: win.getComputedStyle(win.document.getElementById('preview-visible')!).display,
+          splitDirection: win.getComputedStyle(win.document.getElementById('split-body')!).flexDirection,
+          rowDirection: win.getComputedStyle(win.document.getElementById('dashboard-row')!).flexDirection,
+        }
+      } finally {
+        await win.happyDOM.close()
+      }
+    }
+
+    const at1100 = await measureAt(1100)
+    expect(at1100.hiddenDisplay).not.toBe('none')
+
+    const at1099 = await measureAt(1099)
+    expect(at1099.hiddenDisplay).toBe('none')
+    expect(at1099.visibleDisplay).not.toBe('none')
+
+    const at1024 = await measureAt(1024)
+    expect(at1024.splitDirection).not.toBe('column')
+    expect(at1024.rowDirection).not.toBe('column')
+
+    const at1023 = await measureAt(1023)
+    expect(at1023.splitDirection).toBe('column')
+    expect(at1023.rowDirection).toBe('column')
   })
 })
