@@ -76,7 +76,7 @@ import ListState from '@/components/shared/list-state'
  * 一覧 、1152 、閲覧のみ 、削除できない理由の窓 ）。
  *
  * 一覧の型（ListPage）と共通部品で構成している。データの口・権限・失敗時の
- * 扱いは既存の仕様と揃える（BEHAVIOR.md）。
+ * 扱いは旧一覧（app/rich-menus/list-v8.tsx）と同じ判定のため、変えるときは両方を同じに変える（BEHAVIOR.md）。
  */
 
 /** フォルダに入れていないものを選ぶための、内部だけの値。 */
