@@ -9,7 +9,7 @@ import Avatar from '@/components/shared/avatar';
 import Button from '@/components/shared/button';
 import IconButton from '@/components/shared/icon-button';
 import MenuPortal, { SavedSearchMenuSurface } from '@/components/shared/menu-portal';
-import { InboxHistoryButton, InboxListAttention, InboxListHeader, InboxListHeadline, InboxListRow, InboxListSearch } from '@/components/shared/inbox-list';
+import { INBOX_EMAIL_LOAD_MORE_LABEL, INBOX_LOAD_MORE_LABEL, InboxHistoryButton, InboxListAttention, InboxListHeader, InboxListHeadline, InboxListRow, InboxListSearch } from '@/components/shared/inbox-list';
 import { InboxListEmpty, InboxListFailure } from '@/components/shared/inbox-list-states';
 import { RowMenu } from '@/components/shared/row-actions';
 import SearchField from '@/components/shared/search-field';
@@ -645,7 +645,7 @@ export default function InboxList({ unreadOnly, selectedChatId, selectedThreadId
           <InboxHistoryButton context="list" busy={loadingMore}
             onClick={() => { void loadMoreChats() }}
           >
-            さらに読み込む
+            {INBOX_LOAD_MORE_LABEL}
           </InboxHistoryButton>
         )}
         {/*
@@ -656,7 +656,7 @@ export default function InboxList({ unreadOnly, selectedChatId, selectedThreadId
           <InboxHistoryButton context="list" busy={loadingMoreEmails}
             onClick={() => { void loadEmails(emailItems.length, true) }}
           >
-            メールの続きを読み込む
+            {INBOX_EMAIL_LOAD_MORE_LABEL}
           </InboxHistoryButton>
         )}
         </>)}
