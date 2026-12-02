@@ -98,7 +98,7 @@ it('公開だけ成功し支払いが競合したら、公開済みの状態を�
  await waitFor(() => expect(payment.saveCourseMode).toHaveBeenCalledTimes(1))
  expect(await within(confirmation).findByText(/メニュー本体は保存しました/)).toBeTruthy()
  fireEvent.click(within(confirmation).getByRole('button', { name: 'キャンセル' }))
- expect(await screen.findByText('メニューは公開済みです。状態を変えるには一覧から操作してください。')).toBeTruthy()
+ expect(await screen.findByText('メニューは公開済みです（下書きには戻せません）。公開を止めるには一覧の「…」から［停止］を選んでください。')).toBeTruthy()
  expect(screen.getByLabelText('保存する状態').textContent).toContain('公開')
  expect((screen.getByLabelText('保存する状態') as HTMLButtonElement).disabled).toBe(true)
  fireEvent.click(screen.getByLabelText('保存する状態'))
@@ -119,7 +119,7 @@ it('公開だけ成功し支払いが409以外で失敗しても公開済みの�
  await waitFor(() => expect(payment.saveCourseMode).toHaveBeenCalledTimes(1))
  expect(await within(confirmation).findByText(/メニュー本体は公開して保存しました/)).toBeTruthy()
  fireEvent.click(within(confirmation).getByRole('button', { name: 'キャンセル' }))
- expect(await screen.findByText('メニューは公開済みです。状態を変えるには一覧から操作してください。')).toBeTruthy()
+ expect(await screen.findByText('メニューは公開済みです（下書きには戻せません）。公開を止めるには一覧の「…」から［停止］を選んでください。')).toBeTruthy()
  expect((screen.getByLabelText('保存する状態') as HTMLButtonElement).disabled).toBe(true)
  // 公開済みのまま再度保存しても、公開確認を出し直さずに支払いだけ保存する。
  fireEvent.click(screen.getByRole('button', { name: '保存する' }))
