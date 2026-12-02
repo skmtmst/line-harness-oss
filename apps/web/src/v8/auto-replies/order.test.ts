@@ -1,5 +1,7 @@
 /*
  * src/v8/auto-replies/order.ts の優先順位・並び替え計算を確かめる試験。
+ * 旧画面側の app/auto-replies/auto-reply-order.test.ts と同じ仕様を検証しているため、
+ * 中身を変えるときは両方を同じに変える。
  */
 import { describe, expect, it } from 'vitest'
 import {

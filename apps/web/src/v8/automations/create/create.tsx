@@ -544,7 +544,8 @@ const { syncResumeUrl, bindAccountDraft, captureFormSnapshot, resumeBase } = use
   /**
    * 保存した版の見込み人数を再計算する。
    * 保存とは独立した成否として扱い、人数取得だけ失敗しても保存済み下書きを失敗扱いにしない。
-   * 失敗時は「人数をもう一度数える」から保存済みの版に対して再実行できる。
+   * 失敗時は「人数をもう一度数える」から保存済みの版に対して再実行できる（新しい下書きは作らない）。
+   * 再計算の途中でアカウント（店舗）が切り替わっても、切り替え元の店舗へは書き込まない。
    */
 const { refreshAudiencePreview } = useAutomationAudience({ formStashRef, selectedAccountRef, setPreviewRefreshing, setPreviewFailed, setPreviewCount, setPreviewTotal, saveErrors })
 
