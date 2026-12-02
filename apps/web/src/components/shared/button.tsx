@@ -373,7 +373,7 @@ function NativeButton(props: NativeButtonProps & { classes: string }) {
     </button>
     {lock.node}
     {disabled && !buttonProps.hidden && !permissionLocked && !busyNow && disabledReason ? <span className={styles.disabledReason} role="status">{disabledReason}</span> : null}
-    {automaticError ? <span role="alert" data-button-error>{automaticError}</span> : null}
+    {automaticError ? <span className="text-caption" role="alert" data-button-error>{automaticError}</span> : null}
   </>)
 }
 

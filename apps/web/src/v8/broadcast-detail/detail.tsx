@@ -369,9 +369,9 @@ export default function BroadcastDetail({
         />
       </div>
 
-      <ListPageSection><DetailColumns presentation="notification" asideLabel="配信した設定とメッセージ" expanded={asideExpanded} onExpandedChange={setAsideExpanded} aside={<>
+      <ListPageSection><DetailColumns presentation="notification" asideLabel={isSent ? '配信した設定とメッセージ' : '配信の設定とメッセージ'} expanded={asideExpanded} onExpandedChange={setAsideExpanded} aside={<>
 
-          <h3 className={styles.secTitle}>配信した設定</h3>
+          <h3 className={styles.secTitle}>{isSent ? '配信した設定' : '配信の設定'}</h3>
           <dl className={styles.rows}>
             <Row label="対象" value={`${audienceLabel} ${formatNumber(total)} 人`} />
             <Row
