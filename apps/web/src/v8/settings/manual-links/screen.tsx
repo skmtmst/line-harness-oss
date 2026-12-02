@@ -4,8 +4,8 @@
  * ★V8 マニュアルの対応表（Pencil 、状態は ）。
  *
  * 動き（読み込み・権限・いま全部を確かめる・直す／決める・競合の読み直し）は
- * 既存の仕様と同じ処理を同じ場所の use-manual-links.ts に集約し、
- * 設定ページの共通テンプレート（SettingsPage）と部品で構成している。
+ * 旧画面（app/settings/manual-links/manual-links-v8.tsx）と同じ判定のため、変えるときは両方を同じに変える。
+ * 処理は同じ場所の use-manual-links.ts に集約し、設定ページの共通テンプレート（SettingsPage）と部品で構成している。
  */
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
 import { RefreshCw } from 'lucide-react'
