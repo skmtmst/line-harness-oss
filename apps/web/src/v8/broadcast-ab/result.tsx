@@ -43,25 +43,59 @@ export function abStatusDefinition(result: AbResult | null): { label: string; to
 export function useAbResult(broadcastId: string | null) {
   const [result, setResult] = useState<AbResult | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'none' | 'error'>('idle')
-  const inFlight = useRef(false)
-  const load = useCallback(async () => {
-    if (!broadcastId || inFlight.current) return
-    inFlight.current = true
+  const genRef = useRef(0)
+  const inFlightGenRef = useRef<number | null>(null)
+  const currentIdRef = useRef<string | null>(broadcastId)
+
+  useEffect(() => () => {
+    genRef.current += 1
+    inFlightGenRef.current = null
+  }, [])
+
+  const runLoad = useCallback(async (targetId: string) => {
+    if (inFlightGenRef.current !== null && currentIdRef.current === targetId) return
+    const gen = ++genRef.current
+    inFlightGenRef.current = gen
     setState('loading')
     try {
-      const res = await broadcastAbApi.result(broadcastId)
+      const res = await broadcastAbApi.result(targetId)
+      if (genRef.current !== gen) return
       if (!res.success) throw new Error('ab result failed')
       setResult(res.data)
       setState('ready')
     } catch (caught) {
+      if (genRef.current !== gen) return
       /* A/B を使っていない配信は 404。区画を出さない。 */
       if ((caught as { status?: number })?.status === 404) { setResult(null); setState('none'); return }
       setState('error')
     } finally {
-      inFlight.current = false
+      if (inFlightGenRef.current === gen) {
+        inFlightGenRef.current = null
+      }
     }
-  }, [broadcastId])
-  useEffect(() => { inFlight.current = false; void load() }, [load])
+  }, [])
+
+  const load = useCallback(async () => {
+    if (!broadcastId) return
+    if (currentIdRef.current === broadcastId && inFlightGenRef.current !== null) return
+    await runLoad(broadcastId)
+  }, [broadcastId, runLoad])
+
+  useEffect(() => {
+    if (currentIdRef.current !== broadcastId) {
+      currentIdRef.current = broadcastId
+      genRef.current += 1
+      inFlightGenRef.current = null
+      setResult(null)
+    }
+    if (!broadcastId) {
+      setResult(null)
+      setState('idle')
+      return
+    }
+    void runLoad(broadcastId)
+  }, [broadcastId, runLoad])
+
   return { result, state, reload: load }
 }
 
