@@ -507,8 +507,10 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
     }
   }
 
+  const retryNotificationLock = useRef(false)
   const retryNotification = async (id: string) => {
-    if (!accountId || !canEdit) return
+    if (!accountId || !canEdit || retryNotificationLock.current) return
+    retryNotificationLock.current = true
     const generation = accountGeneration.current
     const idempotencyKey = retryKeys.current.get(id) ?? crypto.randomUUID()
     retryKeys.current.set(id, idempotencyKey)
@@ -529,6 +531,7 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
         setNotice(describeApiFailure(error, '保存')) }
       }
     } finally {
+      retryNotificationLock.current = false
       setReviewing(null)
     }
   }
@@ -657,7 +660,7 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
         </>
       }
     >
-      {bulkFailed.length > 0 ? <section className={styles.deliveryFailures} aria-label="LINE通知を送れなかった写真"><p>LINE通知を送れなかった写真（{formatNumber(bulkFailed.length)} 枚）・通知だけ再送できます</p>{bulkFailed.map((item) => <div key={item.photoId}><span>{item.petName}</span>{canEdit ? <Button variant="secondary" disabled={reviewing !== null} onClick={() => void retryNotification(item.photoId)}>LINE通知を再送</Button> : null}</div>)}</section> : null}
+      {bulkFailed.length > 0 ? <section className={styles.deliveryFailures} aria-label="LINE通知を送れなかった写真"><p>LINE通知を送れなかった写真（{formatNumber(bulkFailed.length)} 枚）・通知だけ再送できます</p>{bulkFailed.map((item) => <div key={item.photoId}><span>{item.petName}</span>{canEdit ? <Button variant="secondary" disabled={reviewing !== null} busy={reviewing === item.photoId} busyLabel="再送しています…" onClick={() => retryNotification(item.photoId)}>LINE通知を再送</Button> : null}</div>)}</section> : null}
       {!accountId ? (
         <div className={styles.stateBox}>
           <ListState
