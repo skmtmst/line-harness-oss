@@ -99,7 +99,7 @@ function RouteBreakdown({ accountId, from, to }: { accountId: string; from: stri
   )
   if (!state.data) {
     if (state.loading) return <ListState kind="loading" title="分析を読み込んでいます" />
-    return <ListState kind="error" description={state.error} onRetry={state.retry} />
+    return <ListState kind="error" error={state.errorCause} description={state.errorCause ? undefined : state.error || undefined} onRetry={state.retry} />
   }
   const rawRoutes = state.data.data?.routes
   if (!Array.isArray(rawRoutes) || !rawRoutes.every((route) => route && typeof route === 'object')) {
@@ -141,7 +141,7 @@ export default function FriendsV8({ accountId }: { accountId: string }) {
   if (!state.data || !overview) {
     return <ListPageSection>
       <div className={styles.periodRow}><RangePickerV8 customRange={customRange} onRangeChange={(next) => { setRange(next); setSelectedDate('') }} size="small" days={days} onChange={(value) => { setDays(value); setSelectedDate('') }} /></div>
-      {state.loading ? <ListState kind="loading" title="分析を読み込んでいます" /> : <ListState kind="error" description={state.error} onRetry={state.retry} />}
+      {state.loading ? <ListState kind="loading" title="分析を読み込んでいます" /> : <ListState kind="error" error={state.errorCause} description={state.errorCause ? undefined : state.error || undefined} onRetry={state.retry} />}
     </ListPageSection>
   }
   const addedValue = shownValue(overview.metrics.added)

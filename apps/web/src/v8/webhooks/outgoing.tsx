@@ -549,9 +549,10 @@ export default function WebhooksOutgoingV8() {
     listBody = (
       <ListState
         kind="error"
+        error={overview.outgoingErrorCause}
         title="送り先を読み込めませんでした"
-        description="登録内容は消えていません。通信の状態を確認して、もう一度お試しください。"
-        onRetry={() => void reload()}
+        description={overview.outgoingErrorCause instanceof ApiError && (overview.outgoingErrorCause.status === 403 || overview.outgoingErrorCause.status === 429) ? undefined : '登録内容は消えていません。通信の状態を確認して、もう一度お試しください。'}
+        onRetry={() => reload()}
       />
     )
   } else if (visible.length === 0) {

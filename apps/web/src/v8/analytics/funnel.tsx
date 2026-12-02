@@ -119,6 +119,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
   const runningScopes = useRef(new Set<string>())
   const [noRun, setNoRun] = useState(false)
   const [listError, setListError] = useState('')
+  const [listErrorCause, setListErrorCause] = useState<unknown>(null)
   const [funnelsReload, setFunnelsReload] = useState(0)
   const [runReload, setRunReload] = useState(0)
   const [creating, setCreating] = useState(false)
@@ -136,7 +137,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
 
   useEffect(() => {
     let active = true
-    setLoading(true); setListError(''); setFunnels([]); setSelected(''); setRun(null); setGroupKey('all'); setPicked(null)
+    setLoading(true); setListError(''); setListErrorCause(null); setFunnels([]); setSelected(''); setRun(null); setGroupKey('all'); setPicked(null)
     void api.analytics.v6Funnels.list(accountId, { includeInactive: true }).then((res) => {
       if (!active) return
       if (res.success) {
@@ -145,7 +146,12 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
         const firstActive = res.data.find((f) => f.status === 'active')
         if (firstActive) setSelected(firstActive.id)
       } else setListError(res.error || 'ファネルを読み込めませんでした')
-    }).catch(() => { if (active) setListError('ファネルを読み込めませんでした') })
+    }).catch((caught: unknown) => {
+      if (active) {
+        setListErrorCause(caught)
+        setListError('ファネルを読み込めませんでした')
+      }
+    })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [accountId, funnelsReload])
@@ -353,7 +359,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
           void reloadFunnels(id)
         },
       }) : null}
-      {listError ? <ListState kind="error" title="ファネルを読み込めませんでした。" description="通信が切れたか、サーバが応えませんでした。登録した内容は消えていません。" onRetry={() => setFunnelsReload((n) => n + 1)} />
+      {listError ? <ListState kind="error" error={listErrorCause} title="ファネルを読み込めませんでした。" description={listErrorCause instanceof ApiError && (listErrorCause.status === 403 || listErrorCause.status === 429) ? undefined : '通信が切れたか、サーバが応えませんでした。登録した内容は消えていません。'} onRetry={() => setFunnelsReload((n) => n + 1)} />
         : funnels.length === 0 ? <ListState kind="empty" title="ファネルがまだありません" description={canManage ? '段を2つ以上つないで、どこで離れているかを見られます。' : '段を2つ以上つないで、どこで離れているかを見られます。作成は統括・管理者へ依頼してください。'} action={<PermissionGatedButton allowed={canManage} need="manager" variant="secondary" onClick={() => requestUnsavedAction(() => setCreating(true))}><Plus size={16} aria-hidden="true" />ファネルを作る</PermissionGatedButton>} />
         : <>
           <div className={styles.controls}>

@@ -104,7 +104,7 @@ export function RoutesFrame({ accountId, children, exportCsv, exportDisabled, ex
   if (!state.data || !overview) {
     return <div className={styles.body} data-gap="tab">
       <div className={styles.toolbar}><RangePickerV8 customRange={customRange} onRangeChange={setRange} days={days} onChange={setDays} /></div>
-      {state.loading ? <ListState kind="loading" title="分析を読み込んでいます" /> : <ListState kind="error" description={state.error} onRetry={state.retry} />}
+      {state.loading ? <ListState kind="loading" title="分析を読み込んでいます" /> : <ListState kind="error" error={state.errorCause} description={state.errorCause ? undefined : state.error || undefined} onRetry={state.retry} />}
       {/* 成果地点のレポートは経路の集計とは別の口。経路が読めなくても下は出す。 */}
       {children ? children(null) : null}
     </div>

@@ -799,7 +799,9 @@ function StaffPageHost({ editId }: { editId?: string | null }) {
   const [error, setError] = useState('')
   // ★管理画面 `x63W5x`：集計が取れていない間、KPI に 0 を出さない。「—」と出す。
   const [summaryReady, setSummaryReady] = useState(false)
+  const [loadErrorCause, setLoadErrorCause] = useState<unknown>(null)
   const membersLoadVersion = useRef(0)
+  const loadInFlight = useRef(false)
   const [editing, setEditing] = useState<StaffMember | null>(null), [settingTwoFactor, setSettingTwoFactor] = useState<StaffMember | null>(null), [permissionTarget, setPermissionTarget] = useState<AccessUserItem | null>(null)
   const [userPage, setUserPage] = useListUrlValue('userPage', 1)
   const USER_PAGE_SIZE = 6
@@ -818,10 +820,13 @@ function StaffPageHost({ editId }: { editId?: string | null }) {
   const administrator = canManageRole(staffRole)
   const inviteLockReason = usePermissionLockReason(administrator, 'manager')
   usePageTitle(permissionTarget ? `${permissionTarget.name}さんに見せる範囲` : 'ユーザー管理')
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
+    if (userInitiated && loadInFlight.current) return
     const version = ++membersLoadVersion.current
+    loadInFlight.current = true
     setLoading(true)
     setError('')
+    setLoadErrorCause(null)
     setSummaryReady(false)
     try {
       const scope = selectedAccountId ?? undefined
@@ -854,13 +859,17 @@ function StaffPageHost({ editId }: { editId?: string | null }) {
       setSummaryReady(true)
     } catch (saveFailure) {
       if (version !== membersLoadVersion.current) return
+      setLoadErrorCause(saveFailure)
       const fieldFailure = saveErrors.capture(saveFailure)
 
       { if (!fieldFailure)
 
       setError('ログインユーザーを読み込めませんでした。時間をおいて、もう一度お試しください。') }
     } finally {
-      if (version === membersLoadVersion.current) setLoading(false)
+      if (version === membersLoadVersion.current) {
+        loadInFlight.current = false
+        setLoading(false)
+      }
     }
   }, [selectedAccountId, saveErrors])
   useEffect(() => { void load() }, [load])
@@ -1099,8 +1108,8 @@ function StaffPageHost({ editId }: { editId?: string | null }) {
           <GridCell className={styles.colLast} role="columnheader">最終ログイン</GridCell>
           <GridCell className={styles.colMenu} role="columnheader"><span className={styles.srOnly}>操作</span></GridCell>
         </GridHeadRow>
-        {loading ? <p className={styles.stateRow} role="status">ログインユーザーを読み込んでいます…</p>
-          : error ? <ListState kind="error" title="ログインユーザーを読み込めませんでした。登録した内容は消えていません。" description="" action={<><Button onClick={() => load()} busyLabel="処理中…">もう一度読み込む</Button></>} />
+        {loading ? <ListState kind="loading" title="ログインユーザーを読み込んでいます" />
+          : error ? <ListState kind="error" error={loadErrorCause} title="ログインユーザーを読み込めませんでした。登録した内容は消えていません。" description={loadErrorCause instanceof ApiError && (loadErrorCause.status === 403 || loadErrorCause.status === 429) ? undefined : ''} onRetry={() => load({ userInitiated: true })} />
           : shown.length === 0 ? <p className={styles.stateRow}>{tab === 'invited' && invitedUsers.length === 0 && !normalizedQuery ? (usersTotal > accessUsers.length ? '読み込んだユーザーに招待中の人はいません。続きを読み込んで確認してください。' : '招待中のユーザーはいません。') : '条件に合うログインユーザーはいません。条件を変えてお試しください。'}</p>
           : shown.map((user) => {
             const member = memberById.get(user.id)
