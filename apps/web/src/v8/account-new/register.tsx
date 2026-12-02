@@ -157,7 +157,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
   // 前の質問の答えを変えたら、その下の質問は選び直しになる。
   const answerPrecheck = (key: PrecheckKey, value: string) => {
     if (precheck[key] === value && key !== precheckAt) {
-      // 同じ答えを押し直したときは、下の質問を消さない。引き継ぎの選択だけ合わせ直す。
+      // 同じ答えを再選択したときは下の質問を保ち、引き継ぎの選択だけ同期する。
       if (key === 'q2' && !importFriendsExplicitRef.current) setForm(previous => ({ ...previous, importFriends: value === 'yes' }))
       return
     }
@@ -474,7 +474,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
     ...(form.liffId.trim() ? { liffId: form.liffId.trim() } : {}),
   })
 
-  /* R523: 同じチャネルIDで作られた行が残っていないか照合する。取れなければ null（未保存と断定しない）。 */
+  /* 同じチャネルIDで登録済みの行がないか照合する。取得できないときは未保存と断定せず null を返す。 */
   const findRegisteredAccountId = async (channelId: string): Promise<string | null> => {
     try {
       const list = await api.lineAccounts.list()
@@ -719,7 +719,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
               key: String(step.number),
               label: step.label,
               state: Number(currentProgressStep) > step.number ? 'done' as const : 'todo' as const,
-              /* 登録する前は、済んだ段を押すとその段へ戻る（入れた値はそのまま）。登録した後は戻らない。 */
+              /* 登録完了までは、済んだ段を押すと入力値を保ったまま戻れる。登録完了後は戻さない。 */
               onSelect: !createdId && !busy && !checkRunning && Number(currentProgressStep) > step.number ? () => { setCurrentStep(step.number); setSub(1) } : undefined,
             }))]}
           />

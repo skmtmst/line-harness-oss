@@ -55,13 +55,9 @@ import { emptyValue } from '@/components/shared/empty-value'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 
 /*
- * ★V8 成果とアフィリエイト「成果承認」（板 、まとめて操作は ）。
- *
- * app/affiliates/v8-approvals-tab.tsx から動きを写し、見た目を一覧の型（ListPage）で
- * 組み直した。データの口・操作は今と同じ（承認の全件読み・続きの読み込み・認める・
- * 却下・まとめて判断・付帯動作のやり直し・成果の詳細と成果の付け方・CSV）。
- * 行の右端は「認める」と「…」（認める・認めない・付帯動作をやり直す・詳細を見る）。
- * 左のチェックで選ぶと下から一括バー →「操作を選ぶ」→ 確かめる → 結果。
+ * 成果とアフィリエイト「成果承認」タブ。
+ * 承認待ち・承認済み・却下済みの読み込み、個別・一括の承認／却下、
+ * 付帯動作の再実行、成果の詳細・成果の付け方表示、CSV書き出しを提供する。
  */
 
 type ApprovalStatus = 'pending' | 'approved' | 'rejected'
@@ -128,7 +124,7 @@ export default function ApprovalsTab() {
     return () => { mounted.current = false }
   }, [])
 
-  /* 承認・却下の後は fresh：操作より前に始まった読み込み（件数用など）を使い回さない（WEB003）。 */
+  /* 承認・却下の直後は fresh を指定し、操作より先に走っていた読み込み結果を使い回さない。 */
   const loadItems = useCallback(async (options: { fresh?: boolean; preserveSelection?: boolean } = {}) => {
     if (accountScope.current.id !== accountId) return
     const scope = accountScope.current

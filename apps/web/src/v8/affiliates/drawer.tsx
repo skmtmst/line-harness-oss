@@ -47,13 +47,9 @@ import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/
 import { affiliateEditValues, type AffiliateEditSource } from './create-conflict'
 
 /*
- * ★V8 アフィリエイターの詳細の引き出し（板 。右から出る 620px）。
- * 「成果を見る」・名前・`?affiliate=` で開く。上のタブで 概要・内訳・友だち・支払い。
- *
- * 動きは app/affiliates/v8-drawer.tsx から写した（集計・紹介リンク・紹介で増えた友だち・
- * 今回の締めの見込み・報酬の約束の保存）。絵にある「認めるのを待っている成果」
- * （断る・認める）と「支払いを確定する」は、成果承認・支払いのタブと同じ口を使う。
- * 世代番号で、別の人へ開き直した途中に届いた古い応答を捨てる。
+ * アフィリエイター詳細の引き出し（右スライド 620px）。
+ * 概要・内訳・友だち・支払いの4タブを切り替え、未承認の成果判断と支払い確定も行う。
+ * 世代番号で、別の対象へ切り替えたあとに届いた古い応答を破棄する。
  */
 
 const JOURNEY_PAGE_SIZE = 30
@@ -97,7 +93,7 @@ export default function AffiliateDrawer({
   const [links, setLinks] = useState<AffiliateLink[]>([])
   const [pending, setPending] = useState<ConversionApprovalItem[]>([])
   const [pendingError, setPendingError] = useState(false)
-  /* WEB209：5000件で読むのを止めたときは、一部だけと書く。 */
+  /* 上限（5000件）で読み込みを打ち切ったときは、一部表示であることを案内する。 */
   const [pendingTruncated, setPendingTruncated] = useState(false)
   const [deciding, setDeciding] = useState<string | null>(null)
   const [journeys, setJourneys] = useState<JourneySummary[]>([])
@@ -128,7 +124,7 @@ export default function AffiliateDrawer({
   const [paymentOpen, setPaymentOpen] = useState(false)
   const journeyCursor = useRef<{ beforeAt: string; beforeId: string } | null>(null)
 
-  /* 世代番号。引き出しを開き直したら古い応答を捨てる。 */
+  /* 世代番号。別の対象へ切り替えたあとに届いた古い応答を破棄する。 */
   const genRef = useRef(0)
   const idRef = useRef<string | null>(null)
   const isCurrent = useCallback((id: string, gen: number) => genRef.current === gen && idRef.current === id, [])
@@ -524,7 +520,7 @@ export default function AffiliateDrawer({
   )
 }
 
-/** 報酬の約束（連絡先・保留日数・支払いサイクル・知らせる）。写し元：tabs.tsx の SettlementEditor。 */
+/** 報酬の取り決め（連絡先・保留日数・支払いサイクル・通知設定）の編集フォーム。 */
 function SettlementEditor({
   formId,
   onDirtyChange,
