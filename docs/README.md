@@ -1543,3 +1543,4 @@
 - [未知のエラーと共通アクションの手順の案内](release-log/unreleased/329-kenta-later-unknown-codes.md) — 反映履歴、確認 2026-12-01。
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
+- [共通ボタン・フォルダ欄・グラフ・日時欄・数値カードなどの共通部品の自動確認を実画面基準へ整理](release-log/unreleased/q02b-11.md) — 反映履歴、確認 2026-12-03。
