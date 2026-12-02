@@ -507,6 +507,8 @@
 
 ## 反映履歴
 
+- [#323 の反映履歴](release-log/unreleased/323-kenta-todo-ui2.md)
+
 - [#322 の反映履歴](release-log/unreleased/322-kenta-todo-api.md)
 
 - [検証環境の承認通知の件数確認](release-log/unreleased/325-kenta-approval-readonly.md) — 反映履歴、確認 2026-12-01。
