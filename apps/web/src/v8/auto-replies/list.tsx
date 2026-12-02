@@ -423,7 +423,7 @@ export default function AutoRepliesListV8() {
   const shownItems = sortedItems.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   // 絞り込みや件数の変更でページが溢れたら先頭へ戻す。
-  // 読み込みが終わる前は件数が 0 なので戻さない（URL のページを先頭へ潰さない）。
+  // 読み込み完了までは件数が 0 のため先頭ページへ丸めない（URL 指定のページ番号を潰さないため）。
   useEffect(() => {
     if (loadState !== 'ready') return
     if (page > pageCount) setPage(pageCount)
