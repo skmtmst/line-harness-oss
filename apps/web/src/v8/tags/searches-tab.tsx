@@ -112,6 +112,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
   const { value: summary, setValue: setSummary } = useListSnapshot<SavedSearchSummary | null>(accountId ?? '', null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadErrorCause, setLoadErrorCause] = useState<unknown>(null)
   const [forbidden, setForbidden] = useState(false)
   const [labelsLoading, setLabelsLoading] = useState(false)
   const [labelsFailed, setLabelsFailed] = useState(false)
@@ -140,6 +141,8 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
   const loadInFlight = useRef(false)
   const labelsSequence = useRef(0)
   const labelsInFlight = useRef(false)
+  const reorderInFlight = useRef(false)
+  const duplicateInFlight = useRef(false)
 
   const fetchLabels = useCallback(async (targetAccountId: string, { userInitiated = false } = {}) => {
     if (userInitiated && labelsInFlight.current) return
@@ -195,6 +198,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
     loadInFlight.current = true
     setLoading(true)
     setLoadError('')
+    setLoadErrorCause(null)
     setForbidden(false)
     setLabelsFailed(false)
     if (!accountId) {
@@ -213,6 +217,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
       const fieldFailure = saveErrors.capture(reason);
 
       if (sequence === loadSequence.current) {
+        setLoadErrorCause(reason)
         if (reason instanceof ApiError && reason.status === 403) setForbidden(true)
         else { if (!fieldFailure) setLoadError(describeApiFailure(reason, '保存した検索の読み込み')) }
       }
@@ -264,7 +269,8 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
 
   /* 複製して保存：同じ条件・共有範囲で、名前に「のコピー」を付けて新しく保存する。 */
   const duplicate = async (search: SavedSearch) => {
-    if (!search.lineAccountId) return
+    if (!search.lineAccountId || duplicateInFlight.current) return
+    duplicateInFlight.current = true
     setError('')
     try {
       const res = await api.savedSearches.create({
@@ -282,12 +288,15 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
       { if (!fieldFailure)
 
       setError(describeApiFailure(reason, '複製')) }
+    } finally {
+      duplicateInFlight.current = false
     }
   }
 
   /* 並び替えは /api/saved-searches/reorder へ1回で渡す（ATTR-02/03）。 */
   const applyOrder = async (next: SavedSearch[]) => {
-    if (!accountId) return
+    if (!accountId || reorderInFlight.current) return
+    reorderInFlight.current = true
     const previous = items
     setItems(next)
     setError('')
@@ -306,6 +315,8 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
       setError(message) }
       setRetryOrder(next)
       notifyToast(message, { tone: 'error', actionLabel: 'もう一度', onAction: () => { void applyOrder(next) } })
+    } finally {
+      reorderInFlight.current = false
     }
   }
 
@@ -407,7 +418,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
   ) : forbidden ? (
     <ListState kind="error" title="保存した検索を見る権限がありません" description={permissionDeniedMessage('store')}  />
   ) : loadError ? (
-    <ListState kind="error" title="保存した検索を読み込めませんでした" description={loadError}  action={<><Button type="button" onClick={() => void load({ userInitiated: true })} disabled={loading} busy={loading} busyLabel="読み込んでいます…">もう一度読み込む</Button></>} />
+    <ListState kind="error" error={loadErrorCause} title="保存した検索を読み込めませんでした" description={loadErrorCause instanceof ApiError && loadErrorCause.status === 429 ? undefined : loadError} onRetry={() => load({ userInitiated: true })} />
   ) : ready && items.length === 0 ? (
     <ListState kind="empty" title="まだ保存した検索はありません" description="友だち一覧で条件を絞り、「この条件を保存」を押すとここに追加されます。"  icon={<Filter className={styles.stateIcon} aria-hidden="true" />} action={<>{canEdit ? <Button href="/friends" variant="primary">友だち一覧で条件を作る</Button> : null}</>} />
   ) : ready && visible.length === 0 ? (
@@ -556,7 +567,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
           <Notice
             tone="warn"
             action={
-              <Button variant="secondary" type="button" onClick={() => void reloadLabels()} disabled={labelsLoading} busy={labelsLoading} busyLabel="読み込んでいます…">
+              <Button variant="secondary" type="button" onClick={() => reloadLabels()} disabled={labelsLoading} busy={labelsLoading} busyLabel="読み込んでいます…">
                 条件名を読み直す
               </Button>
             }
@@ -566,9 +577,9 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
         ) : null}
         {error ? (
           <Notice tone="danger" >{error}{retryOrder ? (
-              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { const next = retryOrder; setRetryOrder(null); if (next) void applyOrder(next) }}>再試行</Button>
+              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { const next = retryOrder; setRetryOrder(null); return next ? applyOrder(next) : undefined }}>再試行</Button>
             ) : (
-              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setError(''); void load() }}>状態を確認する</Button>
+              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setError(''); return load({ userInitiated: true }) }}>状態を確認する</Button>
             )}</Notice>
         ) : null}
         <RefreshCover refreshing={loading && loaded}>{table}</RefreshCover>
