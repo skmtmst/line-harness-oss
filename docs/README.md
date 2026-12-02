@@ -1,6 +1,4 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [画面の試験を実際の動きの確かめに置き換えた反映履歴](release-log/unreleased/q02b-1.md)
-- [画面の試験を実際の動きの確かめに置き換えた反映履歴（第2束）](release-log/unreleased/q02b-2.md)
 - [吹き出し編集の折り返しと飲食店座席表の表示の修正履歴](release-log/unreleased/330-kenta-later-wrap-seat.md)
 - [はじめの設定とはじめにやることの権限制御の修正履歴](release-log/unreleased/332-kenta-later-recipe-gray.md)
 - [#333 の反映履歴](release-log/unreleased/333-kenta-train-1202a.md)
@@ -1545,4 +1543,4 @@
 - [未知のエラーと共通アクションの手順の案内](release-log/unreleased/329-kenta-later-unknown-codes.md) — 反映履歴、確認 2026-12-01。
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
-- [共通部品まわりの画面試験を実際の動きの確かめに置き換えた（第3束）](release-log/unreleased/q02b-3.md) — 反映履歴、確認 2026-12-02。
+- [管理画面と共通部品の画面試験を実際の動きの確かめに置き換え](release-log/unreleased/train-1203b.md) — 反映履歴、確認 2026-12-03。

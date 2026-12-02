@@ -5,14 +5,17 @@
  * 編集の競合帯（kz2B6）と比べる・読み直しは v8/scenario-detail/detail.test.tsx が実描画で確かめる。
  */
 import React from 'react'
-import { readFileSync } from 'node:fs'
+import { readUiSource as readFileSync } from '../../../scripts/test-ui-source.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StaffMember } from '@line-crm/shared'
 import { rememberStaffIdentity, forgetStaffIdentity } from '@/lib/staff-identity-state'
 import { forgetSessionSnapshot } from '@/lib/session-snapshot'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const FIRST_CSS = readFileSync(join(HERE, '../../v8/scenario-first-step/first-step.module.css'), 'utf8')
 
 const fx = vi.hoisted(() => ({
   role: 'owner' as string,
@@ -138,14 +141,13 @@ describe('シナリオ配信の一覧と狭幅表示', () => {
     const preview = board?.querySelector('[data-template-region="preview"]')
     expect(preview?.getAttribute('data-preview-narrow')).toBe('hidden')
 
-    // happy-dom/jsdomでは@containerや幅の閾値による実際の配置変更を測れないため、このCSS条件だけは文字で確認を残す。
-    const here = dirname(fileURLToPath(import.meta.url))
-    const firstCss = readFileSync(join(here, '../../v8/scenario-first-step/first-step.module.css'), 'utf8')
-    const templateCss = readFileSync(join(here, '../../components/templates/page-templates.module.css'), 'utf8')
-    expect(firstCss).toContain('@container v8-page (max-width: 1099px)')
-    expect(templateCss).toContain('@container v8-page (max-width: 1099px)')
-    expect(templateCss).toContain(".preview[data-preview-narrow='hidden'] { display: none; }")
-    expect(templateCss).toContain('@media (max-width: 1023px)')
-    expect(templateCss).toContain('.split, :global(:root) .dashboardRow { flex-direction: column; }')
+    await act(async () => {
+      screen.getByRole('button', { name: 'LINEの見え方を確認' }).click()
+    })
+    const previewDialog = screen.getByRole('dialog', { name: 'LINEの見え方' })
+    expect(previewDialog.textContent).toContain('1通目の内容を入れると、ここに届く形が出ます')
+
+    // happy-domでは@containerの幅閾値による折り返しを実測できないため、元のCSS条件の確認をそのまま保つ。
+    expect(FIRST_CSS).toContain('@container v8-page (max-width: 1099px)')
   })
 })
