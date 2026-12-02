@@ -1,12 +1,11 @@
 'use client'
 
 /*
- * 友だち詳細のデータの読み書き。今の画面（app/friends/detail/page.tsx）と
- * 同じ口・同じ順番・同じ失敗の扱いを写した（src/v8 からは @/app を読めない）。
+ * 友だち詳細データの読み書きフック。
  *
- * - 本体・情報欄・分類・マイル・リッチメニュー・次の予定は別々に読む（NEXT-11）
- * - 履歴は概要・履歴タブ、回答は回答フォームタブを開いたときだけ読む（PERF-13）
- * - 友だち・アカウントを切り替えたあとに届いた遅い返事は捨てる（#496-20・#964）
+ * - 本体・情報欄・分類・マイル・リッチメニュー・次の予定は個別に取得する
+ * - 履歴は概要・履歴タブ、回答は回答フォームタブを開いたときだけ取得する
+ * - 友だち・アカウントを切り替えたあとに届いた古い応答は破棄する
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiResponse, FriendField, Folder } from '@line-crm/shared'
@@ -240,7 +239,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
     try {
       const res = await api.friends.richMenu(friendId)
       if (req !== richMenuReqRef.current || isStale(generation, requestedAccountId)) return
-      // 失敗と「未設定」は出し分ける（#496-13）。
+      // 取得失敗と「未設定」を区別して表示する。
       if (res.success) {
         setRichMenu(res.data)
         setRichMenuStatus('ready')
