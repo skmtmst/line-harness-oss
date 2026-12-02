@@ -1,7 +1,12 @@
 
 import { jstDateOffset } from '@/lib/jst-datetime'
 import { ApiError } from '@/lib/api/transport/errors'
-/** LINEアカウント新規登録の、画面に依存しない計算と下書きの読み書き。 */
+/*
+ * LINEアカウント新規登録の、画面に依存しない計算と下書きの読み書き。
+ * src/v8 からは @/app を読めないため、app/accounts の登録画面
+ * （connection-check-view.ts・new/account-recovery.ts）と同じ判定をここにも持つ。
+ * 判定を変えるときは両方を同じに変える。画面ごとに判定が食い違わないようにするため。
+ */
 // 下の readDraft で使う。下の `export * from './precheck'` は出し直しだけで、ここでは使えない。
 import { PRECHECK_VERIFIED_ACK, precheckAnswersAfterChange, readPrecheckAnswers, readPrecheckAt, type PrecheckAnswers, type PrecheckAt } from './precheck'
 
