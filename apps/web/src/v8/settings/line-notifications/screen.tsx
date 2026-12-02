@@ -760,11 +760,15 @@ function LineNotificationsPage() {
    * 開いただけでは送らない。宛先が0人・読み込み失敗のときは送信ボタンを出さない。
    */
   const [testSendDraft, setTestSendDraft] = useState<{ setting: EcNotificationSetting; accountId: string; accountName: string | null; scope: object; generation: number } | null>(null)
-  const [testRecipients, setTestRecipients] = useState<{
-    state: 'loading' | 'ready' | 'error'
-    items: Array<{ id: string; displayName: string; pictureUrl: string | null }>
-    confirmationRevision?: number
-  }>({ state: 'loading', items: [] })
+  const [testRecipients, setTestRecipients] = useState<
+    | { state: 'loading' }
+    | { state: 'error' }
+    | {
+      state: 'ready'
+      items: Array<{ id: string; displayName: string; pictureUrl: string | null }>
+      confirmationRevision?: number
+    }
+  >({ state: 'loading' })
   const testRecipientGeneration = useRef(0)
   useEffect(() => {
     if (canChange) return
@@ -1197,15 +1201,15 @@ function LineNotificationsPage() {
     const generation = ++testRecipientGeneration.current
     const scope = testAccountScope.current
     setTestSendDraft({ setting, accountId, accountName: selectedAccount?.id === accountId ? selectedAccount.name : null, scope, generation })
-    setTestRecipients({ state: 'loading', items: [] })
+    setTestRecipients({ state: 'loading' })
     api.accountSettings.getTestRecipients(accountId).then((result) => {
       // 閉じた・再度開いた・アカウント切替のあとに返った古い応答は捨てる。
       if (generation !== testRecipientGeneration.current || accountId !== selectedAccountRef.current || scope !== testAccountScope.current) return
       if (result.success) setTestRecipients({ state: 'ready', items: result.data, confirmationRevision: result.confirmationRevision })
-      else setTestRecipients({ state: 'error', items: [] })
+      else setTestRecipients({ state: 'error' })
     }).catch(() => {
       if (generation !== testRecipientGeneration.current || accountId !== selectedAccountRef.current || scope !== testAccountScope.current) return
-      setTestRecipients({ state: 'error', items: [] })
+      setTestRecipients({ state: 'error' })
     })
   }
   const closeTestSendConfirm = () => {
@@ -1310,7 +1314,7 @@ function LineNotificationsPage() {
         open={testSendDraft !== null && testSendDraft.scope === testAccountScope.current}
         title="テスト受信者に送信しますか？"
         description="編集中の文面を、テスト受信者として登録されている人へ送ります。お客さま全員への一斉配信ではありません。"
-        confirmLabel={testRecipients.items.length > 0 ? `テスト受信者 ${formatNumber(testRecipients.items.length)}名へ送信` : 'テスト受信者に送信'}
+        confirmLabel={testRecipients.state === 'ready' && testRecipients.items.length > 0 ? `テスト受信者 ${formatNumber(testRecipients.items.length)}名へ送信` : 'テスト受信者に送信'}
         busy={busy === testSendDraft?.setting.eventType}
         error={notice?.tone === 'error' ? notice.text : testRecipients.state === 'error' ? 'テスト受信者を読み込めませんでした。時間をおいて、もう一度お試しください。' : undefined}
         onSuccess={closeTestSendConfirm}
