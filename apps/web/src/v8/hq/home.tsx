@@ -579,7 +579,7 @@ export default function HqHomeV8() {
             options={STATUS_FILTERS.map((item) => ({ value: item.value, label: item.label, count: statusCount(item.value) }))}
           />
           <ListToolbarEnd>
-          {<PermissionGatedButton allowed={canManage} type="button" variant="text" onClick={() => void refreshConnectionInfo()} disabled={checkingConnections || accounts.every(isArchived)}>全部を更新</PermissionGatedButton>}
+          {<PermissionGatedButton allowed={canManage} type="button" variant="text" busy={checkingConnections} onClick={() => refreshConnectionInfo()} disabled={checkingConnections || accounts.every(isArchived)}>全部を更新</PermissionGatedButton>}
           <SaveErrorField names={["view"]}><SegmentedControl<View>
             aria-label="表示の切り替え"
             value={view}
@@ -623,7 +623,7 @@ export default function HqHomeV8() {
       {view === 'table' && attentionError ? <Notice tone="danger" message={`対応件数：${loadFailureNotice(attentionError, '対応件数', 'hq')}`} action={classifyApiFailure(attentionError) === 'forbidden' ? undefined : <Button type="button" disabled={attentionRefreshing} onClick={() => setAttentionKey(key => key + 1)}>もう一度読み込む</Button>} /> : null}
       {connectionProgress ? <p className={styles.progress} role="status">{connectionProgress}</p> : null}
       {connectionResult ? <Notice tone={connectionResult.tone} message={connectionResult.message}
-        action={connectionResult.needsReload ? <Button type="button" onClick={() => void reloadConnections()} disabled={checkingConnections}>もう一度読み込む</Button> : undefined}
+        action={connectionResult.needsReload ? <Button type="button" busy={checkingConnections} onClick={() => reloadConnections()} disabled={checkingConnections}>もう一度読み込む</Button> : undefined}
       /> : null}
       {reloadFailed ? (
         <Notice
@@ -682,7 +682,7 @@ export default function HqHomeV8() {
                 {(() => {
                   const notice = connectionNoticeLine(account, warned)
                   return notice ? <Notice tone="warn" compact title={notice.title || undefined} message={notice.text}
-                    action={<Button variant="text" size="inline" data-notice-inline-action type="button" lockedReason={manageLockReason} onClick={() => void refreshConnectionInfo(account)} disabled={!canManage || checkingConnections}>更新する</Button>}
+                    action={<Button variant="text" size="inline" data-notice-inline-action type="button" lockedReason={manageLockReason} busy={checkingConnections} onClick={() => refreshConnectionInfo(account)} disabled={!canManage || checkingConnections}>更新する</Button>}
                   /> : null
                 })()}
               </Card>

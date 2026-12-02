@@ -182,12 +182,16 @@ export default function AutoRepliesListV8() {
   }, [selectedAccountId])
   const loadGenerationRef = useRef(0)
   const summaryGenerationRef = useRef(0)
+  const loadInFlight = useRef(false)
+  const summaryInFlight = useRef(false)
   const [loadedAccountId, setLoadedAccountId] = useState<string | null | undefined>(undefined)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
+    if (userInitiated && loadInFlight.current) return
     const requestAccountId = selectedAccountId
     const requestScope = renderedScope
     const requestGeneration = ++loadGenerationRef.current
+    loadInFlight.current = true
     summaryGenerationRef.current += 1
     setLoadState('loading')
     setLoadError(null)
@@ -274,15 +278,17 @@ export default function AutoRepliesListV8() {
         requestGeneration,
         loadGenerationRef.current,
       )) {
+        loadInFlight.current = false
         setSummaryLoading(false)
       }
     }
   }, [selectedAccountId, saveErrors])
 
   const reloadSummary = useCallback(async () => {
-    if (!selectedAccountId) return
+    if (!selectedAccountId || summaryInFlight.current) return
     const requestAccountId = selectedAccountId
     const requestGeneration = ++summaryGenerationRef.current
+    summaryInFlight.current = true
     setSummaryLoading(true)
     setSummaryFailed(false)
     try {
@@ -304,6 +310,7 @@ export default function AutoRepliesListV8() {
       setSummaryFailed(true)
     } finally {
       if (summaryGenerationRef.current === requestGeneration && selectedAccountIdRef.current === requestAccountId) {
+        summaryInFlight.current = false
         setSummaryLoading(false)
       }
     }
@@ -1019,7 +1026,7 @@ export default function AutoRepliesListV8() {
           action={selectedAccountId && (summaryFailed || dispatchStopped === null) ? (
             <Button
               type="button"
-              onClick={() => void reloadSummary()}
+              onClick={() => reloadSummary()}
               disabled={summaryLoading}
               busy={summaryLoading}
               busyLabel="確認中…"
@@ -1177,7 +1184,7 @@ export default function AutoRepliesListV8() {
               busyLabel="削除中…"
               /* 絵 ：幅は「削除する」の文字で決める（結果の文字の分を控えない）。 */
               widthReserve="idle"
-              onClick={() => void runDelete()}
+              onClick={() => runDelete()}
             >
               削除する
             </Button>
@@ -1278,7 +1285,7 @@ export default function AutoRepliesListV8() {
           pagination={listPager}
       >
         {actionError ? (
-          <Notice tone="danger" >{actionError}<Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setActionError(''); void load() }}>状態を確認する</Button></Notice>
+          <Notice tone="danger" >{actionError}<Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => { setActionError(''); return load({ userInitiated: true }) }}>状態を確認する</Button></Notice>
         ) : null}
         {listBody}
       </ListPage></SaveErrorScope>

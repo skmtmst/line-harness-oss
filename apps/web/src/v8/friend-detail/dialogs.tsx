@@ -198,11 +198,13 @@ export function useScenarioPicker(
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const reqRef = useRef(0)
+  const pickerInFlight = useRef(false)
   const ownerRef = useRef<string | null>(null)
   const ownerAccountRef = useRef<string | null>(null)
   const scopeRef = useRef({ friendId, accountId })
   if (scopeRef.current.friendId !== friendId || scopeRef.current.accountId !== accountId) {
     reqRef.current += 1
+    pickerInFlight.current = false
     scopeRef.current = { friendId, accountId }
   }
   const scope = scopeRef.current
@@ -212,6 +214,7 @@ export function useScenarioPicker(
     if (ownerRef.current === null || (ownerRef.current === friendId && ownerAccountRef.current === accountId)) return
     ownerRef.current = null
     reqRef.current += 1
+    pickerInFlight.current = false
     setOpen(false)
     setPick('')
     setOptions([])
@@ -222,7 +225,8 @@ export function useScenarioPicker(
 
   /* 選べるのは表示中アカウントのシナリオだけ。選ぶ→確認→登録までここで完結（NEXT-09）。 */
   const openPicker = useCallback(async () => {
-    if (scope !== scopeRef.current) return
+    if (scope !== scopeRef.current || pickerInFlight.current) return
+    pickerInFlight.current = true
     ownerRef.current = friendId
     ownerAccountRef.current = accountId
     setOpen(true)
@@ -242,6 +246,8 @@ export function useScenarioPicker(
     } catch {
       if (req !== reqRef.current) return
       setListStatus('error')
+    } finally {
+      if (req === reqRef.current) pickerInFlight.current = false
     }
   }, [accountId, friendId, scope])
 

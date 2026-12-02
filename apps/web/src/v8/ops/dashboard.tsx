@@ -4,10 +4,10 @@ import { ValueBarChart } from '@/components/shared/charts'
 
 import Link from '@/components/shared/list-navigation'
 import { ArrowDown, ArrowUp, Banknote, Hourglass, Wallet } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { api, type OpsDashboard, type OpsDashboardPeriod, type OpsLineUnregistered } from '@/lib/api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, ApiError, type OpsDashboard, type OpsDashboardPeriod, type OpsLineUnregistered } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { opsCall } from '@/components/ops/ops-ui'
+import { opsCall, opsErrorMessage } from '@/components/ops/ops-ui'
 import { formatYen, formatBytes } from '@/components/ops/ops-charts'
 import { contractDetail, minutesLabel, revenueDetail } from '@/v8/ops/dashboard/format'
 import OpsFirstRunCard from '@/v8/ops/dashboard/first-run'
@@ -51,6 +51,7 @@ export default function OpsDashboardV8() {
   const [period, setPeriod] = useState<OpsDashboardPeriod>('month')
   const [data, setData] = useState<OpsDashboard | null>(null)
   const [error, setError] = useState('')
+  const [errorCause, setErrorCause] = useState<unknown>(null)
   const access = useOpsReadOnlyState()
   const lock = access === 'readonly' ? OPS_READONLY_LOCK_REASON : undefined
   const [syncingBilling, setSyncingBilling] = useState(false)
@@ -58,13 +59,28 @@ export default function OpsDashboardV8() {
   const [billingSyncError, setBillingSyncError] = useState('')
   const [unregistered, setUnregistered] = useState<OpsLineUnregistered | null>(null)
   const [unregisteredError, setUnregisteredError] = useState('')
+  const [unregisteredErrorCause, setUnregisteredErrorCause] = useState<unknown>(null)
+  const [unregisteredLoading, setUnregisteredLoading] = useState(false)
   const [showUnregistered, setShowUnregistered] = useState(false)
+  const loadInFlight = useRef(false)
+  const syncInFlight = useRef(false)
+  const unregisteredInFlight = useRef(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
+    if (userInitiated && loadInFlight.current) return
+    loadInFlight.current = true
     setError('')
-    const res = await opsCall(api.ops.dashboard(period))
-    if (!res.success) { setError(res.error || '読み込めませんでした'); return }
-    setData(res.data)
+    setErrorCause(null)
+    try {
+      const res = await api.ops.dashboard(period)
+      if (!res.success) { setError(res.error || '読み込めませんでした'); return }
+      setData(res.data)
+    } catch (caught) {
+      setErrorCause(caught)
+      setError(caught instanceof ApiError ? opsErrorMessage(caught) : '読み込めませんでした')
+    } finally {
+      loadInFlight.current = false
+    }
   }, [period])
 
   useEffect(() => { void load() }, [load])
@@ -74,37 +90,58 @@ export default function OpsDashboardV8() {
     if (!data || unregistered || unregisteredError) return
     let active = true
     void (async () => {
-      const res = await opsCall(api.ops.lineUnregistered())
-      if (!active) return
-      if (res.success) setUnregistered(res.data)
-      else setUnregisteredError(res.error || '読み込めませんでした')
+      try {
+        const res = await api.ops.lineUnregistered()
+        if (!active) return
+        if (res.success) setUnregistered(res.data)
+        else setUnregisteredError(res.error || '読み込めませんでした')
+      } catch (caught) {
+        if (!active) return
+        setUnregisteredErrorCause(caught)
+        setUnregisteredError(caught instanceof ApiError ? opsErrorMessage(caught) : '読み込めませんでした')
+      }
     })()
     return () => { active = false }
   }, [data, unregistered, unregisteredError])
 
   const syncBilling = async () => {
-    if (access !== 'writer') return
+    if (access !== 'writer' || syncInFlight.current) return
+    syncInFlight.current = true
     setSyncingBilling(true)
     setBillingSyncNotice('')
     setBillingSyncError('')
-    const res = await opsCall(api.ops.billingSync())
-    if (!res.success) {
-      setBillingSyncError(res.error || 'Stripe と同期できませんでした。時間をおいて、もう一度お試しください。')
+    try {
+      const res = await opsCall(api.ops.billingSync())
+      if (!res.success) {
+        setBillingSyncError(res.error || 'Stripe と同期できませんでした。時間をおいて、もう一度お試しください。')
+        return
+      }
+      setBillingSyncNotice(`Stripe から ${res.data.imported} 件取り込みました（失敗 ${formatNumber(res.data.failed)} 件）`)
+      await load()
+    } finally {
+      syncInFlight.current = false
       setSyncingBilling(false)
-      return
     }
-    setBillingSyncNotice(`Stripe から ${res.data.imported} 件取り込みました（失敗 ${formatNumber(res.data.failed)} 件）`)
-    await load()
-    setSyncingBilling(false)
   }
 
   const openUnregistered = async () => {
     setShowUnregistered(true)
-    if (unregistered) return
+    if (unregistered || unregisteredInFlight.current) return
+    unregisteredInFlight.current = true
+    setUnregisteredLoading(true)
     setUnregisteredError('')
-    const res = await opsCall(api.ops.lineUnregistered())
-    if (!res.success) { setUnregisteredError(res.error || '読み込めませんでした'); return }
-    setUnregistered(res.data)
+    setUnregisteredErrorCause(null)
+    try {
+      const res = await api.ops.lineUnregistered()
+      if (!res.success) { setUnregisteredError(res.error || '読み込めませんでした'); return }
+      setUnregistered(res.data)
+    } catch (caught) {
+      setUnregisteredErrorCause(caught)
+      setUnregisteredError(caught instanceof ApiError ? opsErrorMessage(caught) : '読み込めませんでした')
+    } finally {
+      unregisteredInFlight.current = false
+      setUnregisteredLoading(false)
+    }
   }
 
   const k = data?.kpis ?? null
@@ -120,7 +157,7 @@ export default function OpsDashboardV8() {
 
       {!data && error ? (
         <div className={parts.panel}>
-          <ListState permissionScope="hq" kind="error" title="ダッシュボードを表示できませんでした" description={error} onRetry={() => void load()} />
+          <ListState permissionScope="hq" kind="error" error={errorCause} title="ダッシュボードを表示できませんでした" description={errorCause instanceof ApiError && (errorCause.status === 403 || errorCause.status === 429) ? undefined : error} onRetry={() => load({ userInitiated: true })} />
         </div>
       ) : (
         <div className={parts.stack}>
@@ -154,7 +191,7 @@ export default function OpsDashboardV8() {
               {data ? <RevenueColumns rows={data.revenueByMonth} /> : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
               <div className={styles.chartFoot}>
                 <p className={parts.note}>単位：千円（月額の合計）・{data ? revenueSourceLabel(data.pricing, data.lastSyncedAt) : emptyValue('unknown')}</p>
-                <Button size="compact" lockedReason={lock} disabled={syncingBilling || access === 'unknown'} busy={syncingBilling} busyLabel="同期しています…" onClick={() => void syncBilling()}>Stripe と同期</Button>
+                <Button size="compact" lockedReason={lock} disabled={syncingBilling || access === 'unknown'} busy={syncingBilling} busyLabel="同期しています…" onClick={() => syncBilling()}>Stripe と同期</Button>
               </div>
               {billingSyncNotice ? <p role="status" className={parts.status}>{billingSyncNotice}</p> : null}
               {billingSyncError ? <Notice tone="danger" className={parts.alertNoticePlacement} >{billingSyncError}</Notice> : null}
@@ -213,7 +250,7 @@ export default function OpsDashboardV8() {
                 <div className={styles.lineRow}>
                   <p className={parts.line} title={`契約者専用LINEの登録 ${data.lineRegistration.registered}人 / ${formatNumber(data.lineRegistration.total)}人`}>{lineUnregisteredLine(data.lineRegistration.unregisteredCount, unregistered)}</p>
                   {data.lineRegistration.unregisteredCount > 0 ? (
-                    <button type="button" className={parts.textLink} onClick={() => void openUnregistered()}>
+                    <button type="button" className={parts.textLink} disabled={unregisteredLoading} onClick={() => void openUnregistered()}>
                       {`未登録の${formatNumber(data.lineRegistration.unregisteredCount)} 人を見る`}
                     </button>
                   ) : null}
@@ -247,7 +284,7 @@ export default function OpsDashboardV8() {
             </GridTable>
           )
         ) : unregisteredError ? (
-          <ListState permissionScope="hq" kind="error" title="未登録の人を表示できませんでした" description={unregisteredError} onRetry={() => void openUnregistered()} />
+          <ListState permissionScope="hq" kind="error" error={unregisteredErrorCause} title="未登録の人を表示できませんでした" description={unregisteredErrorCause instanceof ApiError && (unregisteredErrorCause.status === 403 || unregisteredErrorCause.status === 429) ? undefined : unregisteredError} onRetry={() => openUnregistered()} />
         ) : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
       </Dialog>
     </PageFrame>
