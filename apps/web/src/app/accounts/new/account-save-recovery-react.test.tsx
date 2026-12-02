@@ -223,4 +223,13 @@ describe('接続確認の失敗後も入力と権限の案内を保つ', () => {
     expect((document.getElementById('v8-channel-id') as HTMLInputElement).value).toBe('123456789')
     expect((document.getElementById('v8-channel-secret') as HTMLInputElement).value).toBe('synthetic-secret')
   })
+
+  it('403 以外の通信失敗では、結果を確認できなかった案内と最新一覧の確認を保つ', async () => {
+    enterCheckStep()
+    calls.connectCheck.mockRejectedValue(new TypeError('Failed to fetch'))
+    fireEvent.click(screen.getByRole('button', { name: '接続を確かめる' }))
+    await screen.findByText('通信に失敗したため接続の確認結果を確認できませんでした。最新の一覧を確かめてから、もう一度お試しください。')
+    expect(calls.connectCheck).toHaveBeenCalledOnce()
+    expect(calls.connect).not.toHaveBeenCalled()
+  })
 })

@@ -49,7 +49,9 @@ import { useRegistrationStyle } from './use-registration-style'
 import { useLineAdditionGate } from './use-line-addition-gate'
 import styles from './register.module.css'
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
-import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
+import { isForbidden } from '@/components/shared/api-error-message'
+import { forbiddenMessageForRole, specificForbiddenDetail } from '@/components/shared/role-forbidden-message'
+import { describeActionFailure } from '@/lib/use-action-error'
 
 /*
  * 事前確認の正本は LINE登録フロー改善_v01.pen。後続の手順は BEHAVIOR.md に各承認版を記す。
@@ -571,8 +573,12 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
       const fieldFailure = saveErrors.capture(saveFailure)
       /* 「時間をおいて」の一文に畳むと、権限不足の人が待ち続け、混み合いの人が連打する。
          403・404・429・入力の直しは原因どおりに言い分ける（共通の describeActionFailure）。
-         登録・接続確認はオーナーと管理者が行える。 */
-      if (!fieldFailure) setError(describeApiFailureForRole(saveFailure, '接続の確認', role, 'store'))
+         登録・接続確認はオーナーと管理者が行える。403 のみ役割別案内へ差し替える。 */
+      if (!fieldFailure) {
+        setError(isForbidden(saveFailure)
+          ? (specificForbiddenDetail(saveFailure) || forbiddenMessageForRole(role, 'store'))
+          : describeActionFailure(saveFailure, '接続の確認'))
+      }
     } finally {
       busyLock.current = false
       setBusyAction(null)
