@@ -7,7 +7,7 @@ import { useSamePageUrl } from '@/lib/use-same-page-url'
 import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import Link from 'next/link'
+import TextLink from '@/components/shared/text-link'
 import Button from '@/components/shared/button'
 import Card, { CardHeader } from '@/components/shared/card'
 import Notice from '@/components/shared/notice'
@@ -210,7 +210,7 @@ function GoogleInner({ mediaUpload }: { mediaUpload?: MediaUploadHelpers }) {
           : <Notice tone="warn">{canManage && data.permissions.canManageConnection ? 'Google接続の設定を管理者にご確認ください。' : '管理者にGoogleビジネスの接続を依頼してください。'}</Notice>}
       </Card>
     </>
-    if (!connected) return <ListState kind="empty" title="Googleビジネスは未接続です" description="設定のSNS連携からGoogleアカウントを接続してください。" action={<Link href="/settings/sns">SNS連携を開く</Link>} />
+    if (!connected) return <ListState kind="empty" title="Googleビジネスは未接続です" description="設定のSNS連携からGoogleアカウントを接続してください。" action={<TextLink href="/settings/sns">SNS連携を開く</TextLink>} />
     return (
       <>
         {draftOpen && id ? (

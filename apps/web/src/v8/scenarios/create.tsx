@@ -2,7 +2,7 @@
 import { japaneseDetailOf, describeApiFailure } from '@/components/shared/api-error-message'
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation';
 import { CalendarClock, Check, Timer } from 'lucide-react';
@@ -510,7 +510,7 @@ export default function ScenarioCreateV8() {
           />
         ) : null}
         {error ? <Notice tone="danger" message={error} onClose={() => setError('')} /> : null}
-        {createdId ? <Notice tone="info">作成したシナリオは保存されています。<Link href={`/scenarios/detail?id=${encodeURIComponent(createdId)}`}>作成済みのシナリオを見る</Link></Notice> : null}
+        {createdId ? <Notice tone="info">作成したシナリオは保存されています。<TextLink inline href={`/scenarios/detail?id=${encodeURIComponent(createdId)}`}>作成済みのシナリオを見る</TextLink></Notice> : null}
         <ScenarioDraftLoadNotice failed={browserDraft.loadFailed} onRetry={browserDraft.retryLoad} />
         <BrowserDraftNotice ago={browserDraft.pendingAgo} onRestore={restoreBrowserDraft} onDiscard={browserDraft.clear} />
         <ScenarioDraftConflictNotice ago={browserDraft.conflictAgo} onLoadLatest={loadLatestDraft} onOverwrite={browserDraft.overwrite} />

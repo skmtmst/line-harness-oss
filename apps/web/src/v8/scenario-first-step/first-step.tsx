@@ -8,7 +8,7 @@ import { formatNumber } from '@/lib/format';
 import { notifySaved } from '@/components/shared/toast';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation';
 import { Filter, PencilLine, Tag as TagIcon, Users } from 'lucide-react';
@@ -654,7 +654,7 @@ export default function ScenarioFirstStepV8() {
     >
 
       {error ? <Notice tone="danger" message={error} onClose={() => setError('')} /> : null}
-      {savedWhileBlocked ? <Notice tone="info">1通目は保存されています。確認状態が変わったため、続く操作を中止しました。<Link href={`/scenarios/detail?id=${encodeURIComponent(id)}`}>保存したシナリオを見る</Link></Notice> : null}
+      {savedWhileBlocked ? <Notice tone="info">1通目は保存されています。確認状態が変わったため、続く操作を中止しました。<TextLink inline href={`/scenarios/detail?id=${encodeURIComponent(id)}`}>保存したシナリオを見る</TextLink></Notice> : null}
       <ScenarioDraftLoadNotice failed={browserDraft.loadFailed} onRetry={browserDraft.retryLoad} />
       <BrowserDraftNotice ago={browserDraft.pendingAgo} onRestore={restoreBrowserDraft} onDiscard={browserDraft.clear} />
       <ScenarioDraftConflictNotice ago={browserDraft.conflictAgo} onLoadLatest={loadLatestDraft} onOverwrite={browserDraft.overwrite} />

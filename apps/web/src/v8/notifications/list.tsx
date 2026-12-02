@@ -9,7 +9,7 @@
  */
 import Link from '@/components/shared/list-navigation'
 import Card from '@/components/shared/card'
-import TextLink from '@/components/shared/text-link'
+import TextLink, { TextLinkLabel } from '@/components/shared/text-link'
 import { useSamePageUrl } from '@/lib/use-same-page-url'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -287,7 +287,7 @@ export default function NotificationsV8() {
                       {isLineTokenNotification(item) && item.body ? <span className={styles.noticeBody}>{item.body}</span> : null}
                       <span className={styles.time} title={formatDateTime(item.createdAt, '日時不明')}>{formatRelative(item.createdAt, undefined, '日時不明')}</span>
                     </span>
-                    <span className={styles.go}>{`${notificationLinkLabel(item, destinationContext)} →`}</span>
+                    <TextLinkLabel className={styles.go}>{notificationLinkLabel(item, destinationContext)}</TextLinkLabel>
                   </Link>
                 </li>
               ))}
