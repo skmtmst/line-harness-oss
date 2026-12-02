@@ -88,7 +88,7 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
   const [floors,setFloors]=useState<RestaurantFloor[]>([])
   useEffect(()=>{let active=true;if(selectedAccountId&&store)void reservationBoardApi.floors(selectedAccountId,store.id).then(r=>{if(active){setFloors(r.data);setFloorFilter(current=>current==='all'||r.data.some(f=>f.id===current)?current:'all')}}).catch(()=>{});return ()=>{active=false}},[selectedAccountId,store?.id,data.tables])
   const role = useStaffRole()
-  /* 閲覧のみの人には、追加・変更・停止・再開・並べ替えを置かない（2026-10-06 オーナー）。 */
+  /* 閲覧のみ権限には、追加・変更・停止・再開・並べ替えを置かない。 */
   const canEdit = canManageRole(role)
   const canEditRef = useRef(canEdit); canEditRef.current = canEdit
   const rows = useMemo(() => (store ? data.tables.filter((row) => row.store_id === store.id) : data.tables), [data.tables, store])
