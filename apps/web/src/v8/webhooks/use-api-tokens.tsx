@@ -1,6 +1,7 @@
 'use client'
 
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { type ContextMenuItem } from '@/components/shared/context-menu'
 import { useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
@@ -23,6 +24,8 @@ type LoadStatus = 'loading' | 'ready' | 'error' | 'forbidden' | 'disabled'
 export function useApiTokens() {
 
   const saveErrors = useSaveFormErrors()
+  const staffRole = useStaffRole()
+  const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   usePageTitle('外部連携')
   usePageCrumbs([{ label: 'ホーム', href: '/' }])
   const ownership = useWebhookWriteAccess(true)
@@ -123,7 +126,7 @@ export function useApiTokens() {
       setLoadErrorCause(caught)
       setStatus('error')
       { if (!fieldFailure)
-      setLoadError(describeApiFailure(caught, '読み込み'))
+      setLoadError(describeApiFailureForRole(caught, '読み込み', staffRoleRef.current, 'store'))
     }
   } finally {
     if (loadGenerationRef.current === requestGeneration) loadInFlightRef.current = false
@@ -205,9 +208,7 @@ export function useApiTokens() {
         return
       }
       { if (!fieldFailure)
-      setCreateError(describeApiFailure(caught, '発行', {
-        scope: 'store',
-      })) }
+      setCreateError(describeApiFailureForRole(caught, '発行', staffRoleRef.current, 'owner')) }
     } finally {
       if (accountScope.current.generation === generation && selectedAccountIdRef.current === requestAccountId) setCreating(false)
     }
@@ -255,9 +256,7 @@ export function useApiTokens() {
         return
       }
       { if (!fieldFailure)
-      setDialogError(describeApiFailure(caught, '入れ替え', {
-        scope: 'store',
-      })) }
+      setDialogError(describeApiFailureForRole(caught, '入れ替え', staffRoleRef.current, 'owner')) }
     } finally {
       if (accountScope.current.generation === generation && selectedAccountIdRef.current === requestAccountId) setMutating(false)
     }
@@ -295,9 +294,7 @@ export function useApiTokens() {
       }
       if (selectedAccountIdRef.current !== requestAccountId) return
       { if (!fieldFailure)
-      setDialogError(describeApiFailure(caught, '停止', {
-        scope: 'store',
-      })) }
+      setDialogError(describeApiFailureForRole(caught, '停止', staffRoleRef.current, 'owner')) }
     } finally {
       if (accountScope.current.generation === generation && selectedAccountIdRef.current === requestAccountId) setMutating(false)
     }

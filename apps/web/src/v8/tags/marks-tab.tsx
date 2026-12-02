@@ -25,7 +25,8 @@ import FilterChip from '@/components/shared/filter-chip'
 import StatusBadge from '@/components/shared/status-badge'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
-import { describeApiFailure, permissionDeniedMessage } from '@/components/shared/api-error-message';
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message';
+import { useStaffRole } from '@/lib/staff-role';
 import Select from '@/components/shared/select'
 import Pagination from '@/components/shared/pagination'
 import SearchField from '@/components/shared/search-field'
@@ -64,9 +65,12 @@ type LoadStatus = 'loading' | 'ready' | 'error' | 'forbidden'
 const PAGE_SIZES = STANDARD_PAGE_SIZES
 
 export default function MarksTab({ accountId, canEdit, host, explanation = false }: { accountId: string | null; canEdit: boolean; host?: AttributeListHost<MarkRow>; explanation?: boolean }) {
+  const staffRole = useStaffRole()
+  const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const router = useRouter()
   const { value: items, setValue: setItems, hasValue: loaded } = useListSnapshot<MarkRow[]>(accountId ?? '', [])
   const [status, setStatus] = useState<LoadStatus>('loading')
+  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
   const [error, setError] = useState('')
   // 並び替え・保管の失敗は読み込み失敗と別に持つ（ATTR-02）。
   const [actionError, setActionError] = useState('')
@@ -141,14 +145,17 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
       if (!gateRef.current.current(token) || accountRef.current !== account) return
       if (!res.success) throw new Error(res.error)
       setItems(res.data)
+      setLoadForbiddenError(null)
       setStatus('ready')
     } catch (reason) {
       if (!gateRef.current.current(token) || accountRef.current !== account) return
       if (reason instanceof ApiError && reason.status === 403) {
+        setLoadForbiddenError(reason)
         setStatus('forbidden')
       } else {
+        setLoadForbiddenError(null)
         setStatus('error')
-        setError(describeApiFailure(reason, '対応マークの読み込み'))
+        setError(describeApiFailureForRole(reason, '対応マークの読み込み', staffRoleRef.current, 'store'))
       }
     }
   }, [accountId, host, setItems])
@@ -222,7 +229,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
       await load()
     } catch (reason) {
       setItems(previous)
-      const message = describeApiFailure(reason, '並び順の保存')
+      const message = describeApiFailureForRole(reason, '並び順の保存', staffRoleRef.current, 'store')
       setActionError(message)
       setRetryOrder(next)
       notifyToast(message, { tone: 'error', actionLabel: 'もう一度', onAction: () => { void applyOrder(next) } })
@@ -333,7 +340,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
       notifyToast(`「${mark.name}」を保管から戻しました`)
       await load()
     } catch (error) {
-      if (accountRef.current === account) setRestoreError(describeApiFailure(error, '保管から戻す操作', { forbidden: 'この操作はオーナーか管理者に頼んでください。' }))
+      if (accountRef.current === account) setRestoreError(describeApiFailureForRole(error, '保管から戻す操作', staffRoleRef.current, 'store'))
     } finally { setRestoring(false) }
   }
 
@@ -407,7 +414,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   const archivedCount = useMemo(() => items.filter((mark) => Boolean(mark.archivedAt)).length, [items])
 
   const table = status === 'forbidden' ? (
-    <ListState kind="error" title="対応マークを見る権限がありません" description={permissionDeniedMessage('store')}  />
+    <ListState kind="error" title="対応マークを見る権限がありません" description={forbiddenMessageForRole(staffRole, 'store', { error: loadForbiddenError })}  />
   ) : status === 'error' ? (
     <ListState kind="error" title="対応マークを読み込めませんでした" description={error || '再読み込みしても直らない場合はエラー報告へ。'}  action={<><Button type="button" onClick={() => { void load(); if (statsStatus === 'error') void loadStats() }} busyLabel="処理中…">もう一度読み込む</Button></>} />
   ) : listReady && items.length === 0 ? (

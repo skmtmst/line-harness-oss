@@ -90,4 +90,15 @@ describe('スタッフ一覧の読み込み表示・429案内・再読み込み�
     await act(async () => { pending.resolve({ success: true, data: [] }) })
     expect(await screen.findByText(/条件に合うログインユーザーはいません/)).toBeTruthy()
   })
+
+  it('403ではオーナー本人に自分への依頼を出さず、理由コードがある場合はそれを優先する', async () => {
+    fx.staffList.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<StaffV8 />)
+    expect(await screen.findByText('この操作の権限がありません。権限や対象範囲を確認してください。')).toBeTruthy()
+    cleanup()
+
+    fx.staffList.mockRejectedValueOnce(new ApiError(403, 'Tenant is suspended', 'TENANT_SUSPENDED'))
+    render(<StaffV8 />)
+    expect(await screen.findByText('契約先の利用が停止されています。運営にお問い合わせください。')).toBeTruthy()
+  })
 })

@@ -22,7 +22,7 @@ import { usePermissionLockReason } from '@/components/shared/use-permission-lock
 import { GridTable, GridHeadRow, GridRow, GridCell, GridNameCell } from '@/components/shared/grid-table';
 import { Field } from '@/components/shared/form-controls';
 import { TextField } from '@/components/shared/text-field';
-
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
 import { Tabs } from '@/components/shared/tabs';
 import Pagination from '@/components/shared/pagination'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
@@ -1109,7 +1109,7 @@ function StaffPageHost({ editId }: { editId?: string | null }) {
           <GridCell className={styles.colMenu} role="columnheader"><span className={styles.srOnly}>操作</span></GridCell>
         </GridHeadRow>
         {loading ? <ListState kind="loading" title="ログインユーザーを読み込んでいます" />
-          : error ? <ListState kind="error" error={loadErrorCause} title="ログインユーザーを読み込めませんでした。登録した内容は消えていません。" description={loadErrorCause instanceof ApiError && (loadErrorCause.status === 403 || loadErrorCause.status === 429) ? undefined : ''} onRetry={() => load({ userInitiated: true })} />
+          : error ? <ListState kind="error" error={loadErrorCause} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: loadErrorCause })} title="ログインユーザーを読み込めませんでした。登録した内容は消えていません。" description={loadErrorCause instanceof ApiError && (loadErrorCause.status === 403 || loadErrorCause.status === 429) ? undefined : ''} onRetry={() => load({ userInitiated: true })} />
           : shown.length === 0 ? <p className={styles.stateRow}>{tab === 'invited' && invitedUsers.length === 0 && !normalizedQuery ? (usersTotal > accessUsers.length ? '読み込んだユーザーに招待中の人はいません。続きを読み込んで確認してください。' : '招待中のユーザーはいません。') : '条件に合うログインユーザーはいません。条件を変えてお試しください。'}</p>
           : shown.map((user) => {
             const member = memberById.get(user.id)

@@ -3,7 +3,8 @@
 import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { ListPageStats } from '@/components/templates/list-page'
 
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole, forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { FunnelChart } from '@/components/shared/charts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
@@ -106,6 +107,8 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
   canRunRef.current = canRun
   const canManageRef = useRef(canManage)
   canManageRef.current = canManage
+  const staffRole = useStaffRole()
+  const staffRoleRef = useRef(staffRole); staffRoleRef.current = staffRole
   const saveErrors = useSaveFormErrors()
   const router = useRouter()
   const [funnels, setFunnels] = useState<FunnelSummary[]>([])
@@ -191,7 +194,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
 
       const code = error instanceof Error ? error.message : ''
       { if (!fieldFailure)
-      setRunError(explainStartError(code, describeApiFailure(error, '再集計'))) }
+      setRunError(explainStartError(code, describeApiFailureForRole(error, '再集計', staffRoleRef.current, 'store'))) }
     } finally {
       runningScopes.current.delete(scope)
       if (generation === viewGeneration.current) setRunning(false)
@@ -324,7 +327,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
       if (generation !== viewGeneration.current) return
       const fieldFailure = saveErrors.capture(error)
       { if (!fieldFailure)
-      setRunError(explainStartError(error instanceof Error ? error.message : '', describeApiFailure(error, '対象者の準備'))) }
+      setRunError(explainStartError(error instanceof Error ? error.message : '', describeApiFailureForRole(error, '対象者の準備', staffRoleRef.current, 'store'))) }
     } finally { setAudienceBusy(false) }
   }
 
@@ -359,7 +362,7 @@ export default function FunnelV8({ accountId, canManage, canRun = canManage, pre
           void reloadFunnels(id)
         },
       }) : null}
-      {listError ? <ListState kind="error" error={listErrorCause} title="ファネルを読み込めませんでした。" description={listErrorCause instanceof ApiError && (listErrorCause.status === 403 || listErrorCause.status === 429) ? undefined : '通信が切れたか、サーバが応えませんでした。登録した内容は消えていません。'} onRetry={() => setFunnelsReload((n) => n + 1)} />
+      {listError ? <ListState kind="error" error={listErrorCause} forbiddenDescription={forbiddenMessageForRole(staffRole, 'store', { error: listErrorCause })} title="ファネルを読み込めませんでした。" description={listErrorCause instanceof ApiError && (listErrorCause.status === 403 || listErrorCause.status === 429) ? undefined : '通信が切れたか、サーバが応えませんでした。登録した内容は消えていません。'} onRetry={() => setFunnelsReload((n) => n + 1)} />
         : funnels.length === 0 ? <ListState kind="empty" title="ファネルがまだありません" description={canManage ? '段を2つ以上つないで、どこで離れているかを見られます。' : '段を2つ以上つないで、どこで離れているかを見られます。作成は統括・管理者へ依頼してください。'} action={<PermissionGatedButton allowed={canManage} need="manager" variant="secondary" onClick={() => requestUnsavedAction(() => setCreating(true))}><Plus size={16} aria-hidden="true" />ファネルを作る</PermissionGatedButton>} />
         : <>
           <div className={styles.controls}>
