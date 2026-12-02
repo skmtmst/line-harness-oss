@@ -90,7 +90,7 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
   const [month, setMonth] = useState(today.slice(0, 7))
   const [closures, setClosures] = useState<RestaurantClosure[] | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
-  const [hours, setHours] = useState<RestaurantOpeningDay[] | null>(null)
+  const [hoursState, setHoursState] = useState<{ gen: number; value: RestaurantOpeningDay[] | null }>({ gen: 0, value: null })
   const [hoursError, setHoursError] = useState<unknown>(null)
   const [tasksError, setTasksError] = useState(false)
   const [mediaError, setMediaError] = useState<unknown>(null)
@@ -99,15 +99,21 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
   const mediaRequest = useRef(0)
   const googleRequest = useRef(0)
   const [tasks, setTasks] = useState<RestaurantChannelCloseTask[]>([])
-  const [media, setMedia] = useState<MediaLink[]>([])
+  const [mediaState, setMediaState] = useState<{ gen: number; value: MediaLink[] }>({ gen: 0, value: [] })
   const [reservations, setReservations] = useState<RestaurantReservation[] | null>(null)
-  const [special, setSpecial] = useState<GoogleSpecialDay[] | null | 'none' | 'error'>(null)
+  const [specialState, setSpecialState] = useState<{ gen: number; value: GoogleSpecialDay[] | null | 'none' | 'error' }>({ gen: 0, value: null })
   const [madeGoogle, setMadeGoogle] = useState<string[]>([])
   const [removing, setRemoving] = useState<RestaurantClosure | null>(null)
   const [busy, setBusy] = useState('')
   const [removeError, setRemoveError] = useState('')
+  const hours = hoursState.gen === currentGeneration ? hoursState.value : null
+  const media = mediaState.gen === currentGeneration ? mediaState.value : []
+  const special = specialState.gen === currentGeneration ? specialState.value : null
   useEffect(() => {
-    setRemoving(null); setRemoveError(''); setBusy('')
+    setRemoving(null); setRemoveError(''); setBusy(''); setMadeGoogle([])
+    setHoursState({ gen: currentGeneration, value: null })
+    setMediaState({ gen: currentGeneration, value: [] })
+    setSpecialState({ gen: currentGeneration, value: null })
     setHoursError(null); setMediaError(null); setGoogleError(null); setTasksError(false)
   }, [currentGeneration])
   /* 記録ごとの重なる予約の数と連絡済みの数（contact-status。閲覧のみも読める）。 */
@@ -160,11 +166,11 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
     try {
       const res = await restaurantTestApi.openingHours(accountId, storeId)
       if (scope.current.generation !== generation || hoursRequest.current !== request) return
-      setHours(res.data.hours ?? [])
+      setHoursState({ gen: generation, value: res.data.hours ?? [] })
       setHoursError(null)
     } catch (caught) {
       if (scope.current.generation !== generation || hoursRequest.current !== request) return
-      setHours(null)
+      setHoursState({ gen: generation, value: null })
       setHoursError(caught)
     }
   }, [accountId, storeId])
@@ -177,9 +183,13 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
       const res = await restaurantTestApi.mediaLinks(accountId, storeId)
       if (scope.current.generation !== generation || mediaRequest.current !== request) return
       setMediaError(null)
-      setMedia(res.data.map((m) => ({ code: m.code, name: m.name, loginUrl: m.loginUrl, closeOnBooking: Boolean(m.closeOnBooking) })))
+      setMediaState({
+        gen: generation,
+        value: res.data.map((m) => ({ code: m.code, name: m.name, loginUrl: m.loginUrl, closeOnBooking: Boolean(m.closeOnBooking) })),
+      })
     } catch (caught) {
       if (scope.current.generation !== generation || mediaRequest.current !== request) return
+      setMediaState({ gen: generation, value: [] })
       setMediaError(caught)
     }
   }, [accountId, storeId])
@@ -191,15 +201,15 @@ export default function ClosuresBoard({ ctx, accountId, today, canWrite, canGoog
     try {
       const res = await restaurantGoogleApi.profile(accountId)
       if (scope.current.generation !== generation || googleRequest.current !== request) return
-      setSpecial(res.profile.specialHours ?? [])
+      setSpecialState({ gen: generation, value: res.profile.specialHours ?? [] })
       setGoogleError(null)
     } catch (caught) {
       if (scope.current.generation !== generation || googleRequest.current !== request) return
       if (isGoogleUnconnected(caught)) {
-        setSpecial('none')
+        setSpecialState({ gen: generation, value: 'none' })
         setGoogleError(null)
       } else {
-        setSpecial('error')
+        setSpecialState({ gen: generation, value: 'error' })
         setGoogleError(caught)
       }
     }

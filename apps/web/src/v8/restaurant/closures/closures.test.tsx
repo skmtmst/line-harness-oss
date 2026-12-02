@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // 日付の見本を作る前に日本時間で固定し、待ち合わせのタイマーは動かす。
@@ -358,5 +358,87 @@ describe('c5 失敗した API ごとの再読み込み分離', () => {
     expect(await screen.findByText(/Google ビジネスとつないでいないため、営業時間を確かめられません。/)).not.toBeNull()
     expect(screen.queryByText('Google の営業時間を読み込めませんでした')).toBeNull()
     expect(screen.getByRole('link', { name: 'つなぐ' }).getAttribute('href')).toBe('/settings/sns')
+  })
+
+  it('アカウントを切り替えた直後は前の店の営業時間・予約サイト・Google の情報を残さない', async () => {
+    const view = render(<InventoryPage />)
+    await screen.findByRole('link', { name: 'ホットペッパーの管理画面を開く' })
+    await screen.findByRole('button', { name: /Google にも臨時休業を入れる案を作る/ })
+    expect(screen.getAllByText('定休').length).toBeGreaterThan(1)
+
+    const pendingHours = new Promise(() => {})
+    const pendingMedia = new Promise(() => {})
+    const pendingGoogle = new Promise(() => {})
+    fixture.openingHours.mockImplementationOnce(() => pendingHours)
+    fixture.mediaLinks.mockImplementationOnce(() => pendingMedia)
+    google.profile.mockImplementationOnce(() => pendingGoogle)
+
+    role.account = 'account-2'
+    view.rerender(<InventoryPage />)
+
+    await waitFor(() => {
+      expect(fixture.openingHours).toHaveBeenCalledWith('account-2', 'store-1')
+      expect(fixture.mediaLinks).toHaveBeenCalledWith('account-2', 'store-1')
+      expect(google.profile).toHaveBeenCalledWith('account-2')
+    })
+    const grid = screen.getByRole('grid')
+    expect(within(grid).queryAllByText('定休')).toHaveLength(0)
+    expect(screen.queryByRole('link', { name: 'ホットペッパーの管理画面を開く' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Google にも臨時休業を入れる案を作る/ })).toBeNull()
+    expect(screen.getByText('Google の営業時間を読み込んでいます。')).toBeTruthy()
+  })
+
+  it('前の店の古い応答があとから返ってきても、新しい店の営業時間・予約サイト・Google 表示を上書きしない', async () => {
+    let resolveOldHours!: (v: unknown) => void
+    let resolveOldMedia!: (v: unknown) => void
+    let resolveOldGoogle!: (v: unknown) => void
+
+    const tuesdayHolidayHours = Array.from({ length: 7 }, (_, weekday) => ({
+      weekday,
+      periods: weekday === 2 ? [] : [{ opensAt: '17:00', closesAt: '22:00' }],
+    }))
+
+    fixture.openingHours
+      .mockImplementationOnce(() => new Promise((r) => { resolveOldHours = r }))
+      .mockResolvedValueOnce({ data: { storeId: 'store-1', hours: tuesdayHolidayHours, version: 1 } })
+    fixture.mediaLinks
+      .mockImplementationOnce(() => new Promise((r) => { resolveOldMedia = r }))
+      .mockResolvedValueOnce({
+        data: [
+          { code: 'hotpepper', name: '一休レストラン', acceptsReservations: 1, pageUrl: null, loginUrl: 'https://new-store.example.jp/', closeOnBooking: 1, version: 1 },
+        ],
+      })
+    google.profile
+      .mockImplementationOnce(() => new Promise((r) => { resolveOldGoogle = r }))
+      .mockRejectedValueOnce(new ApiError(409, 'Googleアカウントが接続されていません', 'not_connected'))
+
+    const view = render(<InventoryPage />)
+    await waitFor(() => expect(fixture.openingHours).toHaveBeenCalledWith('account-1', 'store-1'))
+
+    role.account = 'account-2'
+    view.rerender(<InventoryPage />)
+
+    await screen.findByRole('link', { name: '一休レストランの管理画面を開く' })
+    await screen.findByText(/Google ビジネスとつないでいないため、営業時間を確かめられません。/)
+    const grid = screen.getByRole('grid')
+    expect(within(grid).getByRole('gridcell', { name: `${dayTitle(day(13))}・定休を閉じる` })).toBeTruthy()
+    expect(within(grid).queryByRole('gridcell', { name: `${dayTitle(day(12))}・定休を閉じる` })).toBeNull()
+
+    await act(async () => {
+      resolveOldHours({ data: { storeId: 'store-1', hours, version: 1 } })
+      resolveOldMedia({
+        data: [
+          { code: 'hotpepper', name: 'ホットペッパー', acceptsReservations: 1, pageUrl: null, loginUrl: 'https://cms.example.jp/', closeOnBooking: 1, version: 1 },
+        ],
+      })
+      resolveOldGoogle({ profile: { specialHours: [] } })
+    })
+
+    expect(screen.getByRole('link', { name: '一休レストランの管理画面を開く' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'ホットペッパーの管理画面を開く' })).toBeNull()
+    expect(screen.getByText(/Google ビジネスとつないでいないため、営業時間を確かめられません。/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Google にも臨時休業を入れる案を作る/ })).toBeNull()
+    expect(within(grid).getByRole('gridcell', { name: `${dayTitle(day(13))}・定休を閉じる` })).toBeTruthy()
+    expect(within(grid).queryByRole('gridcell', { name: `${dayTitle(day(12))}・定休を閉じる` })).toBeNull()
   })
 })
