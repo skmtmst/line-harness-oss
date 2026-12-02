@@ -525,6 +525,20 @@
 
 - [状態別画面の文字サイズ見張り追加と営業時間確認・文章入力の段落サイズ修正](release-log/unreleased/335-kenta-c2.md) — 反映履歴、確認 2026-12-02。
 
+- [座席図の設備表示の修正履歴](release-log/unreleased/334-kenta-night-a6.md)
+
+- [受信箱の古い未返信案内の修正履歴](release-log/unreleased/334-kenta-night-b4.md)
+
+- [管理画面の深い緑の統一の修正履歴](release-log/unreleased/334-kenta-night-b6.md)
+
+- [権限不足時の依頼先の修正履歴](release-log/unreleased/334-kenta-night-a7.md)
+
+- [権限ロック理由表示と灰色表示の共通化](release-log/unreleased/334-kenta-night-b1.md) — 反映履歴、確認 2026-12-02。
+
+- [TextLink 置き換え後の未使用 CSS の整理](release-log/unreleased/334-kenta-night-b2.md) — 反映履歴、確認 2026-12-02。
+
+- [回答フォーム「予約を入れる」欄のメニュー読み込み状態表示](release-log/unreleased/334-kenta-night-b3.md) — 反映履歴、確認 2026-12-02。
+
 - [#323 の反映履歴](release-log/unreleased/323-kenta-todo-ui2.md)
 
 - [#322 の反映履歴](release-log/unreleased/322-kenta-todo-api.md)

@@ -357,6 +357,7 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
   }, [selectedAccountId, bookingMenusAttempt])
 
   const currentBookingMenus = bookingMenusRead?.accountId === selectedAccountId ? bookingMenusRead : null
+  const bookingMenusStatus: 'loading' | 'ready' | 'error' | undefined = host ? undefined : currentBookingMenus?.status ?? (selectedAccountId ? 'loading' : undefined)
   const visibleRefs = host ? refs : { ...refs, bookingMenus: currentBookingMenus?.status === 'ready' ? currentBookingMenus.items : [] }
 
   useEffect(() => {
@@ -1033,6 +1034,8 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
             page={page}
             blocks={blocks}
             refs={visibleRefs}
+            bookingMenusStatus={bookingMenusStatus}
+            onRetryBookingMenus={host ? undefined : () => setBookingMenusAttempt((value) => value + 1)}
             bookingStaffErrors={bookingStaffErrors}
             onRetryBookingStaff={(menuId) => setBookingStaffErrors((prev) => { const next = { ...prev }; delete next[menuId]; return next })}
             selectedBlockId={selectedBlockId}
