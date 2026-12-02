@@ -65,4 +65,11 @@ describe('運営ダッシュボードの429案内と再読み込み制御', () =
     await act(async () => { pending.resolve({ success: false, error: '一時エラー' }) })
     expect(await screen.findByText('一時エラー')).toBeTruthy()
   })
+
+  it('403では統括ではなく運営向けの権限不足案内を表示する', async () => {
+    fx.dashboard.mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<OpsDashboardV8 />)
+    expect(await screen.findByText('この操作の権限がありません。運営に頼んでください。')).toBeTruthy()
+    expect(screen.queryByText(/統括の管理者に頼んでください/)).toBeNull()
+  })
 })

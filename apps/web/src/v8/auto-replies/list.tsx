@@ -176,23 +176,24 @@ export default function AutoRepliesListV8() {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   selectedAccountIdRef.current = selectedAccountId
   const canRunList = () => mounted.current && canEditAutoReplyListNow() && renderedScope === accountScope.current && loadedScope.current === renderedScope && selectedAccountIdRef.current === selectedAccountId
-  useEffect(() => {
-    summaryGenerationRef.current += 1
-    setSelectedIds(new Set()); setOpenMenuId(null); setCreateMenuOpen(false); setDragId(null)
-  }, [selectedAccountId])
   const loadGenerationRef = useRef(0)
   const summaryGenerationRef = useRef(0)
-  const loadInFlight = useRef(false)
-  const summaryInFlight = useRef(false)
+  const loadInFlightGen = useRef<number | null>(null)
+  const summaryInFlightGen = useRef<number | null>(null)
+  useEffect(() => {
+    summaryGenerationRef.current += 1
+    loadInFlightGen.current = null; summaryInFlightGen.current = null
+    setSelectedIds(new Set()); setOpenMenuId(null); setCreateMenuOpen(false); setDragId(null)
+  }, [selectedAccountId])
   const [loadedAccountId, setLoadedAccountId] = useState<string | null | undefined>(undefined)
 
   const load = useCallback(async ({ userInitiated = false } = {}) => {
-    if (userInitiated && loadInFlight.current) return
+    if (userInitiated && loadInFlightGen.current !== null) return
     const requestAccountId = selectedAccountId
     const requestScope = renderedScope
     const requestGeneration = ++loadGenerationRef.current
-    loadInFlight.current = true
-    summaryGenerationRef.current += 1
+    loadInFlightGen.current = requestGeneration
+    summaryGenerationRef.current += 1; summaryInFlightGen.current = null
     setLoadState('loading')
     setLoadError(null)
     setConflictCount(null)
@@ -272,23 +273,23 @@ export default function AutoRepliesListV8() {
       setLoadState(reason instanceof ApiError && reason.status === 403 ? 'forbidden' : 'error')
     }
   } finally {
+      if (loadInFlightGen.current === requestGeneration) loadInFlightGen.current = null
       if (isCurrentAutoReplyLoad(
         requestAccountId,
         selectedAccountIdRef.current,
         requestGeneration,
         loadGenerationRef.current,
       )) {
-        loadInFlight.current = false
         setSummaryLoading(false)
       }
     }
   }, [selectedAccountId, saveErrors])
 
   const reloadSummary = useCallback(async () => {
-    if (!selectedAccountId || summaryInFlight.current) return
+    if (!selectedAccountId || summaryInFlightGen.current !== null) return
     const requestAccountId = selectedAccountId
     const requestGeneration = ++summaryGenerationRef.current
-    summaryInFlight.current = true
+    summaryInFlightGen.current = requestGeneration
     setSummaryLoading(true)
     setSummaryFailed(false)
     try {
@@ -309,16 +310,14 @@ export default function AutoRepliesListV8() {
       setDispatchStopped(null)
       setSummaryFailed(true)
     } finally {
+      if (summaryInFlightGen.current === requestGeneration) summaryInFlightGen.current = null
       if (summaryGenerationRef.current === requestGeneration && selectedAccountIdRef.current === requestAccountId) {
-        summaryInFlight.current = false
         setSummaryLoading(false)
       }
     }
   }, [selectedAccountId])
 
   useEffect(() => { load() }, [load])
-
-
   const templateById = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates])
 
   /*

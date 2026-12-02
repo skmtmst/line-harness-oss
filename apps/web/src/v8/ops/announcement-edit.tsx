@@ -119,7 +119,7 @@ function confirmChannels(form: Form, preview: OpsAudiencePreview | null, preview
 function loadDescription(err: unknown): string | undefined {
   if (isForbiddenOrRateLimited(err)) return undefined
   if (err instanceof TypeError) return '通信できませんでした。ネットワークを確認してもう一度お試しください'
-  return describeApiFailure(err, '読み込み', { scope: 'hq' })
+  return describeApiFailure(err, '読み込み', { scope: 'ops' })
 }
 
 export default function OpsAnnouncementEditV8() {
@@ -387,10 +387,10 @@ export default function OpsAnnouncementEditV8() {
   const deletable = editingId !== null && (source?.status === 'draft' || source?.status === 'scheduled')
   const lock = access === 'readonly' ? OPS_READONLY_LOCK_REASON : undefined
 
-  if (!sourceLoaded || loadedRouteKey !== routeKey) return <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />
+  if (!sourceLoaded || loadedRouteKey !== routeKey) return <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />
   if (sourceMissing) {
     return (
-      <ListState permissionScope="hq" kind="error"
+      <ListState permissionScope="ops" kind="error"
         title="お知らせが見つかりませんでした"
         description="一覧から選び直してください。"
         action={<Button href="/ops/announcements">一覧へ戻る</Button>} />
@@ -398,7 +398,7 @@ export default function OpsAnnouncementEditV8() {
   }
   if (sourceError) {
     return (
-      <ListState permissionScope="hq" kind="error"
+      <ListState permissionScope="ops" kind="error"
         title="お知らせを表示できませんでした"
         description={loadDescription(sourceError)}
         error={sourceError ?? undefined}
@@ -406,7 +406,7 @@ export default function OpsAnnouncementEditV8() {
     )
   }
 
-  if ((editId || copyId) && source?.id !== (editId ?? copyId)) return <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />
+  if ((editId || copyId) && source?.id !== (editId ?? copyId)) return <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />
 
   return (
     <SaveErrorScope errors={saveErrors}>

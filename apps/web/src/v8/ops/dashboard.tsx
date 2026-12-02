@@ -157,7 +157,7 @@ export default function OpsDashboardV8() {
 
       {!data && error ? (
         <div className={parts.panel}>
-          <ListState permissionScope="hq" kind="error" error={errorCause} title="ダッシュボードを表示できませんでした" description={errorCause instanceof ApiError && (errorCause.status === 403 || errorCause.status === 429) ? undefined : error} onRetry={() => load({ userInitiated: true })} />
+          <ListState permissionScope="ops" kind="error" error={errorCause} title="ダッシュボードを表示できませんでした" description={errorCause instanceof ApiError && (errorCause.status === 403 || errorCause.status === 429) ? undefined : error} onRetry={() => load({ userInitiated: true })} />
         </div>
       ) : (
         <div className={parts.stack}>
@@ -184,11 +184,11 @@ export default function OpsDashboardV8() {
                   <AlertRow label="LINEのトークン期限が近い店舗" count={data.alerts.lineTokenExpiring} href="/ops/tenants" />
                   <AlertRow label="未返信のお問い合わせ" count={data.alerts.unansweredTickets} href="/ops/support" />
                 </GridTable>
-              ) : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+              ) : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
             </Card>,
             <Card key="revenue" aria-label="月ごとの売上" contentPadding="var(--polish-space-section)" layout="vertical" gap="normal">
               <SectionHeader title="月ごとの売上" />
-              {data ? <RevenueColumns rows={data.revenueByMonth} /> : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+              {data ? <RevenueColumns rows={data.revenueByMonth} /> : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
               <div className={styles.chartFoot}>
                 <p className={parts.note}>単位：千円（月額の合計）・{data ? revenueSourceLabel(data.pricing, data.lastSyncedAt) : emptyValue('unknown')}</p>
                 <Button size="compact" lockedReason={lock} disabled={syncingBilling || access === 'unknown'} busy={syncingBilling} busyLabel="同期しています…" onClick={() => syncBilling()}>Stripe と同期</Button>
@@ -202,9 +202,9 @@ export default function OpsDashboardV8() {
             <Card key="usage" aria-label="上限に近い契約先" contentPadding="var(--polish-space-section)" layout="vertical" gap="normal">
               <SectionHeader title="上限に近い契約先" />
               {!data ? (
-                <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />
+                <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />
               ) : data.usage.length === 0 ? (
-                <ListState permissionScope="hq" kind="empty" title="今月はまだ使用量がありません" description="配信・バナー生成・メディア登録があると、上限に近い契約先から順に並びます。" />
+                <ListState permissionScope="ops" kind="empty" title="今月はまだ使用量がありません" description="配信・バナー生成・メディア登録があると、上限に近い契約先から順に並びます。" />
               ) : (
                 <GridTable label="上限に近い契約先" framed={false} design={{ columns: 'minmax(0, 1fr) var(--tpl-op-dash-rate-w) var(--tpl-op-dash-rate-w) var(--tpl-op-dash-media-w)', gap: 'var(--polish-space-card)', rowPadding: '0', fontSize: 'var(--polish-text-body)' }}>
                   <GridHeadRow>
@@ -235,14 +235,14 @@ export default function OpsDashboardV8() {
                   </KpiBand>
                   <Link href="/ops/support" className={parts.textLink}>すべて見る →</Link>
                 </>
-              ) : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+              ) : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
             </Card>
           ]}</DashboardColumns>
 
           <DashboardColumns layout="cards" cardHeight="natural">{[
             <Card key="plans" aria-label="プラン別の契約" contentPadding="var(--polish-space-section)" layout="vertical" gap="normal">
               <SectionHeader title="プラン別の契約" />
-              {data ? <p className={parts.line} title={data.planShare.rows.map(row => `${row.label} ${row.percent}%`).join('・')}>{planShareLine(data.planShare.rows)}</p> : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+              {data ? <p className={parts.line} title={data.planShare.rows.map(row => `${row.label} ${row.percent}%`).join('・')}>{planShareLine(data.planShare.rows)}</p> : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
             </Card>,
             <Card key="unregistered" aria-label="契約者専用LINEに未登録の権限者" contentPadding="var(--polish-space-section)" layout="vertical" gap="normal">
               <SectionHeader title="契約者専用LINEに未登録の権限者" />
@@ -255,7 +255,7 @@ export default function OpsDashboardV8() {
                     </button>
                   ) : null}
                 </div>
-              ) : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+              ) : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
             </Card>
           ]}</DashboardColumns>
 
@@ -284,8 +284,8 @@ export default function OpsDashboardV8() {
             </GridTable>
           )
         ) : unregisteredError ? (
-          <ListState permissionScope="hq" kind="error" error={unregisteredErrorCause} title="未登録の人を表示できませんでした" description={unregisteredErrorCause instanceof ApiError && (unregisteredErrorCause.status === 403 || unregisteredErrorCause.status === 429) ? undefined : unregisteredError} onRetry={() => openUnregistered()} />
-        ) : <ListState permissionScope="hq" kind="loading" title="読み込んでいます" />}
+          <ListState permissionScope="ops" kind="error" error={unregisteredErrorCause} title="未登録の人を表示できませんでした" description={unregisteredErrorCause instanceof ApiError && (unregisteredErrorCause.status === 403 || unregisteredErrorCause.status === 429) ? undefined : unregisteredError} onRetry={() => openUnregistered()} />
+        ) : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
       </Dialog>
     </PageFrame>
   )
