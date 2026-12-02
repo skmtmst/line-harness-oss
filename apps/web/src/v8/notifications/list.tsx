@@ -4,7 +4,7 @@
  * ★V8 通知（Pencil ）。ダッシュボードの通知パネルからの全件の行き先。
  *
  * 動き（呼ぶ API・既読・まとめて既読・さらに読み込む・失敗の扱い・URL の指定）は
- * 今の画面（app/notifications/page.tsx）と同じ。見た目だけを型（ListPage）と部品で組み直した。
+ * 既存画面（app/notifications/page.tsx）と同じ。一覧の型（ListPage）と共通部品で構成している。
  * 動きの一覧は同じ場所の BEHAVIOR.md。
  */
 import Link from '@/components/shared/list-navigation'
