@@ -1,6 +1,4 @@
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
-- [画面の内部説明と確認項目の整理（第1束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-a.md)
-- [画面の内部説明と確認項目の整理（第2束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-b.md)
 - [吹き出し編集の折り返しと飲食店座席表の表示の修正履歴](release-log/unreleased/330-kenta-later-wrap-seat.md)
 - [はじめの設定とはじめにやることの権限制御の修正履歴](release-log/unreleased/332-kenta-later-recipe-gray.md)
 - [#333 の反映履歴](release-log/unreleased/333-kenta-train-1202a.md)
@@ -508,6 +506,24 @@
 - [本人確認・ログイン・保存期限の実装説明](security/step-up-and-retention.md)
 
 ## 反映履歴
+
+- [画面の内部説明と確認項目の整理（第1束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-a.md)
+
+- [画面の内部説明と確認項目の整理（第2束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-b.md)
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第3束）](release-log/unreleased/335-kenta-q04-v8-c.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第4束）](release-log/unreleased/335-kenta-q04-v8-d.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第5束）](release-log/unreleased/335-kenta-q04-v8-e.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第6束）](release-log/unreleased/335-kenta-q04-v8-f.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第7束）](release-log/unreleased/335-kenta-q04-v8-g.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第8束）](release-log/unreleased/335-kenta-q04-v8-h.md) — 反映履歴、確認 2026-12-02。
+
+- [状態別画面の文字サイズ見張り追加と営業時間確認・文章入力の段落サイズ修正](release-log/unreleased/335-kenta-c2.md) — 反映履歴、確認 2026-12-02。
 
 - [#322 の反映履歴](release-log/unreleased/322-kenta-todo-api.md)
 
@@ -1545,10 +1561,4 @@
 - [未知のエラーと共通アクションの手順の案内](release-log/unreleased/329-kenta-later-unknown-codes.md) — 反映履歴、確認 2026-12-01。
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第3束）](release-log/unreleased/335-kenta-q04-v8-c.md) — 反映履歴、確認 2026-12-02。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第4束）](release-log/unreleased/335-kenta-q04-v8-d.md) — 反映履歴、確認 2026-12-02。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第5束）](release-log/unreleased/335-kenta-q04-v8-e.md) — 反映履歴、確認 2026-12-02。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第6束）](release-log/unreleased/335-kenta-q04-v8-f.md) — 反映履歴、確認 2026-12-02。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第7束）](release-log/unreleased/335-kenta-q04-v8-g.md) — 反映履歴、確認 2026-12-02。
-- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第8束）](release-log/unreleased/335-kenta-q04-v8-h.md) — 反映履歴、確認 2026-12-02。
-- [状態別画面の文字サイズ見張り追加と営業時間確認・文章入力の段落サイズ修正](release-log/unreleased/335-kenta-c2.md) — 反映履歴、確認 2026-12-02。
+- [標準スタイルのはじめの設定を5項目にそろえる](release-log/unreleased/320-kenta-standard-steps.md) — 反映履歴、確認 2026-12-01。
