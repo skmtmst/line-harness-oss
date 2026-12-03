@@ -415,3 +415,19 @@ it.each(['owner', 'viewer'])('変更できない機能の並替案内は %s の�
   expect(main.textContent).toContain('消せません')
   expect(main.textContent?.includes('並びだけ変えられる')).toBe(role === 'owner')
 })
+
+it('区分のカードは外側の二重余白を持たず、畳むと見出しの行だけになる', async () => {
+  fixture.role = 'owner'
+  await act(async () => { root.render(<FeatureSettingsScreen />) })
+  await flush()
+  const cards = [...host.querySelectorAll<HTMLElement>('[data-design="機能の一覧"] > [data-design-part="card"]')]
+  expect(cards.length).toBeGreaterThan(2)
+  for (const card of cards) {
+    expect(card.getAttribute('data-card-padding')).toBe('rows')
+  }
+  const delivery = within(host).getByRole('region', { name: '配信' })
+  expect(delivery.querySelector('ul')).not.toBeNull()
+  await act(async () => { fireEvent.click(within(delivery).getByRole('button', { name: '配信を畳む' })) })
+  expect(delivery.querySelector('ul')).toBeNull()
+  expect(delivery.children).toHaveLength(1)
+})

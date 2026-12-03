@@ -199,3 +199,13 @@ it('保存が常にオンで断られたら読み直してオンの表示に戻�
   expect(screen.queryByText('ほかの人が先に変更しました。最新の状態を表示しています。')).toBeNull()
   expect(screen.getByText('AI の機能は常にオンです。')).toBeTruthy()
 })
+
+it('AI の機能のカードも外側の二重余白を持たず、畳むと見出しの行だけになる', async () => {
+  api.get.mockResolvedValue({ success: true, data: { items: [item('banner'), item('google_review')], disclosure: '同意文', disclosureVersion: 'v1' } })
+  render(<AiFeatures accountId="a" canManage />)
+  const card = await screen.findByRole('region', { name: 'AI の機能' })
+  expect(card.getAttribute('data-card-padding')).toBe('rows')
+  fireEvent.click(screen.getByRole('button', { name: 'AI の機能を畳む' }))
+  expect(card.querySelector('ul')).toBeNull()
+  expect(card.children).toHaveLength(1)
+})

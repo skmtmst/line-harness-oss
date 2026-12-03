@@ -181,7 +181,7 @@ function FeatureGroupCard({ group, features, usageByItemId, usageByFeatureId, us
   }
   const Chevron = open ? ChevronDown : ChevronRight
   return (
-    <Card overflow="hidden" aria-label={group.label}>
+    <Card padding="rows" overflow="hidden" aria-label={group.label}>
       <div className={styles.groupHead}>
         <button
           type="button"
