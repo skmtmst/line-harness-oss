@@ -1,6 +1,6 @@
 'use client'
 
-import { canManageRole, useStaffRole } from '@/lib/staff-role'
+import { canAdministerRole, canManageRole, useStaffRole } from '@/lib/staff-role'
 import { DetailV8 } from './review-detail'
 import { RejectDialogV8,ReviewListV8 } from './review-list'
 import { PHOTO_PAGE_SIZE,PhotoPageResponse,PhotoStatus,PhotoView,REVIEW_REASONS,ReviewReasonCode,boardNode,photoPagePath } from './review-model'
@@ -47,6 +47,7 @@ import { DetailColumns } from '@/components/templates/detail-columns';
 import { safePhotoSrc } from './src';
 import MediaThumbnail from '@/components/shared/media-thumbnail';
 import { formatPhotoReceivedAt } from './time';
+import PhotoSafetyQueue from './safety-queue';
 
 /** 確認を閉じた後やアカウント・権限が変わった後の確定を無効にする。 */
 function usePhotoConfirmWindow(accountId: string | null, canEdit: boolean) {
@@ -97,7 +98,10 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
   const [allPhotosLoading, setAllPhotosLoading] = useState(false)
   const [reviewing, setReviewing] = useState<string | null>(null)
   // 審査・見送りの口は owner/admin だけ。staff は見るだけ。
-  const canEdit = canManageRole(useStaffRole())
+  const staffRole = useStaffRole()
+  const canEdit = canManageRole(staffRole)
+  /** 安全確認の判断はオーナーと管理者だけ（閲覧のみは effective role で viewer になる）。null は確かめている間。 */
+  const canDecideSafety = staffRole === null ? null : canAdministerRole(staffRole)
   const [historyOpen, setHistoryOpen] = useState(false)
   const loadSequence = useRef(0)
   const accountGeneration = useRef(0)
@@ -579,6 +583,7 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
               <ReadOnlyNotice role="status" data-design-node="photo-viewer-band">閲覧のみで見ています。変える操作は管理者に頼んでください。</ReadOnlyNotice>
             </div>
           ) : null}
+          <PhotoSafetyQueue accountId={accountId} canDecide={canDecideSafety} bandClassName={styles.viewerRow} />
           <div className={styles.stats}>
             <KpiBand data-design="KPIs" aria-label="投稿の数の帯">
               <KpiCard presentation="band" title="審査待ち" icon={<History size={16} aria-hidden="true" />}

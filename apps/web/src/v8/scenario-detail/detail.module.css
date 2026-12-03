@@ -616,6 +616,12 @@ button.stepTitle:hover {
   white-space: pre-wrap;
 }
 
+.talkIntro {
+  margin: 0 0 var(--tpl-sd-talk-choice-gap);
+  font-size: var(--tpl-sd-talk-size);
+  line-height: var(--tpl-sd-talk-lh);
+}
+
 .talkChoice {
   display: block;
   margin-top: var(--tpl-sd-talk-choice-gap);
