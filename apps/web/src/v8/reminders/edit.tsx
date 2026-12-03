@@ -598,7 +598,7 @@ export function TargetStageV8({
   const condition = (settings.targetCondition ?? null) as SegmentCondition | null
   const mode = condition !== null ? 'condition' : 'all'
 
-  // 保存前の条件で数え直した人数。条件が空なら保存済みの検査結果を出す。
+  // 保存前の条件で再集計した人数。条件が空なら保存済みの検査結果を出す。
   const [recount, setRecount] = useState<{ matched: number; excluded: number; sample: Array<{ id: string; displayName: string }> } | null>(null)
   const [counting, setCounting] = useState(false)
   const [recountError, setRecountError] = useState('')

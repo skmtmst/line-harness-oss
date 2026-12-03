@@ -508,6 +508,42 @@
 
 ## 反映履歴
 
+- [画面のコードの説明を理由ベースへ整えた反映履歴（第9束・受信箱）](release-log/unreleased/336-kenta-q04-v8-i.md) — 反映履歴、確認 2026-12-02。
+
+- [受信箱検索・流入経路・通知・ログイン・AI接続・マイル画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-j.md) — 反映履歴、確認 2026-12-02。
+
+- [マイル・NEN機能・404・通知・初期設定・運営画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-k.md) — 反映履歴、確認 2026-12-02。
+
+- [リマインダと飲食店管理画面（前半）のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-l.md) — 反映履歴、確認 2026-12-02。
+
+- [飲食店管理画面（後半）・リッチメニューのコード説明を整理](release-log/unreleased/336-kenta-q04-v8-m.md) — 反映履歴、確認 2026-12-02。
+
+- [シナリオと設定（前半）画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-n.md) — 反映履歴、確認 2026-12-02。
+
+- [設定（後半）・スタイル・タグ編集画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-o.md) — 反映履歴、確認 2026-12-02。
+
+- [タグとテンプレート詳細・編集画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-p.md) — 反映履歴、確認 2026-12-02。
+
+- [テンプレート・ユーザー・スタンプ・外部連携・ウェビナー画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-q.md) — 反映履歴、確認 2026-12-02。
+
+- [コース公開後の状態固定と確認窓の権限・対象確認案内](release-log/unreleased/336-kenta-c3.md) — 反映履歴、確認 2026-12-02。
+
+- [座席図の設備表示の修正履歴](release-log/unreleased/334-kenta-night-a6.md)
+
+- [受信箱の古い未返信案内の修正履歴](release-log/unreleased/334-kenta-night-b4.md)
+
+- [管理画面の深い緑の統一の修正履歴](release-log/unreleased/334-kenta-night-b6.md)
+
+- [権限不足時の依頼先の修正履歴](release-log/unreleased/334-kenta-night-a7.md)
+
+- [権限ロック理由表示と灰色表示の共通化](release-log/unreleased/334-kenta-night-b1.md) — 反映履歴、確認 2026-12-02。
+
+- [TextLink 置き換え後の未使用 CSS の整理](release-log/unreleased/334-kenta-night-b2.md) — 反映履歴、確認 2026-12-02。
+
+- [回答フォーム「予約を入れる」欄のメニュー読み込み状態表示](release-log/unreleased/334-kenta-night-b3.md) — 反映履歴、確認 2026-12-02。
+
+- [#323 の反映履歴](release-log/unreleased/323-kenta-todo-ui2.md)
+
 - [#322 の反映履歴](release-log/unreleased/322-kenta-todo-api.md)
 
 - [検証環境の承認通知の件数確認](release-log/unreleased/325-kenta-approval-readonly.md) — 反映履歴、確認 2026-12-01。
@@ -570,6 +606,8 @@
 - [#306 の反映履歴](release-log/unreleased/306-kenta-analytics-speed.md)
 - [列車1130b の反映履歴](release-log/unreleased/307-kenta-train-1130b.md)
 - [#311 の反映履歴](release-log/unreleased/311-kenta-google-review-reply.md)
+- [#314 の反映履歴](release-log/unreleased/314-kenta-photo-recheck.md)
+- [#315 の反映履歴](release-log/unreleased/315-kenta-photo-safety-ui.md)
 
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
 - [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)

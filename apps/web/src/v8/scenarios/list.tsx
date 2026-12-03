@@ -87,9 +87,8 @@ import ListState from '@/components/shared/list-state'
  * ★V8 シナリオ配信の一覧（Pencil「★V8 画面の地図」のシナリオ配信の行：
  * 一覧 ・狭い板 ・閲覧のみ ・複製の窓 、状態の板は ）。
  *
- * 2026-10-06 オーナー決定で src/v8 に一から書いた。データの口・保存・権限・
- * 失敗時の扱いは今までの一覧（app/scenarios/list-v8.tsx）と同じ。違いは見せ方だけ——
- * 型（ListPage）の枠に、数の帯・フォルダの列・案内の帯・道具の段・表を渡す。
+ * データの口・保存・権限・失敗時の扱いは旧一覧（app/scenarios/list-v8.tsx）と同じ判定のため、
+ * 変えるときは両方を同じに変える。型（ListPage）の枠に、数の帯・フォルダの列・案内の帯・道具の段・表を渡す。
  * 「シナリオを作る」は左のフォルダの列の上、行の右端は「…」（複製・配信結果・削除）、
  * 行の左の □ を選ぶと表の下にまとめての帯（止める・再開・フォルダへ移す）。
  */
@@ -1055,7 +1054,7 @@ export default function ScenariosListV8() {
       /* 板 「読み込めなかった」。数の帯は「—」のまま。 */
       <ListState kind="error" title="シナリオを読み込めませんでした" description="作ったシナリオは消えていません。通信を確かめて、もう一度試してください。" data-design-node="BxGhV" action={<><Button type="button" onClick={() => void loadScenarios()}>もう一度読み込む</Button></>} />
     ) : scenarios.length === 0 ? (
-      /* 修正案 D-2（2026-10-07 採用）：空の一覧は次の一歩へ導く。 */
+      /* 空の一覧は次の一歩へ導く案内を出す。 */
       <EmptyList
         data-design-node="BxGhV"
         icon={<ListVideo aria-hidden="true" />}

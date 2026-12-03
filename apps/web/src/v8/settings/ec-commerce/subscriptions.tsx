@@ -52,15 +52,15 @@ export default function EcSubscriptions({ accountId, canEdit = true }: { account
   const [data, setData] = useState<EcSubscriptionList | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'error' | 'forbidden'>('loading')
   const [filter, setFilter] = useListUrlValue<Filter>('filter', 'all')
-  // 行の「その他」メニューの開き先（#641）
+  // 行の「その他」メニューの開き先
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [search, setSearch] = useListUrlValue('q', '')
   const [page, setPage] = useListUrlValue('page', 1)
-  /** 絞り込みに合う総数。サーバが数える(#731)。 */
+  /** 絞り込みに合う総数。サーバが数える。 */
   const [total, setTotal] = useState(0)
 
   /*
-   * 表示条件(ようす)は**サーバへ渡す**(#731)。手元で絞ると、ページごとに
+   * 表示条件(ようす)は**サーバへ渡す**。手元で絞ると、ページごとに
    * 絞ることになって「N件中M件」が合わなくなる。検索の言葉だけは、いまも
    * ページの中だけで効く(サーバ側に検索が無いため。下の文言でそう伝える)。
    */
