@@ -29,7 +29,7 @@ export interface MessagePhonePreviewProps {
   note?: string
 }
 
-const SAFE_URL = /^https?:\/\//i
+const SAFE_URL = /^https:\/\//i
 
 function safeUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null

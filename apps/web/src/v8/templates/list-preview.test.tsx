@@ -160,6 +160,37 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
     expect(panel.textContent).not.toContain('{{var.course_name}}')
   })
 
+  it('複数通の公開版から1通の下書きへ減らした行は、右のスマホにも下書きを表示する', async () => {
+    const draftRow = row('draft-single', 'text', '古い公開本文', {
+      name: '予約のご案内',
+      hasDraft: true,
+      draftMessageContent: '{{name}}さま、新しい1通の下書きです。',
+      messageBubbles: [
+        { id: 'pub-1', type: 'text', content: { text: '古い1通目' } },
+        { id: 'pub-2', type: 'text', content: { text: '古い2通目' } },
+      ],
+      draftMessageBubbles: null,
+    })
+    listTemplates.mockResolvedValue({ success: true, data: [draftRow] })
+    getTemplate.mockResolvedValue({
+      success: true,
+      data: {
+        ...draftRow,
+        publishedVersion: 1,
+        draftRevision: 2,
+        usedBy: { autoReplies: [], automations: [], scenarioSteps: [], reminderSteps: [], richMenuAreas: [], trackedLinks: [], broadcasts: [] },
+      },
+    })
+    await renderList()
+    await act(async () => {
+      fireEvent.click(document.querySelector('tr[data-row-id="draft-single"]')!)
+    })
+    const panel = await screen.findByRole('dialog')
+    const talk = panel.querySelector('[data-line-preview-part="talk"]')?.textContent ?? ''
+    expect(talk).toContain('見本 花子さま、新しい1通の下書きです。')
+    expect(talk).not.toContain('古い1通目')
+  })
+
   it('閲覧のみの権限では名前リンクが詳細画面を指す', async () => {
     role.value = verifiedStaffRole('staff')
     listTemplates.mockResolvedValue({

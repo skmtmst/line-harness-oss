@@ -50,7 +50,7 @@
 .questionCard {
   display: flex;
   flex-direction: column;
-  width: 210px;
+  width: var(--tpl-rt-preview-w);
   max-width: 100%;
   overflow: hidden;
   border-radius: var(--radius-large);
@@ -92,7 +92,9 @@
 
 .noteBubble {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 }

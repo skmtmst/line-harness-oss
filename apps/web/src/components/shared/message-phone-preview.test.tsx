@@ -66,6 +66,16 @@ describe('MessagePhonePreview', () => {
       <MessagePhonePreview
         accountName="本店"
         messageType="image"
+        messageContent='{"previewImageUrl":"http://example.com/insecure.jpg"}'
+      />,
+    )
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-line-preview-part="talk"]')?.textContent).toContain('写真')
+
+    rerender(
+      <MessagePhonePreview
+        accountName="本店"
+        messageType="image"
         messageContent="画像だけの案内"
       />,
     )

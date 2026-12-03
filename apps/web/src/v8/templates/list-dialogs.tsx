@@ -383,9 +383,9 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
                 messageType={activeTemplate.messageType}
                 messageContent={latestContentOf(activeTemplate)}
                 messageBubbles={
-                  (activeTemplate.hasDraft && activeTemplate.draftMessageBubbles?.length
-                    ? activeTemplate.draftMessageBubbles
-                    : activeTemplate.messageBubbles) ?? panelDetail.detail?.messageBubbles
+                  activeTemplate.hasDraft
+                    ? (activeTemplate.draftMessageBubbles?.length ? activeTemplate.draftMessageBubbles : null)
+                    : (activeTemplate.messageBubbles ?? panelDetail.detail?.messageBubbles)
                 }
                 question={activeTemplate.question}
               />
