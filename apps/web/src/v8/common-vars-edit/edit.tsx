@@ -76,7 +76,7 @@ function EditCommonVarV8Inner() {
 
   /*
    * 保存・削除・状態切替の口は `requireRole('owner', 'admin')` で閉じている。
-   * staff には閲覧のみの帯を出し、保存などの押し口は置かない（2026-10-06 オーナー決定）。
+   * staff には閲覧のみの帯を出し、保存などの編集操作は置かず隠す。
    */
   const canWrite = useFeatureAccess('commonVars')
 
