@@ -81,10 +81,8 @@ export default function InboxCustomerPanel({ lineContent, showFriendInfo, select
         )}
         {selectedThreadId ? (
           /*
-            メールの相手は友だちに結びついていない。
-            以前は「紐づいていません」の1行だけで、なぜなのか・
-            どうすればよいのかが分からなかった。誰との話かと、
-            いま何ができるかを出す。
+            メールの相手は友だちに結びついていないため、「紐づいていません」だけでは
+            状況と次の行動が分からない。誰とのやり取りかと、いまできる操作を表示する。
           */
           (() => {
             const mail = emailItems.find((e) => e.threadId === selectedThreadId)
