@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewVersionOf } from '@/v8/nen-posts/text'
 
@@ -143,7 +143,7 @@ describe('投稿V8の審査・通知再送・詳細アクションの振る舞�
     fireEvent.click(screen.getByLabelText('自分で書く'))
     const submitButtons = screen.getAllByRole('button', { name: '見送る' })
     fireEvent.click(submitButtons[submitButtons.length - 1])
-    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(await within(screen.getByRole('alertdialog')).findByRole('alert')).toBeTruthy()
   })
 
   it('詳細画面は元画像URLを露出せず、ポイント再送・照合と派生画像再作成の操作を呼び出せる', () => {
