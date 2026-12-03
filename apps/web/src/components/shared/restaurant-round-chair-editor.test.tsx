@@ -22,3 +22,33 @@ it('丸を選ぶと全周・片側・向かい合わせと方向を切り替え�
   fireEvent.click(within(group).getByRole('button', { name: '向かい合わせ' }))
   expect(chairs().map(chair => chair.style.getPropertyValue('--chair-angle'))).toEqual(['45deg', '135deg', '225deg', '315deg'])
 })
+
+it('四角の卓でも両側・片側・四方と椅子を置く側を切り替えられ、掘りごたつや座敷でも同様に使える', () => {
+  const initial: Draft = { code: '1', label: '1', seatType: 'table', seatDetailType: 'table', minCapacity: '1', maxCapacity: '4', floorX: '', floorY: '', joinGroup: '', floorId: 'f', shape: 'rectangle', orientation: 'horizontal', smokingPolicy: 'non_smoking', partition: 'open', shoesAllowed: true, isActive: true, visibleOnMap: true, chairArrangement: 'both', chairSide: 'top' }
+  function Example() { const [draft, setDraft] = useState(initial); return <TablePenEditor draft={draft} onChange={setDraft} floors={[]} errors={{}} onCapacity={() => {}} count={1} onCount={() => {}} /> }
+  const { container } = render(<Example />)
+  const chairs = () => [...container.querySelectorAll<HTMLElement>('[data-side]')]
+  const arrangement = screen.getByRole('group', { name: '椅子の配置' })
+  const side = () => screen.getByRole('group', { name: '椅子を置く側' })
+  expect(within(arrangement).getByRole('button', { name: '両側' }).getAttribute('aria-pressed')).toBe('true')
+  expect(within(side()).getByRole('button', { name: '上' }).getAttribute('aria-pressed')).toBe('true')
+  expect(chairs().map(chair => chair.getAttribute('data-side'))).toEqual(['top', 'top', 'bottom', 'bottom'])
+
+  fireEvent.click(within(side()).getByRole('button', { name: '右' }))
+  expect(chairs().map(chair => chair.getAttribute('data-side'))).toEqual(['right', 'right', 'left', 'left'])
+
+  fireEvent.click(within(arrangement).getByRole('button', { name: '片側' }))
+  expect(chairs().map(chair => chair.getAttribute('data-side'))).toEqual(['right', 'right', 'right', 'right'])
+
+  fireEvent.click(within(arrangement).getByRole('button', { name: '四方' }))
+  expect(screen.queryByRole('group', { name: '椅子を置く側' })).toBeNull()
+  expect(chairs().map(chair => chair.getAttribute('data-side'))).toEqual(['top', 'right', 'bottom', 'left'])
+
+  fireEvent.click(screen.getByRole('button', { name: '掘りごたつ' }))
+  expect(screen.getByRole('group', { name: '椅子の配置' })).toBeTruthy()
+  fireEvent.click(within(arrangement).getByRole('button', { name: '片側' }))
+  expect(side()).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '座敷' }))
+  expect(screen.getByRole('group', { name: '椅子の配置' })).toBeTruthy()
+  expect(side()).toBeTruthy()
+})
