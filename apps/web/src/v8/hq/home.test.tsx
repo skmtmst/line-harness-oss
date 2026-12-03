@@ -368,15 +368,59 @@ describe('統括のアカウント', () => {
     window.history.replaceState(null, '', '/hq')
   })
 
-  it('分類のないカードではLINE IDの情報の次に数を読み、正常ならそのまま操作へ進める', async () => {
+  it('フォルダに入っていないカードでは未分類の次に数を読み、正常ならそのまま操作へ進める', async () => {
     accounts.mockResolvedValue({ success: true, data: [{ ...warnedAccount, connection: { status: 'ok', issues: [] } }] })
     await render()
     const card = container.querySelector('article')!
     const stats = card.querySelector('dl')!
-    expect(card.querySelector('[data-tag-overflow]')).toBeNull()
-    expect(stats.previousElementSibling?.textContent).toContain('@273ytrca')
+    const category = card.querySelector('[data-tag-overflow]')
+    expect(category).not.toBeNull()
+    expect(category?.querySelector('[aria-label="フォルダ：未分類"]')?.textContent).toBe('未分類')
+    expect(stats.previousElementSibling).toBe(category)
     expect(stats.nextElementSibling).toBeNull()
     expect(card.querySelector('button[aria-label$="へ入る"]')).not.toBeNull()
+  })
+
+  it('フォルダありはフォルダ名、フォルダなしと存在しないフォルダは未分類を出し、左の列の未分類数と一致する', async () => {
+    accountFolders.mockResolvedValue({
+      success: true,
+      data: {
+        folders: [{ id: 'f-setagaya', name: '世田谷', displayOrder: 0, color: '#22c55e', itemCount: 1 }],
+        total: 3,
+        unclassifiedCount: 2,
+      },
+    })
+    accounts.mockResolvedValue({
+      success: true,
+      data: [
+        { ...warnedAccount, id: 'acc-filed', name: '世田谷店', displayName: '世田谷店', folderId: 'f-setagaya', connection: { status: 'ok', issues: [] } },
+        { ...warnedAccount, id: 'acc-unfiled', name: '未所属店', displayName: '未所属店', folderId: null, connection: { status: 'ok', issues: [] } },
+        { ...warnedAccount, id: 'acc-deleted-folder', name: '旧フォルダ店', displayName: '旧フォルダ店', folderId: 'f-removed', connection: { status: 'ok', issues: [] } },
+        { ...warnedAccount, id: 'acc-archived', name: '保管店', displayName: '保管店', folderId: null, archivedAt: '2026-10-01', connection: { status: 'ok', issues: [] } },
+      ],
+    })
+    await render()
+
+    const cards = [...container.querySelectorAll('article')]
+    expect(cards).toHaveLength(3)
+    const filedCard = cards.find((card) => card.getAttribute('aria-label') === '世田谷店')!
+    expect(filedCard.querySelector('[data-tag-overflow] [aria-label="フォルダ：世田谷"]')?.textContent).toBe('世田谷')
+    expect(filedCard.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"]')).toBeNull()
+
+    const unfiledCards = cards.filter((card) => card.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"]')?.textContent === '未分類')
+    expect(unfiledCards.map((card) => card.getAttribute('aria-label')).sort()).toEqual(['旧フォルダ店', '未所属店'])
+    for (const card of unfiledCards) {
+      expect(card.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"] svg')).not.toBeNull()
+    }
+
+    const unfiledNavButton = [...container.querySelectorAll<HTMLButtonElement>('aside[aria-label="フォルダ"] button[data-folder-select]')]
+      .find((button) => button.getAttribute('title') === '未分類')!
+    expect(unfiledNavButton).toBeTruthy()
+    const navUnfiledCount = Number(unfiledNavButton.querySelector('span:last-child')?.textContent?.trim())
+    expect(navUnfiledCount).toBe(unfiledCards.length)
+
+    await act(async () => { unfiledNavButton.click() })
+    expect(container.querySelectorAll('article')).toHaveLength(navUnfiledCount)
   })
 
   it('「入る」を押すと引き継ぎの状態を確かめ、終わっていればそのアカウントを覚えて店へ進む', async () => {
