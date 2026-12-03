@@ -18,7 +18,6 @@ import {
 } from './notification-summary'
 import { formatDate } from './friend-trend-table'
 import { resolveOfficialProfileUrl } from './qr-dialog'
-import { loadFailureNoticeForRole } from '@/components/shared/role-forbidden-message'
 import type { BookingRequest } from '@/lib/api'
 import type { NotificationCenterData, StaffMember } from '@line-crm/shared'
 
@@ -140,7 +139,7 @@ describe('ダッシュボードV8の初期表示', () => {
     const source = notificationsSource()
     expect(source).toContain('api.notifications.center.list(selectedAccountId')
     expect(source).toContain('api.notifications.center.markRead(item.id, accountId)')
-    expect(loadFailureNoticeForRole({ status: 403 }, '通知', 'owner', 'store')).toContain('通知を見る権限がありません')
+    // 取得失敗時の役割別案内（loadFailureNoticeForRole）と再読み込み復旧は v8/notifications/list.test.tsx の実画面描画で検証する。
     expect(source).toContain('setLoadError(caught)')
   })
 
