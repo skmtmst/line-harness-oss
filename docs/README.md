@@ -508,6 +508,24 @@
 
 ## 反映履歴
 
+- [画面の内部説明と確認項目の整理（第1束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-a.md)
+
+- [画面の内部説明と確認項目の整理（第2束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-b.md)
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第3束）](release-log/unreleased/335-kenta-q04-v8-c.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第4束）](release-log/unreleased/335-kenta-q04-v8-d.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第5束）](release-log/unreleased/335-kenta-q04-v8-e.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第6束）](release-log/unreleased/335-kenta-q04-v8-f.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第7束）](release-log/unreleased/335-kenta-q04-v8-g.md) — 反映履歴、確認 2026-12-02。
+
+- [画面のコードの説明と試験の題名を理由ベースへ整えた反映履歴（第8束）](release-log/unreleased/335-kenta-q04-v8-h.md) — 反映履歴、確認 2026-12-02。
+
+- [状態別画面の文字サイズ見張り追加と営業時間確認・文章入力の段落サイズ修正](release-log/unreleased/335-kenta-c2.md) — 反映履歴、確認 2026-12-02。
+
 - [管理画面と共通部品の画面試験を実際の動きの確かめに置き換え](release-log/unreleased/342-kenta-train-1203b.md) — 反映履歴、確認 2026-12-03。
 
 - [画面のコードの説明を理由ベースへ整えた反映履歴（第9束・受信箱）](release-log/unreleased/336-kenta-q04-v8-i.md) — 反映履歴、確認 2026-12-02。

@@ -12,8 +12,8 @@ import { PageContent } from '@/components/templates/page-frame'
  * （型のフォルダの列）・契約の帯・周期の切り替えと「支払い方法を管理」・プラン3枚・
  * 支払い履歴の表。
  *
- * 2026-10-08 オーナー：いま契約しているプランに印（緑の枠・「利用中」・押せない［いまのプラン］）、
- * ほかのカードに［このプランに変える］（今のプランが無いときは［このプランにする］）。オーナーだけ。
+ * 契約中のプランには「利用中」と押せない［いまのプラン］を表示し、
+ * ほかのカードには［このプランに変える］（未契約時は［このプランにする］）をオーナーのみに出す。
  * 課金の対象外の統括でも、API がプラン（planKey）を返すならそのプランを「利用中」にする。
  * お金が動く操作は新しく作らない：変えるときは確認の窓から、今ある口（支払いの管理＝Stripe の画面）
  * へ渡す。課金の対象外・支払いの管理画面が無いときは、運営へのお問い合わせへ渡す。
@@ -112,9 +112,9 @@ function BillingInner() {
   const [metricsFailed, setMetricsFailed] = useState(false)
   const [metricsAttempt, setMetricsAttempt] = useState(0)
   const [invoices, setInvoices] = useState<BillingInvoice[] | null>(null)
-  /* R118: 履歴だけの取得失敗は概要と分けて持つ（失敗を `[]` に畳まない）。 */
+  /* 履歴だけの取得失敗は概要と分けて保持し、失敗を空配列 `[]` と混同しない。 */
   const [invoiceFailed, setInvoiceFailed] = useState(false)
-  /* M023：履歴の 502（決済サービス不通）も決済サービスの案内にするための目安。 */
+  /* 履歴の 502（決済サービス不通）も決済サービス障害として案内するための保持値。 */
   const [invoiceError, setInvoiceError] = useState<unknown>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')

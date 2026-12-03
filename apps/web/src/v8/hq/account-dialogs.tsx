@@ -29,10 +29,10 @@ import { Field } from '@/components/shared/form-controls'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 
 /*
- * ★V8 統括のアカウントの3つの窓（板  設定・ アーカイブ・ 戻す）。
+ * 統括アカウント管理の3つのダイアログ（設定・アーカイブ・復元）。
  * 統括ホームのカードの「設定」・「戻す」から開く。
- * 読み書きの口・本人確認は 管理画面（app/hq/account-settings-dialogs.tsx）と同じ（import できないので写した）。
- * 設定の窓だけ、見た目を絵  どおりに組み直した。
+ * 読み書きの口・本人確認の処理は旧画面（app/hq/account-settings-dialogs.tsx）と対応している
+ * （src/v8 からは @/app を import できないため独立実装。変えるときは両方を同じに変える）。
  */
 
 /** 絵  の窓の幅と上からの位置（px）。 */
@@ -54,7 +54,7 @@ export function accountHandle(account: AccountWithStats): string {
   return lineHandle(account)
 }
 
-/* 板 ：アカウントの設定（名前・フォルダ・ほかの設定・アーカイブ）。2026-10-08 タグ→フォルダ（1つだけ・API-17）。 */
+/* アカウントの設定ダイアログ（名前・フォルダ・その他の設定・アーカイブ）。 */
 export function AccountSettingsDialogV8({ account, archived, onClose, onSaved, onArchive, onEditRegistration, canCreateFolder = false, onFolderCreated }: {
   account: AccountWithStats
   archived: boolean

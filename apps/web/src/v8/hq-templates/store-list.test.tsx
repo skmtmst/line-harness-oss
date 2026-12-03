@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /*
- * 統括のひな形の一覧（店と同じ形＋配る口・〜・）の動き。
- * 6種類のタブで種類を替える・配布先の列・全種類の行の［配る］（「…」の左。オーナー 2026-10-08）・閲覧のみには配る／作る口を置かない・フォルダで絞る。
+ * 統括のひな形一覧の動作検証。
+ * 種別タブ切替・配布先列・行メニューの［配る］・閲覧のみのボタン非表示・フォルダ絞り込みを確かめる。
  */
 import { waitFor } from '@testing-library/react'
 vi.mock('@/components/shared/use-permission-lock-reason', () => ({ usePermissionLockReason: (allowed: boolean) => allowed ? undefined : '統括の管理権限が必要です' }))
@@ -167,7 +167,7 @@ describe('統括のひな形の一覧（店と同じ形）', () => {
     expect(host.textContent).toContain('まだ配っていない')
   })
 
-  /* （オーナー決定）：行の右端は「…」1つ。［配る］は「…」の中にあり、押すとその行を配る。 */
+  /* 行の右端は「…」1つにまとめ、［配る］はそのメニュー内に置く。 */
   const rowMenuButton = (name: string) => {
     const tr = [...document.querySelectorAll('tr')].find((row) => row.querySelector('[data-list-name]')?.textContent?.includes(name))
     return tr?.querySelector('[aria-haspopup="menu"]') as HTMLButtonElement | null
@@ -350,7 +350,7 @@ it.each(['template', 'rich_menu', 'form', 'tag', 'scenario'] as const)('%s の�
   await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
 })
 
-it('フォルダの保存が 409（ほかの人が先に直した）なら理由を出して一覧を読み直し、入力は残したまま2回目は新しい版で通る（2026-10-09）', async () => {
+it('フォルダの保存が 409（他者の先行更新）なら理由を出して一覧を再取得し、入力は残したまま2回目は新しい版で通る', async () => {
   const { HqTemplatesApiError } = await import('@/lib/hq-templates-api')
   const onRenameFolder = vi.fn()
     .mockRejectedValueOnce(new HqTemplatesApiError('内容が更新されました。', 409, true, true, 'VERSION_CONFLICT'))

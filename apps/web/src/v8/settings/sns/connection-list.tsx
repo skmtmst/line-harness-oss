@@ -99,7 +99,7 @@ export default function SnsConnectionList({
         return (
           <li key={connection.id} className={styles.conn} data-connection-id={connection.id}>
             <div className={styles.nameRow}>
-              <span className={styles.name}>{connection.name}</span>
+              <span className={styles.name} role="heading" aria-level={3}>{connection.name}</span>
               {connection.primary ? (
                 <StatusBadge tone="info" size="compact" dot={false}>
                   主連携
