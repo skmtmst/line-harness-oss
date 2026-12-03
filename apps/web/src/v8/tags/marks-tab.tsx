@@ -276,7 +276,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
     await reorderTo(order)
   }
 
-  /** つまみにフォーカスして ↑/↓。共有マークに隣接する方向には動かさない（N-049）。 */
+  /** つまみにフォーカスして ↑/↓。共有マークに隣接する方向には動かさない。 */
   const keyboardMove = async (id: string, direction: -1 | 1) => {
     const order = visible.map((mark) => mark.id)
     const from = order.indexOf(id)
@@ -316,7 +316,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
   }
 
   const confirmRemove = async (mark: MarkRow) => {
-    // R180: 0人のときは置換先なしで保管する。
+    // 対象が0人のときは置換先なしで保管する。
     const replacement = (archiveImpact?.friendCount ?? 0) > 0 ? replacementMarkId : (replacementMarkId || null)
     if (!accountId || openArchiveGeneration.current !== archiveScope.current.generation || !archiveImpact || ((archiveImpact.friendCount ?? 0) > 0 && !replacementMarkId) || deleting) return
     const generation = archiveScope.current.generation
@@ -652,7 +652,7 @@ export default function MarksTab({ accountId, canEdit, host, explanation = false
                     disabled={!accountId}
                     onSave={async (next) => {
                       if (!accountId) throw new Error('no account')
-                      // R513: 読んだときの版を送る。先に変えていたら409で止める（編集画面と同じ）。
+                      // 読んだときの版を送る。先に変えていたら409で止める（編集画面と同じ）。
                       const res = await api.supportMarks.update(activeMark.id, accountId, {
                         name: next,
                         ...(typeof activeMark.version === 'number' ? { expectedVersion: activeMark.version } : {}),

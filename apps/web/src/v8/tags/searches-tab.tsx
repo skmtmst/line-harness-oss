@@ -353,7 +353,7 @@ export default function SearchesTab({ accountId, canEdit, explanation = false }:
     await applyOrder(mergeVisibleOrder(items, visibleNext))
   }
 
-  /* 行の「…」と右クリックは同じ中身。閲覧のみは変える操作を出さない（2026-10-06 オーナー）。 */
+  /* 行の「…」と右クリックは同じ中身。閲覧のみ権限には変える操作を出さない。 */
   const rowMenuItemsRaw = (search: SavedSearch): ActionMenuItem[] => {
     const list: ActionMenuItem[] = []
     const index = filteredList.findIndex((item) => item.id === search.id)

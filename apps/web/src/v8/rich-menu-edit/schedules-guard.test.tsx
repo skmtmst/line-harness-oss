@@ -69,7 +69,7 @@ describe('RichMenuSchedules 権限エラー表示と再オープン時の古い�
     expect(within(dialog).queryByRole('button', { name: '再試行' })).toBeNull()
   })
 
-  it('取消後に閉じて開き直したとき、前回の完了通知や古い一覧を引き継がない', async () => {
+  it('取消後に閉じて再度開いたとき、前回の完了通知や古い一覧を引き継がない', async () => {
     fx.listSchedules
       .mockResolvedValueOnce({ success: true, data: [scheduleItem('s-1', 'scheduled')] })
       .mockResolvedValueOnce({ success: true, data: [scheduleItem('s-1', 'cancelled')] })

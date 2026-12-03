@@ -65,7 +65,7 @@ import Toggle from '@/components/shared/toggle'
  * 共通のタブでカードの設定／紙のカードの移行／記録を切り替える。
  * 記録は左、店で手入力は右。設定の下書きはタブを切り替えても保持する。
  * ①② は下書きで、下の帯の［保存する］でまとめて保存する。③・店で手入力・④の取り消しは、その場で口を呼ぶ。
- * 呼ぶ口は visit-stamps-api（Codex の API-7）だけ。動き・権限は BEHAVIOR.md。
+ * 呼ぶ口は visit-stamps-api だけ。動き・権限は BEHAVIOR.md。
  */
 
 type PaperRow = { id: string; card_id?: string; line_account_id?: string | null; friend_id: string; photo_url: string; stamps: number; status: string; created_at?: string }
@@ -212,7 +212,7 @@ function VisitStampsScreen() {
   useEffect(() => { if (cards) resetDraft(card) }, [cards, card, resetDraft])
 
   const dirty = useMemo(() => {
-    // 一覧の読込前は初期値が空で、比較対象のカードもまだ無い。読込中に
+    // 一覧の読込完了までは初期値が空で、比較対象のカードもまだ無い。読込中に
     // 「保存していない変更」を出さない。
     if (!cards || !draftReady) return false
     const base = card ? { name: card.name, settings: card.settings, accountIds: card.accountIds } : null

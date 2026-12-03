@@ -774,7 +774,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
     }
   }
 
-  /** ①の画像の枠（タブの順）にファイルを入れる。作る前は持っておき、作った後はそのページへ上げる。 */
+  /** ①の画像の枠（タブの順）にファイルを入れる。未作成の間は手元に保持し、作成後はそのページへ上げる。 */
   function handlePickedFile(file: File | null, tabIndex: number) {
     if (!file) return
     if (!group) {
@@ -1147,7 +1147,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   const publishEffectNote = publishEffectNoteFor(audience, conditionEmpty)
   const publishConfirmNote = publishConfirmNoteFor(audience, conditionEmpty)
   /*
-   * 面の数：作成前は選んだ面の分けかたの数、作成後は全ページの面の合計。
+   * 面の数：未作成の間は選んだ面の分けかたの数、作成後は全ページの面の合計。
    * 作成前の面はまだ動きが未設定（0設定済み）なので、分けかたの枚数だけ数える。
    */
   const totalAreaCount = group
@@ -1177,7 +1177,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   /*
    * 居場所は currentKey が決める。state は「済みか」だけを表すので、
    * いまいる段は done にしない（まだ入力中）。最後の「公開」は押して出すまで済みにしない
-   * （開き直した下書きで、まだ公開していないのに済みの印が付いていた。）。
+   * （再度開いた下書きで、まだ公開していないのに済みの印が付かないようにするため）。
    */
   const stepperSteps = STEP_KEYS.map((key, i) => ({
     key,
@@ -1449,12 +1449,12 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   /* ======== 手順①：形と画像 ======== */
   function renderShape() { return renderShapeStep({ accountId, busy, canOperate, chatBarText, defaultTabName, fields, folderId, folders, group, host, locked, name, pages, renderSingleImage, renderTabImageSlot, requestTabCount, setChatBarText, setFolderId, setFolders, setName, setSize, setTabNames, setTemplateKey, shownLayouts, size, tabCount, tabNames, templateKey, updatePage }) }
 
-  /** ①の画像の枠（タブの順）に入っている画像。作る前は選んだもの、作った後はページの画像。 */
+  /** ①の画像の枠（タブの順）に入っている画像。未作成の間は選んだもの、作成後はページの画像。 */
   function slotImage(index: number): { src: string; name: string; dims: { w: number; h: number } | null; kb: number | null; removable: boolean } | null { return getSlotImage({ accountId, group, host, imageVersion, pages, pendingImages }, index) }
 
   /*
    * 画像の枠は共通の「画像を追加する所」（MediaSlot・Z7vd2・）。
-   * 入れ方は今のまま（ファイル・登録メディア）。作る前は選んだファイルを手元に置き、作った後はページへ送る（handlePickedFile）。
+   * 入れ方は既存と同じ（ファイル・登録メディア）。未作成の間は選んだファイルを手元に置き、作成後はページへ送る（handlePickedFile）。
    */
   function renderSingleImage() { return renderSingleImageSlot({ accountId, busy, clearPendingImage, handlePickedFile, host, setImageGuideOpen, setImagePickTarget, setMediaPickerOpen, size, slotImage }) }
 

@@ -38,7 +38,7 @@ import Notice from '@/components/shared/notice'
 import { ListEmptyMessage } from '@/components/shared/list-state'
 
 /*
- * ★V8 テンプレートの詳細（一から書いた画面・2026-10-07）。
+ * ★V8 テンプレートの詳細。
  * Pencil：詳細（未公開の変更あり）、削除できない窓 、公開の確かめ 、
  * 使っていないときの削除の確認 。
  *
@@ -109,7 +109,7 @@ export default function TemplateDetailV8() {
   const [duplicateError, setDuplicateError] = useState('')
   const usageRef = useRef<HTMLDivElement>(null)
 
-  /* N-144：編集・公開・削除の口は owner/admin だけ。閲覧のみには押せない操作を置かない（隠す）。 */
+  /* 編集・公開・削除の口は owner/admin だけ。閲覧のみには押せない操作を置かない（隠す）。 */
   const canMutate = useFeatureAccess('templates')
   const canMutateRef = useRef(canMutate); canMutateRef.current = canMutate
   usePageTitle(template?.name ?? null)

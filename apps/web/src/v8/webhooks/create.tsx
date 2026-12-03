@@ -190,7 +190,7 @@ function WebhooksCreateV8Inner() {
     return errors
   }
 
-  /* 欄から離れたときの確かめ。触った欄だけその場で教え、直したらその場で消す。 */
+  /* 欄から離れたときの確かめ。触った欄だけその場で教え、修正したらその場で消す。 */
   const blurField = (key: 'name' | 'url' | 'secret', value?: string) => {
     const current = value ?? (key === 'name' ? name : key === 'url' ? url : secret)
     const message = key === 'name' ? validateName(current) : key === 'url' ? validateUrl(current) : validateSecret(current)

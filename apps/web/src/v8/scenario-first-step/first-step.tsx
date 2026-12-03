@@ -284,7 +284,7 @@ export default function ScenarioFirstStepV8() {
 
   /*
    * 1通目の保存は配信の行へ直に入る。書きかけはシナリオの下書きの口（本物とは別の行・
-   * 配信に使わない）へ残し、開き直したときに「前の入力を戻す」を出す。比べる元は読み込み直後の形。
+   * 配信に使わない）へ残し、再度開いたときに「前の入力を戻す」を出す。比べる元は読み込み直後の形。
    */
   const formValue = {
     body, targetMode, targetTagId, targetCondition, contentMode, kind, question, kindState,
@@ -414,7 +414,7 @@ export default function ScenarioFirstStepV8() {
                   ? templateId !== ''
                   : serializeMessageKind(kind as MessageKind, kindState) !== null)
       if (!hasContent) {
-        // 書かずに進む道は「1通目はあとで書く」に寄せ、保存は空なら理由を出して止める（点検 #495 中7）。
+        // 書かずに進む道は「1通目はあとで書く」に寄せ、保存は空なら理由を出して止める。
         setContentError('内容を入力してください。あとで書く場合は「1通目はあとで書く」を押してください。')
         const field = editorRef.current?.querySelector<HTMLElement>('[contenteditable="true"], textarea, input:not([type="file"]):not([disabled])') ?? editorRef.current?.querySelector<HTMLElement>('button:not([disabled])')
         field?.focus()

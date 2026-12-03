@@ -80,7 +80,7 @@ export function FollowupBoard({accountId,storeId,storeName,role,repairForm=false
   const draft = readFollowupGuideDraft(draftKey, savedGuideRow)
   const next = draft?.phase === 'confirmed' ? 4 : 2
   if (draft?.phase === 'confirmed') {
-   // Reapply the previously reviewed content as an unsaved change. The save button still owns the write.
+   // Reapply the confirmed draft content as an unsaved change. The save button still owns the write.
    const restored = { ...savedGuideRow, enabled: true, timing: draft.timing, bubbles: draft.bubbles }
    if (rowContentKey(restored) !== rowContentKey(guideRow)) update(restored)
   } else if (draft?.phase === 'editing' && procedureIndex < 4) {

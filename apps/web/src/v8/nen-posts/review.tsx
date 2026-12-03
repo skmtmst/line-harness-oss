@@ -335,7 +335,7 @@ export default function PhotoReviewV8({ accountId }: { accountId: string | null 
       /*
        * マイルの手続きは EC 会員とつながっている採用だけで始まる。
        * つながっていない採用に「手続きを始めました」と伝えるのは、
-       * できていない約束をすることになる（#931 N-307）。
+       * できていない約束をすることになるため、未接続時は表現を分ける。
        */
       const adoptedNote = response.data.rewardSkipped === 'duplicate'
         ? '同じ写真はすでに報酬付きで採用されているため、点数は付けずに採用しました。'
@@ -761,7 +761,7 @@ function viewsText(value: unknown): string {
 /**
  * 公式サイト掲載。列：写真・ペット・どこで使っているか・
  * 過去30日に見た・公開の同意・掲載先から外す。右に出すときの決めごと。
- * 30日集計は日別の記録から表示し、記録がなければ「—」。掲載先の編集・撤回の整理・外した履歴を保つ。
+ * 30日集計は日別の記録から表示し、記録がなければ「—」。掲載先の編集・撤回の整理・解除した履歴を保つ。
  */
 function PublicationsV8({
   accountId,
