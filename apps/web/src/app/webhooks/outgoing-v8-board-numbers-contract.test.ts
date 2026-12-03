@@ -10,21 +10,25 @@ vi.mock('next/link', () => ({
   default: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) =>
     React.createElement('a', { href, className }, children),
 }))
+const stableRouter = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn(), forward: vi.fn(), prefetch: vi.fn() }
+const stableSearchParams = new URLSearchParams()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn(), forward: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => stableRouter,
   usePathname: () => '/webhooks',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => stableSearchParams,
 }))
 const accounts = [{ id: 'account-a', name: '本店' }]
+const stableAccountState = { selectedAccountId: 'account-a', selectedAccount: accounts[0], accounts, loading: false }
 vi.mock('@/contexts/account-context', () => ({
-  useAccount: () => ({ selectedAccountId: 'account-a', selectedAccount: accounts[0], accounts, loading: false }),
+  useAccount: () => stableAccountState,
 }))
 vi.mock('@/components/shell/page-chrome', () => ({ usePageTitle: () => {}, usePageCrumbs: () => {} }))
 vi.mock('@/lib/line-accounts-cache', () => ({ loadLineAccounts: vi.fn(async () => ({ success: true, data: accounts })) }))
 vi.mock('@/lib/use-narrow-viewport', () => ({ useNarrowViewport: () => false }))
+const stableOwnerRole = verifiedStaffRole('owner')
 vi.mock('@/lib/staff-role', async (importOriginal: () => Promise<typeof import('@/lib/staff-role')>) => ({
   ...(await importOriginal()),
-  useStaffRole: () => verifiedStaffRole('owner'),
+  useStaffRole: () => stableOwnerRole,
 }))
 
 import WebhooksOutgoingV8 from '@/v8/webhooks/outgoing'
