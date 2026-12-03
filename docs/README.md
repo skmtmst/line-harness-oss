@@ -507,6 +507,26 @@
 
 ## 反映履歴
 
+- [画面のコードの説明を理由ベースへ整えた反映履歴（第9束・受信箱）](release-log/unreleased/336-kenta-q04-v8-i.md) — 反映履歴、確認 2026-12-02。
+
+- [受信箱検索・流入経路・通知・ログイン・AI接続・マイル画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-j.md) — 反映履歴、確認 2026-12-02。
+
+- [マイル・NEN機能・404・通知・初期設定・運営画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-k.md) — 反映履歴、確認 2026-12-02。
+
+- [リマインダと飲食店管理画面（前半）のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-l.md) — 反映履歴、確認 2026-12-02。
+
+- [飲食店管理画面（後半）・リッチメニューのコード説明を整理](release-log/unreleased/336-kenta-q04-v8-m.md) — 反映履歴、確認 2026-12-02。
+
+- [シナリオと設定（前半）画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-n.md) — 反映履歴、確認 2026-12-02。
+
+- [設定（後半）・スタイル・タグ編集画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-o.md) — 反映履歴、確認 2026-12-02。
+
+- [タグとテンプレート詳細・編集画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-p.md) — 反映履歴、確認 2026-12-02。
+
+- [テンプレート・ユーザー・スタンプ・外部連携・ウェビナー画面のコード説明を整理](release-log/unreleased/336-kenta-q04-v8-q.md) — 反映履歴、確認 2026-12-02。
+
+- [コース公開後の状態固定と確認窓の権限・対象確認案内](release-log/unreleased/336-kenta-c3.md) — 反映履歴、確認 2026-12-02。
+
 - [座席図の設備表示の修正履歴](release-log/unreleased/334-kenta-night-a6.md)
 
 - [受信箱の古い未返信案内の修正履歴](release-log/unreleased/334-kenta-night-b4.md)

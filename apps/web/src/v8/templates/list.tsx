@@ -753,7 +753,7 @@ export default function TemplatesListV8() {
 
   /* ===== 行の「…」（一斉配信で使う・複製・使っている所・削除） ===== */
   const rowMenuItems = (t: Template): ActionMenuItem[] => {
-    // 閲覧のみには押せない項目を置かない（2026-10-06 オーナー決定）。見るだけの項目（使っている所・一斉配信で使う）は残す。
+    // 閲覧のみ権限には押せない項目を置かず、参照系（使っている所・一斉配信で使う）だけ残す。
     const canMutate = canMutateTemplates
     return [
       ...(canMutate ? [{

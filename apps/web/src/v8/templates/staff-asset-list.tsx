@@ -16,7 +16,7 @@ const LABELS: Record<BroadcastAssetKind, { title: string; singular: string }> = 
 }
 
 /*
- * N-144: staff 向けの資産一覧。作成・変更・削除APIは owner/admin 限定なので、
+ * staff 向けの資産一覧。作成・変更・削除APIは owner/admin 限定なので、
  * 変更系の操作を持つ BroadcastAssetManager は出さず、こちらは閲覧だけに絞る。
  * 「一斉配信で使う」は画面遷移であり変更操作ではないため残す。
  */

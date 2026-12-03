@@ -43,7 +43,9 @@ describe('R183 逆転期間は保存前に断り欄でも知らせる', () => {
 
 describe('R184 別の検索へ移ったら未計算の印を捨てる', () => {
   it('詳細の読み込みで未計算フラグと前の失敗を初期化する', () => {
-    const loaded = SEARCH_EDIT.slice(SEARCH_EDIT.indexOf('R184'))
+    const start = SEARCH_EDIT.indexOf('const found = detail.success ? detail.data : null')
+    const end = start >= 0 ? SEARCH_EDIT.indexOf('setOriginal(found)', start) : -1
+    const loaded = start >= 0 && end > start ? SEARCH_EDIT.slice(start, end) : ''
     expect(loaded).toContain('setPreviewStale(false)')
     expect(loaded).toContain('gateRef.current.invalidate()')
   })
