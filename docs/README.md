@@ -505,10 +505,12 @@
 - [二段階認証を付ける手順](security/TWO-FACTOR-SETUP.md)
 - [ブラウザの読み込み制限（CSP）](security/csp.md)
 - [本人確認・ログイン・保存期限の実装説明](security/step-up-and-retention.md)
+- [検証環境の写真ごとの安全確認口（設計書）](security/photo-safety-per-photo-check.md)
 
 ## 反映履歴
 
 - [画面の内部説明と確認項目の整理（第1束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-a.md)
+- [検証環境の写真ごとの安全確認口（設計書）の反映履歴](release-log/unreleased/photo-verify-design-1204.md)
 
 - [画面の内部説明と確認項目の整理（第2束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-b.md)
 
