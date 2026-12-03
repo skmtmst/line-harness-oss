@@ -183,7 +183,7 @@
   },
   {
     "filename": "src/v8/friends/list/list.tsx",
-    "fingerprint": "e619653d1d93785d",
+    "fingerprint": "c273daebefd25b42",
     "disposition": "error-visible",
     "count": 1,
     "reason": "revfix-b-load-failures.tsv で確認済み。失敗表示を伴う既存の枝。"
@@ -225,7 +225,7 @@
   },
   {
     "filename": "src/v8/hq/support.tsx",
-    "fingerprint": "42501536277d6ab2",
+    "fingerprint": "0b51b5a6f6659372",
     "disposition": "error-visible",
     "count": 1,
     "reason": "revfix-b-load-failures.tsv で確認済み。失敗表示を伴う既存の枝。"
@@ -274,7 +274,7 @@
   },
   {
     "filename": "src/v8/notifications/list.tsx",
-    "fingerprint": "0e80f6317fa8c1e0",
+    "fingerprint": "5d2aeacc9ebc3478",
     "disposition": "error-visible",
     "count": 1,
     "reason": "revfix-b-load-failures.tsv で確認済み。失敗表示を伴う既存の枝。"
@@ -323,14 +323,14 @@
   },
   {
     "filename": "src/v8/tags/use-fields-tab.tsx",
-    "fingerprint": "fc2f7c2c98d9b5d2",
+    "fingerprint": "8a579409f754bf9c",
     "disposition": "error-visible",
     "count": 1,
     "reason": "revfix-b-load-failures.tsv で確認済み。失敗表示を伴う既存の枝。"
   },
   {
     "filename": "src/v8/webhooks/use-api-tokens.tsx",
-    "fingerprint": "ccb27982baad7592",
+    "fingerprint": "2180bd40789542a5",
     "disposition": "error-visible",
     "count": 1,
     "reason": "revfix-b-load-failures.tsv で確認済み。失敗表示を伴う既存の枝。"

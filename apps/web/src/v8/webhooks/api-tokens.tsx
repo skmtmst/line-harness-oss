@@ -24,7 +24,7 @@ import { TextField } from '@/components/shared/text-field'
 import StepUpPrompt from '@/components/step-up-prompt'
 import { ListPage } from '@/components/templates'
 import { KeyRound,LayoutTemplate,Plus } from 'lucide-react'
-import { ApiError } from '@/lib/api'
+import { classifyApiFailure } from '@/components/shared/api-error-message'
 import { SCOPES } from './api-token-words'
 import { formatDate as polishFormatDate } from '@/lib/format'
 import styles from './api-tokens.module.css'
@@ -221,7 +221,7 @@ export default function WebhooksApiTokensV8() {
             kind="error"
             error={loadErrorCause}
             title="鍵を読み込めませんでした"
-            description={loadErrorCause instanceof ApiError && loadErrorCause.status === 429 ? undefined : loadError}
+            description={classifyApiFailure(loadErrorCause) === 'rateLimited' ? undefined : loadError}
             onRetry={() => load({ userInitiated: true })}
           />
         ) : null}

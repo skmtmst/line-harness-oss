@@ -5,7 +5,9 @@ import { ValueBarChart } from '@/components/shared/charts'
 import Link from '@/components/shared/list-navigation'
 import { ArrowDown, ArrowUp, Banknote, Hourglass, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, type OpsDashboard, type OpsDashboardPeriod, type OpsLineUnregistered } from '@/lib/api'
+import { api, type OpsDashboard, type OpsDashboardPeriod, type OpsLineUnregistered } from '@/lib/api'
+import { ApiError } from '@/lib/api/transport/errors'
+import { isForbiddenOrRateLimited } from '@/components/shared/api-error-message'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { opsCall, opsErrorMessage } from '@/components/ops/ops-ui'
 import { formatYen, formatBytes } from '@/components/ops/ops-charts'
@@ -157,7 +159,7 @@ export default function OpsDashboardV8() {
 
       {!data && error ? (
         <div className={parts.panel}>
-          <ListState permissionScope="ops" kind="error" error={errorCause} title="ダッシュボードを表示できませんでした" description={errorCause instanceof ApiError && (errorCause.status === 403 || errorCause.status === 429) ? undefined : error} onRetry={() => load({ userInitiated: true })} />
+          <ListState permissionScope="ops" kind="error" error={errorCause} title="ダッシュボードを表示できませんでした" description={isForbiddenOrRateLimited(errorCause) ? undefined : error} onRetry={() => load({ userInitiated: true })} />
         </div>
       ) : (
         <div className={parts.stack}>
@@ -284,7 +286,7 @@ export default function OpsDashboardV8() {
             </GridTable>
           )
         ) : unregisteredError ? (
-          <ListState permissionScope="ops" kind="error" error={unregisteredErrorCause} title="未登録の人を表示できませんでした" description={unregisteredErrorCause instanceof ApiError && (unregisteredErrorCause.status === 403 || unregisteredErrorCause.status === 429) ? undefined : unregisteredError} onRetry={() => openUnregistered()} />
+          <ListState permissionScope="ops" kind="error" error={unregisteredErrorCause} title="未登録の人を表示できませんでした" description={isForbiddenOrRateLimited(unregisteredErrorCause) ? undefined : unregisteredError} onRetry={() => openUnregistered()} />
         ) : <ListState permissionScope="ops" kind="loading" title="読み込んでいます" />}
       </Dialog>
     </PageFrame>

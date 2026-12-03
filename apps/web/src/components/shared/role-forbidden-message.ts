@@ -1,9 +1,10 @@
 import type { StaffMember } from '@line-crm/shared'
-import { ApiError, extractApiErrorMessage } from '@/lib/api'
+import { extractApiErrorMessage } from '@/lib/api/transport/errors'
 import { effectiveStaffRole, readStaffIdentity } from '@/lib/staff-identity-state'
 import { readPermissionSessionSnapshot } from '@/lib/session-snapshot'
 import {
   describeApiFailure,
+  isApiErrorInstance,
   isForbidden,
   loadFailureCopy,
   loadFailureNotice,
@@ -62,7 +63,7 @@ const FORBIDDEN_CODE_MESSAGES: Record<string, string> = {
  * 403 本文が省略されている場合は既知の `code` の日本語案内を返す。
  */
 export function specificForbiddenDetail(err: unknown): string {
-  if (!(err instanceof ApiError) || err.status !== 403) return ''
+  if (!isApiErrorInstance(err) || err.status !== 403) return ''
   if (!err.code || err.code === 'FORBIDDEN') return ''
   const detail = extractApiErrorMessage(JSON.stringify({ error: err.message }), 400)
   if (/[ぁ-んァ-ヶ一-龠]/u.test(detail)) return detail

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import TooltipBubble from './tooltip-bubble'
 import styles from './permission-lock-tip.module.css'
 
@@ -33,7 +33,7 @@ export function usePermissionLockTip<T extends HTMLElement>(reason: string | nul
     cancelAnimationFrame(frame.current)
     hide()
   }, [reason, hide])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!tip) return
     const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { cancelAnimationFrame(frame.current); hide() } }
     document.addEventListener('keydown', escape)

@@ -6,7 +6,7 @@ const FIELD_REQUIREMENTS = {
   input_endDate: requiredText("おわりの日を入れてください。"),
 }
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Phone } from 'lucide-react'
 import type { RestaurantClosure, RestaurantClosureInput, RestaurantClosureKind, RestaurantClosurePreview } from '@line-crm/shared'
 import Button from '@/components/shared/button'
@@ -17,7 +17,7 @@ import Notice from '@/components/shared/notice'
 import Radio from '@/components/shared/radio'
 import SegmentedControl from '@/components/shared/segmented'
 import TimeField from '@/components/shared/time-field-v8'
-import { Field, OptionalBadge } from '@/components/shared/form-controls'
+import { Field, FieldError, OptionalBadge } from '@/components/shared/form-controls'
 import { TextField } from '@/components/shared/text-field'
 import { ApiError, describeSaveFailure } from '@/lib/api'
 import { restaurantGoogleApi } from '@/lib/restaurant-google-api'
@@ -94,6 +94,7 @@ export default function ClosureDialog({
   onSaved: (result: ClosureSaved) => void
 }) {
   const saveErrors = useSaveFormErrors()
+  const mediaErrorId = useId()
   const open = target !== null
   const editing = target?.mode === 'edit' ? target.closure : null
   const [input, setInput] = useState<RestaurantClosureInput>(() => emptyInput(storeId, today))
@@ -395,7 +396,7 @@ export default function ClosureDialog({
             {mediaStatus === 'loading' ? (
               <p className={styles.hint} aria-live="polite">予約サイトを読み込んでいます。</p>
             ) : mediaStatus === 'error' ? (
-              <p className={styles.hint} role="alert">予約サイトを読み込めませんでした。閉じて再読み込みしてから確かめてください。</p>
+              <FieldError id={mediaErrorId}>予約サイトを読み込めませんでした。閉じて再読み込みしてから確かめてください。</FieldError>
             ) : media.length > 0 ? (
               <SaveErrorField names={["notifyMedia","input.notifyMedia","notify_media","input.notify_media"]}><Checkbox
                 checked={input.notifyMedia !== false}

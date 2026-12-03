@@ -25,14 +25,14 @@ import Link from '@/components/shared/list-navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation';
 
 import type { Scenario, DeliveryMode, Folder } from '@line-crm/shared';
-import { api, ApiError, type ListStats } from '@/lib/api';
+import { api, type ListStats } from '@/lib/api';
 import { useOffsetServerList } from '@/lib/use-server-list';
 import { clampSearchQuery } from '@/lib/search-query';
 import { completeReorder } from '@/lib/complete-reorder';
 import { useAccount } from '@/contexts/account-context';
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome';
 import { ROLE_LABELS } from '@/lib/hq-members';
-import { describeApiFailure, isForbidden } from '@/components/shared/api-error-message';
+import { describeApiFailure, isForbidden, isForbiddenOrRateLimited } from '@/components/shared/api-error-message';
 import { NoPermissionBoard } from '@/v8/no-permission/index'
 import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import { formatNumber } from '@/lib/format';
@@ -1054,7 +1054,7 @@ export default function ScenariosListV8() {
       </div>
     ) : scenarioList.error ? (
       /* 板 「読み込めなかった」。数の帯は「—」のまま。 */
-      <ListState kind="error" error={scenarioList.error} title="シナリオを読み込めませんでした" description={scenarioList.error instanceof ApiError && (scenarioList.error.status === 403 || scenarioList.error.status === 429) ? undefined : '作ったシナリオは消えていません。通信を確かめて、もう一度試してください。'} data-design-node="BxGhV" onRetry={() => scenarioList.retryAndWait()} />
+      <ListState kind="error" error={scenarioList.error} title="シナリオを読み込めませんでした" description={isForbiddenOrRateLimited(scenarioList.error) ? undefined : '作ったシナリオは消えていません。通信を確かめて、もう一度試してください。'} data-design-node="BxGhV" onRetry={() => scenarioList.retryAndWait()} />
     ) : scenarios.length === 0 ? (
       /* 修正案 D-2（2026-10-07 採用）：空の一覧は次の一歩へ導く。 */
       <EmptyList

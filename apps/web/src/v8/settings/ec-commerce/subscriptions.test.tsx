@@ -10,6 +10,7 @@
  *   - タブは `subscriptions?limit=1` を別に叩いていた(同じ数を2回取っていた)。
  */
 import React from 'react'
+import { resetListUrlState } from '@/components/shared/list-url-state'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -71,6 +72,8 @@ function page(offset: number, limit: number, total = 900) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetListUrlState()
+  window.history.replaceState(null, '', '/ec-commerce')
   verifiedStaffRole('owner')
   /* 完全切り替え：V8 だけ。1ページ10件が既定。 */
   fixture.subscriptions.mockImplementation(async (params: { offset?: number; limit?: number }) =>
@@ -79,7 +82,12 @@ beforeEach(() => {
   fixture.identities.mockResolvedValue({ success: true, data: { summary: { unmatched: 3 } } })
 })
 
-afterEach(() => { cleanup(); verifiedStaffRole(null) })
+afterEach(() => {
+  cleanup()
+  resetListUrlState()
+  window.history.replaceState(null, '', '/ec-commerce')
+  verifiedStaffRole(null)
+})
 
 describe('#731 定期便のページ送りとタブの件数', () => {
   test('総数はサーバが数えた数を出し、2ページ目は offset を送って取りに行く', async () => {

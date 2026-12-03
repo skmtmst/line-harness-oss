@@ -18,7 +18,7 @@ import { destinationLabel, knownUsageCount } from '@/components/friend-fields/fi
 import styles from './list.module.css';
 import TruncatedText from '@/components/shared/truncated-text';
 import { emptyValue } from '@/components/shared/empty-value';
-import { ApiError } from '@/lib/api';
+import { classifyApiFailure } from '@/components/shared/api-error-message';
 import type { useFieldsTab } from './use-fields-tab'
 import { fieldTypeWord } from './fields-list-model'
 
@@ -28,7 +28,7 @@ export default function FieldsTable({ canEdit, host, items, loaded, status, erro
   return status === 'forbidden' ? (
     <ListState kind="forbidden" title="友だち情報欄を見る権限がありません" description={forbiddenMessageForRole(staffRole, host ? 'hq' : 'store', { error: errorCause })} onRetry={() => load({ userInitiated: true })} />
   ) : status === 'error' ? (
-    <ListState kind="error" error={errorCause} title="友だち情報欄を読み込めませんでした" description={errorCause instanceof ApiError && errorCause.status === 429 ? undefined : (error || undefined)} onRetry={() => load({ userInitiated: true })} />
+    <ListState kind="error" error={errorCause} title="友だち情報欄を読み込めませんでした" description={classifyApiFailure(errorCause) === 'rateLimited' ? undefined : (error || undefined)} onRetry={() => load({ userInitiated: true })} />
   ) : ready && items.length === 0 ? (
     <ListState kind="empty" title="まだ項目はありません" description="友だちに入力してもらう項目（誕生日・住まいなど）を作れます。" action={createButton(false)} />
   ) : ready && visible.length === 0 ? (
