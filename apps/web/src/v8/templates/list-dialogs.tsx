@@ -19,6 +19,7 @@ import FolderAddDialog from '@/components/shared/folder-add-dialog'
 import FolderSelect from '@/components/shared/folder-select'
 import InlineEdit from '@/components/shared/inline-edit'
 import TextLink from '@/components/shared/text-link'
+import MessagePhonePreview from '@/components/shared/message-phone-preview'
 import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
@@ -43,6 +44,7 @@ type RenderTemplateDialogsContext = {
   cancelFolderDelete: () => void
   deleteAccounts: OperationAccountTarget[]
   bulkDeleteAccounts: OperationAccountTarget[]
+  activeAccountName: string | null
   activeFolderName: string | null
   activeIndex: number
   activeTemplate: Template | null
@@ -111,7 +113,7 @@ type RenderTemplateDialogsContext = {
   templates: Template[]
 }
 
-export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelFolderDelete, deleteAccounts, bulkDeleteAccounts, activeFolderName, activeIndex, activeTemplate, blockedDelete, blockedLoadError, blockedLoading, blockedRows, blockedTotal, blockedUsage, bulkDeleteError, bulkDeleting, canMutateTemplates, confirmDelete, deleteError, deleting, deletingFolder, detailHref, editHref, editingFolder, examples, examplesError, folderBusy, folderDialogOpen, folderError, folders, handleDelete, isTemplateSection, loadFolders, moveDraft, moveError, moveIds, moving, navItems, openMove, panelDetail, panelMove, panelUsageRows, pendingBulkDelete, pendingDelete, pickerOpen, removeFolder, renameTemplate, router, runBulkDelete, runDuplicate, runMove, savedMenu, selectedAccountId, setActiveId, setBlockedDelete, setBlockedUsage, setBulkDeleteError, setDeleteError, setDuplicateError, setEditingFolder, setExamplesRetry, setFolderDialogOpen, setFolderError, setMoveDraft, setMoveError, setMoveIds, setPanelMove, setPendingBulkDelete, setPendingDelete, setPickerOpen, templates, detailGuard }: RenderTemplateDialogsContext) {
+export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelFolderDelete, deleteAccounts, bulkDeleteAccounts, activeAccountName, activeFolderName, activeIndex, activeTemplate, blockedDelete, blockedLoadError, blockedLoading, blockedRows, blockedTotal, blockedUsage, bulkDeleteError, bulkDeleting, canMutateTemplates, confirmDelete, deleteError, deleting, deletingFolder, detailHref, editHref, editingFolder, examples, examplesError, folderBusy, folderDialogOpen, folderError, folders, handleDelete, isTemplateSection, loadFolders, moveDraft, moveError, moveIds, moving, navItems, openMove, panelDetail, panelMove, panelUsageRows, pendingBulkDelete, pendingDelete, pickerOpen, removeFolder, renameTemplate, router, runBulkDelete, runDuplicate, runMove, savedMenu, selectedAccountId, setActiveId, setBlockedDelete, setBlockedUsage, setBulkDeleteError, setDeleteError, setDuplicateError, setEditingFolder, setExamplesRetry, setFolderDialogOpen, setFolderError, setMoveDraft, setMoveError, setMoveIds, setPanelMove, setPendingBulkDelete, setPendingDelete, setPickerOpen, templates, detailGuard }: RenderTemplateDialogsContext) {
   return ((
     <>
       {savedMenu}
@@ -373,10 +375,21 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
                 maxLength={100}
                 onSave={(next) => renameTemplate(activeTemplate, next)}
               /> </DetailField>
-            <DetailField label="中身の抜粋">
-              {latestContentOf(activeTemplate).slice(0, 120)}
-              {latestContentOf(activeTemplate).length > 120 ? '…' : ''}
-             </DetailField>
+            <DetailField label="LINEでの見え方">
+              <MessagePhonePreview
+                compact
+                title={null}
+                accountName={activeAccountName}
+                messageType={activeTemplate.messageType}
+                messageContent={latestContentOf(activeTemplate)}
+                messageBubbles={
+                  (activeTemplate.hasDraft && activeTemplate.draftMessageBubbles?.length
+                    ? activeTemplate.draftMessageBubbles
+                    : activeTemplate.messageBubbles) ?? panelDetail.detail?.messageBubbles
+                }
+                question={activeTemplate.question}
+              />
+            </DetailField>
 
             <DetailField label="使っている所">
               {typeof activeTemplate.usageCount !== 'number'
