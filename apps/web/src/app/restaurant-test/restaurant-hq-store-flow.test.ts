@@ -111,12 +111,15 @@ describe('飲食店向けHQと店舗追加動線', () => {
 
   it('公開bootstrapを持たず、空組織では統括からの店舗登録を案内する', async () => {
     expect('bootstrap' in restaurantTestApi).toBe(false)
-    render(React.createElement(RestaurantShell, {
-      boardId: 'TEST',
-      title: 'テスト',
-      description: '説明',
-      children: () => React.createElement('div', null, '本体'),
-    }))
+    render(React.createElement(
+      RestaurantShell,
+      {
+        boardId: 'TEST',
+        title: 'テスト',
+        description: '説明',
+      } as Omit<React.ComponentProps<typeof RestaurantShell>, 'children'>,
+      (() => React.createElement('div', null, '本体')) as unknown as React.ReactNode,
+    ))
     expect(await screen.findByText('統括から店舗を登録してください。')).toBeTruthy()
     expect(document.body.textContent).not.toContain('テスト領域を作る')
   })

@@ -43,12 +43,15 @@ describe('飲食店コンソールの読み込み失敗と未登録の区別', (
       .mockResolvedValueOnce({ data: baseSnapshot })
 
     render(
-      React.createElement(RestaurantShell, {
-        boardId: 'TEST',
-        title: 'テスト画面',
-        description: '説明',
-        children: (ctx) => React.createElement('div', null, `読み込み完了:${ctx.store?.name}`),
-      }),
+      React.createElement(
+        RestaurantShell,
+        {
+          boardId: 'TEST',
+          title: 'テスト画面',
+          description: '説明',
+        } as Omit<React.ComponentProps<typeof RestaurantShell>, 'children'>,
+        ((ctx) => React.createElement('div', null, `読み込み完了:${ctx.store?.name}`)) as unknown as React.ReactNode,
+      ),
     )
 
     const retry = await screen.findByRole('button', { name: 'もう一度読み込む' })
@@ -62,12 +65,15 @@ describe('飲食店コンソールの読み込み失敗と未登録の区別', (
     fixture.snapshot.mockResolvedValue({ data: { ...baseSnapshot, organization: null, stores: [] } })
 
     render(
-      React.createElement(RestaurantShell, {
-        boardId: 'TEST',
-        title: 'テスト画面',
-        description: '説明',
-        children: () => React.createElement('div', null, '本体'),
-      }),
+      React.createElement(
+        RestaurantShell,
+        {
+          boardId: 'TEST',
+          title: 'テスト画面',
+          description: '説明',
+        } as Omit<React.ComponentProps<typeof RestaurantShell>, 'children'>,
+        (() => React.createElement('div', null, '本体')) as unknown as React.ReactNode,
+      ),
     )
 
     expect(await screen.findByText('店舗が登録されていません')).toBeTruthy()
