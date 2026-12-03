@@ -103,6 +103,7 @@ describe('RichMenuTestApply 403再試行抑止・破損応答防御・再オー�
     fireEvent.click(screen.getByRole('button', { name: '自分のLINEで試す' }))
     const dialog2 = await screen.findByRole('dialog', { name: '自分のLINEで試す' })
     expect(within(dialog2).queryByText('宛先: 担当者AのLINE（U***1234）')).toBeNull()
-    expect(within(dialog2).getByText('読み込み中…')).toBeTruthy()
+    expect(dialog2.querySelector('[data-list-state="loading"]')).not.toBeNull()
+    expect(within(dialog2).getByLabelText('テスト適用の状態を読み込んでいます')).toBeTruthy()
   })
 })

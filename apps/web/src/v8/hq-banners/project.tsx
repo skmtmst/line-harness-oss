@@ -415,7 +415,13 @@ function ProjectInner() {
     setOpenImage((cur) => (cur?.id === next.id ? next : cur))
   }
 
+  const favoriteBusyRef = useRef(new Set<string>())
+  const [favoriteBusyIds, setFavoriteBusyIds] = useState<string[]>([])
+
   const toggleImageFavorite = async (image: BannerImage) => {
+    if (favoriteBusyRef.current.has(image.id)) return
+    favoriteBusyRef.current.add(image.id)
+    setFavoriteBusyIds((current) => (current.includes(image.id) ? current : [...current, image.id]))
     setModalError('')
     try {
       const res = await api.hqBanners.images.update(image.id, { isFavorite: !image.isFavorite })
@@ -426,6 +432,9 @@ function ProjectInner() {
 
       { if (!fieldFailure)
       setActionError('お気に入りを変更できませんでした。もう一度お試しください。') }
+    } finally {
+      favoriteBusyRef.current.delete(image.id)
+      setFavoriteBusyIds((current) => current.filter((id) => id !== image.id))
     }
   }
 
@@ -747,7 +756,7 @@ function ProjectInner() {
                       <span className={styles.spacer} />
                       {image.deliveredAccountIds.length > 0 ? <StatusBadge tone="success">配布済み</StatusBadge> : null}
                       {canManage ? (
-                        <button type="button" data-part="attention-star" className={styles.star} onClick={(event) => attentionMotion(event, () => toggleImageFavorite(image))} aria-pressed={image.isFavorite} aria-label={image.isFavorite ? 'お気に入りから外す' : 'お気に入りにする'}>
+                        <button type="button" data-part="attention-star" className={styles.star} disabled={favoriteBusyIds.includes(image.id)} onClick={(event) => attentionMotion(event, () => toggleImageFavorite(image))} aria-pressed={image.isFavorite} aria-label={image.isFavorite ? 'お気に入りから外す' : 'お気に入りにする'}>
                           <Star aria-hidden="true" className={image.isFavorite ? styles.starOn : styles.starOff} />
                         </button>
                       ) : null}

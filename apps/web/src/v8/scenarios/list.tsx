@@ -32,7 +32,7 @@ import { completeReorder } from '@/lib/complete-reorder';
 import { useAccount } from '@/contexts/account-context';
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome';
 import { ROLE_LABELS } from '@/lib/hq-members';
-import { describeApiFailure, isForbidden } from '@/components/shared/api-error-message';
+import { describeApiFailure, isForbidden, isForbiddenOrRateLimited } from '@/components/shared/api-error-message';
 import { NoPermissionBoard } from '@/v8/no-permission/index'
 import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import { formatNumber } from '@/lib/format';
@@ -600,6 +600,7 @@ export default function ScenariosListV8() {
   const [stopError, setStopError] = useState('')
   useEffect(() => { setStopError('') }, [pendingStop])
   const openConfirmedStop = async (ids: string[], rows: ScenarioRow[]) => {
+    if (stopLoading) return
     const ticket = {}; stopWindow.current = ticket; stopWindowScope.current = renderedScope
     confirmedStops.current = null; setStopPeople(null); setStopLoading(true); setStopError('')
     setStopAccountTargets(scenarioAccountTargets(ids, rows)); setPendingStop(ids)
@@ -1052,7 +1053,7 @@ export default function ScenariosListV8() {
       </div>
     ) : scenarioList.error ? (
       /* 板 「読み込めなかった」。数の帯は「—」のまま。 */
-      <ListState kind="error" title="シナリオを読み込めませんでした" description="作ったシナリオは消えていません。通信を確かめて、もう一度試してください。" data-design-node="BxGhV" action={<><Button type="button" onClick={() => void loadScenarios()}>もう一度読み込む</Button></>} />
+      <ListState kind="error" error={scenarioList.error} title="シナリオを読み込めませんでした" description={isForbiddenOrRateLimited(scenarioList.error) ? undefined : '作ったシナリオは消えていません。通信を確かめて、もう一度試してください。'} data-design-node="BxGhV" onRetry={() => scenarioList.retryAndWait()} />
     ) : scenarios.length === 0 ? (
       /* 空の一覧は次の一歩へ導く案内を出す。 */
       <EmptyList
@@ -1219,7 +1220,7 @@ export default function ScenariosListV8() {
               disabled={!publishAccess.allowed || !scenarioList.loaded || stoppableIds.length === 0}
               lockedReason={publishAccess.reason}
               disabledReason={publishAccess.allowed && stoppableIds.length === 0 ? '有効のシナリオが選ばれていません' : undefined}
-              onClick={() => { if (requireWrite('publish')) void openConfirmedStop(stoppableIds, [...scenarios, ...selectionRows]) }}
+              onClick={() => { if (requireWrite('publish')) return openConfirmedStop(stoppableIds, [...scenarios, ...selectionRows]) }}
             >
               <Square size={16} aria-hidden="true" />
               止める
