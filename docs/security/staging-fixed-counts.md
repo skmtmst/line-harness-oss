@@ -4,7 +4,7 @@
 
 検証 Worker の処理を読み取りだけに限定する方式。D1 の API 鍵は同一 Cloudflare アカウント内の DB 一つに絞れず、本番 DB に届く権限を与えるため使わない。Worker の D1 権限自体は読み書き可能なので、認証・固定 SQL・設定検査を一体で維持する。
 
-`GET https://stg-api.musubo.jp/internal/staging-counts/<集計名>` に `Authorization: Bearer <STAGING_COUNT_TOKEN>` を付ける。GitHub の staging environment secret と Worker の secret に同じ専用の十分長いランダム値を登録する。SQL、クエリ文字列、本文は渡さない。応答は集計名、整数の件数、時刻と接続先名のみ。ID や行は返さない。複数の集計は別々に実行されるため、同じ瞬間のスナップショットではない。
+`GET https://stg-api.musubo.jp/internal/staging-counts/<集計名>` に `Authorization: Bearer <STAGING_COUNT_TOKEN>` を付ける。GitHub の staging environment secret と Worker の secret に同じ専用の 32 文字以上（空白・制御文字を含まないランダム値）を登録する。未設定・32 文字未満・空白入りの鍵は、Worker の起動検査・要求時の認証検査・実行スクリプトの起動前検査のいずれでも必ず拒否し、D1 には到達させない。SQL、クエリ文字列、本文は渡さない。応答は集計名、整数の件数、時刻と接続先名のみ。ID や行は返さない。複数の集計は別々に実行されるため、同じ瞬間のスナップショットではない。
 
 承認通知は `approval_notifications`、`approval_center_visible`、`approval_affected_accounts`、`approval_read_records`、`approval_quarantined_notifications`、`approval_quarantined_center_visible`、`approval_quarantined_visible_staff`、`approval_quarantined_staff_with_reads`。隔離通知のアカウントがない行は従来どおり後半の対象外。担当者数は対象アカウントに見える担当者を全体で重複除去した人数であり、アカウント別の内訳は出さない。写真は `photo_safety_recheck`（スキャンがちょうど1件かつ clean 1件でない写真）。
 

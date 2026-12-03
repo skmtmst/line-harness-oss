@@ -201,8 +201,45 @@ export const COUNT_SQL = {
   photo_safety_recheck: `SELECT COUNT(*) AS count FROM nen_photo_submissions p WHERE NOT ((SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id) = 1 AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status='clean') = 1 AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status='pending') = 0 AND (SELECT COUNT(*) FROM media_file_scans s WHERE s.subject_kind='photo' AND s.subject_id=p.id AND s.line_account_id=p.line_account_id AND s.status IN ('rejected','quarantined')) = 0)`,
  } as const;
 const DATABASE_ID = '00bd7aca-950b-4d67-b865-fd7427b9c43f';
+export const STAGING_COUNT_TOKEN_MIN_LENGTH = 32;
 export const readonlyCount = new Hono<Env>();
 const BASE = '/internal/staging-counts';
+
+export function isValidStagingCountToken(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.length < STAGING_COUNT_TOKEN_MIN_LENGTH) return false;
+  if (value.trim() !== value) return false;
+  if (/[\s\u0000-\u001f\u007f]/.test(value)) return false;
+  return true;
+}
+
+export function assertStagingCountStartupConfig(
+  env: Pick<Env['Bindings'], 'DEPLOY_ENV' | 'D1_DATABASE_ID' | 'STAGING_COUNT_TOKEN'>,
+): void {
+  const raw = env.STAGING_COUNT_TOKEN;
+  if (raw === undefined) return;
+  if (env.DEPLOY_ENV !== 'staging' || env.D1_DATABASE_ID !== DATABASE_ID) {
+    throw new Error('staging_count_token_forbidden_in_environment');
+  }
+  if (!isValidStagingCountToken(raw)) {
+    throw new Error('staging_count_token_too_short');
+  }
+}
+
+export function assertStagingCountEnabledConfig(
+  env: Pick<Env['Bindings'], 'DEPLOY_ENV' | 'D1_DATABASE_ID' | 'STAGING_COUNT_TOKEN'>,
+): string {
+  if (env.DEPLOY_ENV !== 'staging' || env.D1_DATABASE_ID !== DATABASE_ID) {
+    throw new Error('staging_count_unavailable_in_environment');
+  }
+  if (env.STAGING_COUNT_TOKEN === undefined || env.STAGING_COUNT_TOKEN === '') {
+    throw new Error('staging_count_token_missing');
+  }
+  if (!isValidStagingCountToken(env.STAGING_COUNT_TOKEN)) {
+    throw new Error('staging_count_token_too_short');
+  }
+  return env.STAGING_COUNT_TOKEN;
+}
 
 // Constant-time comparison for equal-length SHA-256 digests, including missing/incorrect keys.
 async function sameToken(actual: string, expected: string): Promise<boolean> {
@@ -250,8 +287,10 @@ readonlyCount.all(`${BASE}/*`, async c => {
   const log = (status: number, count: number | null) => logCount(label, status, count);
   if (c.env.DEPLOY_ENV !== 'staging' || c.env.D1_DATABASE_ID !== DATABASE_ID) { log(404, null); return c.json({ error: 'not_found' }, 404); }
   const key = c.env.STAGING_COUNT_TOKEN;
+  if (!isValidStagingCountToken(key)) { log(503, null); return c.json({ error: 'misconfigured' }, 503); }
   const authorization = c.req.header('authorization') || '';
-  if (!key || !authorization.startsWith('Bearer ') || !(await sameToken(authorization.slice(7), key))) { log(401, null); return c.json({ error: 'unauthorized' }, 401); }
+  const presented = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!isValidStagingCountToken(presented) || !(await sameToken(presented, key))) { log(401, null); return c.json({ error: 'unauthorized' }, 401); }
   if (c.req.method !== 'GET' || !valid || c.req.url.includes('?')) { log(404, null); return c.json({ error: 'not_found' }, 404); }
   try {
     const result = await c.env.DB.prepare(COUNT_SQL[name as keyof typeof COUNT_SQL]).first<{ count: number }>();

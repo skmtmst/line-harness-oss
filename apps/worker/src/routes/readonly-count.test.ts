@@ -1,13 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { COUNT_SQL, readonlyCount } from './readonly-count.js';
+import {
+  COUNT_SQL,
+  STAGING_COUNT_TOKEN_MIN_LENGTH,
+  assertStagingCountEnabledConfig,
+  assertStagingCountStartupConfig,
+  isValidStagingCountToken,
+  readonlyCount,
+} from './readonly-count.js';
+import workerEntry from '../index.js';
 
 const dbid = '00bd7aca-950b-4d67-b865-fd7427b9c43f';
+const validToken = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6';
 const url = '/internal/staging-counts/approval_notifications';
-function env() {
+function env(overrides?: { STAGING_COUNT_TOKEN?: string }) {
   const first = vi.fn().mockResolvedValue({ count: 3 });
   const prepare = vi.fn(() => ({ first }));
-  return { DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: 'secret-test', DB: { prepare }, first };
+  const token = overrides && 'STAGING_COUNT_TOKEN' in overrides ? overrides.STAGING_COUNT_TOKEN : validToken;
+  return { DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: token, DB: { prepare }, first };
 }
 const request = (path: string, environment: ReturnType<typeof env>, init?: RequestInit) => readonlyCount.request(path, init, environment as never);
 
@@ -15,34 +25,34 @@ describe('staging count boundary', () => {
   it('accepts only known fixed count queries and emits safe log fields', async () => {
     const e = env(), spy = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
-      const r = await request(url, e, { headers: { authorization: 'Bearer secret-test' } });
+      const r = await request(url, e, { headers: { authorization: `Bearer ${validToken}` } });
       expect(r.status).toBe(200);
       const body = await r.json();
       expect(body).toEqual({ name: 'approval_notifications', count: 3, countedAt: expect.any(String), database: 'nen-line-stg' });
       expect(e.DB.prepare).toHaveBeenCalledWith(COUNT_SQL.approval_notifications);
       const log = JSON.parse(String(spy.mock.calls[0][0]));
       expect(log).toEqual(expect.objectContaining({ timestamp: expect.any(String), code: 'staging_count.approval_notifications', count: 3, status: 200 }));
-      expect(JSON.stringify(spy.mock.calls)).not.toContain('secret-test');
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(validToken);
     } finally { spy.mockRestore(); }
   });
   it('rejects missing and incorrect credentials and production without touching D1', async () => {
     const e = env();
     expect((await request(url, e)).status).toBe(401);
-    expect((await request(url, e, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401);
+    expect((await request(url, e, { headers: { authorization: `Bearer ${'z'.repeat(32)}` } })).status).toBe(401);
     e.DEPLOY_ENV = 'production';
-    expect((await request(url, e, { headers: { authorization: 'Bearer secret-test' } })).status).toBe(404);
+    expect((await request(url, e, { headers: { authorization: `Bearer ${validToken}` } })).status).toBe(404);
     e.DEPLOY_ENV = 'staging'; e.D1_DATABASE_ID = 'wrong';
-    expect((await request(url, e, { headers: { authorization: 'Bearer secret-test' } })).status).toBe(404);
+    expect((await request(url, e, { headers: { authorization: `Bearer ${validToken}` } })).status).toBe(404);
     expect(e.DB.prepare).not.toHaveBeenCalled();
   });
   it('rejects SQL, body and arbitrary names without logging their contents', async () => {
     const e = env(), spy = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
       for (const [path, init] of [[url + '?sql=DELETE', {}], ['/internal/staging-counts/DELETE', {}], [url, { method: 'POST', body: 'secret-body' }]] as const) {
-        expect((await request(path, e, { ...init, headers: { authorization: 'Bearer secret-test' } })).status).toBe(404);
+        expect((await request(path, e, { ...init, headers: { authorization: `Bearer ${validToken}` } })).status).toBe(404);
       }
       expect(e.DB.prepare).not.toHaveBeenCalled();
-      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/DELETE|secret-body|secret-test/);
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(new RegExp(`DELETE|secret-body|${validToken}`));
     } finally { spy.mockRestore(); }
   });
   it('uses only fixed read queries and binds staging to its distinct database', () => {
@@ -62,6 +72,54 @@ describe('staging count boundary', () => {
     expect(configuredId(prod)).toBeTruthy();
     expect(configuredId(prod)).not.toBe(dbid);
     expect(prod).not.toContain('STAGING_COUNT_TOKEN');
+    expect(staging).not.toMatch(/^STAGING_COUNT_TOKEN\s*=/m);
+  });
+
+  it('rejects missing, short, or whitespace tokens at request time without touching D1', async () => {
+    const invalidTokens = [
+      undefined,
+      '',
+      'short-token',
+      'a'.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH - 1),
+      ' '.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH),
+      ` ${validToken}`,
+      `${validToken} `,
+      `${validToken.slice(0, 16)}\n${validToken.slice(16)}`,
+    ];
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      for (const token of invalidTokens) {
+        expect(isValidStagingCountToken(token)).toBe(false);
+        const e = env({ STAGING_COUNT_TOKEN: token });
+        const canSendHeader = typeof token === 'string' && !/[\r\n]/.test(token);
+        const headers = canSendHeader ? { authorization: `Bearer ${token}` } : { authorization: `Bearer ${validToken}` };
+        const response = await request(url, e, { headers });
+        expect(response.status).toBe(503);
+        expect(e.DB.prepare).not.toHaveBeenCalled();
+      }
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('short-token');
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(validToken);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('rejects short or misplaced tokens at startup and configuration validation', () => {
+    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: undefined })).not.toThrow();
+    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).not.toThrow();
+    expect(assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).toBe(validToken);
+
+    for (const shortToken of ['', 'short-token', 'a'.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH - 1), ' '.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH), ` ${validToken}`]) {
+      expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: shortToken })).toThrow('staging_count_token_too_short');
+      expect(() => assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: shortToken })).toThrow();
+      expect(() => workerEntry.fetch(
+        new Request(`https://stg-api.musubo.jp${url}`, { headers: { authorization: `Bearer ${shortToken}` } }),
+        env({ STAGING_COUNT_TOKEN: shortToken }) as never,
+        {} as never,
+      )).toThrow('staging_count_token_too_short');
+    }
+
+    expect(() => assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: undefined })).toThrow('staging_count_token_missing');
+    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'production', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).toThrow('staging_count_token_forbidden_in_environment');
+    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: 'other-db', STAGING_COUNT_TOKEN: validToken })).toThrow('staging_count_token_forbidden_in_environment');
   });
 });
 
@@ -99,16 +157,16 @@ it('runs all fixed counts against representative SQLite data', async () => {
 it('logs failures without request secrets, SQL or database errors', async () => {
   const e = env(), spy = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    await request(url, e, { headers: { authorization: 'Bearer wrong-private' } });
+    await request(url, e, { headers: { authorization: `Bearer ${'w'.repeat(32)}` } });
     e.first.mockRejectedValue(new Error('private-db-error'));
-    const response = await request(url, e, { headers: { authorization: 'Bearer secret-test' } });
+    const response = await request(url, e, { headers: { authorization: `Bearer ${validToken}` } });
     expect(response.status).toBe(503);
     expect(spy.mock.calls.map(call => JSON.parse(String(call[0])))).toEqual([
       expect.objectContaining({ timestamp: expect.any(String), code: 'staging_count.approval_notifications', status: 401 }),
       expect.objectContaining({ timestamp: expect.any(String), code: 'staging_count.approval_notifications', status: 503 }),
     ]);
     expect(spy.mock.calls.map(call => JSON.parse(String(call[0])))).toSatisfy((entries: Array<Record<string, unknown>>) => entries.every(entry => !('count' in entry)));
-    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/private|secret-test|SELECT/);
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(new RegExp(`private|${validToken}|SELECT`));
   } finally { spy.mockRestore(); }
 });
 
@@ -116,7 +174,7 @@ it('uses prepare and first only, without D1 write methods', async () => {
   const e = env();
   const exec = vi.fn(), batch = vi.fn();
   Object.assign(e.DB, { exec, batch });
-  const r = await request(url, e, { headers: { authorization: 'Bearer secret-test' } });
+  const r = await request(url, e, { headers: { authorization: `Bearer ${validToken}` } });
   expect(r.status).toBe(200);
   expect(e.DB.prepare).toHaveBeenCalledOnce();
   expect(e.first).toHaveBeenCalledOnce();
@@ -133,7 +191,7 @@ it('returns the query completion time', async () => {
       vi.setSystemTime(new Date('2026-12-02T00:01:00Z'));
       return { count: 1 };
     });
-    const response = await request(url, e, { headers: { authorization: 'Bearer secret-test' } });
+    const response = await request(url, e, { headers: { authorization: `Bearer ${validToken}` } });
     expect((await response.json() as { countedAt: string }).countedAt).toBe('2026-12-02T00:01:00.000Z');
   } finally { vi.useRealTimers(); }
 });
@@ -142,13 +200,13 @@ it('logs the fixed name for every allowed query without sending text to D1', asy
   const e = env(), spy = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
     for (const name of Object.keys(COUNT_SQL)) {
-      const response = await request(`/internal/staging-counts/${name}`, e, { headers: { authorization: 'Bearer secret-test' } });
+      const response = await request(`/internal/staging-counts/${name}`, e, { headers: { authorization: `Bearer ${validToken}` } });
       expect(response.status).toBe(200);
       const log = JSON.parse(String(spy.mock.calls.at(-1)?.[0]));
       expect(log.code).toBe(`staging_count.${name}`);
       expect(log.count).toBe(3);
       expect(log.status).toBe(200);
     }
-    expect(JSON.stringify(spy.mock.calls)).not.toContain('secret-test');
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(validToken);
   } finally { spy.mockRestore(); }
 });

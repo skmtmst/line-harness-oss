@@ -232,7 +232,7 @@ import { createQrImage, isQrDataAllowed, normalizeQrFormat, normalizeQrSize, qrR
 import { storedRedirectTarget } from './lib/safe-redirect.js';
 import { isLinkPreviewBot } from './lib/og-bot.js';
 
-import { readonlyCount } from './routes/readonly-count.js';
+import { assertStagingCountStartupConfig, readonlyCount } from './routes/readonly-count.js';
 
 export const app = new Hono<Env>();
 // Isolated before staff authentication, audit and application middleware.
@@ -1106,7 +1106,10 @@ app.notFound(notFoundHandler);
 export { BannerGenerationWorkflow } from './services/banner-generation-workflow.js';
 
 export default {
-  fetch: (...args: Parameters<typeof app.fetch>) => withInvocation('http', () => app.fetch(...args)),
+  fetch: (...args: Parameters<typeof app.fetch>) => {
+    assertStagingCountStartupConfig((args[1] ?? {}) as Env['Bindings']);
+    return withInvocation('http', () => app.fetch(...args));
+  },
   async scheduled(event: ScheduledEvent, env: Env['Bindings'], ctx: ExecutionContext): Promise<void> {
     if (qaOutboundStopped(env)) return;
     return withInvocation('cron', () => scheduled(event, env, ctx));
