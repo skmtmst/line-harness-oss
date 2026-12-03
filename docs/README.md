@@ -1562,4 +1562,4 @@
 - [撮影・確認用の見本の店名を修正](release-log/unreleased/331-kenta-later-fixtures.md) — 反映履歴、確認 2026-12-02。
 - [画面を移るときの同じ読み込みの重なりを減らす](release-log/unreleased/212-kenta-dedupe-requests.md) — 反映履歴、確認 2026-11-23。
 - [標準スタイルのはじめの設定を5項目にそろえる](release-log/unreleased/320-kenta-standard-steps.md) — 反映履歴、確認 2026-12-01。
-- [管理画面の権限不足案内・文字リンク・読み込み失敗表示と再試行制御の統一](release-log/unreleased/train-1203a.md) — 反映履歴、確認 2026-12-03。
+- [管理画面の権限不足案内・文字リンク・読み込み失敗表示と再試行制御の統一](release-log/unreleased/340-kenta-train-1203a.md) — 反映履歴、確認 2026-12-03。
