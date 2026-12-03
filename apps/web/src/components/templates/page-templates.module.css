@@ -52,6 +52,8 @@
 :global(:root) .heading[data-heading-size='compact'] .headingText { gap: var(--tpl-compact-gap); }
 :global(:root) .heading[data-heading-size='compact'] .title { font-size: var(--tpl-compact-title-size); font-weight: var(--tpl-compact-title-weight); line-height: var(--tpl-compact-title-lh); }
 :global(:root) .heading[data-heading-size='compact'] .description { font-size: var(--tpl-desc-size); line-height: var(--tpl-compact-desc-lh); }
+/* 設定画面の題は、headingSize や個別画面の指定に左右されず共通の大きさ・太さ・位置にそろえる。 */
+:global(:root) [data-page-template='settings'] > .heading .title { font-size: var(--tpl-title-size); font-weight: var(--tpl-title-weight); line-height: var(--tpl-title-lh); letter-spacing: var(--tpl-title-tracking); }
 :global(:root) .actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--polish-space-row); flex-shrink: 0; }
 :global(:root) .tabs { padding: 0 var(--polish-space-section); flex-shrink: 0; }
 /* 境目は帯が持つ。包みは同じ線を重ねない。 */
