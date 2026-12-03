@@ -68,7 +68,7 @@ export default function HqSettingsV8() {
         <TenantNameCard canEdit={canEdit} draftRef={nameDraft} onDirtyChange={setNameDirty} locked={saving} />
         {canEdit ? <CompanyContactCard canEdit draftRef={contactDraft} onDirtyChange={setContactDirty} locked={saving} /> : null}
       </div>
-      {canEdit ? <PageFooter status={nameDirty || contactDirty ? "変更した項目を保存します" : undefined} actions={<><Button disabled={saving || (!nameDirty && !contactDirty)} onClick={() => { nameDraft.current?.reset(); contactDraft.current?.reset() }}>変更を取り消す</Button><Button variant="primary" disabled={saving || (!nameDirty && !contactDirty)} disabledReason={!nameDirty && !contactDirty ? "変更していません" : undefined} busy={saving} onClick={() => void saveAll()}>保存する</Button></>} /> : null}
+      {canEdit ? <PageFooter status={nameDirty || contactDirty ? "変更した項目を保存します" : undefined} actions={<><Button disabled={saving || (!nameDirty && !contactDirty)} onClick={() => { nameDraft.current?.reset(); contactDraft.current?.reset() }}>変更を取り消す</Button><Button variant="primary" disabled={saving || (!nameDirty && !contactDirty)} disabledReason={!nameDirty && !contactDirty ? "変更していません" : undefined} busy={saving} onClick={() => saveAll()}>保存する</Button></>} /> : null}
     </ListPage>
   )
 }
@@ -87,9 +87,12 @@ function TenantNameCard({ canEdit, draftRef, onDirtyChange, locked }: { canEdit:
   const [nameFocusRequest, setNameFocusRequest] = useState(0)
   const handledNameFocusRequest = useRef(0)
   const loadSequence = useRef(0)
+  const loadInFlight = useRef(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ userInitiated = false } = {}) => {
+    if (userInitiated && loadInFlight.current) return
     const sequence = ++loadSequence.current
+    loadInFlight.current = true
     setLoading(true)
     setError('')
     try {
@@ -103,7 +106,10 @@ function TenantNameCard({ canEdit, draftRef, onDirtyChange, locked }: { canEdit:
     } catch {
       if (sequence === loadSequence.current) setError('統括名を読み込めませんでした。時間をおいてもう一度お試しください。')
     } finally {
-      if (sequence === loadSequence.current) setLoading(false)
+      if (sequence === loadSequence.current) {
+        loadInFlight.current = false
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -172,7 +178,7 @@ function TenantNameCard({ canEdit, draftRef, onDirtyChange, locked }: { canEdit:
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   const reloadAction = !ready && !loading
-    ? <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => void load()}>もう一度読み込む</Button>
+    ? <Button variant="text" size="inline" data-notice-inline-action type="button" busy={loading} onClick={() => load({ userInitiated: true })}>もう一度読み込む</Button>
     : undefined
 
   if (!canEdit) {

@@ -39,6 +39,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
   const [error, setError] = useState('')
   const [friendMissing, setFriendMissing] = useState(false)
   const [loadForbidden, setLoadForbidden] = useState(false)
+  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
 
   const [upcoming, setUpcoming] = useState<FriendUpcoming | null>(null)
   const [upcomingStatus, setUpcomingStatus] = useState<PanelStatus>('idle')
@@ -113,6 +114,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
     setError('')
     setFriendMissing(false)
     setLoadForbidden(false)
+    setLoadForbiddenError(null)
     try {
       // PERF-13: 回答本文は初期応答に載せない。総数だけ返る。
       const res = await api.friends.get(friendId, { includeSubmissions: false })
@@ -126,6 +128,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
         setFriendMissing(true)
       } else if (loadFailureKind(err) === 'forbidden') {
         setLoadForbidden(true)
+        setLoadForbiddenError(err)
       } else {
         setError('読み込みに失敗しました。もう一度読み込んでください。')
       }
@@ -381,6 +384,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
     setRenderedScope(scopeRef.current)
     setFriendMissing(false)
     setLoadForbidden(false)
+    setLoadForbiddenError(null)
     setFriend(null)
     setError('')
     setLoading(!!friendId)
@@ -438,7 +442,7 @@ export function useFriendDetail(friendId: string, selectedAccountId: string | nu
   }, [tab, submissionsStatus, loadSubmissions])
 
   return {
-    friend, loading, error, setError, friendMissing, loadForbidden, loadFriend,
+    friend, loading, error, setError, friendMissing, loadForbidden, loadForbiddenError, loadFriend,
     upcoming, upcomingStatus, loadUpcoming,
     fields, hiddenPersonalCount, values, setValues, fieldsStatus, loadFields,
     fieldFolders, fieldFoldersStatus,

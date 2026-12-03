@@ -7,7 +7,7 @@ import { notifySaved } from '@/components/shared/toast'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import MediaSlot from '@/components/shared/media-slot'
 import { uploadImageFile } from '@/components/shared/media-library-upload'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMergedTab } from '@/components/layout/merged-tabs'
 import KpiBand from '@/components/shared/kpi-band'
@@ -693,12 +693,12 @@ function CustomerNotificationEditor({
         <section className="rounded-card border content-card bg-canvas p-4 text-sm">
           <h2 className="font-bold text-ink">つながる先</h2>
           {/* #988 LAY-10拡張: リンク色だけの p をやめ、実際に移動できる Link にする。 */}
-          <div className="mt-2 space-y-2">
-            <Link href="/ec-commerce" className="block font-bold text-action hover:underline">→ EC連携</Link>
-            <Link href="/contents/vars" className="block font-bold text-action hover:underline">→ 共通情報</Link>
-            <Link href="/chats" className="block font-bold text-action hover:underline">→ 受信箱</Link>
-            <Link href="/nen-campaigns" className="block font-bold text-action hover:underline">→ NEN配信</Link>
-            <Link href="/webhooks" className="block font-bold text-action hover:underline">→ 外部連携</Link>
+          <div className="mt-2 flex flex-col items-start gap-2">
+            <TextLink inline href="/ec-commerce">→ EC連携</TextLink>
+            <TextLink inline href="/contents/vars">→ 共通情報</TextLink>
+            <TextLink inline href="/chats">→ 受信箱</TextLink>
+            <TextLink inline href="/nen-campaigns">→ NEN配信</TextLink>
+            <TextLink inline href="/webhooks">→ 外部連携</TextLink>
           </div>
         </section>
       </aside>
@@ -1333,7 +1333,7 @@ function LineNotificationsPage() {
               {testRecipients.state === 'loading' ? 'テスト受信者を読み込んでいます…'
                 : testRecipients.state === 'error' ? 'テスト受信者を読み込めませんでした。時間をおいて、もう一度お試しください。'
                 : testRecipients.items.length === 0
-                  ? <>テスト受信者が登録されていません。<Link href={`/accounts/detail?id=${encodeURIComponent(selectedAccountId ?? '')}`} className="text-action hover:underline">アカウント設定</Link>で登録してください。</>
+                  ? <>テスト受信者が登録されていません。<TextLink inline href={`/accounts/detail?id=${encodeURIComponent(selectedAccountId ?? '')}`}>アカウント設定</TextLink>で登録してください。</>
                   : `${testRecipients.items.map((item) => item.displayName).join('・')}（${formatNumber(testRecipients.items.length)}名）`}
             </dd>
           </div>

@@ -18,7 +18,7 @@ import { isOwnerOrAdmin } from '@/lib/staff-capability';
 import TapExtrasField from '@/components/shared/tap-extras-field'
 import { useFeatureAccess } from '@/lib/use-feature-access'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useSearchParams } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { ChevronDown, GitBranch, MousePointerClick, Plus, Send, Tag as TagIcon, Trash2, type LucideIcon } from 'lucide-react'
@@ -338,7 +338,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         side={(
           <>
             <CreateSummaryCard title="この質問を使う場所" rows={[]} description={id ? `使用先 ${usageCount}か所` : '保存すると、一斉配信・シナリオから選べます。'}>
-              {host ? null : <p className={te.sideText}><Link href="/scenarios">シナリオで使う</Link></p>}
+              {host ? null : <p className={te.sideText}><TextLink href="/scenarios">シナリオで使う</TextLink></p>}
             </CreateSummaryCard>
             <h2 className={te.previewHead}>届き方</h2>
             <div className={te.phone}>{phone}</div>

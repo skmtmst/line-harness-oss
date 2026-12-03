@@ -102,6 +102,9 @@ export default function AffiliateDrawer({
   const [journeyLoadingMore, setJourneyLoadingMore] = useState(false)
   const [settlement, setSettlement] = useState<SettlementLine | null>(null)
   const [settlementState, setSettlementState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [settlementErrorCause, setSettlementErrorCause] = useState<unknown>(null)
+  const decidingLock = useRef(false)
+  const journeyLoadingMoreLock = useRef(false)
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null)
   const settlementFormId = useId()
   const [savingSettlement, setSavingSettlement] = useState(false)
@@ -179,7 +182,8 @@ export default function AffiliateDrawer({
 
   const loadMoreJourneys = useCallback(async (id: string, gen: number) => {
     const cursor = journeyCursor.current
-    if (journeyLoadingMore || !cursor) return
+    if (journeyLoadingMoreLock.current || journeyLoadingMore || !cursor) return
+    journeyLoadingMoreLock.current = true
     setJourneyLoadingMore(true)
     try {
       const res = await api.affiliates.journeys(id, { limit: JOURNEY_PAGE_SIZE, beforeAt: cursor.beforeAt, beforeId: cursor.beforeId })
@@ -194,8 +198,10 @@ export default function AffiliateDrawer({
       }
     } catch {
       /* 続きが読めないときは「さらに読み込む」を残す */
+    } finally {
+      journeyLoadingMoreLock.current = false
+      setJourneyLoadingMore(false)
     }
-    setJourneyLoadingMore(false)
   }, [isCurrent, journeyLoadingMore])
 
   /* 支払い：この人の今回の締め対象（無ければ無いと書く）。 */
@@ -206,6 +212,7 @@ export default function AffiliateDrawer({
       return
     }
     setSettlementState('loading')
+    setSettlementErrorCause(null)
     try {
       const res = await api.affiliates.settlementPreview(accountId, period)
       if (!isCurrent(id, gen)) return
@@ -219,7 +226,10 @@ export default function AffiliateDrawer({
     } catch (saveFailure) {
       saveErrors.capture(saveFailure);
 
-      if (isCurrent(id, gen)) setSettlementState('error')
+      if (isCurrent(id, gen)) {
+        setSettlementErrorCause(saveFailure)
+        setSettlementState('error')
+      }
     }
   }, [accountId, isCurrent, period, saveErrors]);
 
@@ -237,6 +247,8 @@ export default function AffiliateDrawer({
   useEffect(() => { reloadAll() }, [reloadAll])
 
   const decide = useCallback(async (item: ConversionApprovalItem, status: 'approved' | 'rejected') => {
+    if (decidingLock.current) return
+    decidingLock.current = true
     setDeciding(item.eventId)
     try {
       const res = status === 'approved'
@@ -253,6 +265,7 @@ export default function AffiliateDrawer({
     } catch {
       notifyToast('決められませんでした。もう一度お試しください。')
     } finally {
+      decidingLock.current = false
       setDeciding(null)
       reloadAll()
     }
@@ -332,8 +345,8 @@ export default function AffiliateDrawer({
                 </span>
                 {readonly ? null : (
                   <span className={styles.listActions}>
-                    <Button type="button" disabled={deciding !== null} onClick={() => { void decide(item, 'rejected') }}>断る</Button>
-                    <Button type="button" disabled={deciding !== null} onClick={() => { void decide(item, 'approved') }}>
+                    <Button type="button" disabled={deciding !== null} busy={deciding === item.eventId} busyLabel="処理しています…" onClick={() => decide(item, 'rejected')}>断る</Button>
+                    <Button type="button" disabled={deciding !== null} busy={deciding === item.eventId} busyLabel="処理しています…" onClick={() => decide(item, 'approved')}>
                       <Check size={16} aria-hidden="true" /> 認める
                     </Button>
                   </span>
@@ -442,9 +455,9 @@ export default function AffiliateDrawer({
       <section className={styles.section} aria-label="今回の締め">
         <DetailSectionTitle>今回の締め</DetailSectionTitle>
         {settlementState === 'loading' ? (
-          <p className={styles.empty}>読み込んでいます。</p>
+          <ListState kind="loading" title="今回の締めを読み込んでいます" />
         ) : settlementState === 'error' ? (
-          <p className={styles.empty}>今回の締めを読み込めませんでした。</p>
+          <ListState kind="error" title="今回の締めを読み込めませんでした" error={settlementErrorCause ?? undefined} onRetry={() => loadSettlement(affiliate.id, genRef.current)} />
         ) : settlement ? (
           <DetailSection>
             <DetailField label="今回の金額" note={null}><DetailNumber value={null} text={formatYen(settlement.amount)} unit="" /></DetailField>
