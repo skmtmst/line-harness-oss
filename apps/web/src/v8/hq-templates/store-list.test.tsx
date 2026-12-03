@@ -29,6 +29,7 @@ vi.mock('@/components/shared/confirm-dialog', async original => {
 })
 import HqStoreList, { type HqStoreListProps } from './store-list'
 import { folderDisplayColor } from '@/components/shared/folder-dot'
+import { ApiError } from '@/lib/api'
 import type { HqTemplate } from '@/lib/hq-templates-api'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -235,7 +236,11 @@ describe('統括のひな形の一覧（店と同じ形）', () => {
   it.each([true, false])('一覧未取得中は配布済みの行を出さない（読込中=%s）', async busy => {
     await render({ ready: false, busy })
     expect(host.querySelector('tbody')).toBeNull()
-    expect(host.textContent).toContain(busy ? 'ひな形を読み込み中…' : '読み込めませんでした。権限や接続を確認し、ページを再読み込みしてください。')
+    if (busy) expect(host.querySelector('[data-list-state="loading"]')).not.toBeNull()
+    else {
+      expect(host.querySelector('[data-list-state="error"]')).not.toBeNull()
+      expect(host.textContent).toContain('ひな形を読み込めませんでした')
+    }
   })
 
   it('タグは人数・付け方、リッチメニューは順・誰に出すか・今月押されたを出す（DzdC3・noVq4）', async () => {
@@ -441,4 +446,16 @@ it('統括ひな形フォルダは閉じた確認から削除しない', async (
   await act(async () => ([...document.querySelectorAll('[role="alertdialog"] button')].find(el => el.textContent === 'キャンセル') as HTMLElement).click())
   await act(async () => { await previous() })
   expect(h.onDeleteFolder).not.toHaveBeenCalled()
+})
+
+it('一覧の取得失敗で403は統括の管理者への案内を出し、通常失敗では再読み込みを呼べる', async () => {
+  const onRetry = vi.fn()
+  await render({ ready: false, busy: false, loadError: new ApiError(403, 'forbidden', 'FORBIDDEN'), onRetry })
+  expect(host.textContent).toContain('統括の管理者に頼んでください')
+
+  await render({ ready: false, busy: false, loadError: new Error('unavailable'), onRetry })
+  const retry = [...host.querySelectorAll('button')].find((el) => el.textContent?.includes('もう一度読み込む')) as HTMLButtonElement | undefined
+  expect(retry).toBeTruthy()
+  await act(async () => { retry!.click() })
+  expect(onRetry).toHaveBeenCalledTimes(1)
 })
