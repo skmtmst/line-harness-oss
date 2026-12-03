@@ -605,6 +605,8 @@
 - [#306 の反映履歴](release-log/unreleased/306-kenta-analytics-speed.md)
 - [列車1130b の反映履歴](release-log/unreleased/307-kenta-train-1130b.md)
 - [#311 の反映履歴](release-log/unreleased/311-kenta-google-review-reply.md)
+- [#314 の反映履歴](release-log/unreleased/314-kenta-photo-recheck.md)
+- [#315 の反映履歴](release-log/unreleased/315-kenta-photo-safety-ui.md)
 
 - [見回りの画面の直し3（運営の監査・機能オフの案内・切れる文字・店を選ぶ案内・見本の名前）の反映履歴](release-log/unreleased/290-kenta-qa-fix-screens3-1129.md)
 - [Instagramの別タブ接続と設定画面の自動更新の反映履歴](release-log/unreleased/292-masato-instagram-tab-connection.md)
