@@ -528,19 +528,22 @@ describe('共通部品の実画面配線と禁止スタイル契約', () => {
     cleanup()
 
     render(
-      React.createElement(FolderPickerShell, {
-        title: 'フォルダを選ぶ',
-        onClose: vi.fn(),
-        rows: [
-          { id: 'all', label: 'すべて', kind: 'all', count: 2 },
-          { id: 'unfiled', label: '未分類', kind: 'unfiled', count: 1 },
-        ],
-        activeId: 'all',
-        onFolder: vi.fn(),
-        search: React.createElement('div'),
-        footer: React.createElement('div'),
-        children: React.createElement('div', null, '一覧'),
-      }),
+      React.createElement(
+        FolderPickerShell,
+        {
+          title: 'フォルダを選ぶ',
+          onClose: vi.fn(),
+          rows: [
+            { id: 'all', label: 'すべて', kind: 'all', count: 2 },
+            { id: 'unfiled', label: '未分類', kind: 'unfiled', count: 1 },
+          ],
+          activeId: 'all',
+          onFolder: vi.fn(),
+          search: React.createElement('div'),
+          footer: React.createElement('div'),
+        } as Omit<React.ComponentProps<typeof FolderPickerShell>, 'children'>,
+        React.createElement('div', null, '一覧'),
+      ),
     )
     const shellUnfiled = screen.getByRole('button', { name: /未分類/ })
     expect(shellUnfiled.querySelector('svg.lucide-folder-open')).not.toBeNull()
