@@ -40,15 +40,15 @@ it('確認の「お店」もスマホの見出しと同じ店名になり、台�
 it('はじめの質問も同じaccountの実名だけを使い、次の店の取得中・失敗で前の名前を使わない',()=>{
  const state={style:'restaurant' as const,styleSelected:true,version:1,answers:{}}
  const view=render(<StyleSetupWizard key="a" accountId="a" state={state} onClose={()=>{}}/> )
- const phone=()=>document.querySelector('[data-pane="phone"]')!
- expect(phone().textContent).toContain('検証商店')
+ const preview=()=>document.querySelector('[aria-label="見本"]')!
+ expect(preview().textContent).toContain('検証商店')
  context.loading=true
  view.rerender(<StyleSetupWizard key="b" accountId="b" state={state} onClose={()=>{}}/> )
- expect(phone().textContent).toContain('店名未取得');expect(phone().textContent).not.toContain('検証商店')
+ expect(preview().textContent).toContain('店名未取得');expect(preview().textContent).not.toContain('検証商店')
  context.loading=false;context.error='failed'
  view.rerender(<StyleSetupWizard key="b" accountId="b" state={state} onClose={()=>{}}/> )
- expect(phone().textContent).toContain('店名未取得');expect(phone().textContent).not.toContain('検証商店')
+ expect(preview().textContent).toContain('店名未取得');expect(preview().textContent).not.toContain('検証商店')
  context.error=null;context.accounts=[{id:'b',name:'次の店'}];context.selectedAccount=context.accounts[0]
  view.rerender(<StyleSetupWizard key="b" accountId="b" state={state} onClose={()=>{}}/> )
- expect(phone().textContent).toContain('次の店')
+ expect(preview().textContent).toContain('次の店')
 })

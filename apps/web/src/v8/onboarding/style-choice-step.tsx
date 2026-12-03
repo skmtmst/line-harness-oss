@@ -53,6 +53,7 @@ export function initialViewingStyle(saved: { style: AccountStyle; styleSelected:
 
 export type StyleChoiceStepProps = {
   accountName?: string
+  accountLabel?: string
   viewing: AccountStyle
   onView: (style: AccountStyle) => void
   chosen: AccountStyle | null
@@ -99,7 +100,7 @@ export function StyleChoiceSwitcher({ viewing, onView, chosen, disabled = false,
   </div>
 }
 
-export default function StyleChoiceStep({ accountName, viewing, onView, chosen, onChoose, disabled = false, variant = 'minimal', switcher = 'inline', detail: controlledDetail, onDetailChange, demoPage, onDemoPage, videoPreview = false, choosable, current = null }: StyleChoiceStepProps) {
+export default function StyleChoiceStep({ accountName, accountLabel, viewing, onView, chosen, onChoose, disabled = false, variant = 'minimal', switcher = 'inline', detail: controlledDetail, onDetailChange, demoPage, onDemoPage, videoPreview = false, choosable, current = null }: StyleChoiceStepProps) {
   const script = STYLE_EXPERIENCE_SCRIPT
   const viewed = script.styles[viewing]
   const notReady = choosable ? !choosable.includes(viewing) : false
@@ -140,7 +141,9 @@ export default function StyleChoiceStep({ accountName, viewing, onView, chosen, 
         </ul>
       </section>
       <Card surface="muted" layout="block" contentPadding="var(--polish-space-card)" className={styles.frame} aria-label="見本">
-        {videoPreview ? <StyleChoiceVideo key={viewing} style={viewing} accountName={accountName} fallback={<StyleExperiencePlayer accountName={accountName?.trim() || "店名未取得"} script={script} style={viewing} switcher="external" variant={variant} data="sample" />} /> : <StyleExperiencePlayer accountName={accountName?.trim() || "店名未取得"} script={script} style={viewing} switcher="external" variant={variant} data="sample" />}
+        {videoPreview
+          ? <StyleChoiceVideo key={viewing} style={viewing} accountName={accountName} accountLabel={accountLabel} />
+          : <StyleExperiencePlayer accountName={accountName?.trim() || "店名未取得"} script={script} style={viewing} switcher="external" variant={variant} data="sample" />}
       </Card>
       <DialogActions align="center" layout="inline" padding="none" note={styleNotReadyNote(notReady)}><StyleChooseAction viewing={viewing} chosen={chosen} onChoose={onChoose} disabled={disabled} unavailableReason={notReady ? STYLE_NOT_READY_REASON : null} reasonId={STYLE_NOT_READY_REASON_ID} />
       <Button ref={openRef} onClick={() => { setPage(0); setDetail(true) }} disabled={disabled}>詳しく見る</Button></DialogActions>

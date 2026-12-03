@@ -130,6 +130,46 @@ describe('スタイルを選ぶ画面（共通節 S）', () => {
     render(<StyleChoiceStatus chosen="consult" />)
     expect(screen.getByRole('status').textContent).toBe(`選んでいるスタイル：${styleLabel('consult')}`)
   })
+
+  it('はじめの質問のスタイル選びではデモ動画を表示し、数のカードを出さない', () => {
+    render(<StyleSetupWizard accountId="a" state={pending} onClose={calls.closed} />)
+    const frame = screen.getByRole('region', { name: '見本' })
+    const expectedFiles: Record<AccountStyle, string> = {
+      restaurant: '/onboarding/style-demos/restaurant.mp4',
+      salon: '/onboarding/style-demos/salon.mp4',
+      consult: '/onboarding/style-demos/consultation.mp4',
+      lesson: '/onboarding/style-demos/lesson.mp4',
+      standard: '/onboarding/style-demos/standard.mp4',
+      ec: '/onboarding/style-demos/ec.mp4',
+    }
+    for (const style of STYLE_EXPERIENCE_SCRIPT.order) {
+      view(style)
+      const video = frame.querySelector('video')
+      expect(video).not.toBeNull()
+      expect(video?.getAttribute('src')).toBe(expectedFiles[style])
+      expect(frame.querySelector('[data-pane="kpis"]')).toBeNull()
+      expect(frame.textContent).not.toMatch(/対応待ち|空席|稼働率|今日の予約/)
+    }
+  })
+
+  it('はじめの質問のスタイル選びで動画の読み込みに失敗しても、数のカードを出さず静止画と再試行を出す', () => {
+    render(<StyleSetupWizard accountId="a" state={pending} onClose={calls.closed} />)
+    const frame = screen.getByRole('region', { name: '見本' })
+    const video = frame.querySelector('video')!
+    expect(video).not.toBeNull()
+    fireEvent.error(video)
+    expect(frame.querySelector('video')).toBeNull()
+    expect(frame.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(frame.textContent).not.toMatch(/対応待ち|空席|稼働率|今日の予約/)
+    const img = frame.querySelector('img')
+    expect(img).not.toBeNull()
+    expect(img?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.jpg')
+    expect(within(frame).getByText('動画を読み込めませんでした')).toBeTruthy()
+    fireEvent.click(within(frame).getByRole('button', { name: 'もう一度' }))
+    const retried = frame.querySelector('video')
+    expect(retried).not.toBeNull()
+    expect(retried?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
+  })
 })
 
 it('窓上部のスタイル切り替えから Escape を押すとデモだけ閉じる', async () => {
