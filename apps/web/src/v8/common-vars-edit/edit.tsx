@@ -416,8 +416,13 @@ function EditCommonVarV8Inner() {
     }
   }
 
+  const removingScheduleIdsRef = useRef(new Set<string>())
+  const [removingScheduleIds, setRemovingScheduleIds] = useState<string[]>([])
+
   const removeSchedule = async (scheduleId: string) => {
-    if (!item || !selectedAccountId) return
+    if (!item || !selectedAccountId || removingScheduleIdsRef.current.has(scheduleId)) return
+    removingScheduleIdsRef.current.add(scheduleId)
+    setRemovingScheduleIds((current) => (current.includes(scheduleId) ? current : [...current, scheduleId]))
     setError('')
     try {
       await api.commonVars.deleteSchedule(item.id, scheduleId, selectedAccountId)
@@ -428,6 +433,9 @@ function EditCommonVarV8Inner() {
       { if (!fieldFailure)
 
       setError('予約の削除に失敗しました。通信を確かめて、もう一度お試しください。') }
+    } finally {
+      removingScheduleIdsRef.current.delete(scheduleId)
+      setRemovingScheduleIds((current) => current.filter((id) => id !== scheduleId))
     }
   }
 
@@ -612,7 +620,7 @@ function EditCommonVarV8Inner() {
 
   const fieldsGroup = renderValueFields({ canWrite, expiryBehavior, fallbackFieldError, fallbackValue, folderId, folders, foldersError, item, loadFolders, memo, name, nameFieldError, periodFieldError, selectedAccountId, setExpiryBehavior, setFallbackValue, setFolderId, setFolders, setMemo, setName, setNameFieldError, setPeriodFieldError, setSaved, setValidFrom, setValidUntil, validFrom, validUntil })
 
-  const scheduleCard = renderScheduleCard({ canWrite, item, loadSchedules, removeSchedule, schedules, schedulesError, selectedAccountId, setClearSchedulesError, setClearSchedulesOpen: () => { if (!selectedAccountId || !item) return; clearWindow.current = {}; setClearSchedulesNeedsReview(false); setClearScope({ accountId: selectedAccountId, itemId: item.id, scheduleIds: schedules.map(schedule => schedule.id), window: clearWindow.current }); setClearSchedulesOpen(true) }, setDraft, value })
+  const scheduleCard = renderScheduleCard({ canWrite, item, loadSchedules, removeSchedule, removingScheduleIds, schedules, schedulesError, selectedAccountId, setClearSchedulesError, setClearSchedulesOpen: () => { if (!selectedAccountId || !item) return; clearWindow.current = {}; setClearSchedulesNeedsReview(false); setClearScope({ accountId: selectedAccountId, itemId: item.id, scheduleIds: schedules.map(schedule => schedule.id), window: clearWindow.current }); setClearSchedulesOpen(true) }, setDraft, value })
 
   const historyCard = item ? (
     <section className={styles.sideCard} aria-labelledby="cv-edit-history-heading">
