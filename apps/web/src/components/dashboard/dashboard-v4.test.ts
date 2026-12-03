@@ -139,7 +139,7 @@ describe('ダッシュボードV8の初期表示', () => {
     const source = notificationsSource()
     expect(source).toContain('api.notifications.center.list(selectedAccountId')
     expect(source).toContain('api.notifications.center.markRead(item.id, accountId)')
-    expect(source).toContain("loadFailureNotice(caught, '通知')")
+    // 取得失敗時の役割別案内（loadFailureNoticeForRole）と再読み込み復旧は v8/notifications/list.test.tsx の実画面描画で検証する。
     expect(source).toContain('setLoadError(caught)')
   })
 

@@ -18,7 +18,8 @@ import Select from '@/components/shared/select'
 import FolderSelect, { folderById, folderCreator } from '@/components/shared/folder-select'
 import { TextField } from '@/components/shared/text-field'
 import { api } from '@/lib/api'
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { describeApiFailureForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import type { Folder } from '@line-crm/shared'
 import type { AccountWithStats } from '@/contexts/account-context'
 import head from './dialog-head.module.css'
@@ -221,6 +222,7 @@ export function AccountArchiveDialogV8({ account, onClose, onDone }: {
   onClose: () => void
   onDone: () => void
 }) {
+  const staffRole = useStaffRole()
   const [reason, setReason] = useState('')
   const [typedCode, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -247,7 +249,7 @@ export function AccountArchiveDialogV8({ account, onClose, onDone }: {
       guard.disarm()
       onDone()
     } catch (caught) {
-      setError(otpFailureMessage(describeApiFailure(caught, 'アーカイブ')))
+      setError(otpFailureMessage(describeApiFailureForRole(caught, 'アーカイブ', staffRole, 'owner')))
     } finally {
       setBusy(false)
     }
@@ -296,6 +298,7 @@ export function AccountRestoreDialogV8({ account, onClose, onDone }: {
   onClose: () => void
   onDone: () => void
 }) {
+  const staffRole = useStaffRole()
   const [typedCode, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -318,7 +321,7 @@ export function AccountRestoreDialogV8({ account, onClose, onDone }: {
       }
       onDone()
     } catch (caught) {
-      setError(otpFailureMessage(describeApiFailure(caught, '復元')))
+      setError(otpFailureMessage(describeApiFailureForRole(caught, '復元', staffRole, 'owner')))
     } finally {
       setBusy(false)
     }

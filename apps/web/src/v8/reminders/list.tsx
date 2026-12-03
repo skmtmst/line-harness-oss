@@ -1251,7 +1251,7 @@ export default function RemindersListV8() {
           setDeleteError('')
         }}
         destructive={(
-          <Button variant="danger" widthReserve="idle" onClick={() => void runDelete()} disabled={deleting || !deleteStillListed} busy={deleting} busyLabel="削除しています…">
+          <Button variant="danger" widthReserve="idle" onClick={() => runDelete()} disabled={deleting || !deleteStillListed} busy={deleting} busyLabel="削除しています…">
             削除する
           </Button>
         )}
@@ -1344,7 +1344,7 @@ export default function RemindersListV8() {
             <Notice tone="danger" className={styles.folderNoteNoticePlacement} action={<>
               <Button variant="text" size="inline" data-notice-inline-action
                 type="button"
-                onClick={() => void loadFolders()}
+                onClick={() => loadFolders()}
               >
                 もう一度
               </Button>

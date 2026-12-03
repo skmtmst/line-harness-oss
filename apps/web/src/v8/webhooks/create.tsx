@@ -2,7 +2,7 @@
 
 import { createPageErrorMessage, createPageReturnHref } from '@/components/shared/create-page'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useSearchParams } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { ChevronDown, ChevronUp, Inbox, RefreshCw, Send } from 'lucide-react'
@@ -424,7 +424,7 @@ function WebhooksCreateV8Inner() {
         </RadioCardGroup></SaveErrorField>
         {direction === 'incoming' ? (
           <p className={styles.cardNote}>
-            受け取り口はこの画面では作れません。<Link href="/webhooks?tab=incoming" className={styles.inlineLink}>「こちらで受け取る」から作ってください</Link>。
+            受け取り口はこの画面では作れません。<TextLink inline href="/webhooks?tab=incoming">「こちらで受け取る」から作ってください</TextLink>。
           </p>
         ) : null}
       </Card>

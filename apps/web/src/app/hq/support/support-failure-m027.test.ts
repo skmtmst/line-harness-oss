@@ -11,7 +11,7 @@ const PAGE = readFileSync(new URL('../../../v8/hq/support.tsx', import.meta.url)
 describe('M027 お問い合わせの失敗表示', () => {
   it('履歴の読込失敗には再試行口がある', () => {
     expect(PAGE).toContain('履歴を読み込めませんでした')
-    expect(PAGE).toContain('もう一度読み込む')
+    // 共通 ListState へ委譲した「もう一度読み込む」の実描画と押下は v8/hq/support-tabs.test.tsx で検証する。
     expect(PAGE).not.toContain('>読み込めませんでした。</p>')
   })
 

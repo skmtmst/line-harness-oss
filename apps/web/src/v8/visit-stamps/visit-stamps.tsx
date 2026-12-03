@@ -25,7 +25,7 @@ import Combobox from '@/components/shared/combobox'
 import HelpTip from '@/components/shared/help-tip'
 import { FieldError, Field } from '@/components/shared/form-controls';
 import IconButton from '@/components/shared/icon-button'
-import ListState from '@/components/shared/list-state'
+import ListState, { ListEmptyMessage } from '@/components/shared/list-state'
 import Pagination from '@/components/shared/pagination'
 import { ListToolbarRow, ListToolbarEnd } from '@/components/shared/list-toolbar'
 import Radio from '@/components/shared/radio'
@@ -770,7 +770,7 @@ function VisitStampsScreen() {
                 ) : null}
                 {logError && log === null ? <ListState kind="error" error={logError} onRetry={() => void loadLog()} />
                   : log === null ? <ListState kind="loading" />
-                    : rows.length === 0 ? <p className={styles.empty}>この店の記録はまだありません。来店・会計で押したり、店で手入力したりすると、ここに出ます。</p>
+                    : rows.length === 0 ? <ListEmptyMessage>この店の記録はまだありません。来店・会計で押したり、店で手入力したりすると、ここに出ます。</ListEmptyMessage>
                         : (
                           <HistoryTable rows={rows} canManage={canManage}
                             friendName={id => { const friend = friendById(id); return friend ? friendNames(friend).name : '友だち' }}
@@ -850,10 +850,10 @@ function VisitStampsScreen() {
       {saveConflict.conflict ? <SaveConflictBand title="ほかの人が来店スタンプを先に保存しました" compareBusy={saveConflict.compareBusy} onCompare={saveConflict.compare} onReload={saveConflict.reloadLatest} /> : null}
       <SaveConflictCompareDialog open={saveConflict.compareOpen} busy={saveConflict.compareBusy} error={saveConflict.compareError} onCancel={saveConflict.closeCompare} onReload={saveConflict.reloadLatest} lines={saveConflict.latest ? [{ text: `名前：入力 ${name} ／ 最新 ${saveConflict.latest.name}` }, { text: `設定：入力 ${JSON.stringify(settings)} ／ 最新 ${JSON.stringify(saveConflict.latest.settings)}` }, { text: `店舗：入力 ${accountIds.join('・')} ／ 最新 ${saveConflict.latest.accountIds.join('・')}` }] : null} />
       <UnsavedLeaveDialog open={leaveTarget !== null} subject="保存していないカードの設定" onConfirm={confirmLeave} onCancel={cancelLeave} />
-      <ConfirmDialog open={slotConfirmation !== null && !!card && card.active && slotConfirmation === JSON.stringify([selectedAccountId, card.id, card.version, name, settings, accountIds])} title="マスの数を変更しますか？" description="お客さまのカードのマス表示が変わります。マスより多い個数を必要とする特典は、新しいマスの数に合わせて変わります。" warning confirmLabel="変更して保存する" confirmDisabled={!canManage || saving || imageBusy} onCancel={() => setSlotConfirmation(null)} onConfirm={() => {
+      <ConfirmDialog open={slotConfirmation !== null && !!card && card.active && slotConfirmation === JSON.stringify([selectedAccountId, card.id, card.version, name, settings, accountIds])} title="マスの数を変更しますか？" description="お客さまのカードのマス表示が変わります。マスより多い個数を必要とする特典は、新しいマスの数に合わせて変わります。" warning confirmLabel="変更して保存する" busy={saving} busyLabel="保存しています…" confirmDisabled={!canManage || saving || imageBusy} onCancel={() => { if (!saving) setSlotConfirmation(null) }} onConfirm={() => {
         if (!canManage || saving || imageBusy || !card || slotConfirmation !== JSON.stringify([selectedAccountId, card.id, card.version, name, settings, accountIds])) return
         setSlotConfirmation(null)
-        void save()
+        return save()
       }} />
       <PhotoDialog url={photoUrl} name={photo ? friendNames(friendById(photo.friend_id) ?? { displayName: '友だち' }).name : ''} onClose={() => setPhoto(null)} />
     </PageFrame></SaveErrorScope>

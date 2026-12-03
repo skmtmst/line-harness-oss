@@ -208,17 +208,6 @@
   min-width: 0;
 }
 
-.startedLink {
-  flex-shrink: 0;
-  color: var(--color-accent-deep);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.startedLink:hover {
-  text-decoration: underline;
-}
-
 .remainderDetail {
   color: var(--color-ink-secondary);
   font-size: var(--tpl-sd-band-size);
