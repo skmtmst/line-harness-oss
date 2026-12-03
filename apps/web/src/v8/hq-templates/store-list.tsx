@@ -109,7 +109,7 @@ export default function HqStoreList(props: HqStoreListProps) {
   })
   const [folderError, setFolderError] = useState('')
   const [folderNameError, setFolderNameError] = useState('')
-  /* 送る版（revision）はいつも今の一覧から引く。409 で読み直したあとの2回目の保存が新しい版で通る。 */
+  /* 送る版（revision）は常に最新一覧から引き、409 再取得後の再保存が新しい版で通るようにする。 */
   const latestFolder = (folder: HqTemplateFolder) => folders.find((f) => f.id === folder.id) ?? folder
 
   const folderOf = (id: string | null | undefined) => folders.find((folder) => folder.id === id) ?? null
@@ -137,7 +137,7 @@ export default function HqStoreList(props: HqStoreListProps) {
 
   /*
    * 数の帯：ひな形（下書き N件＝まだ配っていない）・配ったアカウント・今月送った数（テンプレートだけ。
-   * ほかの種類は配ったひな形）・新しい版を未配布（API-18。直したあと配っていない先があるひな形の数）。
+   * ほかの種類は配ったひな形）・新しい版を未配布（更新後に未配布の先があるひな形の数）。
    */
   const distributed = rows.filter((row) => (row.distributed_account_count ?? 0) > 0).length
   const accountNames = new Set(rows.flatMap((row) => row.distributed_account_names ?? []))
