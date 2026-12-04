@@ -6,6 +6,7 @@ import { liffCouponRoutes } from './liff-coupons.js';
 import { couponRoutes } from './coupons.js';
 import { legacyCouponTapReply } from '../services/coupon-legacy-tap.js';
 import { listFriendCoupons } from '../services/coupon-wallet.js';
+import { availableEntryCoupon } from '../services/entry-route-coupon.js';
 
 let caller: { lineUserId: string; lineAccountId: string } | null = { lineUserId: 'u', lineAccountId: 'a' };
 vi.mock('../services/liff-auth.js', () => ({
@@ -129,7 +130,9 @@ describe('お客さまのクーポン（LIFF）', () => {
     expect((await request(`/api/liff/coupons/${C1}`)).status).toBe(200);
     caller = { lineUserId: 'u2', lineAccountId: 'a' };
     expect((await request(`/api/liff/coupons/${C1}`)).status).toBe(404);
+    expect(await availableEntryCoupon(d1.db, C1, 'a')).toBeNull();
     expect((await request(`/api/coupons/${C1}/resume`, 'POST')).status).toBe(200);
+    expect((await availableEntryCoupon(d1.db, C1, 'a'))?.id).toBe(C1);
     expect((await request(`/api/liff/coupons/${C1}`)).status).toBe(200);
     d1.raw.prepare('DELETE FROM broadcast_message_assets WHERE id=?').run(C1);
     caller = { lineUserId: 'u', lineAccountId: 'a' };

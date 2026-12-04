@@ -20,8 +20,9 @@ export interface EntryCouponReceipt {
 /** 公開した版だけを使う。下書き・終了・所属違いは受け付けない。 */
 export async function availableEntryCoupon(db: D1Database, assetId: string, accountId: string, now = new Date()) {
   const asset = await getBroadcastMessageAsset(db, assetId);
+  // 公開を止めたクーポンは、QR からも新しく渡さない。
   if (!asset || asset.kind !== 'coupon' || asset.published_version < 1
-    || asset.line_account_id !== accountId) return null;
+    || asset.line_account_id !== accountId || asset.coupon_stopped_at) return null;
   try {
     const payload = JSON.parse(asset.payload_json);
     if (couponPayloadError(payload) || now.getTime() < couponDate(payload.startsAt)

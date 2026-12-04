@@ -189,6 +189,8 @@ export type BroadcastMessageAsset = {
   publishedPayload?: Record<string, unknown>;
   publishedVersion?: number;
   draftRevision?: number;
+  /** 公開を止めた日時（クーポンだけ）。止めている間は新しく配れない。 */
+  couponStoppedAt?: string | null;
   id: string;
   lineAccountId: string | null;
   kind: BroadcastAssetKind;

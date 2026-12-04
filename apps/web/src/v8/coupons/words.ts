@@ -18,7 +18,7 @@ export type CouponListStatus = 'published' | 'unpublished_changes' | 'draft' | '
 export function couponStatus(item: BroadcastMessageAsset, stats?: CouponStats): CouponListStatus {
   if (item.status === 'draft') return 'draft'
   if (item.status !== 'published' && item.status !== 'published_with_draft') return 'unknown'
-  if (stats?.stoppedAt) return 'stopped'
+  if (stats?.stoppedAt ?? item.couponStoppedAt) return 'stopped'
   return item.status === 'published_with_draft' || item.hasDraft ? 'unpublished_changes' : 'published'
 }
 export const COUPON_STATUS_WORDS: Record<CouponListStatus, { label: string; tone: 'success' | 'neutral' | 'warning' }> = {
