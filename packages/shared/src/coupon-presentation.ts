@@ -150,3 +150,31 @@ export function defaultCouponInstructions(once = true): string {
     '特典の内容・利用条件は、お店にご確認ください。',
   ].join('\n');
 }
+
+export type CustomerCouponState = 'usable' | 'upcoming' | 'used' | 'expired';
+/** お客さまの画面に出すクーポン1枚。中身は受け取った時点の写しから作る。 */
+export interface CustomerCoupon {
+  id: string;
+  receiptId: string;
+  state: CustomerCouponState;
+  title: string;
+  kindLabel: string;
+  countLabel: string;
+  benefit: string;
+  beforePrice: string;
+  conditions: string;
+  code: string;
+  instructions: string;
+  imageUrl: string;
+  periodShort: string;
+  periodLong: string;
+  startShort: string;
+  /** 期限の日までの日数（日本時間の日付で数える）。0 は今日まで。 */
+  daysLeft: number;
+  usedCount: number;
+  /** 何回でも使えるクーポンは null。 */
+  remainingUses: number | null;
+  lastUsedAt: string | null;
+  receivedAt: string;
+}
+export interface CustomerCouponList { usable: CustomerCoupon[]; past: CustomerCoupon[] }

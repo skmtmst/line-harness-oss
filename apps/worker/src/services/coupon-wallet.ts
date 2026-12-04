@@ -1,5 +1,5 @@
 import { getBroadcastMessageAsset, toJstString, type Friend } from '@line-crm/db';
-import { couponDate, couponPayloadError, couponPresentation } from '@line-crm/shared';
+import { couponDate, couponPayloadError, couponPresentation, type CustomerCoupon, type CustomerCouponState } from '@line-crm/shared';
 
 /** お客さまが受け取ったクーポン1枚。中身は受け取った時点の写し。 */
 export interface CouponReceipt {
@@ -13,32 +13,8 @@ export interface CouponReceipt {
   received_at: string;
 }
 
-export type CouponWalletState = 'usable' | 'upcoming' | 'used' | 'expired';
-
-export interface CouponWalletItem {
-  id: string;
-  receiptId: string;
-  state: CouponWalletState;
-  title: string;
-  kindLabel: string;
-  countLabel: string;
-  benefit: string;
-  beforePrice: string;
-  conditions: string;
-  code: string;
-  instructions: string;
-  imageUrl: string;
-  periodShort: string;
-  periodLong: string;
-  startShort: string;
-  /** 期限の日までの日数（日本時間の日付で数える）。0 は今日まで。 */
-  daysLeft: number;
-  usedCount: number;
-  /** 何回でも使えるクーポンは null。 */
-  remainingUses: number | null;
-  lastUsedAt: string | null;
-  receivedAt: string;
-}
+export type CouponWalletState = CustomerCouponState;
+export type CouponWalletItem = CustomerCoupon;
 
 type Payload = Record<string, unknown>;
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
