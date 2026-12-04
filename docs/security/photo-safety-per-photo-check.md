@@ -40,53 +40,60 @@
 - DB から読む列は再確認に必要な最小限のみとする：
   - 写真 ID（`id`）
   - スキャン状態の内訳件数（`scans`, `clean`, `pending`, `blocked`）
-  - R2 照合用のキー候補（`r2_key`, `review_r2_key`, `public_r2_key`、および旧形式 URL から安全に抽出した相対キー）
+  - R2 照合用のメタデータとキー候補（`nen_photo_submissions` の `r2_key`, `review_r2_key`, `public_r2_key`, `image_byte_size`, `content_type`, `review_version`, `content_hash`、および旧形式 URL から安全に抽出した相対キー；`nen_photo_derivatives` の `kind`, `r2_key`, `byte_size`, `content_type`, `source_version`）
+  - 元の信頼できる版情報（`photo_safety_rechecks` が存在する場合の `original_key`, `original_etag`, `original_sha256`, `review_key`, `review_etag`, `public_key`, `public_etag`）。これらは Worker 内部の照合にのみ使用し、応答 JSON・ログにはキーもハッシュも出力しない。
 - **投稿者情報・友だち情報・氏名・連絡先・メッセージ本文・コメント等の顧客個人情報は SQL で取得しない。**
 
 ## 3. R2 の版と存在の照合方式（期待版の出所と判定ルール）
 
 ### 第一案（推奨）：検証 Worker 内での `IMAGES.head()` 完結型と 2 段階の版一致判定
 
-検証 Worker にバインドされた検証専用 R2 バケット（`IMAGES` = `nen-line-stg-images`）に対し、Worker 自身が `IMAGES.head(key)` のみを実行して存在と版を照合する。`nen_photo_submissions` と `nen_photo_derivatives` は R2 の ETag 自体を列として持たないため、版照合は **第 1 段階（棚卸し取得時：D1 期待メタデータとの照合）** と **第 2 段階（後続処置の実行直前：棚卸し時 ETag/size 期待版との照合）** の 2 段階で厳密に定義する。
+検証 Worker にバインドされた検証専用 R2 バケット（`IMAGES` = `nen-line-stg-images`）に対し、Worker 自身が `IMAGES.head(key)` のみを実行して存在と版を照合する。`nen_photo_submissions` と `nen_photo_derivatives` は R2 の ETag 列を持たないため、キー・サイズ・MIME の一致だけでは「棚卸し以前に同じキー・同じサイズ・同じ MIME の別画像へ置換されていないこと」を証明できない。そのため、版照合は **第 1 段階（棚卸し取得時：D1 期待メタデータ＋元の信頼できる版情報との照合）** と **第 2 段階（後続処置の実行直前：元の版確認済みの期待版との再照合）** の 2 段階で厳密に定義し、元の版との一致を証明できない場合は必ず **未確認（`unverified_origin`）として自動処置を止める**。
 
 #### 共通の前提（対照オブジェクト確認・読み取り専用・保存場所の非露出）
 
 1. **対照オブジェクト（コントロールキー）の確認**：最初に `PHOTO_INVENTORY_R2_CONTROL_KEY`（検証バケットに置いた既知の確認用オブジェクト）へ `IMAGES.head()` を行い、取得できなければ R2 参照系の異常とみなして処理を中断（503・fail-closed）する。これにより「接続障害をオブジェクト不在と誤認する事故」を防ぐ。
 2. **読み取り専用**：対象写真ごとに `original` / `review` / `public` の 3 種別について `IMAGES.head(key)` だけを実行する（画像本体の `get` や書き込み `put`/`delete` は一切使わない）。
-3. **保存場所（R2 キー・URL）を応答へ出さない**：R2 の照合を Worker 内で完結させることで、応答 JSON に `r2_key`・`review_r2_key`・`public_r2_key`・`review_image_url`・`public_image_url` の生パスを含めずに済む。返すのは `id`・スキャン件数内訳・種別ごとの照合結果と版スナップショット（`versions`）のみとする。
+3. **保存場所（R2 キー・URL）を応答へ出さない**：R2 の照合を Worker 内で完結させることで、応答 JSON に `r2_key`・`review_r2_key`・`public_r2_key`・`review_image_url`・`public_image_url` の生パスを含めずに済む。返すのは `id`・スキャン件数内訳・種別ごとの照合結果（`status`・`safeToProceed`・`originVerified`）と版スナップショット（`versions`）のみとする。
 4. **R2 S3 読み取り鍵の不要化**：GitHub Actions 側に R2 の S3 資格情報（`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` 等）を登録する必要がなくなり、権限の露出面を最小化できる。
 
-#### 第 1 段階（棚卸し取得時）：D1 期待メタデータ vs 現時点 R2 実体
+#### 第 1 段階（棚卸し取得時）：D1 期待メタデータ＋元の信頼できる版情報 vs 現時点 R2 実体
 
-- **期待値の出所（D1 正本）**：
+- **期待メタデータの出所（D1 正本）**：
   - `original`：`nen_photo_submissions` の `r2_key`（期待キー）、`image_byte_size`（期待サイズ）、`content_type`（期待 MIME）。※`media_file_scans.size_bytes` は未スキャン・不整合写真の確認対象そのものであるため期待値の代用には使わない。
   - `review` / `public`：`nen_photo_derivatives`（`photo_id = p.id AND kind IN ('review','public') AND source_version = p.review_version`）の `r2_key`（最新 `review_version` に紐づく期待キー）、`byte_size`（期待サイズ）、`content_type`（期待 MIME）、`source_version`（`p.review_version` との一致）。あわせて `nen_photo_submissions.review_r2_key` / `public_r2_key`（未設定時は旧形式 URL から安全抽出した相対キー）とのキー一致も照合する。
+- **元の信頼できる版情報の出所（棚卸し以前の置換が無いことを証明するための必須根拠）**：
+  - **出所 A（記録済み期待 ETag：`photo_safety_rechecks`）**：対象写真に `photo_safety_rechecks` 行があり、かつ現在の `nen_photo_submissions` とキーおよび原本ハッシュが整合している場合（`r.original_key = p.r2_key`・対象種別のキー一致・`p.content_hash IS NOT NULL AND r.original_sha256 = p.content_hash`）、種別ごとの記録済み ETag（`original_etag` / `review_etag` / `public_etag`）を元の信頼できる期待 ETag として R2 `head().etag` と照合する。
+  - **出所 B（原本の内容ハッシュ照合：`nen_photo_submissions.content_hash` vs R2 `head().checksums.sha256`）**：`original` に限り、`photo_safety_rechecks` が未作成でも `nen_photo_submissions.content_hash`（投稿時に記録した 64 桁 SHA-256）が存在し、かつ R2 `head()` がオブジェクトの `checksums.sha256` を返せる場合は両者を照合する。（現行の投稿処理は R2 `put` 時に `sha256` を明示指定していないため既存オブジェクトでは通常未取得となる。また `review` / `public` 派生にはハッシュ列が無いため、出所 A が無ければ `head()` 単体では元の版を証明できない。）
+  - **出所 A・B のどちらも照合できない場合**：キー・サイズ・MIME が一致していても **棚卸し以前の同一サイズ・同一 MIME 置換を否定できない** ため、`match` とは判定せず **`unverified_origin`（未確認・自動処置禁止）** とする。自動合格・自動公開へは進まず、本体 `get` によるハッシュ検証・外部スキャンを伴う既存の再確認フロー（`POST /api/nen-members/photos/:id/safety/recheck`）または再アップロード／手動確認へ回す。
 - **判定ルール（すべて安全側・fail-closed）**：
 
+| 状態コード | 条件 | `originVerified` / `safeToProceed` |
+| --- | --- | --- |
+| `match` | R2 実体が存在し有効な `etag`・`size`・`contentType` が取得でき、D1 期待メタデータ（キー・サイズ・MIME、派生は `source_version === review_version` も）が一致し、かつ **元の信頼できる版情報（出所 A の記録済み期待 ETag、または `original` の出所 B の `content_hash === R2 checksums.sha256`）とも完全一致** | `true` / `true`（元の版との一致を証明済み。取得した `{ etag, size, originVerified: true, sha256? }` を第 2 段階の期待版として暗号化成果物へ記録） |
+| `not_applicable` | 任意派生（`review` / `public`）のキー・URL・派生行・再確認記録キーがすべて未設定 | `true` / `true`（派生未生成のため照合対象外） |
+| `unverified_origin` | R2 実体が存在し D1 期待メタデータ（キー・サイズ・MIME、派生は `source_version` も）は一致するが、元の信頼できる版情報（出所 A の整合済み期待 ETag、または `original` の出所 B の SHA-256 照合）が利用できず、棚卸し以前の置換が無いことを証明できない | `false` / `false`（**未確認として自動合格・自動処置を停止**。本体 `get`＋ハッシュ検証を伴う既存再確認フローまたは手動確認へ回す） |
+| `expected_missing` | D1 期待メタデータが欠落（旧行の `image_byte_size IS NULL`・`content_type` 欠落・該当 `review_version` の派生行なし） | `false` / `false`（一致を証明できないため自動合格・自動処置不可、要手動確認） |
+| `unresolved_key` | キー未設定かつ旧形式 URL から安全に相対キーを抽出できない | `false` / `false`（照合不能、自動合格不可、要手動確認） |
+| `object_missing` | 期待キーに対して R2 実体が不在（404） | `false` / `false`（実体欠落、不整合として要処置） |
+| `mismatch` | 派生キー・再確認キーと投稿行キーの不一致、`recheck` の `original_sha256 !== content_hash`、`source_version !== review_version`、R2 `size !== 期待 byte_size`、R2 `contentType !== 期待 content_type`、または **元の信頼できる版情報（記録済み期待 ETag / R2 `checksums.sha256`）との不一致** | `false` / `false`（棚卸し以前の置換・改変・派生ずれを検知、自動処置禁止・要再スキャン／隔離確認） |
+| `metadata_missing` | R2 `head` は返ったが `etag`・`size`・`contentType` のいずれかが欠落・不正 | `false` / `false`（取得異常として fail-closed、処理中断 503） |
+
+#### 第 2 段階（後続処置の実行直前）：元の版確認済み期待版 vs 処置直前 R2 実体
+
+- **期待版の出所**：第 1 段階で **`match`（`originVerified === true`）** と証明された対象写真・種別について暗号化成果物（`photo-inventory.enc`）へ記録した `{ etag, size, originVerified: true, sha256? }` スナップショット（ETag の前後二重引用符は正規化済み）。
+- **判定ルール（すべて安全側・fail-closed）**：後続の再スキャン確定・公開停止・隔離等の自動処置を実行する直前に再度 `IMAGES.head(key)` で現時点の `{ etag, size, sha256? }` を取得し、期待版と比較する。第 1 段階で `originVerified !== true`（`unverified_origin` 等）だった写真は、棚卸し時の ETag を後から再比較しても置換前の元の版とは照合できないため、**ETag・size が棚卸し時点と一致していても必ず自動処置を止める**。
+
 | 状態コード | 条件 | 安全側の結果（`safeToProceed`） |
 | --- | --- | --- |
-| `match` | R2 実体が存在し有効な `etag`・`size` が取得でき、D1 期待メタデータ（キー・サイズ・MIME、派生は `source_version === review_version` も）がすべて揃って完全一致 | `true`（第 1 段階整合。取得した `{ etag, size }` を第 2 段階の期待版として暗号化成果物へ記録） |
-| `not_applicable` | 任意派生（`review` / `public`）のキー・URL・派生行がすべて未設定 | `true`（派生未生成のため照合対象外） |
-| `expected_missing` | D1 期待メタデータが欠落（旧行の `image_byte_size IS NULL`・`content_type` 欠落・該当 `review_version` の派生行なし） | `false`（一致を証明できないため自動合格・自動処置不可、要手動確認） |
-| `unresolved_key` | キー未設定かつ旧形式 URL から安全に相対キーを抽出できない | `false`（照合不能、自動合格不可、要手動確認） |
-| `object_missing` | 期待キーに対して R2 実体が不在（404） | `false`（実体欠落、不整合として要処置） |
-| `mismatch` | 派生キーと投稿行キーの不一致、`source_version !== review_version`、R2 `size !== 期待 byte_size`、または R2 `contentType !== 期待 content_type` | `false`（改変・差し替え・派生ずれの疑い、要再スキャン／隔離確認） |
-| `metadata_missing` | R2 `head` は返ったが `etag` または `size` が欠落・不正 | `false`（取得異常として fail-closed、処理中断 503） |
-
-#### 第 2 段階（後続処置の実行直前）：棚卸し時期待版 vs 処置直前 R2 実体
-
-- **期待版の出所**：第 1 段階で暗号化成果物（`photo-inventory.enc`）に記録した、対象写真・種別ごとの `{ etag, size }` スナップショット（ETag の前後二重引用符は正規化済み）。
-- **判定ルール（すべて安全側・fail-closed）**：後続の再スキャン確定・公開停止・隔離等の処置を実行する直前に再度 `IMAGES.head(key)` で現時点の `{ etag, size }` を取得し、期待版と比較する。
-
-| 状態コード | 条件 | 安全側の結果（`safeToProceed`） |
-| --- | --- | --- |
-| `version_matched` | 期待版・現時点実体ともに非空 `etag` と非負安全整数 `size` を持ち、`actual.etag === expected.etag && actual.size === expected.size` | `true`（棚卸し時から差し替わっていないため処置続行を許可） |
-| `expected_version_missing` | 期待版の `etag` または `size` が欠落・不正（`null`・空文字・非整数・`missing`・`unresolved` 等） | `false`（処置中止・再棚卸し必須） |
+| `version_matched` | 期待版が `originVerified === true` であり、期待版・現時点実体ともに非空 `etag` と非負安全整数 `size` を持ち、`actual.etag === expected.etag && actual.size === expected.size`（期待版に `sha256` がある場合は `actual.sha256 === expected.sha256` も） | `true`（元の版確認済みかつ棚卸し後も差し替わっていないため処置続行を許可） |
+| `origin_unverified` | 期待版の `originVerified !== true`（棚卸し時点で元の信頼できる版情報と照合できていない） | `false`（**元の版未確認のため自動処置を中止**・実体ハッシュ検証を伴う再確認または手動確認が必須） |
+| `expected_version_missing` | 期待版が `originVerified === true` だが `etag` または `size`（あるいは指定された `sha256`）が欠落・不正 | `false`（処置中止・再棚卸し必須） |
 | `actual_object_missing` | 処置直前の R2 に実体が存在しない（404） | `false`（処置中止・自動合格／公開禁止） |
-| `actual_metadata_missing` | 処置直前の R2 `head` に有効な `etag` または `size` が無い | `false`（処置中止・fail-closed） |
-| `version_mismatch` | `actual.etag !== expected.etag` または `actual.size !== expected.size` | `false`（棚卸し後に R2 実体が差し替わったため処置中止・再棚卸しおよび再スキャン必須） |
+| `actual_metadata_missing` | 処置直前の R2 `head` に有効な `etag`・`size`（期待版に `sha256` がある場合は有効な `actual.sha256`）が無い | `false`（処置中止・fail-closed） |
+| `version_mismatch` | `actual.etag !== expected.etag`、`actual.size !== expected.size`、または期待 `sha256` と `actual.sha256` が不一致 | `false`（棚卸し後に R2 実体が差し替わったため処置中止・再棚卸しおよび再スキャン必須） |
 
-判定ロジックの仕様検証モジュールと単体試験は `scripts/photo-safety/version-match.mjs`・`scripts/photo-safety/version-match.test.mjs` に配置し、欠落時・不一致時に必ず安全側（`safeToProceed: false`）へ倒れることを機械検証する。
+判定ロジックの仕様検証モジュールと単体試験は `scripts/photo-safety/version-match.mjs`・`scripts/photo-safety/version-match.test.mjs` に配置し、元の信頼できる版情報との不一致・欠落（`unverified_origin` / `origin_unverified`）・棚卸し後の差し替えがいずれも安全側（`safeToProceed: false`）へ倒れることを機械検証する。
 
 ## 4. ログと平文成果物に残さないルール
 
@@ -121,7 +128,7 @@
 2. `DEPLOY_ENV !== 'staging'`・検証以外の D1 ID・検証以外の R2 バケット名で 404 となり、D1・R2 に到達しないこと。
 3. 固定 `SELECT` と `IMAGES.head()` だけを使い、D1 書き込み・R2 `get`/`put`/`delete` を一切呼ばないこと。
 4. コントロールオブジェクト不在時に fail-closed（503）で止まること。
-5. 版一致判定（第 1 段階の D1 期待メタデータ照合・第 2 段階の期待版 ETag/size 照合）で、期待値欠落・R2 実体不在・メタデータ欠落・サイズ/MIME/ETag/キー不一致がいずれも安全側（`safeToProceed: false`）へ倒れること（`scripts/photo-safety/version-match.test.mjs` で先行検証済み）。
+5. 版一致判定（第 1 段階の D1 期待メタデータ＋元の信頼できる版情報との照合・第 2 段階の元の版確認済み期待版との再照合）で、元の版未確認（`unverified_origin` / `origin_unverified`）・期待値欠落・R2 実体不在・メタデータ欠落・サイズ/MIME/ETag/SHA-256/キー不一致がいずれも安全側（`safeToProceed: false`）へ倒れること（`scripts/photo-safety/version-match.test.mjs` で先行検証済み）。
 6. Worker ログ・クライアント標準出力/エラー・Step Summary に写真 ID・R2 キー・URL・認証鍵が一切出ないこと。
 7. `wrangler.staging.toml` の `DB` と `IMAGES` の実バインディングが検証専用であり、本番 `wrangler.toml` と異なること。
 
