@@ -114,7 +114,10 @@ export default function TemplatesListV8() {
    * テンプレートを開いて「戻る」と同じ一覧に戻る。
    */
   const [urlView, setUrlView] = useListUrlState({ q: '', folder: 'all', chips: '', view: '', size: '20', page: '1', tab: 'message' })
-  const knownSections: Section[] = ['message', 'question', 'rich_video', 'card_message', 'rich_message', 'coupon', 'research']
+  /* クーポンは独立した画面（/coupons）へ移した。今までの住所で開いたら、同じ検索語のまま送る。 */
+  const couponMoved = urlView.tab === 'coupon'
+  useEffect(() => { if (couponMoved) router.replace(`/coupons${urlView.q ? `?q=${encodeURIComponent(urlView.q)}` : ''}`) }, [couponMoved, router, urlView.q])
+  const knownSections: Section[] = ['message', 'question', 'rich_video', 'card_message', 'rich_message', 'research']
   const requestedSection: Section = knownSections.includes(urlView.tab as Section) ? urlView.tab as Section : 'message'
   const heldSection = useRef(requestedSection)
   if (!detailGuard.holding && !folderHolding) heldSection.current = requestedSection
@@ -1033,7 +1036,6 @@ export default function TemplatesListV8() {
           { label: 'リッチメッセージ', count: assetCounts.rich_message, current: activeSection === 'rich_message', onClick: () => switchSection('rich_message') },
           { label: 'リッチビデオ', count: loading ? undefined : templates.filter(isRichVideoTemplate).length, current: activeSection === 'rich_video', onClick: () => switchSection('rich_video') },
           { label: '質問', count: loading ? undefined : templates.filter((t) => Boolean(t.question)).length, current: activeSection === 'question', onClick: () => switchSection('question') },
-          { label: 'クーポン', count: assetCounts.coupon, current: activeSection === 'coupon', onClick: () => switchSection('coupon') },
           { label: 'リサーチ', count: assetCounts.research, current: activeSection === 'research', onClick: () => switchSection('research') },
         ]}
       />
