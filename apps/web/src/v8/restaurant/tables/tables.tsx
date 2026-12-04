@@ -39,7 +39,7 @@ import TableRowActions from './table-row-actions'
 import StatusBadge from '@/components/shared/status-badge'
 import TableAutoAssignmentDialog from './auto-assignment-dialog'
 import { useSearchParams } from 'next/navigation'
-import TablePenEditor, { defaultChairSideForDraft, usesChairArrangement, usesChairSide, type Draft } from '@/components/shared/restaurant-table-pen-editor'
+import TablePenEditor, { resolvedChairSideForSave, usesChairArrangement, type Draft } from '@/components/shared/restaurant-table-pen-editor'
 import RestaurantTableHeaderActions from '@/components/shared/restaurant-table-header-actions'
 import RestaurantFloorPanel from '@/components/shared/restaurant-floor-panel'
 import {planFloorTables} from '@/components/shared/restaurant-floor-placement'
@@ -156,10 +156,12 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
     const maxCapacity = typeof savedInput?.maxCapacity === 'string' ? savedInput.maxCapacity : '2'
     setGuidedEditor(guidingCreate)
     setEditorError('')
-    const initialDraft: Draft = { code: '', label, seatType: 'table', seatDetailType:'table', minCapacity: '1', maxCapacity, floorX: '', floorY: '', joinGroup: '',floorId:floorId??floors[0]?.id??'floor-'+store?.id,shape:'rectangle',orientation:'horizontal',smokingPolicy:'non_smoking',partition:'open',shoesAllowed:true,isActive:true,visibleOnMap:true,chairArrangement:'both',chairSide:defaultChairSideForDraft({shape:'rectangle',orientation:'horizontal',maxCapacity}) }
+    const initialDraft: Draft = { code: '', label, seatType: 'table', seatDetailType:'table', minCapacity: '1', maxCapacity, floorX: '', floorY: '', joinGroup: '',floorId:floorId??floors[0]?.id??'floor-'+store?.id,shape:'rectangle',orientation:'horizontal',smokingPolicy:'non_smoking',partition:'open',shoesAllowed:true,isActive:true,visibleOnMap:true,chairArrangement:'both',chairSide:null }
     const restoredDraft = savedInput?.draft
     const validDraft = restoredDraft && (Object.keys(initialDraft) as (keyof Draft)[])
-      .every(key => typeof restoredDraft[key] === typeof initialDraft[key])
+      .every(key => key === 'chairSide'
+        ? restoredDraft[key] === null || restoredDraft[key] === 'top' || restoredDraft[key] === 'right' || restoredDraft[key] === 'bottom' || restoredDraft[key] === 'left'
+        : typeof restoredDraft[key] === typeof initialDraft[key])
     setDraft(validDraft ? restoredDraft : initialDraft)
     const count = savedInput?.count
     setCreateCount(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 100 ? count : 1)
@@ -184,7 +186,7 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
     setEditorError('')
     const shape: Draft['shape'] = table.shape === 'circle' ? 'circle' : table.shape === 'long' ? 'long' : 'rectangle'
     const orientation: Draft['orientation'] = (table.height ?? 64) > (table.width ?? 80) ? 'vertical' : 'horizontal'
-    const chairSide = table.chair_side ?? (table.seat_type === 'counter' ? 'left' : defaultChairSideForDraft({ shape, orientation, maxCapacity: String(table.max_capacity) }))
+    const chairSide: Draft['chairSide'] = table.chair_side ?? null
     setDraft({
       code: table.code, label: table.label, seatType: table.seat_type,
       minCapacity: String(table.min_capacity), maxCapacity: String(table.max_capacity),
@@ -261,7 +263,7 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
       seatDetailType:draft.seatDetailType,
       width:draft.shape==='long'?(draft.orientation==='vertical'?64:120):draft.seatType==='counter'?(draft.orientation==='vertical'?64:80):80,
       height:draft.shape==='long'?(draft.orientation==='vertical'?120:64):draft.seatType==='counter'?(draft.orientation==='vertical'?80:64):80,
-      rotation:0,smokingPolicy:draft.smokingPolicy,partition:draft.partition,shoesAllowed:draft.shoesAllowed,visibleOnMap:draft.visibleOnMap,chairArrangement:usesChairArrangement(draft)?draft.chairArrangement:'both',chairSide:usesChairSide(draft)?draft.chairSide:null,
+      rotation:0,smokingPolicy:draft.smokingPolicy,partition:draft.partition,shoesAllowed:draft.shoesAllowed,visibleOnMap:draft.visibleOnMap,chairArrangement:usesChairArrangement(draft)?draft.chairArrangement:'both',chairSide:resolvedChairSideForSave(draft),
       ...(!editing?{isActive:draft.isActive}:{}),
       ...(editing&&draft.isActive&&!editing.is_active?{isActive:true}:{}),
     }
