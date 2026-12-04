@@ -1610,3 +1610,4 @@
 - [LINEとつなぐの手順と用意するものの文字サイズ修正の反映履歴](release-log/unreleased/line-connect-text.md) — 反映履歴、確認 2026-12-04。
 - [友だち一覧の注目の星の位置修正の反映履歴](release-log/unreleased/friends-star.md) — 反映履歴、確認 2026-12-04。
 - [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/hq-unfiled.md) — 反映履歴、確認 2026-12-04。
+- [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
