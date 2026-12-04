@@ -170,6 +170,21 @@ describe('スタイルを選ぶ画面（共通節 S）', () => {
     expect(retried).not.toBeNull()
     expect(retried?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
   })
+
+  it('詳しく見るの1ページ目でもデモ動画を表示し、数のカードを出さない', () => {
+    render(<StyleSetupWizard accountId="a" state={pending} onClose={calls.closed} />)
+    fireEvent.click(screen.getByRole('button', { name: '詳しく見る' }))
+    const demo = screen.getByRole('region', { name: '飲食店のデモ' })
+    const video = demo.querySelector('video')
+    expect(video).not.toBeNull()
+    expect(video?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
+    expect(demo.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(demo.textContent).not.toMatch(/対応待ち|今日の予約/)
+    fireEvent.error(video!)
+    expect(demo.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(demo.querySelector('img')?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.jpg')
+    expect(within(demo).getByText('動画を読み込めませんでした')).toBeTruthy()
+  })
 })
 
 it('窓上部のスタイル切り替えから Escape を押すとデモだけ閉じる', async () => {

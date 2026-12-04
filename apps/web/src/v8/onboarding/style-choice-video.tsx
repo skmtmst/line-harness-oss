@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AccountStyle } from '@line-crm/shared'
 import Button from '@/components/shared/button'
 import styles from './style-choice-video.module.css'
@@ -10,7 +10,7 @@ const files: Record<AccountStyle, string> = {
   restaurant: 'restaurant', salon: 'salon', consult: 'consultation', lesson: 'lesson', standard: 'standard', ec: 'ec',
 }
 
-export default function StyleChoiceVideo({ style, fallback, accountName, accountLabel = '登録するアカウント' }: { style: AccountStyle; fallback?: ReactNode; accountName?: string; accountLabel?: string }) {
+export default function StyleChoiceVideo({ style, accountName, accountLabel = '登録するアカウント' }: { style: AccountStyle; accountName?: string; accountLabel?: string }) {
   const video = useRef<HTMLVideoElement>(null)
   const [reduced, setReduced] = useState(true)
   const [started, setStarted] = useState(false)
@@ -36,7 +36,6 @@ export default function StyleChoiceVideo({ style, fallback, accountName, account
   const label = STYLE_EXPERIENCE_SCRIPT.styles[style].label
   const accountText = `${accountLabel}：${accountName?.trim() || '店名未取得'}`
   if (failed) {
-    if (fallback !== undefined) return fallback
     return <div className={styles.preview} data-style-video-fallback>
       <p className={styles.account}>{accountText}</p>
       <img className={styles.video} src={`${base}.jpg`} alt={`${label}の見本画像`} />

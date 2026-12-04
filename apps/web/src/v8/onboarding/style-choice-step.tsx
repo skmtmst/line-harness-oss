@@ -129,7 +129,7 @@ export default function StyleChoiceStep({ accountName, accountLabel, viewing, on
   return (
     <div ref={rootRef} className={styles.root}>
       {switcher === 'inline' ? <div className={styles.demoSwitcher}><StyleChoiceSwitcher viewing={viewing} onView={onView} chosen={chosen} disabled={disabled} choosable={choosable} /></div> : null}
-      {detail ? <StyleDemoPages accountName={accountName} viewing={viewing} page={page} onPage={setPage} chosen={chosen} onChoose={onChoose} disabled={disabled} /> : <>
+      {detail ? <StyleDemoPages accountName={accountName} accountLabel={accountLabel} viewing={viewing} page={page} onPage={setPage} chosen={chosen} onChoose={onChoose} disabled={disabled} /> : <>
       <section className={styles.can} aria-labelledby={STYLE_CHOICE_START_ID}>
         <div className={styles.canHead}>
           <h3 id={STYLE_CHOICE_START_ID} tabIndex={-1} className={styles.canTitle}>{`${viewed.label}でできること`}</h3>
