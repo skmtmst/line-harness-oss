@@ -2397,7 +2397,7 @@ CREATE TABLE broadcast_message_assets (
   payload_json    TEXT NOT NULL CHECK (json_valid(payload_json)),
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
-, folder_id TEXT REFERENCES broadcast_asset_folders(id) ON DELETE SET NULL, published_version INTEGER NOT NULL DEFAULT 0, published_at TEXT, draft_payload_json TEXT CHECK (draft_payload_json IS NULL OR json_valid(draft_payload_json)), draft_revision INTEGER NOT NULL DEFAULT 0);
+, folder_id TEXT REFERENCES broadcast_asset_folders(id) ON DELETE SET NULL, published_version INTEGER NOT NULL DEFAULT 0, published_at TEXT, draft_payload_json TEXT CHECK (draft_payload_json IS NULL OR json_valid(draft_payload_json)), draft_revision INTEGER NOT NULL DEFAULT 0, coupon_stopped_at TEXT);
 
 CREATE TABLE broadcast_saved_views (
   id               TEXT PRIMARY KEY,
@@ -2797,6 +2797,19 @@ CREATE TABLE "conversion_points" (
   ingest_disabled_at TEXT
 , count_anonymous INTEGER NOT NULL DEFAULT 0, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL);
 
+CREATE TABLE coupon_receipts (
+  id TEXT PRIMARY KEY,
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  asset_id TEXT NOT NULL,
+  friend_id TEXT NOT NULL REFERENCES friends(id),
+  source TEXT NOT NULL,
+  asset_name TEXT NOT NULL,
+  payload_snapshot TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  UNIQUE (asset_id, friend_id)
+);
+
 CREATE TABLE coupon_redemptions (
   id TEXT PRIMARY KEY,
   -- 素材を削除しても使用履歴を残す。設定はpayload_snapshotに固定する。
@@ -2807,7 +2820,7 @@ CREATE TABLE coupon_redemptions (
   used_at TEXT NOT NULL,
   use_number INTEGER NOT NULL,
   payload_snapshot TEXT NOT NULL
-, entry_route_coupon_receipt_id TEXT REFERENCES entry_route_coupon_receipts(id));
+, entry_route_coupon_receipt_id TEXT REFERENCES entry_route_coupon_receipts(id), revoked_at TEXT, revoked_by TEXT, coupon_receipt_id TEXT REFERENCES coupon_receipts(id));
 
 CREATE TABLE customer_activity_daily (
  account_id TEXT NOT NULL REFERENCES line_accounts(id),friend_id TEXT NOT NULL REFERENCES friends(id),basis TEXT NOT NULL CHECK(basis IN('visit','purchase','both')),
@@ -10528,6 +10541,10 @@ CREATE INDEX idx_conversion_points_status ON conversion_points(status, created_a
 
 CREATE INDEX idx_conversion_points_tenant ON conversion_points(tenant_id);
 
+CREATE INDEX idx_coupon_receipts_asset ON coupon_receipts(asset_id);
+
+CREATE INDEX idx_coupon_receipts_friend ON coupon_receipts(line_account_id, friend_id);
+
 CREATE INDEX idx_coupon_redemptions_friend ON coupon_redemptions(asset_id, friend_id);
 
 CREATE INDEX idx_coupon_redemptions_receipt ON coupon_redemptions(entry_route_coupon_receipt_id);
@@ -13195,6 +13212,24 @@ BEGIN UPDATE booking_makeup_credits SET status=CASE WHEN julianday(expires_at)>j
  WHERE used_event_booking_id=NEW.id AND status='used' AND (NEW.cancelled_by IN('admin','system') OR julianday('now') <= julianday((SELECT starts_at FROM event_slots WHERE id=NEW.slot_id))-COALESCE(json_extract(rule_snapshot_json,'$.cutoffHours'),3)/24.0); END;
 
 CREATE TRIGGER meet_run_snapshot AFTER INSERT ON meet_consultation_notification_runs WHEN NEW.retry_key='' BEGIN UPDATE meet_consultation_notification_runs SET retry_key=NEW.id,booking_id=(SELECT booking_id FROM meet_consultations WHERE id=NEW.consultation_id),booking_version=(SELECT booking_version FROM meet_consultations WHERE id=NEW.consultation_id),line_account_id=(SELECT f.line_account_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),friend_id=(SELECT friend_id FROM meet_consultations WHERE id=NEW.consultation_id),recipient_id=(SELECT f.line_platform_user_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),starts_at=(SELECT starts_at FROM meet_consultations WHERE id=NEW.consultation_id),ends_at=(SELECT ends_at FROM meet_consultations WHERE id=NEW.consultation_id),meet_url=(SELECT meet_url FROM meet_consultations WHERE id=NEW.consultation_id),schedule_revision=(SELECT schedule_revision FROM meet_consultations WHERE id=NEW.consultation_id) WHERE id=NEW.id; END;
+
+CREATE TRIGGER messages_log_coupon_receipt
+AFTER INSERT ON messages_log
+WHEN NEW.direction = 'outgoing' AND NEW.line_account_id IS NOT NULL
+  AND (NEW.delivery_type IS NULL OR NEW.delivery_type <> 'test')
+  AND instr(NEW.content, 'page=coupons&couponId=') > 0
+BEGIN
+  INSERT OR IGNORE INTO coupon_receipts
+    (id, line_account_id, asset_id, friend_id, source, asset_name, payload_snapshot, created_at, received_at)
+  SELECT lower(hex(randomblob(16))), NEW.line_account_id, a.id, NEW.friend_id,
+    CASE WHEN NEW.broadcast_id IS NOT NULL THEN 'broadcast'
+         WHEN NEW.scenario_step_id IS NOT NULL THEN 'scenario'
+         ELSE COALESCE(NEW.source, 'message') END,
+    a.name, a.payload_json, NEW.created_at, NEW.created_at
+  FROM broadcast_message_assets a
+  WHERE a.id = substr(NEW.content, instr(NEW.content, 'page=coupons&couponId=') + 22, 36)
+    AND a.kind = 'coupon' AND a.line_account_id = NEW.line_account_id
+    AND a.published_version >= 1; END;
 
 CREATE TRIGGER messages_search_invalidate AFTER UPDATE OF content,unsent_at,delivery_type ON messages_log
 WHEN OLD.content IS NOT NEW.content OR OLD.unsent_at IS NOT NEW.unsent_at OR OLD.delivery_type IS NOT NEW.delivery_type

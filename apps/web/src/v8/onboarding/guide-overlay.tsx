@@ -115,8 +115,11 @@ export function GuideOverlay({
       (narrow ? box.top + box.height >= height - (courseEditorStep ? 240 : 32) : box.top > height - 160))
     setBottomOffset(Math.max(0, ...reserved.map(box => height - box.top + 8)))
     const selector = `[data-guide-anchor="${anchorName}"]`
-    const slotSelector = `[data-guide-slot="${anchorName}"]${width >= 1152 ? ':not([data-guide-narrow])' : ''}`
-    const nextSlot = anchorName ? Array.from(document.querySelectorAll<HTMLElement>(slotSelector)).at(-1) ?? null : null
+    const slotSelector = `[data-guide-slot="${anchorName}"]`
+    const slots = anchorName ? Array.from(document.querySelectorAll<HTMLElement>(slotSelector)) : []
+    const nextSlot = slots.filter(candidate =>
+      !candidate.hasAttribute('data-guide-hours-rail') || candidate.getClientRects().length > 0,
+    ).at(-1) ?? null
     const panel = nextSlot?.closest('[role=dialog], [role=alertdialog]')
     const element = anchorName ? (panel ?? document).querySelector(selector) : null
     const dialog = panel ?? element?.closest('[role=dialog]')
@@ -290,10 +293,7 @@ export function GuideOverlay({
   const placement = target
     ? desktopTable
       ? { left: desktopTable.left + desktopTable.width + TABLE_GUIDE_GAP, top: desktopTable.top + TABLE_GUIDE_TOP }
-      : anchorName === 'hours.confirm' && !applyingHours && !slot && viewport.width >= 1152
-        ? { left: Math.min(viewport.width - 366, Math.max(760, target.left + target.width + 26)),
-            top: Math.max(16, Math.min(target.top - 47, viewport.height - balloonHeight - 16)) }
-        : balloonPlacement(target, viewport, balloonHeight, courseBasics ? 246 : undefined)
+      : balloonPlacement(target, viewport, balloonHeight, courseBasics ? 246 : undefined)
     : tablesComplete
       ? { left: Math.max(16, Math.min(1000, viewport.width - 330 - 24)), top: Math.min(300, viewport.height / 3) }
       : { left: Math.max(16, viewport.width - 340 - 24), top: Math.max(16, viewport.height - balloonHeight - 120 - bottomOffset) }
@@ -306,6 +306,8 @@ export function GuideOverlay({
   const overlay = (
     <div className={styles.root} data-guide-dialog={inDialog || undefined}
       data-inline-guide={inlineGuide || undefined} data-guide-table-editor={Boolean(desktopTable) || undefined}
+      data-guide-imported-hours={slot?.hasAttribute('data-guide-imported-hours') || undefined}
+      data-guide-hours-rail={slot?.hasAttribute('data-guide-hours-rail') || undefined}
       data-guide-table-compact={compactTableGuide || undefined}
       data-guide-course-compact={compactCourseGuide || undefined}
       data-guide-followup-editor={inlineGuide && (anchorName === 'followup.body' || anchorName === 'followup.confirm') || undefined}
