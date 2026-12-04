@@ -66,7 +66,7 @@ export default function StyleDemoPages({ accountName, accountLabel, viewing, pag
       key: String(index), label, state: index === safePage ? 'current' : index < safePage ? 'done' : 'todo', reachable: !disabled, onSelect: () => { if (disabled) return; onPage(index) },
     }))} />
     {safePage === 0 ? <div className={styles.showcase} data-style-demo-showcase>
-      <div className={styles.lead}>
+      <div className={styles.showcaseColumn}>
         <p className={styles.counter}>{`${safePage + 1} / ${labels.length}`}</p>
         <div><h3 data-demo-heading tabIndex={-1} className={styles.heading}>{headings[viewing][safePage]}</h3><p className={styles.description}>できることを、見本で紹介します。</p></div>
         <ul className={styles.can}>{look.can.map(item => <li key={item.text}><Check aria-hidden="true" className={styles.check} />{item.text}</li>)}</ul>
