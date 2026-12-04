@@ -6,6 +6,7 @@ import { app } from '../index.js';
 import { routeClassification } from '../middleware/feature-enforcement.js';
 import { ALLOWLIST } from './openapi-coverage-allowlist.js';
 import { ONBOARDING_BASELINE } from './openapi-coverage-onboarding-baseline.js';
+import { COUPONS_BASELINE } from './openapi-coverage-coupons-baseline.js';
 
 /**
  * OpenAPI（GET /openapi.json）と実装の同期ゲート。
@@ -144,6 +145,7 @@ const ALLOWLIST_MAX = 769;
  */
 const BASELINE_DOCUMENTED = new Set<string>([
   ...ONBOARDING_BASELINE,
+  ...COUPONS_BASELINE,
   'GET /api/hq/onboarding/pricing',
   'GET /api/hq/onboarding/quotes/latest',
   'GET /api/hq/onboarding/quotes/{id}',
@@ -548,15 +550,6 @@ const BASELINE_DOCUMENTED = new Set<string>([
   'POST /api/entry-routes/{id}/qr-image',
   'POST /api/liff/entry-route-coupon',
   'POST /api/liff/entry-route-coupon/use',
-  'GET /api/coupons/stats',
-  'GET /api/coupons/{id}/redemptions',
-  'GET /api/liff/coupons',
-  'GET /api/liff/coupons/count',
-  'GET /api/liff/coupons/{id}',
-  'POST /api/coupons/{id}/redemptions/{redemptionId}/revoke',
-  'POST /api/coupons/{id}/resume',
-  'POST /api/coupons/{id}/stop',
-  'POST /api/liff/coupons/{id}/use',
   'POST /api/events/admin/events/{id}/duplicate',
   'POST /api/friend-add-rules/{id}/duplicate',
   'POST /api/friend-add-rules/{id}/unarchive',
