@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Avatar from '@/components/shared/avatar'
 import Button from '@/components/shared/button'
+import { withHonorific } from '@line-crm/shared'
 import Pagination from '@/components/shared/pagination'
 import Dialog from '@/components/shared/dialog'
 import Drawer from '@/components/shared/drawer'
@@ -86,7 +87,7 @@ export default function CouponHistoryDrawer({ coupon, canMutate, lockedReason, o
     </Drawer>
     <Dialog open={target !== null} tone="destructive" title="この使用を取り消しますか？" confirmLabel="取り消す" cancelLabel="キャンセル"
       busy={busy} error={error} onCancel={() => { if (!busy) { setTarget(null); setError('') } }} onConfirm={() => void revoke()}>
-      <p className={styles.dialogText}>{target?.friendName || 'この友だち'}さんのクーポンが「使える」に戻ります。</p>
+      <p className={styles.dialogText}>{target?.friendName ? withHonorific(target.friendName) : 'この友だち'}のクーポンが「使える」に戻ります。</p>
       <Notice tone="warn">使ったときに付けたタグ・スコアは戻りません。期限が過ぎているクーポンは、取り消しても使えません。</Notice>
     </Dialog>
   </>

@@ -61,7 +61,7 @@ import { useFormErrors } from '@/lib/use-form-errors'
 import { uploadToMediaLibrary } from '@/components/shared/media-library-upload'
 import { ImageCropDialog, type ImageCropSource } from '@/v8/restaurant/google/public/image-crop'
 import { CouponHistoryDrawer } from '@/v8/coupons/public/history'
-import Dialog from '@/components/shared/dialog'
+import Dialog, { DialogActions } from '@/components/shared/dialog'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import type { CouponStats } from '@/lib/api'
@@ -821,7 +821,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
       <Dialog open={publishedGuide !== null} title="クーポンを公開しました"
         description="公開しただけでは、まだ誰にも届いていません。お客さまへの渡し方を選んでください。"
         onCancel={() => { if (publishedGuide) router.push(createPageReturnHref(home, publishedGuide)) }}
-        footer={<Button type="button" onClick={() => { if (publishedGuide) router.push(createPageReturnHref(home, publishedGuide)) }}>あとで決める</Button>}>
+        footer={<DialogActions><Button type="button" onClick={() => { if (publishedGuide) router.push(createPageReturnHref(home, publishedGuide)) }}>あとで決める</Button></DialogActions>}>
         <div className={styles.couponChoices}>
           <Button fullWidth href={`/broadcasts/new?contentTemplateId=${encodeURIComponent(publishedGuide ?? '')}`}>配信で送る</Button>
           <p className={styles.cardNote}>このクーポンを入れた一斉配信の下書きを開きます</p>
