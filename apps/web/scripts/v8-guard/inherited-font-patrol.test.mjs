@@ -164,8 +164,11 @@ test('LINE接続の手順と用意するものの一覧は本文サイズを超�
           <li><span class="stepDot" aria-hidden="true">2</span><span>2つの「コピー」を押して、下に貼り付ける</span></li>
         </ol>
         <div class="connectionSummary">
-          <strong>終わったらチェック</strong>
-          <span class="connectionSummaryValue">チャネルID 2001234567</span>
+          <strong class="connectionLabel">終わったらチェック</strong>
+          <span class="connectionSummaryValue connectionValue">チャネルID 2001234567</span>
+        </div>
+        <div class="connectionSummary" data-other-step>
+          <h3 class="connectionSummaryValue">友だちの引き継ぎ</h3>
         </div>
         <div class="aside">
           <h2 class="asideH2">用意するもの</h2>
@@ -183,16 +186,19 @@ test('LINE接続の手順と用意するものの一覧は本文サイズを超�
       const h2 = document.querySelector('.asideH2')
       const helpItem = document.querySelector('.connectionHelp li')
       const dot = document.querySelector('.stepDot')
+      const otherH3 = document.querySelector('[data-other-step] h3')
       return {
         h2Left: h2.getBoundingClientRect().left,
         helpItemLeft: helpItem.getBoundingClientRect().left,
         dotWidth: dot.getBoundingClientRect().width,
         dotHeight: dot.getBoundingClientRect().height,
+        otherH3FontSize: parseFloat(getComputedStyle(otherH3).fontSize),
       }
     })
     assert.ok(Math.abs(metrics.helpItemLeft - metrics.h2Left) <= 1, `用意するものの左端がずれています: h2=${metrics.h2Left}, li=${metrics.helpItemLeft}`)
     assert.equal(metrics.dotWidth, 24)
     assert.equal(metrics.dotHeight, 24)
+    assert.ok(metrics.otherH3FontSize > 15, `他の段の見出しまで本文サイズに変わっています: ${metrics.otherH3FontSize}`)
   } finally {
     await browser.close()
   }
