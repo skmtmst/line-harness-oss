@@ -29,7 +29,7 @@ import { hqBroadcastsApi } from '@/lib/hq-broadcasts-api'
 import { type ResultTarget, canRetry, failedCount, failureLines, fromApiContent, jpDateTime, preflightBadge, previewText, resultBadge, runBadge, sendTotals, unknownCount } from './model'
 import styles from './detail.module.css'
 import detailStyles from '../broadcast-detail/detail.module.css'
-import { BroadcastPhone } from '@/v8/broadcast-detail/public/phone/index'
+import MessagePhonePreview from '@/components/shared/message-phone-preview'
 import { japaneseDetailOf, permissionDeniedMessage, withPermissionFailure } from '@/components/shared/api-error-message'
 import { formatNumber as polishFormatNumber } from '@/lib/format'
 import { csvFileName } from '@/lib/csv-file-name'
@@ -718,11 +718,16 @@ function HqBroadcastDetailBody() {
             {run ? (
               <>
                 <h3 className={detailStyles.secTitle}>メッセージ</h3>
-                <BroadcastPhone
-                  broadcast={{ messageType: run.input?.messageType ?? 'text', messageContent: previewText(fromApiContent(run.input?.messageContent ?? ''), exampleStore), messageBubbles: bubbles }}
-                  accountName={exampleStore}
-                  chip={run.scheduledAt ? jpDateTime(run.scheduledAt) : '送る前の見本'}
+                <MessagePhonePreview
+                  messageType={run.input?.messageType ?? 'text'}
+                  messageContent={previewText(fromApiContent(run.input?.messageContent ?? ''), exampleStore)}
+                  messageBubbles={bubbles}
+                  accountName={exampleStore.trim() || 'musubo'}
+                  caption={run.scheduledAt ? jpDateTime(run.scheduledAt) : '送る前の見本'}
                   time={run.scheduledAt ? jpDateTime(run.scheduledAt).replace(/^.*）/, '') : emptyValue('unknown')}
+                  compact={false}
+                  title={null}
+                  emptyText="テキストを入力すると表示されます"
                 />
               </>
             ) : null}

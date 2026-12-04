@@ -19,7 +19,7 @@ import TruncatedText from '@/components/shared/truncated-text'
 import type { ApiBroadcast } from '@/lib/api'
 import { messageTypeLabel } from '@/lib/broadcast-summary'
 import { formatNumber } from '@/lib/format'
-import BroadcastPhone from './phone'
+import MessagePhonePreview from '@/components/shared/message-phone-preview'
 import { broadcastOperationAccounts, CancelReservationDialog } from './detail'
 import { formatBroadcastDateTime, formatShortDateTime } from './display'
 import styles from './reserved.module.css'
@@ -112,9 +112,18 @@ export default function Reserved({
       {actionError ? <Notice tone="danger" message={actionError} onClose={clearActionError} /> : null}
     </> : null}
     <SectionHeader title="メッセージ" />
-    <BroadcastPhone broadcast={broadcast} accountName={accountName}
-      chip={shortTime ? `${shortTime} に届きます` : undefined}
-      time={shortTime ? shortTime.slice(shortTime.indexOf('）') + 1) : emptyValue('unknown')} />
+    <MessagePhonePreview
+      messageType={broadcast.messageType}
+      messageContent={broadcast.messageContent}
+      messageBubbles={broadcast.messageBubbles}
+      buttons={broadcast.messageOptions?.buttons}
+      accountName={accountName.trim() || 'musubo'}
+      caption={shortTime ? `${shortTime} に届きます` : null}
+      time={shortTime ? shortTime.slice(shortTime.indexOf('）') + 1) : emptyValue('unknown')}
+      compact={false}
+      title={null}
+      emptyText="テキストを入力すると表示されます"
+    />
   </div>
   const rows = [
     { label: '管理名', value: broadcast.title },
