@@ -1606,6 +1606,7 @@
 - [標準スタイルのはじめの設定を5項目にそろえる](release-log/unreleased/320-kenta-standard-steps.md) — 反映履歴、確認 2026-12-01。
 - [管理画面の権限不足案内・文字リンク・読み込み失敗表示と再試行制御の統一](release-log/unreleased/340-kenta-train-1203a.md) — 反映履歴、確認 2026-12-03。
 - [画面の自動検査を操作ベースへ置き換えた反映履歴（列車4）](release-log/unreleased/344-kenta-train-1203d.md) — 反映履歴、確認 2026-12-03。
+- [四角のテーブルでの椅子配置選択の反映履歴](release-log/unreleased/table-chairs.md) — 反映履歴、確認 2026-12-04。
 - [画面試験を実際の表示と操作の確かめに置き換えた反映履歴（列車3）](release-log/unreleased/343-kenta-train-1203c.md) — 反映履歴、確認 2026-12-03。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [設定画面の題の文字の大きさと位置をそろえる反映履歴](release-log/unreleased/sns-title.md) — 反映履歴、確認 2026-12-04。
