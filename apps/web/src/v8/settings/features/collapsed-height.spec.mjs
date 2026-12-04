@@ -34,6 +34,7 @@ for (const width of [1152, 1440]) {
         const btn = card.querySelector('button[aria-expanded]')
         const title = card.querySelector('h2')
         const actions = card.querySelector('[role="group"]')
+        const cs = getComputedStyle(card)
         const cr = card.getBoundingClientRect()
         const hr = head ? head.getBoundingClientRect() : null
         const tr = title ? title.getBoundingClientRect() : null
@@ -41,10 +42,18 @@ for (const width of [1152, 1440]) {
         return {
           label,
           expanded: btn?.getAttribute('aria-expanded') === 'true',
+          paddingTop: parseFloat(cs.paddingTop),
+          paddingRight: parseFloat(cs.paddingRight),
+          paddingBottom: parseFloat(cs.paddingBottom),
+          paddingLeft: parseFloat(cs.paddingLeft),
           cardHeight: cr.height,
           headHeight: hr ? hr.height : 0,
-          titleTopOffset: tr ? tr.top - cr.top : 0,
-          actionsTopOffset: ar ? ar.top - cr.top : null,
+          headLeftOffset: hr ? hr.left - cr.left : 0,
+          headTopOffset: hr ? hr.top - cr.top : 0,
+          titleLeftOffset: tr ? tr.left - cr.left : 0,
+          titleOffsetInHead: tr && hr ? tr.top - hr.top : 0,
+          actionsRightOffset: ar ? cr.right - ar.right : null,
+          actionsOffsetInHead: ar && hr ? ar.top - hr.top : null,
         }
       })
     })
@@ -52,30 +61,50 @@ for (const width of [1152, 1440]) {
     const initial = await measure()
     const delivery = initial.find((item) => item.label === '配信')
     expect(delivery?.expanded).toBe(true)
+    // 開いた組は既定の上下左右 16px 余白を保つ（開いたときの見た目を変えない）
+    expect(delivery.paddingTop).toBe(16)
+    expect(delivery.paddingBottom).toBe(16)
+    expect(delivery.paddingLeft).toBe(16)
+    expect(delivery.paddingRight).toBe(16)
+    expect(Math.abs(delivery.headLeftOffset - 16)).toBeLessThanOrEqual(1)
+    expect(Math.abs(delivery.headTopOffset - 16)).toBeLessThanOrEqual(1)
 
     const collapsed = initial.filter((item) => !item.expanded)
     expect(collapsed.length).toBeGreaterThan(0)
     for (const card of collapsed) {
+      expect(card.paddingTop).toBe(0)
+      expect(card.paddingBottom).toBe(0)
+      expect(card.paddingLeft).toBe(16)
+      expect(card.paddingRight).toBe(16)
       expect(Math.abs(card.cardHeight - delivery.headHeight)).toBeLessThanOrEqual(1)
       expect(Math.abs(card.cardHeight - card.headHeight)).toBeLessThanOrEqual(1)
-      expect(Math.abs(card.titleTopOffset - delivery.titleTopOffset)).toBeLessThanOrEqual(1)
-      expect(card.actionsTopOffset).not.toBeNull()
-      expect(Math.abs(card.actionsTopOffset - delivery.actionsTopOffset)).toBeLessThanOrEqual(1)
+      expect(Math.abs(card.titleLeftOffset - delivery.titleLeftOffset)).toBeLessThanOrEqual(1)
+      expect(Math.abs(card.titleOffsetInHead - delivery.titleOffsetInHead)).toBeLessThanOrEqual(1)
+      expect(card.actionsRightOffset).not.toBeNull()
+      expect(Math.abs(card.actionsRightOffset - delivery.actionsRightOffset)).toBeLessThanOrEqual(1)
+      expect(Math.abs(card.actionsOffsetInHead - delivery.actionsOffsetInHead)).toBeLessThanOrEqual(1)
     }
 
-    // メインを畳んだ高さが開いた見出し行と一致する
+    // メインを畳んだ高さが開いた見出し行と一致し、横位置は動かない
     const mainBefore = initial.find((item) => item.label === 'メイン')
+    expect(mainBefore.paddingTop).toBe(16)
+    expect(mainBefore.paddingLeft).toBe(16)
     await page.getByRole('button', { name: 'メインを畳む' }).click()
     const afterMain = (await measure()).find((item) => item.label === 'メイン')
     expect(afterMain?.expanded).toBe(false)
     expect(Math.abs(afterMain.cardHeight - mainBefore.headHeight)).toBeLessThanOrEqual(1)
+    expect(Math.abs(afterMain.titleLeftOffset - mainBefore.titleLeftOffset)).toBeLessThanOrEqual(1)
+    expect(Math.abs(afterMain.titleOffsetInHead - mainBefore.titleOffsetInHead)).toBeLessThanOrEqual(1)
 
-    // AI の機能を畳んだ高さが開いた見出し行と一致する
+    // AI の機能を畳んだ高さが開いた見出し行と一致し、開いた時の 16px 余白も保つ
     const aiBefore = initial.find((item) => item.label === 'AI の機能')
+    expect(aiBefore.paddingTop).toBe(16)
+    expect(aiBefore.paddingLeft).toBe(16)
     await page.getByRole('button', { name: 'AI の機能を畳む' }).click()
     const afterAi = (await measure()).find((item) => item.label === 'AI の機能')
     expect(afterAi?.expanded).toBe(false)
     expect(Math.abs(afterAi.cardHeight - aiBefore.headHeight)).toBeLessThanOrEqual(1)
-    expect(Math.abs(afterAi.titleTopOffset - aiBefore.titleTopOffset)).toBeLessThanOrEqual(1)
+    expect(Math.abs(afterAi.titleLeftOffset - aiBefore.titleLeftOffset)).toBeLessThanOrEqual(1)
+    expect(Math.abs(afterAi.titleOffsetInHead - aiBefore.titleOffsetInHead)).toBeLessThanOrEqual(1)
   })
 }
