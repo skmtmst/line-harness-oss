@@ -1607,7 +1607,7 @@
 - [画面の自動検査を操作ベースへ置き換えた反映履歴（列車4）](release-log/unreleased/344-kenta-train-1203d.md) — 反映履歴、確認 2026-12-03。
 - [画面試験を実際の表示と操作の確かめに置き換えた反映履歴（列車3）](release-log/unreleased/343-kenta-train-1203c.md) — 反映履歴、確認 2026-12-03。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
-- [LINEとつなぐの手順と用意するものの文字サイズ修正の反映履歴](release-log/unreleased/line-connect-text.md) — 反映履歴、確認 2026-12-04。
-- [友だち一覧の注目の星の位置修正の反映履歴](release-log/unreleased/friends-star.md) — 反映履歴、確認 2026-12-04。
-- [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/hq-unfiled.md) — 反映履歴、確認 2026-12-04。
-- [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
+- [LINEとつなぐの手順と用意するものの文字サイズ修正の反映履歴](release-log/unreleased/347-kenta-line-connect-text.md) — 反映履歴、確認 2026-12-04。
+- [友だち一覧の注目の星の位置修正の反映履歴](release-log/unreleased/347-kenta-friends-star.md) — 反映履歴、確認 2026-12-04。
+- [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/347-kenta-hq-unfiled.md) — 反映履歴、確認 2026-12-04。
+- [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
