@@ -86,7 +86,7 @@ function CouponTable({ items, canMutate, lockedReason, onEdit, onDelete }: Asset
   }
   const stopStats = stopTarget ? stats[stopTarget.id] : undefined
   return <>
-    <DataTable aria-label="クーポン一覧" columnWeights={[5, 2, 2, 2, 2, 2, 1]}>
+    <DataTable aria-label="クーポン一覧" columnWeights={[7, 5, 4, 3, 3, 4, 1]}>
       <thead><TableHeadRow><Th>クーポン名</Th><Th>タイプ</Th><Th>使える期間</Th><Th>配った数</Th><Th>使われた数</Th><Th>状態</Th>
         <Th columnKind="menu" aria-label="操作" /></TableHeadRow></thead>
       <tbody>{items.map(item => {
