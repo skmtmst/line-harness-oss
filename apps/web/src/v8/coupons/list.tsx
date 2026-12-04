@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import AssetTemplatesList, { type AssetTableProps } from '@/v8/templates/asset-list'
+import AssetTemplatesList, { type AssetTableProps } from '@/v8/templates/public/asset-list'
 import Dialog from '@/components/shared/dialog'
 import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
