@@ -3,6 +3,7 @@ import { DetailContent, DetailField } from '@/components/shared/detail-content'
 import ListDateTime from '@/components/shared/list-date-time'
 import { canChangeBroadcastNow, canEditBroadcastNow, canManageBroadcastListNow, captureBroadcastWriteAccess, isFromHeadquarters, useBroadcastEditAccess, useBroadcastManagementAccess } from './write-access'
 import DetailPanel, { useDetailPanelUrl } from '@/components/shared/detail-panel';
+import MessagePhonePreview from '@/components/shared/message-phone-preview';
 import { canManageRole, useStaffRole } from '@/lib/staff-role';
 import { ListToolbarFrame, ListToolbarRow, ListToolbarSearchSlot, ListToolbarSort, ListToolbarEnd, ListToolbarOptional } from '@/components/shared/list-toolbar';
 import { RowNameLink } from '@/components/shared/table';
@@ -225,7 +226,8 @@ export default function BroadcastListV8() {
   const saveErrors = useSaveFormErrors()
   usePageTitle('一斉配信')
   const router = useRouter()
-  const { selectedAccountId } = useAccount()
+  const { selectedAccountId, accounts } = useAccount()
+  const activeAccountName = accounts?.find((account) => account.id === selectedAccountId)?.name ?? null
   const accountScope = useRef({ id: selectedAccountId, generation: 0 })
   if (accountScope.current.id !== selectedAccountId) accountScope.current = { id: selectedAccountId, generation: accountScope.current.generation + 1 }
   /* かんたんに送る（板 ）の窓。 */
@@ -1302,6 +1304,17 @@ menuItems: [{id: 'detail-0', label: "複製する", disabled: !canEdit, "lockedR
 <DetailContent>
 <DetailField label={panelRow.status === 'sent' ? '送信日時' : '送る日時'}>{panelRow.status === 'sent' ? (panelRow.sentAt ? formatDateTime(panelRow.sentAt) : '送信済み') : (panelRow.scheduledAt ? formatDateTime(panelRow.scheduledAt) : '下書き')}</DetailField>
 {panelRow.status === 'sent' ? <DetailField label="届いた人数">{insight?.delivered != null ? formatNumber(insight.delivered) + ' 人に届いた' : acceptedCountText(panelRow.successCount)}</DetailField> : null}
+<DetailField label="LINEでの見え方">
+  <MessagePhonePreview
+    compact
+    title={null}
+    accountName={activeAccountName}
+    messageType={panelRow.messageType}
+    messageContent={panelRow.messageContent}
+    messageBubbles={panelRow.messageBubbles}
+    buttons={panelRow.messageOptions?.buttons}
+  />
+</DetailField>
 </DetailContent>
 </DetailPanel>
           )

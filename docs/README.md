@@ -1609,3 +1609,4 @@
 - [画面試験を実際の表示と操作の確かめに置き換えた反映履歴（列車3）](release-log/unreleased/343-kenta-train-1203c.md) — 反映履歴、確認 2026-12-03。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
+- [テンプレート一覧のスマホプレビュー・列整理・見本行の編集遷移](release-log/unreleased/templates-list-1204.md) — 反映履歴、確認 2026-12-04。
