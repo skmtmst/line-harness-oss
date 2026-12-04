@@ -423,6 +423,42 @@ describe('統括のアカウント', () => {
     expect(container.querySelectorAll('article')).toHaveLength(navUnfiledCount)
   })
 
+  it('フォルダ一覧が未取得または失敗の間はフォルダID付きカードに未分類を出さず段の空きを保つ', async () => {
+    accountFolders.mockRejectedValue(new Error('folders unavailable'))
+    accounts.mockResolvedValue({
+      success: true,
+      data: [
+        { ...warnedAccount, id: 'acc-filed', name: '世田谷店', displayName: '世田谷店', folderId: 'f-setagaya', tags: [], connection: { status: 'ok', issues: [] } },
+        { ...warnedAccount, id: 'acc-filed-tagged', name: '渋谷店', displayName: '渋谷店', folderId: 'f-shibuya', tags: [{ id: 't1', name: 'VIP', color: '#22c55e' }], connection: { status: 'ok', issues: [] } },
+        { ...warnedAccount, id: 'acc-unfiled', name: '未所属店', displayName: '未所属店', folderId: null, tags: [], connection: { status: 'ok', issues: [] } },
+      ],
+    })
+    await render()
+
+    const cards = [...container.querySelectorAll('article')]
+    expect(cards).toHaveLength(3)
+
+    const filedCard = cards.find((card) => card.getAttribute('aria-label') === '世田谷店')!
+    expect(filedCard.querySelector('[data-icon-label][aria-label="フォルダ：未分類"]')).toBeNull()
+    expect(filedCard.textContent).not.toContain('未分類')
+    expect(filedCard.querySelector('[data-folder-placeholder]')).not.toBeNull()
+    expect(filedCard.querySelector('dl')?.previousElementSibling).toBe(filedCard.querySelector('[data-folder-placeholder]'))
+
+    const filedTaggedCard = cards.find((card) => card.getAttribute('aria-label') === '渋谷店')!
+    expect(filedTaggedCard.querySelector('[data-icon-label][aria-label="フォルダ：未分類"]')).toBeNull()
+    expect(filedTaggedCard.textContent).not.toContain('未分類')
+    expect(filedTaggedCard.querySelector('[data-folder-placeholder]')).toBeNull()
+    expect(filedTaggedCard.querySelector('[data-tag-overflow]')?.textContent).toContain('VIP')
+
+    const unfiledCard = cards.find((card) => card.getAttribute('aria-label') === '未所属店')!
+    expect(unfiledCard.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"]')?.textContent).toBe('未分類')
+
+    const unfiledNavButton = [...container.querySelectorAll<HTMLButtonElement>('aside[aria-label="フォルダ"] button[data-folder-select]')]
+      .find((button) => button.getAttribute('title') === '未分類')!
+    const navUnfiledCount = Number(unfiledNavButton.querySelector('span:last-child')?.textContent?.trim())
+    expect(navUnfiledCount).toBe(1)
+  })
+
   it('「入る」を押すと引き継ぎの状態を確かめ、終わっていればそのアカウントを覚えて店へ進む', async () => {
     await render()
     const enter = container.querySelector<HTMLButtonElement>('button[aria-label="然 -NEN- TEST へ入る"]')!

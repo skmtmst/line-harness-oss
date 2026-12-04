@@ -660,7 +660,10 @@ export default function HqHomeV8() {
             const nameCharacters = Array.from(name)
             const namePrefix = nameCharacters.slice(0, -6).join('')
             const nameSuffix = nameCharacters.slice(-6).join('')
+            const accountFolderId = folderOf(account)
             const accountFolder = folderDotOf(account)
+            const folderPending = !accountFolder && accountFolderId !== null
+            const visibleTags = (account.tags ?? []).filter((tag, index, tags) => tag.name.trim() !== accountFolder?.name.trim() && tags.findIndex(other => other.name.trim() === tag.name.trim()) === index)
             return (
               <Card key={account.id} as="article" layout="vertical" padding="default" gap="var(--polish-space-field)" aria-label={name} actions={cardActions(account)}>
                 <div className={styles.cardHead}>
@@ -675,14 +678,18 @@ export default function HqHomeV8() {
                   </div>
                   <StatusBadge tone={state.tone === 'ok' ? 'success' : state.tone === 'warn' ? 'caution' : 'neutral'}>{state.label}</StatusBadge>
                 </div>
-                <TagOverflow label={`${name}の分類`}>
-                  {accountFolder ? (
-                    <IconLabel icon={FolderIcon} aria-label={`フォルダ：${accountFolder.name}`}>{accountFolder.name}</IconLabel>
-                  ) : (
-                    <IconLabel icon={FolderOpen} aria-label="フォルダ：未分類">未分類</IconLabel>
-                  )}
-                  {(account.tags ?? []).filter((tag, index, tags) => tag.name.trim() !== accountFolder?.name.trim() && tags.findIndex(other => other.name.trim() === tag.name.trim()) === index).map(tag => <TagPill key={tag.id} name={tag.name} color={tag.color} />)}
-                </TagOverflow>
+                {folderPending && visibleTags.length === 0 ? (
+                  <span className={styles.folderPlaceholder} aria-hidden="true" data-folder-placeholder="">{'\u00a0'}</span>
+                ) : (
+                  <TagOverflow label={`${name}の分類`}>
+                    {accountFolder ? (
+                      <IconLabel icon={FolderIcon} aria-label={`フォルダ：${accountFolder.name}`}>{accountFolder.name}</IconLabel>
+                    ) : !folderPending ? (
+                      <IconLabel icon={FolderOpen} aria-label="フォルダ：未分類">未分類</IconLabel>
+                    ) : null}
+                    {visibleTags.map(tag => <TagPill key={tag.id} name={tag.name} color={tag.color} />)}
+                  </TagOverflow>
+                )}
                 <dl className={styles.stats}>
                   <div className={styles.stat}>
                     <dt>友だち</dt>
