@@ -33,12 +33,20 @@ for (const width of [1440, 1152]) {
       const expectedTitles = ['Messaging API', 'LINE Login（任意）', 'LIFF（任意）', 'ブランド設定（OGP）']
       const before = await dialog.evaluate((root) => {
         return [...root.querySelectorAll('details')].map((details) => {
+          const detailsStyle = getComputedStyle(details)
           const summary = details.querySelector('summary')
           const svg = summary?.querySelector('svg')
+          const titleEl = summary?.querySelector('[class*="title"]:not([class*="titleBlock"])')
           const summaryStyle = summary ? getComputedStyle(summary) : null
+          const titleStyle = titleEl ? getComputedStyle(titleEl) : null
           const svgStyle = svg ? getComputedStyle(svg) : null
           return {
             open: details.open,
+            appearance: details.getAttribute('data-appearance') ?? '',
+            size: details.getAttribute('data-size') ?? '',
+            boxShadow: detailsStyle.boxShadow,
+            titleFontSize: titleStyle?.fontSize ?? '',
+            titleFontWeight: titleStyle?.fontWeight ?? '',
             text: summary?.textContent?.trim() ?? '',
             display: summaryStyle?.display ?? '',
             listStyleType: summaryStyle?.listStyleType ?? '',
@@ -55,6 +63,11 @@ for (const width of [1440, 1152]) {
         const item = before[index]
         assert.ok(item.text.includes(title), `見出しが一致しません: ${JSON.stringify(item)}`)
         assert.ok(!/[▶▼▸▾]/.test(item.text), `三角文字が残っています: ${JSON.stringify(item)}`)
+        assert.equal(item.appearance, 'card', `共通カード枠を使うこと: ${JSON.stringify(item)}`)
+        assert.equal(item.size, 'body', `見出しは共通 size="body" を使うこと: ${JSON.stringify(item)}`)
+        assert.notEqual(item.boxShadow, 'none', `開閉の行のカード影が見えること: ${JSON.stringify(item)}`)
+        assert.equal(item.titleFontSize, '14px', `見出しの文字の大きさは 14px: ${JSON.stringify(item)}`)
+        assert.equal(item.titleFontWeight, '600', `見出しの太さは 600: ${JSON.stringify(item)}`)
         assert.equal(item.display, 'flex', `summary は flex で既定の三角を出さない: ${JSON.stringify(item)}`)
         assert.equal(item.listStyleType, 'none', `list-style-type は none: ${JSON.stringify(item)}`)
         assert.equal(item.hasSvg, true, `共通の矢印 SVG がありません: ${JSON.stringify(item)}`)

@@ -51,16 +51,12 @@ export function FormSection({
 }) {
   return (
     <Disclosure
-      appearance="inset"
+      size="body"
       defaultOpen={defaultOpen}
-      title={
-        <span className="block py-2">
-          <span className="block text-sm font-semibold text-ink">{title}</span>
-          {description ? <span className="mt-0.5 block text-xs font-normal text-ink-faint">{description}</span> : null}
-        </span>
-      }
+      title={title}
+      description={description}
     >
-      {children}
+      <div className="space-y-3">{children}</div>
     </Disclosure>
   )
 }

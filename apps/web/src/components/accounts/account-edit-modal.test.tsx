@@ -88,8 +88,11 @@ describe('LINEアカウントの編集窓', () => {
       const details = sections[index]
       const summary = details.querySelector('summary')!
       expect(summary).toBeTruthy()
+      expect(details.getAttribute('data-appearance')).toBe('card')
+      expect(details.getAttribute('data-size')).toBe('body')
       expect(summary.textContent).toContain(title)
       expect(summary.textContent).not.toMatch(/[▶▼▸▾]/)
+      expect(summary.querySelector('.text-sm')).toBeNull()
       expect(summary.querySelector('svg')).toBeTruthy()
       expect(details.open).toBe(false)
     }
