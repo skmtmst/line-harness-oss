@@ -653,13 +653,22 @@ export async function checkKeyGate(
   };
 }
 
-export async function claimDueFileScans(db: ScanDb, nowIso: string, limit = 20): Promise<FileScanRow[]> {
-  const rows = await db.prepare(
-    `SELECT * FROM media_file_scans
-      WHERE status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)
-      ORDER BY next_retry_at ASC NULLS FIRST, created_at ASC
-      LIMIT ?`,
-  ).bind(nowIso, limit).all<FileScanRow>();
+export async function claimDueFileScans(
+  db: ScanDb,
+  nowIso: string,
+  limit = 20,
+  options?: { excludePhoto?: boolean },
+): Promise<FileScanRow[]> {
+  const sql = options?.excludePhoto
+    ? `SELECT * FROM media_file_scans
+        WHERE status = 'pending' AND subject_kind <> 'photo' AND (next_retry_at IS NULL OR next_retry_at <= ?)
+        ORDER BY next_retry_at ASC NULLS FIRST, created_at ASC
+        LIMIT ?`
+    : `SELECT * FROM media_file_scans
+        WHERE status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)
+        ORDER BY next_retry_at ASC NULLS FIRST, created_at ASC
+        LIMIT ?`;
+  const rows = await db.prepare(sql).bind(nowIso, limit).all<FileScanRow>();
   return rows.results ?? [];
 }
 
