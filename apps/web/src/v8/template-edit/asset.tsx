@@ -133,7 +133,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const initialPayload = host?.initialContent && host.initialContent.kind === kind && 'payload' in host.initialContent ? (host.initialContent.editorState && Object.keys(host.initialContent.payload).length === 0 ? undefined : host.initialContent.payload) : existing?.payload
   const draftState = host?.initialContent && 'editorState' in host.initialContent && host.initialContent.kind === kind ? host.initialContent.editorState : undefined
   const init = initialPayload ? { name: host?.initialContent?.name ?? existing?.name ?? '', ...assetInitial(initialPayload) } : null
-  const [couponDraft, setCouponDraft] = useState(() => draftState?.couponDraft ?? (initialCouponDraft(initialPayload, visual)))
+  const [couponDraft, setCouponDraft] = useState(() => ({ ...initialCouponDraft(initialPayload, visual), ...draftState?.couponDraft }))
   const [name, setName] = useState(host?.initialContent?.name ?? (init ? (standalone && init.couponTitle) || init.name : visual ? (kind === 'coupon' ? '夏の20%オフ' : '定期便のご満足度') : ''))
   const [folder, setFolder] = useState(kind === 'coupon' ? existing?.folderId ?? '' : visual ? meta.folder : '')
   const [folderTouched, setFolderTouched] = useState(false)
