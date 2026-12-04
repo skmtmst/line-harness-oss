@@ -44,7 +44,6 @@ export function PostImageCrop({ target, source, onClose, onConfirm }: {
   }
   const ratio = target === 'google' ? 4 / 3 : target === 'square' ? 1 : 4 / 5
   const title = target === 'google' ? 'Google用画像の切り取り位置を確認' : target === 'square' ? '画像を正方形に切り取る' : 'Instagram用画像の切り取り位置を確認'
-  const shownIn = target === 'square' ? 'クーポン' : '投稿'
 
   useEffect(() => {
     mountedRef.current = true
@@ -140,7 +139,7 @@ export function PostImageCrop({ target, source, onClose, onConfirm }: {
   return <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.header}>
-        <div><h2>{title}</h2><p>画像をドラッグして位置を調整してください。切り取る範囲が{shownIn}に表示されます。</p></div>
+        <div><h2>{title}</h2>{target === 'square' ? <p className={styles.headerNote}>画像をドラッグして位置を調整してください。切り取る範囲がクーポンに表示されます。</p> : <p>画像をドラッグして位置を調整してください。切り取る範囲が投稿に表示されます。</p>}</div>
         <button ref={closeButton} className={styles.close} type="button" aria-label="閉じる" onClick={onClose} disabled={busy}><X size={22} /></button>
       </div>
       <div className={styles.body}>
