@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Avatar from '@/components/shared/avatar'
 import Button from '@/components/shared/button'
+import Pagination from '@/components/shared/pagination'
 import Dialog from '@/components/shared/dialog'
 import Drawer from '@/components/shared/drawer'
 import ListState from '@/components/shared/list-state'
@@ -25,6 +26,7 @@ export default function CouponHistoryDrawer({ coupon, canMutate, lockedReason, o
 }) {
   const [items, setItems] = useState<CouponRedemption[]>([])
   const [nextOffset, setNextOffset] = useState<number | null>(null)
+  const [offset, setOffset] = useState(0)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [more, setMore] = useState(false)
   const [target, setTarget] = useState<CouponRedemption | null>(null)
@@ -40,13 +42,14 @@ export default function CouponHistoryDrawer({ coupon, canMutate, lockedReason, o
       const result = await api.coupons.redemptions(couponId, offset)
       if (ticket !== generation.current) return
       if (!result.success) throw new Error('unavailable')
-      setItems(current => offset === 0 ? result.data.items : [...current, ...result.data.items])
+      setItems(result.data.items)
+      setOffset(offset)
       setNextOffset(result.data.nextOffset)
       setState('ready')
     } catch { if (ticket === generation.current && offset === 0) setState('error') }
     finally { if (ticket === generation.current) setMore(false) }
   }, [couponId])
-  useEffect(() => { setItems([]); setNextOffset(null); setTarget(null); setError(''); if (couponId) void load(0) }, [couponId, load])
+  useEffect(() => { setItems([]); setNextOffset(null); setOffset(0); setTarget(null); setError(''); if (couponId) void load(0) }, [couponId, load])
   const revoke = async () => {
     if (!couponId || !target || busy) return
     setBusy(true); setError('')
@@ -77,7 +80,8 @@ export default function CouponHistoryDrawer({ coupon, canMutate, lockedReason, o
               </>}
             </li>)}
           </ul>
-          {nextOffset !== null ? <Button busy={more} onClick={() => void load(nextOffset)}>さらに読み込む</Button> : null}
+          {offset > 0 || nextOffset !== null ? <Pagination mode="cursor" ariaLabel="使用の履歴のページ送り" disabled={more} page={offset / 20 + 1}
+            pageCount={offset / 20 + (nextOffset !== null ? 2 : 1)} onPageChange={next => void load((next - 1) * 20)} /> : null}
         </>}
     </Drawer>
     <Dialog open={target !== null} tone="destructive" title="この使用を取り消しますか？" confirmLabel="取り消す" cancelLabel="キャンセル"

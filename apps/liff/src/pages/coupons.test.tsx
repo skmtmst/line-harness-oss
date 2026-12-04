@@ -7,7 +7,7 @@ const fx = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), use: vi.fn(), cou
 vi.mock('../lib/api.js', () => ({ api: { customerLook: vi.fn().mockResolvedValue({ success: true, data: { settings: { liff_theme: 'line' } } }), coupons: fx,
   bookingSettings: vi.fn().mockResolvedValue({}), liffConfig: vi.fn().mockResolvedValue({ success: true, data: { accountName: 'お店' } }) } }));
 vi.mock('@line/liff', () => ({ default: { closeWindow: vi.fn() } }));
-import Coupons, { couponBadge, couponLine } from './coupons.js';
+import Coupons, { couponDeadlineNote, couponLine } from './coupons.js';
 import { LiffApiError } from '../lib/api-error.js';
 
 const coupon = (patch: Partial<CustomerCoupon> = {}): CustomerCoupon => ({
@@ -24,10 +24,10 @@ afterEach(cleanup);
 const mount = (path = '/coupons') => render(<MemoryRouter initialEntries={[path]}><Coupons /></MemoryRouter>);
 
 test('札と1行の言葉: あと○日・今日まで・開始前・使用済み・期限切れ', () => {
-  expect(couponBadge(coupon({ daysLeft: 3 }))).toEqual({ label: 'あと3日', urgent: true });
-  expect(couponBadge(coupon({ daysLeft: 0 }))).toEqual({ label: '今日まで', urgent: true });
-  expect(couponBadge(coupon({ daysLeft: 4 }))).toBeNull();
-  expect(couponBadge(coupon({ state: 'expired' }))).toEqual({ label: '期限切れ', urgent: false });
+  expect(couponDeadlineNote(coupon({ daysLeft: 3 }))).toEqual({ label: 'あと3日', urgent: true });
+  expect(couponDeadlineNote(coupon({ daysLeft: 0 }))).toEqual({ label: '今日まで', urgent: true });
+  expect(couponDeadlineNote(coupon({ daysLeft: 4 }))).toBeNull();
+  expect(couponDeadlineNote(coupon({ state: 'expired' }))).toEqual({ label: '期限切れ', urgent: false });
   expect(couponLine(coupon({ state: 'upcoming', startShort: '12/10' }))).toBe('12/10 から使えます');
   expect(couponLine(coupon({ state: 'used', lastUsedAt: '2026-12-02T13:40:00+09:00' }))).toBe('12/2 13:40 に使用');
 });

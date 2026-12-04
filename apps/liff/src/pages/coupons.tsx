@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { LiffApiError } from '../lib/api-error.js';
 import LiffLookScope from '../components/liff-look-scope.js';
 import LiffHeader from '../components/ui/liff-header.js';
+import Badge from '../components/ui/badge.js';
 import Card from '../components/ui/card.js';
 import Button from '../components/ui/button/index.js';
 import BottomBar from '../components/ui/bottom-bar.js';
@@ -37,7 +38,7 @@ export function usedAtLabel(value: string | null): string {
 }
 
 /** 一覧の札。期限まで3日以内は赤、当日は「今日まで」。色だけにせず文字で出す。 */
-export function couponBadge(coupon: CustomerCoupon): { label: string; urgent: boolean } | null {
+export function couponDeadlineNote(coupon: CustomerCoupon): { label: string; urgent: boolean } | null {
   if (coupon.state === 'used') return { label: '使用済み', urgent: false };
   if (coupon.state === 'expired') return { label: '期限切れ', urgent: false };
   if (coupon.state === 'upcoming') return null;
@@ -50,18 +51,14 @@ export function couponLine(coupon: CustomerCoupon): string {
   return coupon.periodShort;
 }
 
-function Pill({ children, urgent = false }: { children: string; urgent?: boolean }) {
-  return <span className={`inline-block w-fit shrink-0 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap ${urgent ? 'bg-liff-required-bg text-danger' : 'bg-liff-chip text-liff-sub'}`}>{children}</span>;
-}
-
 function CouponRow({ coupon, onOpen }: { coupon: CustomerCoupon; onOpen: () => void }) {
-  const badge = couponBadge(coupon), past = coupon.state === 'used' || coupon.state === 'expired';
+  const badge = couponDeadlineNote(coupon), past = coupon.state === 'used' || coupon.state === 'expired';
   return <li>
     <Card className="overflow-hidden">
       <Button variant="plain" onClick={onOpen} className="flex min-h-[44px] w-full items-center gap-3 p-3 text-left">
         {coupon.imageUrl ? <img src={coupon.imageUrl} alt="" className={`h-[88px] w-[88px] shrink-0 rounded-lg object-cover ${past ? 'opacity-50' : ''}`} /> : null}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          {badge ? <Pill urgent={badge.urgent}>{badge.label}</Pill> : null}
+          {badge ? <Badge size="md" tone={badge.urgent ? 'urgent' : 'neutral'}>{badge.label}</Badge> : null}
           <span className="line-clamp-2 text-sm font-bold break-words text-ink">{coupon.title}</span>
           {coupon.benefit ? <span className={`text-base font-bold ${past ? 'text-liff-sub' : 'text-liff-primary'}`}>{coupon.benefit}</span> : null}
           <span className="text-xs text-liff-sub">{couponLine(coupon)}</span>
@@ -164,10 +161,10 @@ function CouponDetailView({ id, onBack }: { id: string; onBack: () => void }) {
           {coupon.imageUrl ? <img src={coupon.imageUrl} alt="" className={`aspect-square w-full rounded-(--liff-radius) object-cover ${coupon.state === 'used' || coupon.state === 'expired' ? 'opacity-50' : ''}`} /> : null}
           <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5">
-              {coupon.kindLabel ? <Pill>{coupon.kindLabel}</Pill> : null}
-              <Pill>{coupon.countLabel}</Pill>
+              {coupon.kindLabel ? <Badge size="md" tone="neutral">{coupon.kindLabel}</Badge> : null}
+              <Badge size="md" tone="neutral">{coupon.countLabel}</Badge>
             </div>
-            <h1 className="text-lg font-bold break-words text-ink">{coupon.title}</h1>
+            <h2 className="text-lg font-bold break-words text-ink">{coupon.title}</h2>
             {coupon.beforePrice ? <p className="liff-num text-sm text-liff-sub line-through">{coupon.beforePrice}</p> : null}
             {coupon.benefit ? <p className="text-2xl font-bold text-liff-primary">{coupon.benefit}</p> : null}
             {coupon.remainingUses === null && coupon.usedCount > 0 ? <p className="text-sm text-liff-sub">{coupon.usedCount}回使用しました</p> : null}
