@@ -110,14 +110,7 @@ it.each([
   expect(screen.queryByText(used.name)).toBeNull()
 })
 
-it('クーポンの一覧は URL の検索語を表示し、入力を URL に保存する', async () => {
-  window.history.replaceState(null, '', '/templates?q=予約&tab=coupon')
-  await renderList()
-  const search = await screen.findByPlaceholderText('クーポンを探す')
-  expect(search).toHaveProperty('value', '予約')
-  fireEvent.change(search, { target: { value: '誕生日' } })
-  await waitFor(() => expect(new URLSearchParams(currentListLocation().search).get('q')).toBe('誕生日'))
-})
+/* クーポンの一覧は独立した画面へ移した。検索語を URL に持つ試験は src/v8/coupons/list.test.tsx。 */
 
 function openMenuAndDelete(name: string) {
   fireEvent.click(screen.getByRole('button', { name: `テンプレート「${name}」の操作` }))

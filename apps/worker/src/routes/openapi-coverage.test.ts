@@ -6,6 +6,7 @@ import { app } from '../index.js';
 import { routeClassification } from '../middleware/feature-enforcement.js';
 import { ALLOWLIST } from './openapi-coverage-allowlist.js';
 import { ONBOARDING_BASELINE } from './openapi-coverage-onboarding-baseline.js';
+import { COUPONS_BASELINE } from './openapi-coverage-coupons-baseline.js';
 
 /**
  * OpenAPI（GET /openapi.json）と実装の同期ゲート。
@@ -144,6 +145,7 @@ const ALLOWLIST_MAX = 769;
  */
 const BASELINE_DOCUMENTED = new Set<string>([
   ...ONBOARDING_BASELINE,
+  ...COUPONS_BASELINE,
   'GET /api/hq/onboarding/pricing',
   'GET /api/hq/onboarding/quotes/latest',
   'GET /api/hq/onboarding/quotes/{id}',
