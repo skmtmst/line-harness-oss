@@ -198,6 +198,10 @@ export type BroadcastMessageAsset = {
   updatedAt: string;
 };
 
+/** 配った数は受け取りの人数。記録を始める前に配った分は数えられないので null。 */
+export type CouponStats = { receivedCount: number | null; usedCount: number; stoppedAt: string | null }
+export type CouponRedemption = { id: string; friendId: string; friendName: string; pictureUrl: string | null; usedAt: string; revokedAt: string | null }
+
 export type BroadcastInsight = {
   broadcastId?: string
   delivered: number | null

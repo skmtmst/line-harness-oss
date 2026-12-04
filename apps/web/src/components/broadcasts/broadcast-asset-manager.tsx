@@ -202,7 +202,7 @@ export default function BroadcastAssetManager({ kind, onChanged, renderLayout, o
    */
   useEffect(() => { reset() }, [reset, kind, selectedAccountId])
   const startEdit = (item: BroadcastMessageAsset) => guard.guarded(() => {
-    if (kind === 'coupon') { router.push(`/templates/edit?kind=coupon&id=${encodeURIComponent(item.id)}`); return }
+    if (kind === 'coupon') { router.push(`/coupons/edit?id=${encodeURIComponent(item.id)}`); return }
     const nextImageUrl = String(item.payload.imageUrl ?? '')
     const nextDescription = String(item.payload.description ?? '')
     const nextActionUrl = String(item.payload.actionUrl ?? '')

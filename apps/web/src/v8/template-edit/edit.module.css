@@ -221,3 +221,10 @@
 
 .composerFooterActions[data-incomplete] { display: grid; grid-template-columns: auto auto; justify-content: center; max-width: 100%; }
 .composerFooterActions[data-incomplete] > [role='status'] { inline-size: 0; min-inline-size: 100%; grid-column: 1 / -1; text-align: center; }
+
+/* クーポンタイプの行（Pen クーポン独立_v01 1B-2・1B-3）。ラジオと数字の欄を 1 行に並べる。 */
+.couponChoices { display: flex; flex-direction: column; gap: 12px; }
+.couponChoice { display: flex; align-items: center; gap: 16px; min-height: 36px; }
+.couponChoice > label { min-width: 152px; }
+.couponChoiceSub { display: flex; align-items: center; gap: 16px; min-height: 36px; padding-left: 26px; }
+.couponChoiceSubLabel { min-width: 126px; font-size: 13px; color: var(--tpl-ink-secondary, #4a5565); }

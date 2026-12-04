@@ -16,7 +16,7 @@ export const TEXT_MAX_WITH_IMAGE = 60
 export const TEXT_MAX_WITHOUT_IMAGE = 120
 
 /** ボタン1つの「押したら」。6つ（lib/tap-actions.ts）と、店だけの「動きを実行する」（action）。 */
-export type ChoiceKind = 'uri' | 'message' | 'form' | 'booking' | 'booking_history' | 'visit_stamp' | 'action'
+export type ChoiceKind = 'uri' | 'message' | 'form' | 'booking' | 'booking_history' | 'visit_stamp' | 'coupon' | 'action'
 
 /*
  * LINE のテンプレートのボタン（message アクション）で送れる文の長さ。

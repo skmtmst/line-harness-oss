@@ -122,6 +122,9 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const canMutate = host ? !host.readOnly : featureAccess
   const permissionReason = usePermissionLockReason(canMutate)
   const { selectedAccountId, accounts } = useAccount()
+  /* クーポンは独立した画面（/coupons）。名前は「クーポン名」1つにまとめ、管理の一覧にも同じ名前を使う（統括の入口は今までどおり）。 */
+  const standalone = kind === 'coupon' && !host
+  const home = standalone ? '/coupons' : '/templates'
   const persistAsset = useCouponPersistence(selectedAccountId, existing, kind)
   usePageTitle(host ? 'テンプレート' : existing && kind === 'coupon' ? 'クーポンを編集する' : meta.heading)
   const actionOptions = useActionOptions()
@@ -131,7 +134,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const draftState = host?.initialContent && 'editorState' in host.initialContent && host.initialContent.kind === kind ? host.initialContent.editorState : undefined
   const init = initialPayload ? { name: host?.initialContent?.name ?? existing?.name ?? '', ...assetInitial(initialPayload) } : null
   const [couponDraft, setCouponDraft] = useState(() => draftState?.couponDraft ?? (initialCouponDraft(initialPayload, visual)))
-  const [name, setName] = useState(host?.initialContent?.name ?? (init ? init.name : visual ? (kind === 'coupon' ? '夏の20%オフ' : '定期便のご満足度') : ''))
+  const [name, setName] = useState(host?.initialContent?.name ?? (init ? (standalone && init.couponTitle) || init.name : visual ? (kind === 'coupon' ? '夏の20%オフ' : '定期便のご満足度') : ''))
   const [folder, setFolder] = useState(kind === 'coupon' ? existing?.folderId ?? '' : visual ? meta.folder : '')
   const [folderTouched, setFolderTouched] = useState(false)
   const [assetFolders, setAssetFolders] = useState<BroadcastAssetFolder[]>([])
@@ -140,7 +143,8 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const [folders, setFolders] = useState<Folder[]>([])
   const [description, setDescription] = useState(draftState?.description ?? (init ? init.description : visual ? (kind === 'coupon' ? '会計時にこの画面をご提示ください。他の割引との併用はできません。' : 'いつもありがとうございます。3問だけ聞かせてください。') : ''))
   // クーポン
-  const [couponTitle, setCouponTitle] = useState(draftState?.couponTitle ?? (init ? init.couponTitle : visual && kind === 'coupon' ? '夏の20%オフ' : ''))
+  const [couponTitle, setCouponTitleOnly] = useState(draftState?.couponTitle ?? (init ? init.couponTitle || (standalone ? init.name : '') : visual && kind === 'coupon' ? '夏の20%オフ' : ''))
+  const setCouponTitle = (value: string) => { setCouponTitleOnly(value); if (standalone) setName(value) }
   const [imageUrl, setImageUrl] = useState(draftState?.imageUrl ?? (init ? init.imageUrl : ''))
   const [tapExtras, setTapExtras] = useState<TapExtras | undefined>(draftState?.tapExtras ?? (init?.tapExtras))
   const [pickedMedia, setPickedMedia] = useState<MediaItem | null>(draftState?.pickedMedia ?? (null))
@@ -240,7 +244,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const couponExtras = couponDraftPayload(couponDraft, initialPayload)
   const couponProblems = couponDraftProblems(couponDraft, initialPayload)
   if (kind === 'coupon') {
-    fields.define('couponTitle', 'クーポン名', () => !couponTitle.trim() && (!initialPayload || Boolean(initialPayload.title)) ? 'クーポン名を入力してください' : couponTitle.length > 60 && (couponTitle !== init?.couponTitle || 'couponType' in couponExtras) ? 'クーポン名は60文字以内で入力してください' : null, { required: !initialPayload || Boolean(initialPayload.title) })
+    fields.define('couponTitle', 'クーポン名', () => !couponTitle.trim() && (standalone || !initialPayload || Boolean(initialPayload.title)) ? 'クーポン名を入力してください' : couponTitle.length > 60 && (couponTitle !== init?.couponTitle || 'couponType' in couponExtras) ? 'クーポン名は60文字以内で入力してください' : null, { required: standalone || !initialPayload || Boolean(initialPayload.title) })
     for (const [key, label] of [['benefit', '割引の内容'], ['conditions', '利用条件'], ['code', 'クーポンコード'], ['instructions', '利用ガイド']] as const) fields.define(key, label, () => couponProblems[key])
     fields.define('tapExtras', 'ボタンの追加処理', () => tapExtrasError(tapExtras))
     fields.define('start', '使える期間の開始', () => (couponStartsAt ? null : '開始を入力してください'), { required: true })
@@ -377,7 +381,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const onSaveDraft = async () => {
     if (host) { await hostSave(false); return }
     const savedId = await save()
-    if (savedId) { notifySaved('下書きを保存しました'); disarm(); router.push(createPageReturnHref('/templates', savedId)) }
+    if (savedId) { notifySaved('下書きを保存しました'); disarm(); router.push(createPageReturnHref(home, savedId)) }
   }
   const onPublish = async () => {
     if (host) { await hostSave(true); return }
@@ -386,7 +390,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
       const savedId = await save(true)
       if (savedId) {
         disarm()
-        router.push(createPageReturnHref('/templates', savedId))
+        router.push(createPageReturnHref(home, savedId))
       }
     } finally {
       setPublishing(false)
@@ -395,9 +399,9 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
 
   const sendName = host ? host.accountName || '公式アカウント' : accounts.find((account) => account.id === selectedAccountId)?.name ?? '公式アカウント'
   const inputReason = requiredInputReason([
-    { label: 'テンプレート名', value: name },
+    ...(standalone ? [] : [{ label: 'テンプレート名', value: name }]),
     ...(kind === 'coupon' ? [
-      { label: 'クーポン名', value: Boolean(initialPayload && !initialPayload.title) || couponTitle },
+      { label: 'クーポン名', value: (!standalone && Boolean(initialPayload && !initialPayload.title)) || couponTitle },
       { label: '使える期間の開始', value: couponStartsAt },
       { label: '使える期間の終了', value: couponEndsAt },
       { label: '割引額', value: couponDraft.couponType !== 'discount' || couponDraft.mode !== 'amount' || couponDraft.amount },
@@ -480,8 +484,10 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
     <Card variant="form" gap="normal">
       <CardHeader size="stacked" title="名前とフォルダ" />
       <SettingsFormRow layout="name-folder">
-        <div className={styles.field}><Field label="テンプレート名" htmlFor={`te-${kind}-name`} requirement={fields.requirement('name')}><SaveErrorField names={["name"]}><TextField {...fieldProps('name', `te-${kind}-name`)} id={`te-${kind}-name`} value={name} onChange={(event) => setName(event.target.value)} placeholder={kind === 'coupon' ? '例：夏の20%オフ' : '例：定期便のご満足度'} aria-required="true" /></SaveErrorField>
-<FieldError id={`te-${kind}-name-error`}>{fields.error('name')}</FieldError></Field></div>
+        {standalone ? <div className={styles.field}><Field label="クーポン名" htmlFor="te-coupon-title" requirement={fields.requirement('couponTitle')} count={{ value: couponTitle.length, max: 60 }} error={fields.error('couponTitle')}>
+          <SaveErrorField names={['couponTitle', 'title', 'coupon_title', 'name']}><TextField {...fields.bind('couponTitle')} invalid={fields.invalid('couponTitle')} id="te-coupon-title" value={couponTitle} onChange={(event) => setCouponTitle(event.target.value)} placeholder="例：はじめてのご来店 20%引き" aria-required="true" /></SaveErrorField>
+        </Field></div> : <div className={styles.field}><Field label="テンプレート名" htmlFor={`te-${kind}-name`} requirement={fields.requirement('name')}><SaveErrorField names={["name"]}><TextField {...fieldProps('name', `te-${kind}-name`)} id={`te-${kind}-name`} value={name} onChange={(event) => setName(event.target.value)} placeholder={kind === 'coupon' ? '例：夏の20%オフ' : '例：定期便のご満足度'} aria-required="true" /></SaveErrorField>
+<FieldError id={`te-${kind}-name-error`}>{fields.error('name')}</FieldError></Field></div>}
         <div className={styles.field}><Field label="フォルダ" htmlFor={`te-${kind}-folder`}><SaveErrorField names={["folder","folderId","host.folder"]}><FolderSelect size="full"
             id={`te-${kind}-folder`}
             aria-label="フォルダ"
@@ -519,7 +525,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
         footerInfo={host ? undefined : <TemplatePublishNote />}
         footerActions={(
           <>
-            {host ? <Button type="button" onClick={host.onCancel}>キャンセル</Button> : <Button href="/templates">キャンセル</Button>}
+            {host ? <Button type="button" onClick={host.onCancel}>キャンセル</Button> : <Button href={home}>キャンセル</Button>}
             <Button type="button" onClick={() => void onSaveDraft()} disabled={busy || Boolean(blocked) || !canMutate && !permissionReason} lockedReason={permissionReason} title={blocked ?? undefined} busy={saving && !publishing} busyLabel="保存中…">
               下書きを保存
             </Button>
@@ -540,7 +546,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
         {kind === 'coupon' ? (
           <>
             <CouponSettings disabled={!canMutate || busy} draft={couponDraft} onChange={patch => setCouponDraft(current => ({ ...current, ...patch }))}
-              title={couponTitle} onTitleChange={setCouponTitle} titleRequirement={fields.requirement('couponTitle')} fields={fields} lottery={lottery} onRemoveLottery={() => setLottery(false)} image={<div className={styles.couponFields}>
+              showTitle={!standalone} title={couponTitle} onTitleChange={setCouponTitle} titleRequirement={fields.requirement('couponTitle')} fields={fields} lottery={lottery} onRemoveLottery={() => setLottery(false)} image={<div className={styles.couponFields}>
                   <SaveErrorField names={["imageUrl","image_url"]}><ImageFrame
                     title="画像を追加"
                     lockedReason={permissionReason}
