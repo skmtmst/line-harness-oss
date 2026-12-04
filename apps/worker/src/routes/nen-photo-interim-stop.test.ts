@@ -420,14 +420,104 @@ describe('2. 自動処理（検査Cron・報酬Cron・再評価/派生ジョブ�
 
     const pausedEnv = makeEnv(undefined);
     const pausedResult = await processDueFileScans(pausedEnv as any, 20);
-    expect(pausedResult.stillPending).toBe(1);
-    expect(testDb.raw.prepare("SELECT status FROM media_file_scans WHERE id='scan-photo-cron'").get()).toEqual({ status: 'pending' });
+    expect(pausedResult).toEqual({ processed: 1, stillPending: 0 });
+    expect(testDb.raw.prepare("SELECT status, attempts FROM media_file_scans WHERE id='scan-photo-cron'").get()).toEqual({ status: 'pending', attempts: 0 });
     expect(testDb.raw.prepare("SELECT status FROM media_file_scans WHERE id='scan-broadcast-cron'").get()).toEqual({ status: 'clean' });
 
     const unlockedEnv = makeEnv('true');
     const unlockedResult = await processDueFileScans(unlockedEnv as any, 20);
-    expect(unlockedResult.processed).toBe(1);
+    expect(unlockedResult).toEqual({ processed: 1, stillPending: 0 });
     expect(testDb.raw.prepare("SELECT status FROM media_file_scans WHERE id='scan-photo-cron'").get()).toEqual({ status: 'clean' });
+  });
+
+  it('停止中に上限（20件）以上の photo pending が先頭を占めても、後ろの写真以外のジョブが繰り返し実行で処理され、解除すると写真も処理される', async () => {
+    const photoCount = 25;
+    const nonPhotoCount = 22;
+
+    for (let i = 0; i < photoCount; i += 1) {
+      const seq = String(i + 1).padStart(2, '0');
+      const photoId = `photo-overflow-${seq}`;
+      const origKey = `nen-photo-originals/friend-a/${photoId}.png`;
+      const pubKey = `nen-photo-public/friend-a/${photoId}.png`;
+      const revKey = `nen-photo-review/friend-a/${photoId}.png`;
+      const ts = `2026-01-01T00:00:${seq}.000Z`;
+      storeMap.set(origKey, { body: PNG_1X1, etag: `etag-${photoId}`, contentType: 'image/png', customMetadata: { friendId: 'friend-a' } });
+      testDb.raw.prepare(`
+        INSERT INTO nen_photo_submissions
+          (id, friend_id, pet_id, line_account_id, r2_key, image_url, review_image_url, public_image_url,
+           content_type, content_hash, caption, status, review_version, created_at, updated_at)
+        VALUES (?, 'friend-a', 'pet-a', 'account-a', ?, ?, ?, ?, 'image/png', 'hash-overflow', '滞留写真', 'pending', 1, ?, ?)
+      `).run(
+        photoId,
+        origKey,
+        `https://worker.test/images/${pubKey}`,
+        `https://worker.test/images/${revKey}`,
+        `https://worker.test/images/${pubKey}`,
+        ts,
+        ts,
+      );
+      testDb.raw.prepare(`
+        INSERT INTO media_file_scans
+          (id, line_account_id, subject_kind, subject_id, filename, mime_type, size_bytes, status, next_retry_at, created_at, updated_at)
+        VALUES (?, 'account-a', 'photo', ?, ?, 'image/png', ?, 'pending', ?, ?, ?)
+      `).run(`scan-photo-overflow-${seq}`, photoId, `${photoId}.png`, PNG_1X1.byteLength, ts, ts, ts);
+    }
+
+    for (let i = 0; i < nonPhotoCount; i += 1) {
+      const seq = String(i + 1).padStart(2, '0');
+      const isFormDoc = i % 2 === 1;
+      const kind = isFormDoc ? 'form_file' : 'broadcast_asset';
+      const r2Key = isFormDoc
+        ? `private/form-documents/account-a/doc-${seq}.png`
+        : `broadcast-media/account-a/banner-${seq}.png`;
+      const ts = `2026-01-01T00:01:${seq}.000Z`;
+      storeMap.set(r2Key, { body: PNG_1X1, etag: `etag-non-photo-${seq}`, contentType: 'image/png' });
+      testDb.raw.prepare(`
+        INSERT INTO media_file_scans
+          (id, line_account_id, subject_kind, subject_id, filename, mime_type, size_bytes, status, next_retry_at, created_at, updated_at)
+        VALUES (?, 'account-a', ?, ?, ?, 'image/png', ?, 'pending', ?, ?, ?)
+      `).run(`scan-non-photo-overflow-${seq}`, kind, r2Key, `item-${seq}.png`, PNG_1X1.byteLength, ts, ts, ts);
+    }
+
+    const pausedEnv = makeEnv('false');
+    // 上限20件で繰り返し実行しても、先頭25件の photo に塞がれず写真以外22件がすべて進む
+    const run1 = await processDueFileScans(pausedEnv as any, 20);
+    expect(run1).toEqual({ processed: 20, stillPending: 0 });
+    const run2 = await processDueFileScans(pausedEnv as any, 20);
+    expect(run2).toEqual({ processed: 2, stillPending: 0 });
+    const run3 = await processDueFileScans(pausedEnv as any, 20);
+    expect(run3).toEqual({ processed: 0, stillPending: 0 });
+
+    const nonPhotoCounts = testDb.raw.prepare(`
+      SELECT status, COUNT(*) AS n
+        FROM media_file_scans
+       WHERE id LIKE 'scan-non-photo-overflow-%'
+       GROUP BY status
+    `).all();
+    expect(nonPhotoCounts).toEqual([{ status: 'clean', n: nonPhotoCount }]);
+
+    const pausedPhotoCounts = testDb.raw.prepare(`
+      SELECT status, COUNT(*) AS n, MAX(attempts) AS max_attempts
+        FROM media_file_scans
+       WHERE id LIKE 'scan-photo-overflow-%'
+       GROUP BY status
+    `).all();
+    expect(pausedPhotoCounts).toEqual([{ status: 'pending', n: photoCount, max_attempts: 0 }]);
+
+    // スイッチを解除すると、pending のまま残っていた写真25件も繰り返し実行で処理される
+    const unlockedEnv = makeEnv('true');
+    const unlockRun1 = await processDueFileScans(unlockedEnv as any, 20);
+    expect(unlockRun1).toEqual({ processed: 20, stillPending: 0 });
+    const unlockRun2 = await processDueFileScans(unlockedEnv as any, 20);
+    expect(unlockRun2).toEqual({ processed: 5, stillPending: 0 });
+
+    const unlockedPhotoCounts = testDb.raw.prepare(`
+      SELECT status, COUNT(*) AS n
+        FROM media_file_scans
+       WHERE id LIKE 'scan-photo-overflow-%'
+       GROUP BY status
+    `).all();
+    expect(unlockedPhotoCounts).toEqual([{ status: 'clean', n: photoCount }]);
   });
 
   it('ファイル検査の retry / release は停止中に photo だけ止め、media は止めない', async () => {

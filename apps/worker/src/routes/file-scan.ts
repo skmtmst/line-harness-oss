@@ -133,8 +133,8 @@ export async function processDueFileScans(
   limit = 20,
 ): Promise<{ processed: number; stillPending: number }> {
   const now = new Date().toISOString();
-  const due = await claimDueFileScans(env.DB, now, limit);
   const photoEnabled = photoPublicPipelineEnabled(env);
+  const due = await claimDueFileScans(env.DB, now, limit, { excludePhoto: !photoEnabled });
   let processed = 0;
   let stillPending = 0;
   for (const scan of due) {
