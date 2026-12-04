@@ -107,6 +107,7 @@ export const api = {
   scenarios: scenariosMethods.scenarios,
   broadcasts: broadcastsMethods.broadcasts,
   broadcastMessageAssets: broadcastsMethods.broadcastMessageAssets,
+  coupons: broadcastsMethods.coupons,
   segments: broadcastsMethods.segments,
   accountSettings: settingsMethods.accountSettings,
   users: accessMethods.users,
@@ -340,6 +341,8 @@ export type {
   BroadcastSavedView,
   BroadcastAssetKind,
   BroadcastMessageAsset,
+  CouponRedemption,
+  CouponStats,
   BroadcastInsight,
 } from './types/broadcasts'
 export type {

@@ -127,7 +127,7 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
         footer={<></>}
       >
         <div className={styles.picker}>
-          <DialogChoiceCards choices={KIND_CARDS.map(card => ({
+          <DialogChoiceCards choices={KIND_CARDS.filter(card => card.key !== 'coupon').map(card => ({
             key: card.key, title: card.title, icon: <card.icon size={16} />,
             description: card.desc, notes: [card.useFor, card.cannot], href: card.href,
           }))} columns={4} onChoose={href => { setPickerOpen(false); router.push(href) }} />

@@ -31,10 +31,17 @@ import { api, type BroadcastAssetKind, type BroadcastMessageAsset } from '@/lib/
 import { formatDateTime } from '@/lib/format'
 import { KIND_CARDS } from './list-model'
 
+export type AssetTableProps = {
+  items: BroadcastMessageAsset[]; label: string; canMutate: boolean; lockedReason?: string
+  onEdit: BroadcastAssetListLayout['onEdit']; onDelete: BroadcastAssetListLayout['onDelete']
+  reload: BroadcastAssetListLayout['reload']
+}
 type Props = {
   kind: BroadcastAssetKind
   accountId: string
-  tabs: ReactNode
+  tabs?: ReactNode
+  /** 独立した一覧（クーポン）で使う題・説明・空の文・表。渡さなければテンプレートのタブの形。 */
+  page?: { title: string; help: string; emptyDescription: string; renderTable: (props: AssetTableProps) => ReactNode }
   canMutate: boolean
   lockedReason?: string
   onChanged: () => void
@@ -49,7 +56,7 @@ export default function AssetTemplatesList(props: Props) {
     renderLayout={state => <AssetListLayout {...props} {...state} />} />
 }
 
-function AssetListLayout({ kind, accountId, tabs, canMutate, lockedReason, query, setQuery, items, loadState,
+function AssetListLayout({ kind, accountId, tabs, page: pageConfig, canMutate, lockedReason, query, setQuery, items, loadState,
   loadErrorCause, reload, onEdit, onDelete, editor, deleteDialog }: Props & BroadcastAssetListLayout) {
   const staffRole = useStaffRole()
   const saveErrors = useSaveFormErrors()
@@ -129,8 +136,9 @@ function AssetListLayout({ kind, accountId, tabs, canMutate, lockedReason, query
     finally { setFolderBusy(false) }
   }
   const clear = () => { setQuery(''); setStatus('all'); setFolderId('all'); setPage(1) }
-  return <SaveErrorScope errors={saveErrors}><ListPage title="テンプレート" heightMode="content" skeleton tableInset folderWidth={FOLDER_RAIL_WIDTH}
-    help="配信などで使う、メッセージのひな形です。" tabs={tabs}
+  const tableProps: AssetTableProps = { items: filtered.slice((page - 1) * 20, page * 20), label: meta.title, canMutate, lockedReason, onEdit, onDelete, reload }
+  return <SaveErrorScope errors={saveErrors}><ListPage title={pageConfig?.title ?? 'テンプレート'} heightMode="content" skeleton tableInset folderWidth={FOLDER_RAIL_WIDTH}
+    help={pageConfig?.help ?? '配信などで使う、メッセージのひな形です。'} tabs={tabs}
     folderNav={{ rows, activeId: folderId, onSelect: selectFolder, createAction: create }}
     folders={<FolderPanel rows={rows} activeId={folderId} onSelect={selectFolder} createAction={create}
       onAddFolder={() => { if (canMutate) setFolderOpen(true) }}
@@ -161,11 +169,10 @@ function AssetListLayout({ kind, accountId, tabs, canMutate, lockedReason, query
       title={loadState === 'error' ? `${meta.title}を読み込めませんでした` : undefined}
       onRetry={loadState === 'error' ? () => reload() : undefined} />
       : filtered.length === 0 ? <EmptyList icon={<FileText />} title={`まだ${meta.title}がありません`}
-        description="配信などで使う内容を登録できます。" filtered={items.length > 0 || Boolean(query) || status !== 'all'}
+        description={pageConfig?.emptyDescription ?? '配信などで使う内容を登録できます。'} filtered={items.length > 0 || Boolean(query) || status !== 'all'}
         onClearFilters={clear} canCreate={canMutate} lockedReason={lockedReason ?? null}
         create={{ label: `最初の${meta.title}を作る`, href: meta.href }} />
-        : <AssetTable items={filtered.slice((page - 1) * 20, page * 20)} label={meta.title}
-          canMutate={canMutate} lockedReason={lockedReason} onEdit={onEdit} onDelete={onDelete} />}
+        : pageConfig ? pageConfig.renderTable(tableProps) : <AssetTable {...tableProps} />}
   </ListPage></SaveErrorScope>
 }
 
@@ -175,10 +182,7 @@ function assetDescription(item: BroadcastMessageAsset): string {
     : typeof item.payload.altText === 'string' ? item.payload.altText : '—'
 }
 
-function AssetTable({ items, label, canMutate, lockedReason, onEdit, onDelete }: {
-  items: BroadcastMessageAsset[]; label: string; canMutate: boolean; lockedReason?: string
-  onEdit: BroadcastAssetListLayout['onEdit']; onDelete: BroadcastAssetListLayout['onDelete']
-}) {
+function AssetTable({ items, label, canMutate, lockedReason, onEdit, onDelete }: AssetTableProps) {
   return <DataTable aria-label={`${label}一覧`} columnWeights={[4, 4, 2, 3, 1]}>
     <thead><TableHeadRow><Th>{label}</Th><Th>内容</Th><Th>公開</Th><Th>更新</Th>
       <Th columnKind="menu" aria-label="操作" /></TableHeadRow></thead>
