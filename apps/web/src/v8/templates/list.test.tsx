@@ -200,6 +200,18 @@ describe('V8 テンプレートの一覧', () => {
     expect(panel.querySelector('[data-line-preview-part="talk"]')?.textContent).toContain('見本 花子さま 10月2日 18:00')
   })
 
+  it('アカウントごとの差し込みキー（共通情報・友だち情報）を抜粋と右のスマホで実名に置き換えて見せる', async () => {
+    listTemplates.mockResolvedValue({ success: true, data: [{ ...used, messageContent: '{{account.name}} {{var.business_hours}} {{field.pet_name}}' }] })
+    await renderList()
+    await waitFor(() => {
+      const excerpt = document.querySelector('tr[data-row-id="t-used"] [data-list-name-description]')
+      expect(excerpt?.textContent).toBe('お店の名前 営業時間 ペットの名前')
+    })
+    fireEvent.click(document.querySelector('tr[data-row-id="t-used"]')!)
+    const panel = await screen.findByRole('dialog')
+    expect(panel.querySelector('[data-line-preview-part="talk"]')?.textContent).toContain('お店の名前 営業時間 ペットの名前')
+  })
+
   it('行と公開の札（未公開の変更・下書きだけ）が出る', async () => {
     await renderList()
     expect(screen.getByText('予約前日のご案内')).toBeTruthy()

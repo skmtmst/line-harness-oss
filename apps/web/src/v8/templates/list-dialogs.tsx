@@ -17,6 +17,7 @@ import DialogChoiceCards from '@/components/shared/dialog-choice-cards'
 import { emptyValue } from '@/components/shared/empty-value'
 import FolderAddDialog from '@/components/shared/folder-add-dialog'
 import FolderSelect from '@/components/shared/folder-select'
+import type { InsertTokenNames } from '@/components/shared/insert-tokens'
 import InlineEdit from '@/components/shared/inline-edit'
 import TextLink from '@/components/shared/text-link'
 import MessagePhonePreview from '@/components/shared/message-phone-preview'
@@ -111,9 +112,10 @@ type RenderTemplateDialogsContext = {
   setPendingDelete: Dispatch<SetStateAction<PendingDelete | null>>
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   templates: Template[]
+  tokenNames: InsertTokenNames
 }
 
-export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelFolderDelete, deleteAccounts, bulkDeleteAccounts, activeAccountName, activeFolderName, activeIndex, activeTemplate, blockedDelete, blockedLoadError, blockedLoading, blockedRows, blockedTotal, blockedUsage, bulkDeleteError, bulkDeleting, canMutateTemplates, confirmDelete, deleteError, deleting, deletingFolder, detailHref, editHref, editingFolder, examples, examplesError, folderBusy, folderDialogOpen, folderError, folders, handleDelete, isTemplateSection, loadFolders, moveDraft, moveError, moveIds, moving, navItems, openMove, panelDetail, panelMove, panelUsageRows, pendingBulkDelete, pendingDelete, pickerOpen, removeFolder, renameTemplate, router, runBulkDelete, runDuplicate, runMove, savedMenu, selectedAccountId, setActiveId, setBlockedDelete, setBlockedUsage, setBulkDeleteError, setDeleteError, setDuplicateError, setEditingFolder, setExamplesRetry, setFolderDialogOpen, setFolderError, setMoveDraft, setMoveError, setMoveIds, setPanelMove, setPendingBulkDelete, setPendingDelete, setPickerOpen, templates, detailGuard }: RenderTemplateDialogsContext) {
+export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelFolderDelete, deleteAccounts, bulkDeleteAccounts, activeAccountName, activeFolderName, activeIndex, activeTemplate, blockedDelete, blockedLoadError, blockedLoading, blockedRows, blockedTotal, blockedUsage, bulkDeleteError, bulkDeleting, canMutateTemplates, confirmDelete, deleteError, deleting, deletingFolder, detailHref, editHref, editingFolder, examples, examplesError, folderBusy, folderDialogOpen, folderError, folders, handleDelete, isTemplateSection, loadFolders, moveDraft, moveError, moveIds, moving, navItems, openMove, panelDetail, panelMove, panelUsageRows, pendingBulkDelete, pendingDelete, pickerOpen, removeFolder, renameTemplate, router, runBulkDelete, runDuplicate, runMove, savedMenu, selectedAccountId, setActiveId, setBlockedDelete, setBlockedUsage, setBulkDeleteError, setDeleteError, setDuplicateError, setEditingFolder, setExamplesRetry, setFolderDialogOpen, setFolderError, setMoveDraft, setMoveError, setMoveIds, setPanelMove, setPendingBulkDelete, setPendingDelete, setPickerOpen, templates, tokenNames, detailGuard }: RenderTemplateDialogsContext) {
   return ((
     <>
       {savedMenu}
@@ -388,6 +390,7 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
                     : (activeTemplate.messageBubbles ?? panelDetail.detail?.messageBubbles)
                 }
                 question={activeTemplate.question}
+                tokenNames={tokenNames}
               />
             </DetailField>
 

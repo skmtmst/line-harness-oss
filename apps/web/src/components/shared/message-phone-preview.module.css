@@ -8,10 +8,10 @@
 
 .photo {
   display: block;
-  width: 186px;
+  width: var(--tpl-bd-ph-bubble-w);
   max-width: 100%;
   height: auto;
-  max-height: 186px;
+  max-height: var(--tpl-bd-ph-bubble-w);
   border-radius: var(--radius-large);
   object-fit: cover;
   background: var(--color-canvas);
@@ -23,9 +23,9 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
-  width: 186px;
+  width: var(--tpl-bd-ph-bubble-w);
   max-width: 100%;
-  min-height: 112px;
+  min-height: var(--tpl-rt-photo-h);
   padding: var(--space-12);
   border-radius: var(--radius-large);
   background: var(--color-canvas);

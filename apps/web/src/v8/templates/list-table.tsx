@@ -12,6 +12,7 @@ import Button from '@/components/shared/button'
 import Checkbox,{ UnavailableSelection } from '@/components/shared/checkbox'
 import ContextMenu,{ type ContextMenuItem } from '@/components/shared/context-menu'
 import EmptyList from '@/components/shared/empty-list'
+import type { InsertTokenNames } from '@/components/shared/insert-tokens'
 import IconLabel from '@/components/shared/icon-label'
 import { emptyValue } from '@/components/shared/empty-value'
 import { type FolderDotFolder } from '@/components/shared/folder-dot'
@@ -71,6 +72,7 @@ type RenderTemplateListContext = {
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
   shownItems: Template[]
   templates: Template[]
+  tokenNames: InsertTokenNames
   toggleAllOnPage: () => void
   toggleOne: (id: string) => void
   usedSelectedCount: number
@@ -81,7 +83,7 @@ type RenderTemplateListContext = {
 const KIND_ICONS = { image: ImageIcon, flex: LayoutTemplate, carousel: GalleryHorizontal, question: HelpCircle, video: Video } as const
 const kindIcon = (kind: string) => Object.prototype.hasOwnProperty.call(KIND_ICONS, kind) ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : FileText
 
-export function renderTemplateList({ accountLoading, accounts, activeId, allOnPageSelected, bulkDeleting, canMutateTemplates, createHref, createLabel, lockedReason, clearFilters, clearSelection, contextMenuItems, contextTemplate, detailHref, editHref, duplicateFeedback, failure, filterActive, filteredTemplates, folderDotOf, load, moving, narrow, openMenuId, openMove, removableSelected, rowMenuItems, sectionWord, selectedAccountId, selectedCount, selectedIds, setActiveId, setBulkDeleteError, setContextId, setOpenMenuId, setPendingBulkDelete, setSelectedIds, shownItems, templates, toggleAllOnPage, toggleOne, usedSelectedCount, view }: RenderTemplateListContext) {
+export function renderTemplateList({ accountLoading, accounts, activeId, allOnPageSelected, bulkDeleting, canMutateTemplates, createHref, createLabel, lockedReason, clearFilters, clearSelection, contextMenuItems, contextTemplate, detailHref, editHref, duplicateFeedback, failure, filterActive, filteredTemplates, folderDotOf, load, moving, narrow, openMenuId, openMove, removableSelected, rowMenuItems, sectionWord, selectedAccountId, selectedCount, selectedIds, setActiveId, setBulkDeleteError, setContextId, setOpenMenuId, setPendingBulkDelete, setSelectedIds, shownItems, templates, tokenNames, toggleAllOnPage, toggleOne, usedSelectedCount, view }: RenderTemplateListContext) {
   return (accountLoading || view === 'loading' ? (
     <div className={styles.skeletonRows} aria-label="読み込み中" data-design-node="susGP">
       {[0, 1, 2, 3].map((i) => (
@@ -161,7 +163,8 @@ export function renderTemplateList({ accountLoading, accounts, activeId, allOnPa
                 const resolvedKindText = messageTypeText(kindLabel)
                 const kindText = isRichVideoTemplate(t) ? 'リッチビデオ' : typeof resolvedKindText === 'string' ? resolvedKindText : 'その他'
                 const folder = folderDotOf(t)
-                const excerpt = excerptOf(t)
+                const excerpt = excerptOf(t, tokenNames)
+                const wideTitle = `${t.name}（種類：${kindText}）`
                 return (
                   <Tr
                     interactive
@@ -187,11 +190,16 @@ export function renderTemplateList({ accountLoading, accounts, activeId, allOnPa
                           <>
                             <RowNameLink
                               href={canMutateTemplates ? editHref(t) : detailHref(t)}
-                              title={t.name}
+                              title={narrow ? t.name : wideTitle}
+                              aria-description={narrow ? undefined : `種類：${kindText}`}
                               className={styles.cellTitle}
                               onClick={(event) => event.stopPropagation()}
                             >
-                              <TruncatedText value={String(t.name ?? '')} />
+                              <TruncatedText
+                                value={String(t.name ?? '')}
+                                fullText={narrow ? undefined : wideTitle}
+                                aria-label={String(t.name ?? '')}
+                              />
                             </RowNameLink>
                           </>
                         </div>

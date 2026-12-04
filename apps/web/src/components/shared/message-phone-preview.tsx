@@ -11,6 +11,7 @@ import LinePreview, {
   LinePreviewMessage,
   LinePreviewSampleNote,
 } from './line-preview'
+import type { InsertTokenNames } from './insert-tokens'
 import MusuboMark from './musubo-mark'
 import { fillPreviewSample, previewSampleNote, type PreviewSampleKind } from './preview-sample'
 import styles from './message-phone-preview.module.css'
@@ -22,11 +23,13 @@ export interface MessagePhonePreviewProps {
   question?: TemplateQuestion | null
   buttons?: BroadcastMessageButton[] | null
   accountName?: string | null
-  caption?: string
+  caption?: string | null
   time?: string
   compact?: boolean
   title?: string | null
   note?: string
+  emptyText?: string
+  tokenNames?: InsertTokenNames
 }
 
 const SAFE_URL = /^https:\/\//i
@@ -99,10 +102,10 @@ function carouselColumnsOf(parsed: unknown): Array<{ title: string; text: string
   return columns
 }
 
-function renderQuestion(question: TemplateQuestion, accountName: string, avatar: ReactNode, time: string): ReactNode {
+function renderQuestion(question: TemplateQuestion, accountName: string, avatar: ReactNode, time: string, tokenNames?: InsertTokenNames): ReactNode {
   const kinds = new Set<PreviewSampleKind>()
   const sample = (value: string) => {
-    const result = fillPreviewSample(value)
+    const result = fillPreviewSample(value, tokenNames)
     result.kinds.forEach((kind) => kinds.add(kind))
     return result.text
   }
@@ -136,22 +139,26 @@ function renderSingleMessage({
   accountName,
   avatar,
   time,
+  emptyText,
+  tokenNames,
 }: {
   messageType: string
   messageContent: string
   accountName: string
   avatar: ReactNode
   time: string
+  emptyText: string
+  tokenNames?: InsertTokenNames
 }): { empty?: string; body?: ReactNode } {
   const trimmed = typeof messageContent === 'string' ? messageContent.trim() : ''
-  if (!trimmed) return { empty: '本文がまだありません' }
+  if (!trimmed) return { empty: emptyText }
 
   if (messageType === 'text') {
     const text = readTemplateText(messageContent)
-    if (!text.trim()) return { empty: '本文がまだありません' }
+    if (!text.trim()) return { empty: emptyText }
     return {
       body: (
-        <LinePreviewMessage accountName={accountName} avatar={avatar} time={time}>
+        <LinePreviewMessage accountName={accountName} avatar={avatar} time={time} tokenNames={tokenNames}>
           {text}
         </LinePreviewMessage>
       ),
@@ -268,12 +275,12 @@ function renderSingleMessage({
   return { empty: 'この種類の見え方は確認できません' }
 }
 
-function renderBubble(bubble: BroadcastBubble, accountName: string, avatar: ReactNode, time: string): ReactNode {
+function renderBubble(bubble: BroadcastBubble, accountName: string, avatar: ReactNode, time: string, emptyText: string, tokenNames?: InsertTokenNames): ReactNode {
   const content = asRecord(bubble.content) ?? {}
   if (bubble.type === 'text') {
     const text = typeof content.text === 'string' ? content.text : ''
     return (
-      <LinePreviewMessage key={bubble.id} accountName={accountName} avatar={avatar} time={time}>
+      <LinePreviewMessage key={bubble.id} accountName={accountName} avatar={avatar} time={time} tokenNames={tokenNames}>
         {text.trim() ? text : '（本文がまだありません）'}
       </LinePreviewMessage>
     )
@@ -323,6 +330,8 @@ function renderBubble(bubble: BroadcastBubble, accountName: string, avatar: Reac
     accountName,
     avatar,
     time,
+    emptyText,
+    tokenNames,
   })
   return (
     <div key={bubble.id}>
@@ -351,6 +360,8 @@ export default function MessagePhonePreview({
   compact = true,
   title = null,
   note,
+  emptyText = '本文がまだありません',
+  tokenNames,
 }: MessagePhonePreviewProps) {
   const trimmedAccount = accountName?.trim() ?? ''
   const previewName = trimmedAccount || '公式アカウント'
@@ -361,11 +372,11 @@ export default function MessagePhonePreview({
   let body: ReactNode = null
 
   if (question) {
-    body = renderQuestion(question, previewName, avatar, time)
+    body = renderQuestion(question, previewName, avatar, time, tokenNames)
   } else if (messageBubbles && messageBubbles.length > 0) {
     body = (
       <>
-        {messageBubbles.map((bubble) => renderBubble(bubble, previewName, avatar, time))}
+        {messageBubbles.map((bubble) => renderBubble(bubble, previewName, avatar, time, emptyText, tokenNames))}
         {buttonList.length > 0 ? <LinePreviewButtons buttons={buttonList} time={time} /> : null}
       </>
     )
@@ -376,6 +387,8 @@ export default function MessagePhonePreview({
       accountName: previewName,
       avatar,
       time,
+      emptyText,
+      tokenNames,
     })
     if (single.empty) {
       empty = single.empty
@@ -394,7 +407,7 @@ export default function MessagePhonePreview({
       <LinePreview
         title={title}
         accountName={previewName}
-        caption={caption}
+        caption={caption === null ? undefined : caption}
         note={note}
         scaleToFit={compact}
         compact={compact}

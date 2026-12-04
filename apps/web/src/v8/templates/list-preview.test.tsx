@@ -14,8 +14,8 @@ const narrow = vi.hoisted(() => ({ value: false }))
 const role = vi.hoisted(() => ({ value: 'owner' as string | null }))
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, className, title, onClick }: { children: React.ReactNode; href: string; className?: string; title?: string; onClick?: React.MouseEventHandler<HTMLAnchorElement> }) => (
-    <a href={typeof href === 'string' ? href : '#'} className={className} title={title} onClick={onClick}>{children}</a>
+  default: ({ children, href, className, title, onClick, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={typeof href === 'string' ? href : '#'} className={className} title={title} onClick={onClick} {...rest}>{children}</a>
   ),
 }))
 vi.mock('next/navigation', () => ({
@@ -42,6 +42,8 @@ vi.mock('@/lib/api', () => ({
   fetchApi: vi.fn(),
   api: {
     templates: { list: listTemplates, get: getTemplate, usages: vi.fn(), delete: vi.fn() },
+    friendFields: { list: () => Promise.resolve({ success: true, data: [] }) },
+    commonVars: { list: () => Promise.resolve({ success: true, data: [] }) },
     broadcastMessageAssets: { counts: () => Promise.resolve({ success: true, data: {} }) },
     folders: { list: () => Promise.resolve({ success: true, data: [], unfiledCount: 0 }) },
   },
@@ -121,6 +123,9 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
     expect(document.querySelector('[data-line-bubble-thumb]')).toBeNull()
 
     const textRow = document.querySelector('tr[data-row-id="text"]')!
+    const textLink = within(textRow as HTMLElement).getByRole('link', { name: '【見本】コースの予約確認' })
+    expect(textLink.getAttribute('title')).toBe('【見本】コースの予約確認（種類：テキスト）')
+    expect(textLink.getAttribute('aria-description')).toBe('種類：テキスト')
     const excerpt = textRow.querySelector('[data-list-name-description]')!
     expect(excerpt.textContent).toBe('見本 花子さま、おまかせコースのご予約ありがとうございます。')
     expect(excerpt.getAttribute('title')).toBe('見本 花子さま、おまかせコースのご予約ありがとうございます。')
