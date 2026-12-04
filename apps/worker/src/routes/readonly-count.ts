@@ -205,6 +205,12 @@ export const STAGING_COUNT_TOKEN_MIN_LENGTH = 32;
 export const readonlyCount = new Hono<Env>();
 const BASE = '/internal/staging-counts';
 
+export function isStagingCountEnabled(
+  env: Pick<Env['Bindings'], 'STAGING_COUNT_ENABLED'>,
+): boolean {
+  return env.STAGING_COUNT_ENABLED === 'true';
+}
+
 export function isValidStagingCountToken(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   if (value.length < STAGING_COUNT_TOKEN_MIN_LENGTH) return false;
@@ -213,32 +219,39 @@ export function isValidStagingCountToken(value: unknown): value is string {
   return true;
 }
 
+/**
+ * 固定集計口の起動時設定を検査する。
+ *
+ * - 無効時（STAGING_COUNT_ENABLED !== 'true'）かつ鍵未設定なら通常どおり起動できる。
+ * - 有効時（STAGING_COUNT_ENABLED === 'true'）は、鍵未設定・空文字・短い鍵・空白入り鍵を起動時に必ず拒否する。
+ * - 本番・別 DB に有効化フラグや鍵が設定された場合、または無効時でも不正な短い鍵が残っている場合も起動時に拒否する。
+ * - 起動検査で例外が投げられると当該 Worker の全 HTTP 要求が失敗する（fail-fast）。
+ */
 export function assertStagingCountStartupConfig(
-  env: Pick<Env['Bindings'], 'DEPLOY_ENV' | 'D1_DATABASE_ID' | 'STAGING_COUNT_TOKEN'>,
+  env: Pick<Env['Bindings'], 'DEPLOY_ENV' | 'D1_DATABASE_ID' | 'STAGING_COUNT_ENABLED' | 'STAGING_COUNT_TOKEN'>,
 ): void {
+  const enabled = isStagingCountEnabled(env);
   const raw = env.STAGING_COUNT_TOKEN;
-  if (raw === undefined) return;
-  if (env.DEPLOY_ENV !== 'staging' || env.D1_DATABASE_ID !== DATABASE_ID) {
-    throw new Error('staging_count_token_forbidden_in_environment');
+  const inStagingDb = env.DEPLOY_ENV === 'staging' && env.D1_DATABASE_ID === DATABASE_ID;
+  if (!inStagingDb) {
+    if (enabled || raw !== undefined) {
+      throw new Error('staging_count_token_forbidden_in_environment');
+    }
+    return;
   }
+  if (enabled) {
+    if (raw === undefined || raw === '') {
+      throw new Error('staging_count_token_missing');
+    }
+    if (!isValidStagingCountToken(raw)) {
+      throw new Error('staging_count_token_too_short');
+    }
+    return;
+  }
+  if (raw === undefined) return;
   if (!isValidStagingCountToken(raw)) {
     throw new Error('staging_count_token_too_short');
   }
-}
-
-export function assertStagingCountEnabledConfig(
-  env: Pick<Env['Bindings'], 'DEPLOY_ENV' | 'D1_DATABASE_ID' | 'STAGING_COUNT_TOKEN'>,
-): string {
-  if (env.DEPLOY_ENV !== 'staging' || env.D1_DATABASE_ID !== DATABASE_ID) {
-    throw new Error('staging_count_unavailable_in_environment');
-  }
-  if (env.STAGING_COUNT_TOKEN === undefined || env.STAGING_COUNT_TOKEN === '') {
-    throw new Error('staging_count_token_missing');
-  }
-  if (!isValidStagingCountToken(env.STAGING_COUNT_TOKEN)) {
-    throw new Error('staging_count_token_too_short');
-  }
-  return env.STAGING_COUNT_TOKEN;
 }
 
 // Constant-time comparison for equal-length SHA-256 digests, including missing/incorrect keys.
@@ -285,7 +298,7 @@ readonlyCount.all(`${BASE}/*`, async c => {
   const valid = Object.prototype.hasOwnProperty.call(COUNT_SQL, name);
   const label = valid ? name : 'unknown';
   const log = (status: number, count: number | null) => logCount(label, status, count);
-  if (c.env.DEPLOY_ENV !== 'staging' || c.env.D1_DATABASE_ID !== DATABASE_ID) { log(404, null); return c.json({ error: 'not_found' }, 404); }
+  if (c.env.DEPLOY_ENV !== 'staging' || c.env.D1_DATABASE_ID !== DATABASE_ID || !isStagingCountEnabled(c.env)) { log(404, null); return c.json({ error: 'not_found' }, 404); }
   const key = c.env.STAGING_COUNT_TOKEN;
   if (!isValidStagingCountToken(key)) { log(503, null); return c.json({ error: 'misconfigured' }, 503); }
   const authorization = c.req.header('authorization') || '';

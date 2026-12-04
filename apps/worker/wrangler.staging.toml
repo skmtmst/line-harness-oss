@@ -78,6 +78,7 @@ STRIPE_PRODUCT_MUSUBO_OPTIONS = "prod_VazxwxtpbbwBs8"
 # Q-75 is opened deliberately by the staging operator; enabling it forces the outbound stop.
 STAGING_QA_ENABLED = "false"
 STAGING_QA_OUTBOUND_DISABLED = "false"
+STAGING_COUNT_ENABLED = "false"
 RESTAURANT_TEST_ENABLED = "true"
 GOOGLE_BUSINESS_ENABLED = "true"
 RT_DELIVERY_UBEREATS_ENVIRONMENT = "sandbox"

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import {
   COUNT_SQL,
   STAGING_COUNT_TOKEN_MIN_LENGTH,
-  assertStagingCountEnabledConfig,
   assertStagingCountStartupConfig,
+  isStagingCountEnabled,
   isValidStagingCountToken,
   readonlyCount,
 } from './readonly-count.js';
@@ -13,11 +13,24 @@ import workerEntry from '../index.js';
 const dbid = '00bd7aca-950b-4d67-b865-fd7427b9c43f';
 const validToken = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6';
 const url = '/internal/staging-counts/approval_notifications';
-function env(overrides?: { STAGING_COUNT_TOKEN?: string }) {
+function env(overrides?: {
+  DEPLOY_ENV?: string;
+  D1_DATABASE_ID?: string;
+  STAGING_COUNT_ENABLED?: string;
+  STAGING_COUNT_TOKEN?: string;
+}) {
   const first = vi.fn().mockResolvedValue({ count: 3 });
   const prepare = vi.fn(() => ({ first }));
   const token = overrides && 'STAGING_COUNT_TOKEN' in overrides ? overrides.STAGING_COUNT_TOKEN : validToken;
-  return { DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: token, DB: { prepare }, first };
+  const enabled = overrides && 'STAGING_COUNT_ENABLED' in overrides ? overrides.STAGING_COUNT_ENABLED : 'true';
+  return {
+    DEPLOY_ENV: overrides?.DEPLOY_ENV ?? 'staging',
+    D1_DATABASE_ID: overrides?.D1_DATABASE_ID ?? dbid,
+    STAGING_COUNT_ENABLED: enabled,
+    STAGING_COUNT_TOKEN: token,
+    DB: { prepare },
+    first,
+  };
 }
 const request = (path: string, environment: ReturnType<typeof env>, init?: RequestInit) => readonlyCount.request(path, init, environment as never);
 
@@ -72,7 +85,9 @@ describe('staging count boundary', () => {
     expect(configuredId(prod)).toBeTruthy();
     expect(configuredId(prod)).not.toBe(dbid);
     expect(prod).not.toContain('STAGING_COUNT_TOKEN');
+    expect(prod).not.toContain('STAGING_COUNT_ENABLED');
     expect(staging).not.toMatch(/^STAGING_COUNT_TOKEN\s*=/m);
+    expect(staging).toMatch(/^STAGING_COUNT_ENABLED\s*=\s*"false"$/m);
   });
 
   it('rejects missing, short, or whitespace tokens at request time without touching D1', async () => {
@@ -102,24 +117,96 @@ describe('staging count boundary', () => {
     } finally { spy.mockRestore(); }
   });
 
-  it('rejects short or misplaced tokens at startup and configuration validation', () => {
-    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: undefined })).not.toThrow();
-    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).not.toThrow();
-    expect(assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).toBe(validToken);
+  it('allows normal startup when disabled without a token and closes the count endpoint', async () => {
+    for (const enabled of [undefined, 'false']) {
+      expect(isStagingCountEnabled({ STAGING_COUNT_ENABLED: enabled })).toBe(false);
+      const disabledEnv = env({ STAGING_COUNT_ENABLED: enabled, STAGING_COUNT_TOKEN: undefined });
+      expect(() => assertStagingCountStartupConfig(disabledEnv)).not.toThrow();
 
-    for (const shortToken of ['', 'short-token', 'a'.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH - 1), ' '.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH), ` ${validToken}`]) {
-      expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: shortToken })).toThrow('staging_count_token_too_short');
-      expect(() => assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: shortToken })).toThrow();
-      expect(() => workerEntry.fetch(
-        new Request(`https://stg-api.musubo.jp${url}`, { headers: { authorization: `Bearer ${shortToken}` } }),
-        env({ STAGING_COUNT_TOKEN: shortToken }) as never,
+      const healthRes = await workerEntry.fetch(
+        new Request('https://stg-api.musubo.jp/api/health'),
+        disabledEnv as never,
         {} as never,
-      )).toThrow('staging_count_token_too_short');
+      );
+      expect(healthRes.status).toBe(200);
+
+      const countRes = await workerEntry.fetch(
+        new Request(`https://stg-api.musubo.jp${url}`, { headers: { authorization: `Bearer ${validToken}` } }),
+        disabledEnv as never,
+        {} as never,
+      );
+      expect(countRes.status).toBe(404);
+      expect(disabledEnv.DB.prepare).not.toHaveBeenCalled();
+    }
+  });
+
+  it('rejects missing, short, or misplaced tokens at the real Worker fetch entry point', async () => {
+    const validEnv = env({ STAGING_COUNT_ENABLED: 'true', STAGING_COUNT_TOKEN: validToken });
+    expect(() => assertStagingCountStartupConfig(validEnv)).not.toThrow();
+    const okCountRes = await workerEntry.fetch(
+      new Request(`https://stg-api.musubo.jp${url}`, { headers: { authorization: `Bearer ${validToken}` } }),
+      validEnv as never,
+      {} as never,
+    );
+    expect(okCountRes.status).toBe(200);
+    const okHealthRes = await workerEntry.fetch(
+      new Request('https://stg-api.musubo.jp/api/health'),
+      validEnv as never,
+      {} as never,
+    );
+    expect(okHealthRes.status).toBe(200);
+
+    // 有効化時に鍵が未設定・空文字なら実際の Worker 入口で全 HTTP 要求（集計口・通常口とも）を起動拒否する
+    for (const missingToken of [undefined, '']) {
+      const missingEnv = env({ STAGING_COUNT_ENABLED: 'true', STAGING_COUNT_TOKEN: missingToken });
+      expect(() => assertStagingCountStartupConfig(missingEnv)).toThrow('staging_count_token_missing');
+      for (const path of [url, '/api/health']) {
+        expect(() => workerEntry.fetch(
+          new Request(`https://stg-api.musubo.jp${path}`, { headers: { authorization: `Bearer ${validToken}` } }),
+          missingEnv as never,
+          {} as never,
+        )).toThrow('staging_count_token_missing');
+      }
+      expect(missingEnv.DB.prepare).not.toHaveBeenCalled();
     }
 
-    expect(() => assertStagingCountEnabledConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: undefined })).toThrow('staging_count_token_missing');
-    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'production', D1_DATABASE_ID: dbid, STAGING_COUNT_TOKEN: validToken })).toThrow('staging_count_token_forbidden_in_environment');
-    expect(() => assertStagingCountStartupConfig({ DEPLOY_ENV: 'staging', D1_DATABASE_ID: 'other-db', STAGING_COUNT_TOKEN: validToken })).toThrow('staging_count_token_forbidden_in_environment');
+    // 短い鍵・空白入り鍵は有効時・無効時とも実際の Worker 入口で全 HTTP 要求を fail-fast で拒否する
+    for (const shortToken of ['short-token', 'a'.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH - 1), ' '.repeat(STAGING_COUNT_TOKEN_MIN_LENGTH), ` ${validToken}`]) {
+      for (const enabled of ['true', 'false', undefined]) {
+        const shortEnv = env({ STAGING_COUNT_ENABLED: enabled, STAGING_COUNT_TOKEN: shortToken });
+        expect(() => assertStagingCountStartupConfig(shortEnv)).toThrow('staging_count_token_too_short');
+        for (const path of [url, '/api/health']) {
+          expect(() => workerEntry.fetch(
+            new Request(`https://stg-api.musubo.jp${path}`, { headers: { authorization: `Bearer ${shortToken}` } }),
+            shortEnv as never,
+            {} as never,
+          )).toThrow('staging_count_token_too_short');
+        }
+        expect(shortEnv.DB.prepare).not.toHaveBeenCalled();
+      }
+    }
+
+    // 無効時でも空文字の鍵が残っていれば設定異常として起動拒否する
+    expect(() => workerEntry.fetch(
+      new Request('https://stg-api.musubo.jp/api/health'),
+      env({ STAGING_COUNT_ENABLED: 'false', STAGING_COUNT_TOKEN: '' }) as never,
+      {} as never,
+    )).toThrow('staging_count_token_too_short');
+
+    // 本番・別 DB に有効化フラグや鍵が置かれた場合は実際の Worker 入口で起動拒否する
+    for (const badEnv of [
+      env({ DEPLOY_ENV: 'production', STAGING_COUNT_ENABLED: 'true', STAGING_COUNT_TOKEN: undefined }),
+      env({ DEPLOY_ENV: 'production', STAGING_COUNT_ENABLED: undefined, STAGING_COUNT_TOKEN: validToken }),
+      env({ D1_DATABASE_ID: 'other-db', STAGING_COUNT_ENABLED: 'true', STAGING_COUNT_TOKEN: validToken }),
+    ]) {
+      expect(() => assertStagingCountStartupConfig(badEnv)).toThrow('staging_count_token_forbidden_in_environment');
+      expect(() => workerEntry.fetch(
+        new Request('https://stg-api.musubo.jp/api/health'),
+        badEnv as never,
+        {} as never,
+      )).toThrow('staging_count_token_forbidden_in_environment');
+      expect(badEnv.DB.prepare).not.toHaveBeenCalled();
+    }
   });
 });
 

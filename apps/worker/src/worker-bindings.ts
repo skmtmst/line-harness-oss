@@ -34,6 +34,8 @@ export type WorkerBindings = {
     RESTAURANT_TEST_ENABLED?: string;
     GOOGLE_BUSINESS_ENABLED?: string;
     DEPLOY_ENV?: string;
+    /** 検証環境の固定集計口を明示的に有効化するときだけ 'true' にする。既定は無効。 */
+    STAGING_COUNT_ENABLED?: string;
     STAGING_COUNT_TOKEN?: string;
     /** 検証環境で明示したときだけランク通知を実送信する。 */
     RANK_NOTICE_STAGING_DELIVERY_ENABLED?: string;
