@@ -816,7 +816,7 @@ describe('クーポンの同じ編集画面と公開の失敗', () => {
     expect(screen.getByRole('heading', { name: 'クーポンを編集する' })).toBeTruthy()
     expect((screen.getByLabelText('使うときの説明') as HTMLTextAreaElement).value).toBe('元のガイド')
     expect(screen.getByRole('button', { name: '1人3回' })).toBeTruthy()
-    /* 名前は「クーポン名」1つ。管理名と違っていたクーポンは、お客さま向けの名前を出し、保存するとそろう。 */
+    /* 「クーポン名」1つだけを出す。管理名が別のクーポンは、お客さま向けの名前を出し、保存するとそろう。 */
     expect(screen.queryByLabelText('テンプレート名')).toBeNull()
     expect((screen.getByLabelText('クーポン名') as HTMLInputElement).value).toBe('昔の券')
     type(screen.getByLabelText('クーポン名'), '名前だけ変更')

@@ -122,7 +122,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const canMutate = host ? !host.readOnly : featureAccess
   const permissionReason = usePermissionLockReason(canMutate)
   const { selectedAccountId, accounts } = useAccount()
-  /* クーポンは独立した画面（/coupons）。名前は「クーポン名」1つにまとめ、管理の一覧にも同じ名前を使う（統括の入口は今までどおり）。 */
+  /* クーポンは独立した画面（/coupons）。「クーポン名」1つを、お客さまの画面と管理の一覧の両方に使う（統括の入口はテンプレート名も持つ）。 */
   const standalone = kind === 'coupon' && !host
   const home = standalone ? '/coupons' : '/templates'
   const persistAsset = useCouponPersistence(selectedAccountId, existing, kind)
