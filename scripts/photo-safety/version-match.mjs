@@ -60,6 +60,8 @@ function normalizeSha256(value) {
  *     trustedOrigin?: {
  *       etag?: string | null,
  *       recheckKey?: string | null,
+ *       originalKey?: string | null,
+ *       recheckOriginalKey?: string | null,
  *       originalContentHash?: string | null,
  *       recheckOriginalHash?: string | null,
  *     } | null,
@@ -154,6 +156,8 @@ export function evaluateInventoryMetadataMatch(input) {
 
   const trustedOrigin = expected.trustedOrigin ?? null;
   const recheckKey = normalizeKey(trustedOrigin?.recheckKey);
+  const originalKey = normalizeKey(trustedOrigin?.originalKey);
+  const recheckOriginalKey = normalizeKey(trustedOrigin?.recheckOriginalKey);
   const recheckEtag = normalizeEtag(trustedOrigin?.etag);
   const originalContentHash = normalizeSha256(trustedOrigin?.originalContentHash);
   const recheckOriginalHash = normalizeSha256(trustedOrigin?.recheckOriginalHash);
@@ -161,6 +165,16 @@ export function evaluateInventoryMetadataMatch(input) {
 
   if (recheckKey !== null && recheckKey !== currentKey) {
     return { status: 'mismatch', safeToProceed: false, originVerified: false, version: observedVersion };
+  }
+
+  if (kind === 'original' && originalKey !== null && originalKey !== currentKey) {
+    return { status: 'mismatch', safeToProceed: false, originVerified: false, version: observedVersion };
+  }
+
+  if (trustedOrigin?.recheckOriginalKey != null) {
+    if (recheckOriginalKey === null || originalKey === null || recheckOriginalKey !== originalKey) {
+      return { status: 'mismatch', safeToProceed: false, originVerified: false, version: observedVersion };
+    }
   }
 
   if (trustedOrigin?.recheckOriginalHash != null) {
@@ -180,6 +194,10 @@ export function evaluateInventoryMetadataMatch(input) {
     const recheckBacked =
       recheckKey !== null &&
       recheckKey === currentKey &&
+      originalKey !== null &&
+      recheckOriginalKey !== null &&
+      recheckOriginalKey === originalKey &&
+      (kind !== 'original' || originalKey === currentKey) &&
       originalContentHash !== null &&
       recheckOriginalHash !== null &&
       recheckOriginalHash === originalContentHash;

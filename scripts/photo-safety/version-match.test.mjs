@@ -20,6 +20,8 @@ test('stage 1 matches original photo when trusted recheck ETag and D1 metadata a
       trustedOrigin: {
         etag: '"etag-v1"',
         recheckKey: 'nen-photo-original/secret-path.jpg',
+        originalKey: 'nen-photo-original/secret-path.jpg',
+        recheckOriginalKey: 'nen-photo-original/secret-path.jpg',
         originalContentHash: HASH_A,
         recheckOriginalHash: HASH_A,
       },
@@ -115,6 +117,8 @@ test('stage 1 refuses to match when pre-inventory same-size same-MIME replacemen
       trustedOrigin: {
         etag: 'etag-original-v1',
         recheckKey: 'nen-photo-original/p1.jpg',
+        originalKey: 'nen-photo-original/p1.jpg',
+        recheckOriginalKey: 'nen-photo-original/p1.jpg',
         originalContentHash: HASH_A,
         recheckOriginalHash: HASH_A,
       },
@@ -154,7 +158,7 @@ test('stage 1 refuses to match when pre-inventory same-size same-MIME replacemen
   assert.equal(replacedAgainstSha256.originVerified, false);
 });
 
-test('stage 1 matches derivative only when review_version, key, size, MIME and trusted recheck ETag all agree', () => {
+test('stage 1 matches derivative only when review_version, key, size, MIME, original key pair, and trusted recheck ETag all agree', () => {
   const matched = evaluateInventoryMetadataMatch({
     kind: 'review',
     keyState: 'resolved',
@@ -168,6 +172,8 @@ test('stage 1 matches derivative only when review_version, key, size, MIME and t
       trustedOrigin: {
         etag: 'rev-etag-2',
         recheckKey: 'nen-photo-review/p1-v2.jpg',
+        originalKey: 'nen-photo-original/p1-secret.jpg',
+        recheckOriginalKey: 'nen-photo-original/p1-secret.jpg',
         originalContentHash: HASH_A,
         recheckOriginalHash: HASH_A,
       },
@@ -177,6 +183,91 @@ test('stage 1 matches derivative only when review_version, key, size, MIME and t
   assert.equal(matched.status, 'match');
   assert.equal(matched.safeToProceed, true);
   assert.equal(matched.originVerified, true);
+  assert.equal(JSON.stringify(matched).includes('p1-secret'), false);
+
+  // 再確認時の原本キーまたは現在の原本キーが欠けている派生 ETag は通さない
+  for (const missingKeys of [
+    {
+      etag: 'rev-etag-2',
+      recheckKey: 'nen-photo-review/p1-v2.jpg',
+      originalContentHash: HASH_A,
+      recheckOriginalHash: HASH_A,
+    },
+    {
+      etag: 'rev-etag-2',
+      recheckKey: 'nen-photo-review/p1-v2.jpg',
+      originalKey: 'nen-photo-original/p1.jpg',
+      originalContentHash: HASH_A,
+      recheckOriginalHash: HASH_A,
+    },
+    {
+      etag: 'rev-etag-2',
+      recheckKey: 'nen-photo-review/p1-v2.jpg',
+      recheckOriginalKey: 'nen-photo-original/p1.jpg',
+      originalContentHash: HASH_A,
+      recheckOriginalHash: HASH_A,
+    },
+    {
+      etag: 'rev-etag-2',
+      recheckKey: 'nen-photo-review/p1-v2.jpg',
+      originalKey: '   ',
+      recheckOriginalKey: 'nen-photo-original/p1.jpg',
+      originalContentHash: HASH_A,
+      recheckOriginalHash: HASH_A,
+    },
+    {
+      etag: 'rev-etag-2',
+      recheckKey: 'nen-photo-review/p1-v2.jpg',
+      originalKey: 'nen-photo-original/p1.jpg',
+      recheckOriginalKey: '',
+      originalContentHash: HASH_A,
+      recheckOriginalHash: HASH_A,
+    },
+  ]) {
+    const blocked = evaluateInventoryMetadataMatch({
+      kind: 'review',
+      keyState: 'resolved',
+      resolvedKey: 'nen-photo-review/p1-v2.jpg',
+      expected: {
+        key: 'nen-photo-review/p1-v2.jpg',
+        byteSize: 512,
+        contentType: 'image/jpeg',
+        reviewVersion: 2,
+        derivativeSourceVersion: 2,
+        trustedOrigin: missingKeys,
+      },
+      actual: { etag: 'rev-etag-2', size: 512, contentType: 'image/jpeg' },
+    });
+    assert.equal(blocked.safeToProceed, false);
+    assert.equal(blocked.originVerified, false);
+    assert.ok(blocked.status === 'unverified_origin' || blocked.status === 'mismatch');
+  }
+
+  // 再確認時の原本キーと現在の原本キーが不一致なら、派生キー・ハッシュ・ETag が一致しても mismatch で止める
+  const driftedOriginalKey = evaluateInventoryMetadataMatch({
+    kind: 'public',
+    keyState: 'resolved',
+    resolvedKey: 'nen-photo-public/p1-v2.jpg',
+    expected: {
+      key: 'nen-photo-public/p1-v2.jpg',
+      byteSize: 512,
+      contentType: 'image/jpeg',
+      reviewVersion: 2,
+      derivativeSourceVersion: 2,
+      trustedOrigin: {
+        etag: 'pub-etag-2',
+        recheckKey: 'nen-photo-public/p1-v2.jpg',
+        originalKey: 'nen-photo-original/p1-current.jpg',
+        recheckOriginalKey: 'nen-photo-original/p1-old.jpg',
+        originalContentHash: HASH_A,
+        recheckOriginalHash: HASH_A,
+      },
+    },
+    actual: { etag: 'pub-etag-2', size: 512, contentType: 'image/jpeg' },
+  });
+  assert.equal(driftedOriginalKey.status, 'mismatch');
+  assert.equal(driftedOriginalKey.safeToProceed, false);
+  assert.equal(driftedOriginalKey.originVerified, false);
 
   // 派生に記録済み ETag が無い場合は unverified_origin で止める
   const unverifiedDerivative = evaluateInventoryMetadataMatch({
@@ -228,6 +319,8 @@ test('stage 1 matches derivative only when review_version, key, size, MIME and t
       trustedOrigin: {
         etag: 'rev-etag-1',
         recheckKey: 'nen-photo-review/p1-v2.jpg',
+        originalKey: 'nen-photo-original/p1.jpg',
+        recheckOriginalKey: 'nen-photo-original/p1.jpg',
         originalContentHash: HASH_A,
         recheckOriginalHash: HASH_A,
       },
@@ -368,6 +461,8 @@ test('stage 1 fails closed on key, size, MIME, or recheck hash mismatch', () => 
       trustedOrigin: {
         etag: 'e1',
         recheckKey: 'nen-photo-review/p1-v1.jpg',
+        originalKey: 'nen-photo-original/p1.jpg',
+        recheckOriginalKey: 'nen-photo-original/p1.jpg',
         originalContentHash: HASH_A,
         recheckOriginalHash: HASH_B,
       },
@@ -376,6 +471,48 @@ test('stage 1 fails closed on key, size, MIME, or recheck hash mismatch', () => 
   });
   assert.equal(recheckHashDrift.status, 'mismatch');
   assert.equal(recheckHashDrift.safeToProceed, false);
+
+  const originalKeyDrift = evaluateInventoryMetadataMatch({
+    kind: 'original',
+    keyState: 'resolved',
+    resolvedKey: 'nen-photo-original/p1.jpg',
+    expected: {
+      key: 'nen-photo-original/p1.jpg',
+      byteSize: 100,
+      contentType: 'image/jpeg',
+      trustedOrigin: {
+        etag: 'e1',
+        recheckKey: 'nen-photo-original/p1.jpg',
+        originalKey: 'nen-photo-original/other.jpg',
+        recheckOriginalKey: 'nen-photo-original/other.jpg',
+        originalContentHash: HASH_A,
+        recheckOriginalHash: HASH_A,
+      },
+    },
+    actual: { etag: 'e1', size: 100, contentType: 'image/jpeg' },
+  });
+  assert.equal(originalKeyDrift.status, 'mismatch');
+  assert.equal(originalKeyDrift.safeToProceed, false);
+
+  const originalMissingRecheckOriginKeys = evaluateInventoryMetadataMatch({
+    kind: 'original',
+    keyState: 'resolved',
+    resolvedKey: 'nen-photo-original/p1.jpg',
+    expected: {
+      key: 'nen-photo-original/p1.jpg',
+      byteSize: 100,
+      contentType: 'image/jpeg',
+      trustedOrigin: {
+        etag: 'e1',
+        recheckKey: 'nen-photo-original/p1.jpg',
+        originalContentHash: HASH_A,
+        recheckOriginalHash: HASH_A,
+      },
+    },
+    actual: { etag: 'e1', size: 100, contentType: 'image/jpeg' },
+  });
+  assert.equal(originalMissingRecheckOriginKeys.status, 'unverified_origin');
+  assert.equal(originalMissingRecheckOriginKeys.safeToProceed, false);
 });
 
 test('stage 2 permits action only when originVerified is true and expected ETag/size/sha256 match current R2 head', () => {
