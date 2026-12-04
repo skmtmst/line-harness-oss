@@ -1613,3 +1613,4 @@
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
 - [テンプレート一覧のスマホプレビュー・列整理・見本行の編集遷移](release-log/unreleased/templates-list-1204.md) — 反映履歴、確認 2026-12-04。
 - [スタイル選びの窓で文字入りのデモ動画を表示する反映履歴](release-log/unreleased/style-video.md) — 反映履歴、確認 2026-12-04。
+- [機能の設定で畳んだ組のカードの高さを開いた組の見出しとそろえる反映履歴](release-log/unreleased/features-collapsed.md) — 反映履歴、確認 2026-12-04。
