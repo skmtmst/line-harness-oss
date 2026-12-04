@@ -6,11 +6,11 @@
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--tpl-fdt-group-gap); }
 .head h3 { margin: 0; font-size: var(--text-caption); font-weight: 600; line-height: var(--tpl-fdt-small-lh); color: var(--color-ink-faint); }
 .rows { display: flex; flex-direction: column; gap: var(--tpl-fdt-group-gap); margin: 0; }
-.row { display: grid; grid-template-columns: var(--customer-info-label-width, var(--tpl-customer-label)) minmax(0, 1fr); row-gap: var(--space-4); column-gap: var(--customer-info-column-gap, var(--tpl-fdt-group-gap)); font-size: var(--text-body); line-height: var(--tpl-inbox-row-preview-lh); }
-.row dt { color: var(--color-ink-secondary); font-size: var(--text-caption); line-height: var(--tpl-inbox-row-preview-lh); white-space: nowrap; }
+.row { display: grid; grid-template-columns: var(--customer-info-label-width, var(--tpl-customer-label)) minmax(0, 1fr); row-gap: var(--space-4); column-gap: var(--customer-info-column-gap, var(--tpl-fdt-group-gap)); font-size: var(--customer-info-value-size, var(--text-callout)); line-height: var(--tpl-inbox-row-preview-lh); }
+.row dt { color: var(--color-ink-secondary); font-size: var(--customer-info-label-size, var(--text-caption)); line-height: var(--tpl-inbox-row-preview-lh); white-space: nowrap; }
 .row dd { display: flex; align-items: center; gap: var(--space-8); margin: 0; min-width: 0; }
-.value { display: block; margin: 0; min-width: 0; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-body); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
-.emptyValue { display: block; margin: 0; min-width: 0; color: var(--color-ink-faint); font-size: var(--text-body); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
+.value { display: block; margin: 0; min-width: 0; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--customer-info-value-size, var(--polish-text-body)); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
+.emptyValue { display: block; margin: 0; min-width: 0; color: var(--color-ink-faint); font-size: var(--customer-info-value-size, var(--polish-text-body)); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
 .row small { display: block; color: var(--color-ink-faint); font-size: var(--text-micro); line-height: var(--text-micro--line-height); overflow-wrap: anywhere; }
 .note { margin: 0; color: var(--color-ink-faint); font-size: var(--text-caption); }
 .allergyNote { margin: 0; color: var(--color-ink-secondary); font-size: var(--text-caption); }
@@ -30,8 +30,11 @@
 
 /* ：欄の内側は16以上。基本の値と出どころの印を横に並べる。 */
 .panel {
-  --customer-info-label-width: calc(6 * var(--text-caption) + var(--space-8));
+  /* 項目名6文字（最長の「次の自動配信」「アレルギー」等）を前提に幅をそろえ、すき間は列間だけで持つ。7文字以上の項目名を増やす際はこの係数を見直す。 */
+  --customer-info-label-width: calc(6 * var(--text-caption));
   --customer-info-column-gap: var(--space-12);
+  --customer-info-label-size: var(--text-caption);
+  --customer-info-value-size: var(--text-callout);
   padding: var(--polish-space-section);
   border: 0;
   border-radius: var(--radius-flat);
@@ -58,14 +61,14 @@
 .profileDate { margin-left: auto; }
 
 /* すべての段で項目名は共通の12px・灰色にそろえる。 */
-.content dl dt { font-size: var(--text-caption); line-height: var(--tpl-inbox-row-preview-lh); color: var(--color-ink-secondary); white-space: nowrap; }
+.content dl dt { font-size: var(--customer-info-label-size, var(--text-caption)); line-height: var(--tpl-inbox-row-preview-lh); color: var(--color-ink-secondary); white-space: nowrap; }
 
 /* /: 段は16、段内は8。節の線・上下の余白を重ねない。 */
 .panel { gap: var(--space-16); }
 .section + .section { padding-top: 0; border-top: 0; }
 
-/* 絵 ：節の中身が文字だけ（メモ・リッチメニュー名）のときも、行の値と同じ本文の大きさ。 */
-.content { color: var(--color-ink); font-size: var(--text-body); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
+/* 絵 ：節の中身が文字だけ（メモ・リッチメニュー名）のときも、行の値と同じ大きさ（14px）。 */
+.content { color: var(--color-ink); font-size: var(--customer-info-value-size, var(--text-callout)); line-height: var(--tpl-inbox-row-preview-lh); font-style: normal; }
 .viewport { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; }
 
 /* すべての段で項目名の列幅を共通にし、値の左端をそろえる。 */

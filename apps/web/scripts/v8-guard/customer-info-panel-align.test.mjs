@@ -21,6 +21,7 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
         :root {
           --polish-text-body: 13px;
           --text-body: var(--polish-text-body);
+          --text-callout: 14px;
           --text-caption: 12px;
           --text-micro: 12px;
           --tpl-inbox-row-preview-lh: 20px;
@@ -85,6 +86,11 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
           </section>
         </div>
       </div>
+      <div id="outside">
+        <dl class="supportRows">
+          <dt>接続の状態</dt><dd><span class="value">接続済み</span></dd>
+        </dl>
+      </div>
     `)
 
     for (const hostWidth of [320, 220]) {
@@ -101,6 +107,7 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
           return {
             label: dt.textContent?.trim(),
             dtRight: dtRect.right,
+            dtOverflow: dt.scrollWidth - dt.clientWidth,
             ddLeft: ddRect.left,
             gap: ddRect.left - dtRect.right,
             dtFontSize: dtStyle.fontSize,
@@ -121,24 +128,33 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
       const firstLeft = measured.pairs[0].ddLeft
       for (const pair of measured.pairs) {
         assert.ok(Math.abs(pair.ddLeft - firstLeft) <= 1, `幅${hostWidth}: ${pair.label} の値の左端がずれています (${pair.ddLeft} vs ${firstLeft})`)
-        assert.ok(pair.gap >= 8, `幅${hostWidth}: ${pair.label} と値のすき間が不足しています (${pair.gap}px)`)
+        assert.ok(pair.dtOverflow <= 1, `幅${hostWidth}: ${pair.label} が項目名列からはみ出しています (overflow=${pair.dtOverflow}px)`)
+        assert.ok(pair.gap >= 8 && pair.gap <= 14, `幅${hostWidth}: ${pair.label} と値のすき間が想定外です (${pair.gap}px)`)
         assert.equal(pair.dtFontSize, '12px', `幅${hostWidth}: ${pair.label} の文字サイズ`)
         assert.equal(pair.dtColor, 'rgb(74, 85, 101)', `幅${hostWidth}: ${pair.label} の文字色`)
       }
 
       assert.equal(measured.empties.length, 10)
       for (const empty of measured.empties) {
-        assert.equal(empty.fontSize, '13px', `空値「${empty.text}」の文字サイズ`)
+        assert.equal(empty.fontSize, '14px', `空値「${empty.text}」の文字サイズ`)
         assert.equal(empty.color, 'rgb(74, 85, 101)', `空値「${empty.text}」の文字色`)
         assert.equal(empty.fontStyle, 'normal', `空値「${empty.text}」は斜体にしない`)
       }
 
       for (const item of measured.filled) {
-        assert.equal(item.fontSize, '13px', `値「${item.text}」の文字サイズ`)
+        assert.equal(item.fontSize, '14px', `値「${item.text}」の文字サイズ`)
         assert.equal(item.color, 'rgb(29, 29, 31)', `値「${item.text}」の文字色`)
         assert.equal(item.fontStyle, 'normal', `値「${item.text}」の書体`)
       }
     }
+
+    const outside = await page.evaluate(() => {
+      const dt = document.querySelector('#outside dt')
+      const val = document.querySelector('#outside .value')
+      return { dtFontSize: getComputedStyle(dt).fontSize, valueFontSize: getComputedStyle(val).fontSize }
+    })
+    assert.equal(outside.dtFontSize, '13px', '顧客パネル外の項目名サイズは従来(13px)を保つ')
+    assert.equal(outside.valueFontSize, '13px', '顧客パネル外の値サイズは従来(13px)を保つ')
   } finally {
     await browser.close()
   }
