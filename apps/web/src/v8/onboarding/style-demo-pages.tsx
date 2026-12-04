@@ -65,12 +65,16 @@ export default function StyleDemoPages({ accountName, accountLabel, viewing, pag
     <Steps label="デモのページ" currentKey={String(safePage)} steps={labels.map((label, index) => ({
       key: String(index), label, state: index === safePage ? 'current' : index < safePage ? 'done' : 'todo', reachable: !disabled, onSelect: () => { if (disabled) return; onPage(index) },
     }))} />
-    <p className={styles.counter}>{`${safePage + 1} / ${labels.length}`}</p>
-    <div><h3 data-demo-heading tabIndex={-1} className={styles.heading}>{headings[viewing][safePage]}</h3><p className={styles.description}>{safePage === 0 ? 'できることを、見本で紹介します。' : message}</p></div>
-    {safePage === 0 ? <>
-      <ul className={styles.can}>{look.can.map(item => <li key={item.text}><Check aria-hidden="true" className={styles.check} />{item.text}</li>)}</ul>
+    {safePage === 0 ? <div className={styles.showcase} data-style-demo-showcase>
+      <div className={styles.lead}>
+        <p className={styles.counter}>{`${safePage + 1} / ${labels.length}`}</p>
+        <div><h3 data-demo-heading tabIndex={-1} className={styles.heading}>{headings[viewing][safePage]}</h3><p className={styles.description}>できることを、見本で紹介します。</p></div>
+        <ul className={styles.can}>{look.can.map(item => <li key={item.text}><Check aria-hidden="true" className={styles.check} />{item.text}</li>)}</ul>
+      </div>
       <StyleChoiceVideo key={viewing} style={viewing} accountName={accountName} accountLabel={accountLabel} />
-    </> : <>
+    </div> : <>
+      <p className={styles.counter}>{`${safePage + 1} / ${labels.length}`}</p>
+      <div><h3 data-demo-heading tabIndex={-1} className={styles.heading}>{headings[viewing][safePage]}</h3><p className={styles.description}>{message}</p></div>
       {safePage === 1 ? <StyleSettingDemo key={viewing} style={viewing} /> : safePage === 2 && viewing === 'restaurant'
         ? <FollowupDemoPlayer />
         : safePage === 2 && viewing === 'salon' ? <SalonOperationDemo />

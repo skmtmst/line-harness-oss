@@ -117,13 +117,36 @@ describe('スタイルを選ぶ画面（共通節 S）', () => {
     expect(viewing()).toBe(styleLabel('ec'))
   })
 
-  it('見本の枠は最小版と全部版で同じ枠のまま中身だけ替わる', () => {
-    const { rerender } = render(<StyleChoiceStep viewing="salon" onView={vi.fn()} chosen={null} onChoose={vi.fn()} variant="minimal" />)
+  it('見本の枠はスタイルを切り替えても同じ枠のまま動画だけ替わり、数のカードを出さない', () => {
+    const { rerender } = render(<StyleChoiceStep viewing="salon" onView={vi.fn()} chosen={null} onChoose={vi.fn()} />)
     const frame = screen.getByRole('region', { name: '見本' })
     const before = frame.className
-    rerender(<StyleChoiceStep viewing="salon" onView={vi.fn()} chosen={null} onChoose={vi.fn()} variant="full" />)
+    expect(frame.querySelector('video')?.getAttribute('src')).toBe('/onboarding/style-demos/salon.mp4')
+    expect(frame.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(frame.querySelector('[data-pane="phone"]')).toBeNull()
+    rerender(<StyleChoiceStep viewing="restaurant" onView={vi.fn()} chosen={null} onChoose={vi.fn()} />)
     expect(screen.getByRole('region', { name: '見本' })).toBe(frame)
     expect(frame.className).toBe(before)
+    expect(frame.querySelector('video')?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
+    expect(frame.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(frame.querySelector('[data-pane="phone"]')).toBeNull()
+  })
+
+  it('「できること」と動画の見本を同じ並びの箱に入れ、詳しく見るの1ページ目も同じ構造にする', () => {
+    const { container } = render(<StyleChoiceStep viewing="restaurant" onView={vi.fn()} chosen={null} onChoose={vi.fn()} />)
+    const showcase = container.querySelector('[data-style-choice-showcase]')
+    expect(showcase).not.toBeNull()
+    expect(showcase?.contains(screen.getByRole('heading', { name: '飲食店でできること' }))).toBe(true)
+    expect(showcase?.contains(screen.getByRole('region', { name: '見本' }))).toBe(true)
+    expect(showcase?.querySelector('video')?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
+    expect(showcase?.querySelector('[data-pane="kpis"]')).toBeNull()
+    expect(showcase?.querySelector('[data-pane="phone"]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '詳しく見る' }))
+    const demoShowcase = container.querySelector('[data-style-demo-showcase]')
+    expect(demoShowcase).not.toBeNull()
+    expect(demoShowcase?.querySelector('ul')).not.toBeNull()
+    expect(demoShowcase?.querySelector('video')?.getAttribute('src')).toBe('/onboarding/style-demos/restaurant.mp4')
   })
 
   it('帯の 1 行は見ているスタイルではなく選んでいるスタイルを言う', () => {

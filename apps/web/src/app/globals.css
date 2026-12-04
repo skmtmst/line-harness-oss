@@ -591,7 +591,7 @@
   --polish-band-shadow: 0 1px 3px rgb(29 29 31 / 0.06); --polish-nav-tracking: 0.06em; --polish-heading-tracking: 0.02em; --polish-icon-small: 16px; --polish-icon-large: 20px; --polish-text-center-inset: 1px; --tpl-tabs-center-inset: 2px; --tpl-funnel-window-min-width: 208px; --tpl-cv-period-preview-width: 320px; --tpl-cv-period-content-width: 288px; --tpl-style-demo-screen-padding: 18px; --tpl-style-demo-screen-heading-size: 18px; --tpl-style-demo-form-width: 440px; --tpl-style-demo-focus-width: 3px;
   --polish-space-field: 12px; --tpl-style-demo-focus-radius: 5px; --tpl-style-demo-pointer-ring-size: 28px; --tpl-style-demo-pointer-right: 15px; --tpl-style-demo-pointer-bottom: 18px;
   --polish-space-card: 16px; --tpl-style-demo-preview-border: #dce3df; --tpl-style-demo-preview-background: #f4f6f5; --tpl-style-demo-sidebar-border: #e4e9e6; --tpl-style-demo-sidebar-ink: #55645d; --tpl-style-demo-accent: #087a4b; --tpl-style-demo-selection: #ecf8f0;
-  --polish-space-section: 24px; --tpl-style-demo-subtle-ink: #68776e; --tpl-style-demo-board-border: #e2e9e5; --tpl-style-demo-form-border: #d9dedb; --tpl-style-demo-highlight: #24a26a; --tpl-style-demo-note-ink: #5d6862; --tpl-style-demo-pointer-shadow: 0 2px 2px #888; --tpl-style-choice-video-max-h: min(23vh, 210px);
+  --polish-space-section: 24px; --tpl-style-demo-subtle-ink: #68776e; --tpl-style-demo-board-border: #e2e9e5; --tpl-style-demo-form-border: #d9dedb; --tpl-style-demo-highlight: #24a26a; --tpl-style-demo-note-ink: #5d6862; --tpl-style-demo-pointer-shadow: 0 2px 2px #888; --tpl-style-choice-video-max-h: min(23vh, 210px); --tpl-style-choice-video-max-h-wide: min(36vh, 330px); --tpl-style-choice-can-width: 296px;
 }
 
 :root {
