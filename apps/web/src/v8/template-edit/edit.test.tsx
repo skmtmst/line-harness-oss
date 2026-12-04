@@ -529,6 +529,13 @@ describe('V8 クーポン・リサーチを作る', () => {
     }))
     expect(assetsCreate.mock.calls[0][0].payload.description).toBe(assetsCreate.mock.calls[0][0].payload.instructions)
     expect(assetsPublish).toHaveBeenCalledWith('asset-1', { expectedVersion: 0, expectedDraftRevision: 1 }, expect.any(String))
+    /* 初めて公開した直後は、渡し方を選ぶ案内を出す。あとで決めると一覧へ戻る。 */
+    expect(push).not.toHaveBeenCalled()
+    const guide = screen.getByRole('dialog', { name: 'クーポンを公開しました' })
+    expect(guide.textContent).toContain('公開しただけでは、まだ誰にも届いていません。')
+    expect(within(guide).getByRole('link', { name: '配信で送る' }).getAttribute('href')).toBe('/broadcasts/new?contentTemplateId=asset-1')
+    expect(within(guide).getByRole('link', { name: 'リッチメニューに置く' }).getAttribute('href')).toBe('/rich-menus')
+    fireEvent.click(within(guide).getByRole('button', { name: 'あとで決める' }))
     expect(push).toHaveBeenCalledWith('/coupons?highlight=asset-1')
   })
 
@@ -830,7 +837,13 @@ describe('クーポンの同じ編集画面と公開の失敗', () => {
     assetsUpdate.mockResolvedValue({ success: true, data: { ...asset, draftRevision: 1 } })
     await mount('kind=coupon&id=coupon-old')
     type(screen.getByLabelText('使うときの説明'), '3,000円以上で利用可')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存して公開' })) })
+    /* 公開済みのクーポンは「変更を保存する」。受け取り済みの人の内容は変わらないことを確かめてから保存する。 */
+    expect(screen.queryByRole('button', { name: '保存して公開' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '変更を保存する' }))
+    const confirm = screen.getByRole('dialog', { name: '変更を保存しますか？' })
+    expect(confirm.textContent).toContain('受け取り済みの人の内容は変わりません。')
+    expect(assetsUpdate).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: '変更を保存する' })) })
     expect(assetsUpdate).toHaveBeenCalledWith('coupon-old', expect.objectContaining({payload:expect.objectContaining({description:'3,000円以上で利用可',instructions:'3,000円以上で利用可',maxUsesPerFriend:3,legacyNote:'保持'})}))
     expect(assetsPublish).toHaveBeenCalledWith('coupon-old', {expectedVersion:2,expectedDraftRevision:1}, expect.any(String))
   })
@@ -872,6 +885,8 @@ describe('クーポンの同じ編集画面と公開の失敗', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存して公開' })) })
     expect(assetsCreate).toHaveBeenCalledTimes(1)
     expect(assetsPublish.mock.calls[1]).toEqual(first)
+    expect(push).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'クーポンを公開しました' })).getByRole('button', { name: 'あとで決める' }))
     expect(push).toHaveBeenCalledWith('/coupons?highlight=asset-1')
   })
   it('閲覧のみでは欄と公開操作を残して灰色にし、保存の口を呼ばない', async () => {

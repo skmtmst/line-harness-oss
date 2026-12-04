@@ -59,6 +59,12 @@ import MediaSlot from '@/components/shared/media-slot'
 import { FieldError, Field } from '@/components/shared/form-controls'
 import { useFormErrors } from '@/lib/use-form-errors'
 import { uploadToMediaLibrary } from '@/components/shared/media-library-upload'
+import { ImageCropDialog, type ImageCropSource } from '@/v8/restaurant/google/public/image-crop'
+import { CouponHistoryDrawer } from '@/v8/coupons/public/history'
+import Dialog from '@/components/shared/dialog'
+import KpiBand from '@/components/shared/kpi-band'
+import KpiCard from '@/components/shared/kpi-card'
+import type { CouponStats } from '@/lib/api'
 import styles from './edit.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import NumberInput from '@/components/shared/number-field'
@@ -144,6 +150,12 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   const [description, setDescription] = useState(draftState?.description ?? (init ? init.description : visual ? (kind === 'coupon' ? '会計時にこの画面をご提示ください。他の割引との併用はできません。' : 'いつもありがとうございます。3問だけ聞かせてください。') : ''))
   // クーポン
   const [couponTitle, setCouponTitleOnly] = useState(draftState?.couponTitle ?? (init ? init.couponTitle || (standalone ? init.name : '') : visual && kind === 'coupon' ? '夏の20%オフ' : ''))
+  /*
+   * クーポンの画像は、選んだあと必ず正方形の切り取りの窓を通す（Pen クーポン独立_v01 1B-5）。
+   * 一覧・詳細・トークのカードが同じ正方形を使う。やめたときは今の画像のまま。
+   */
+  const [crop, setCrop] = useState<{ source: ImageCropSource; done: (file: File | null) => void } | null>(null)
+  const squareOf = (source: ImageCropSource) => new Promise<File | null>(resolve => setCrop({ source, done: resolve }))
   const setCouponTitle = (value: string) => { setCouponTitleOnly(value); if (standalone) setName(value) }
   const [imageUrl, setImageUrl] = useState(draftState?.imageUrl ?? (init ? init.imageUrl : ''))
   const [tapExtras, setTapExtras] = useState<TapExtras | undefined>(draftState?.tapExtras ?? (init?.tapExtras))
@@ -383,13 +395,33 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
     const savedId = await save()
     if (savedId) { notifySaved('下書きを保存しました'); disarm(); router.push(createPageReturnHref(home, savedId)) }
   }
+  /*
+   * 公開済みのクーポン（Pen クーポン独立_v01 1A-4）：上に配った数・使われた数・使用の履歴。
+   * 保存の前に「受け取り済みの人の内容は変わらない」ことを確かめる。数が取れなくても編集はできる。
+   */
+  const publishedCoupon = standalone && Boolean(existing) && Number(existing?.publishedVersion ?? 0) > 0
+  const existingId = existing?.id ?? null
+  const [couponStats, setCouponStats] = useState<CouponStats | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [statsVersion, setStatsVersion] = useState(0)
+  useEffect(() => {
+    if (!publishedCoupon || !existingId) return
+    let current = true
+    Promise.resolve().then(() => api.coupons.stats([existingId])).then(result => { if (current && result.success) setCouponStats(result.data[existingId] ?? null) }).catch(() => undefined)
+    return () => { current = false }
+  }, [publishedCoupon, existingId, statsVersion])
+  /* 初めて公開した直後の案内（Pen 1C-1）。公開しただけでは誰にも届かないので、渡し方を選んでもらう。 */
+  const [publishedGuide, setPublishedGuide] = useState<string | null>(null)
   const onPublish = async () => {
     if (host) { await hostSave(true); return }
+    setConfirmPublish(false)
     setPublishing(true)
     try {
       const savedId = await save(true)
       if (savedId) {
         disarm()
+        if (standalone && !publishedCoupon) { setPublishedGuide(savedId); return }
         router.push(createPageReturnHref(home, savedId))
       }
     } finally {
@@ -529,9 +561,9 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
             <Button type="button" onClick={() => void onSaveDraft()} disabled={busy || Boolean(blocked) || !canMutate && !permissionReason} lockedReason={permissionReason} title={blocked ?? undefined} busy={saving && !publishing} busyLabel="保存中…">
               下書きを保存
             </Button>
-            <Button type="button" variant="primary" onClick={() => void onPublish()} disabled={busy || Boolean(blocked) || Boolean(inputReason) || !canMutate && !permissionReason} disabledReason={inputReason} lockedReason={permissionReason} title={blocked ?? undefined}  busy={publishing || Boolean(host?.busy)} busyLabel="保存中…">
+            <Button type="button" variant="primary" onClick={() => { if (publishedCoupon) setConfirmPublish(true); else void onPublish() }} disabled={busy || Boolean(blocked) || Boolean(inputReason) || !canMutate && !permissionReason} disabledReason={inputReason} lockedReason={permissionReason} title={blocked ?? undefined}  busy={publishing || Boolean(host?.busy)} busyLabel="保存中…">
               {host ? null : <Upload size={16} aria-hidden="true" />}
-              {host ? host.primaryLabel ?? '保存する' : '保存して公開'}
+              {host ? host.primaryLabel ?? '保存する' : publishedCoupon ? '変更を保存する' : '保存して公開'}
             </Button>
           </>
         )}
@@ -541,6 +573,11 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
         {null}
         {folderProblem ? <Notice tone="warn" message="フォルダを読み込めませんでした。保存先を確認してから保存してください。" action={<Button type="button" onClick={() => setFolderAttempt(value => value + 1)}>再読み込み</Button>} /> : null}
         <fieldset className="contents" disabled={kind !== 'coupon' && (!canMutate || busy)} aria-label="テンプレートの入力">
+        {publishedCoupon ? <KpiBand>
+          <KpiCard presentation="band" title="配った数" value={couponStats?.receivedCount ?? null} unit="人" detail="受け取った人の数" />
+          <KpiCard presentation="band" title="使われた数" value={couponStats ? couponStats.usedCount : null} unit="回" detail="取り消した分は数えません" />
+        </KpiBand> : null}
+        {publishedCoupon ? <div><Button type="button" onClick={() => setHistoryOpen(true)}>使用の履歴を見る</Button></div> : null}
         {kind === 'coupon' ? <fieldset className="contents" disabled={!canMutate || busy}>{nameCard}</fieldset> : nameCard}
 
         {kind === 'coupon' ? (
@@ -558,11 +595,13 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
                     help="JPG・JPEG・PNG、10MB以下"
                     maxBytes={10 * 1024 * 1024}
                     upload={!host && selectedAccountId ? async (file, progress) => {
-                      const result = await uploadToMediaLibrary(file, selectedAccountId, 'image', progress)
+                      const square = await squareOf({ file, name: file.name })
+                      if (!square) return imageUrl
+                      const result = await uploadToMediaLibrary(square, selectedAccountId, 'image', progress)
                       setPickedMedia(result.item)
                       return result.url
                     } : undefined}
-                    onChange={(url) => { setImageUrl(url ?? ''); setPickedMedia(null) }}
+                    onChange={(url) => { if ((url ?? '') === imageUrl) return; setImageUrl(url ?? ''); setPickedMedia(null) }}
                     onMediaPick={host ? undefined : () => setPickerOpen(true)}
                     urlEntry={{ value: imageUrl, onChange: (url) => { setImageUrl(url); setPickedMedia(null) }, label: 'クーポン画像のURL', placeholder: '画像URL' }}
                   /></SaveErrorField>
@@ -763,8 +802,36 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
         accountId={selectedAccountId}
         kind="image"
         onClose={() => setPickerOpen(false)}
-        onSelect={(item) => { setImageUrl(item.url); setPickedMedia(item); setPickerOpen(false) }}
+        onSelect={(item) => {
+          setPickerOpen(false)
+          if (!standalone || !selectedAccountId) { setImageUrl(item.url); setPickedMedia(item); return }
+          void squareOf({ url: item.url, name: item.filename, mediaId: item.id }).then(async square => {
+            if (!square) return
+            const result = await uploadToMediaLibrary(square, selectedAccountId, 'image', () => undefined)
+            setImageUrl(result.url); setPickedMedia(result.item)
+          }).catch(caught => setError(japaneseDetailOf(caught) || '画像を保存できませんでした。もう一度お試しください。'))
+        }}
       />
+      {publishedCoupon && existing ? <CouponHistoryDrawer coupon={historyOpen ? { id: existing.id, name: couponTitle || name } : null} canMutate={canMutate}
+        lockedReason={permissionReason ?? undefined} onClose={() => setHistoryOpen(false)} onChanged={() => setStatsVersion(value => value + 1)} /> : null}
+      <Dialog open={confirmPublish} title="変更を保存しますか？" confirmLabel="変更を保存する" cancelLabel="キャンセル"
+        onCancel={() => setConfirmPublish(false)} onConfirm={() => void onPublish()}>
+        <p className={styles.cardNote}>{couponStats?.receivedCount ? `受け取り済み ${couponStats.receivedCount.toLocaleString('ja-JP')} 人の内容は変わりません。` : '受け取り済みの人の内容は変わりません。'}変えた内容は、このあとに受け取った人から使われます。</p>
+      </Dialog>
+      <Dialog open={publishedGuide !== null} title="クーポンを公開しました"
+        description="公開しただけでは、まだ誰にも届いていません。お客さまへの渡し方を選んでください。"
+        onCancel={() => { if (publishedGuide) router.push(createPageReturnHref(home, publishedGuide)) }}
+        footer={<Button type="button" onClick={() => { if (publishedGuide) router.push(createPageReturnHref(home, publishedGuide)) }}>あとで決める</Button>}>
+        <div className={styles.couponChoices}>
+          <Button fullWidth href={`/broadcasts/new?contentTemplateId=${encodeURIComponent(publishedGuide ?? '')}`}>配信で送る</Button>
+          <p className={styles.cardNote}>このクーポンを入れた一斉配信の下書きを開きます</p>
+          <Button fullWidth href="/rich-menus">リッチメニューに置く</Button>
+          <p className={styles.cardNote}>メニューの面に「クーポン」を置きます（1 度だけ）</p>
+        </div>
+      </Dialog>
+      {crop ? <ImageCropDialog target="square" source={crop.source}
+        onClose={() => { crop.done(null); setCrop(null) }}
+        onConfirm={async file => { crop.done(file); setCrop(null) }} /> : null}
 
       <UnsavedLeaveDialog open={leaveTarget !== null} subject={`${meta.title}の変更`} onConfirm={confirmLeave} onCancel={cancelLeave} />
     </></SaveErrorScope>
