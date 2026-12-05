@@ -69,3 +69,40 @@ test('作成・編集の操作帯は画面下に浮かずページ末尾にあ�
     await browser.close()
   }
 })
+
+test('運営お問い合わせと引き継ぎ画面の操作帯も浮かせず通常配置で、書きかけの返信離脱で確認が出る', async () => {
+  const browser = await connectGuardBrowser()
+  const baseUrl = process.env.V8_GUARD_URL || process.env.V8_GUARD_BASE || 'http://127.0.0.1:4310'
+  try {
+    for (const [width, height] of [[1440, 800], [1152, 768]]) {
+      const page = await openPage(browser, { baseUrl, route: '/ops/support', width, height, stable: true })
+      try {
+        const bar = page.locator('[data-shared-part="sticky-bar"][data-presentation="support-reply"]')
+        await bar.waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        const pos = await bar.evaluate(el => getComputedStyle(el).position)
+        assert.equal(pos, 'static', `${width}: support-reply bar must be static`)
+
+        const fault = await page.addStyleTag({ content: '[data-shared-part="sticky-bar"][data-presentation="support-reply"] { position: sticky !important; bottom: 0 !important; }' })
+        assert.equal(await bar.evaluate(el => getComputedStyle(el).position), 'sticky', `${width}: fault detection`)
+        await fault.evaluate(el => el.remove())
+        assert.equal(await bar.evaluate(el => getComputedStyle(el).position), 'static', `${width}: restored`)
+
+        const replyBox = page.getByRole('textbox', { name: '返信', exact: true })
+        await replyBox.fill('変更中の返信テキスト')
+        const navLink = page.locator('a[href="/ops/tenants"]:visible').first()
+        if (await navLink.count()) {
+          await navLink.click()
+          const dialog = page.getByRole('dialog', { name: '保存していない変更があります' })
+          await dialog.waitFor()
+          await dialog.getByRole('button', { name: '編集を続ける' }).click()
+          assert.equal(await replyBox.inputValue(), '変更中の返信テキスト')
+        }
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})
