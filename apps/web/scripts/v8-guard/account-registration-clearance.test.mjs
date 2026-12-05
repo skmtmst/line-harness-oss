@@ -3,6 +3,16 @@ import assert from 'node:assert/strict'
 import { connectGuardBrowser } from './browser-session.mjs'
 import { openPage } from './browser-env.mjs'
 
+function assertWizardFooterAtBottom(metrics, label) {
+  assert.equal(metrics.footerPosition, 'static', `${label}: wizard footer must be static`)
+  assert.equal(metrics.barPosition, 'static', `${label}: wizard sticky-bar must be static`)
+  assert.equal(['auto', 'scroll'].includes(metrics.bodyOverflowY), false, `${label}: wizard body must not trap scroll`)
+  assert.ok(metrics.mainScrollTop > 0, `${label}: main must scroll`)
+  assert.ok(metrics.scrolledFooterTop < metrics.initialFooterTop - 10, `${label}: footer must scroll with page`)
+  assert.equal(metrics.belowMarker, true, `${label}: footer must sit below body without overlap`)
+  assert.ok(metrics.footerMarginBottom <= 28, `${label}: footer bottom margin must be compact (<= 28px), got ${metrics.footerMarginBottom}`)
+}
+
 test('LINE接続の操作帯は画面下に浮かずページ末尾にあり、本文と重ならず最後まで送れる', async () => {
   const browser = await connectGuardBrowser()
   try {
@@ -30,8 +40,10 @@ test('LINE接続の操作帯は画面下に浮かずページ末尾にあり、�
           main.scrollTop = main.scrollHeight
           const mRect = marker.getBoundingClientRect()
           const fRect = footer.getBoundingClientRect()
+          const footerStyle = getComputedStyle(footer)
           return {
-            footerPosition: getComputedStyle(footer).position,
+            footerPosition: footerStyle.position,
+            footerMarginBottom: Number.parseFloat(footerStyle.marginBottom) || 0,
             barPosition: getComputedStyle(bar).position,
             bodyOverflowY: getComputedStyle(body).overflowY,
             mainScrollTop: main.scrollTop,
@@ -41,21 +53,15 @@ test('LINE接続の操作帯は画面下に浮かずページ末尾にあり、�
           }
         })
         const ok = await measure()
-        assert.equal(ok.footerPosition, 'static', `${width}: wizard footer must be static`)
-        assert.equal(ok.barPosition, 'static', `${width}: wizard sticky-bar must be static`)
-        assert.equal(['auto', 'scroll'].includes(ok.bodyOverflowY), false, `${width}: wizard body must not trap scroll`)
-        assert.ok(ok.mainScrollTop > 0, `${width}: main must scroll`)
-        assert.ok(ok.scrolledFooterTop < ok.initialFooterTop - 10, `${width}: footer must scroll with page`)
-        assert.equal(ok.belowMarker, true, `${width}: footer must sit below body without overlap`)
+        assertWizardFooterAtBottom(ok, `${width}`)
 
-        // 故障対照: sticky で画面下に浮かせた場合は検出され、戻すと回復する。
+        // 故障対照: sticky で画面下に浮かせた場合は同じ見張り関数が必ず失敗し、戻すと回復する。
         const fault = await page.addStyleTag({ content: '[data-page-template="wizard"] > [data-template-region="footer"] { position: sticky !important; bottom: 0 !important; }' })
         const broken = await measure()
-        assert.equal(broken.footerPosition, 'sticky', `${width}: 浮かせ故障を検出`)
+        assert.throws(() => assertWizardFooterAtBottom(broken, `${width}-fault`), /wizard footer must be static/)
         await fault.evaluate(element => element.remove())
         const restored = await measure()
-        assert.equal(restored.footerPosition, 'static', `${width}: 復元`)
-        assert.equal(restored.belowMarker, true, `${width}: 復元後も重なりなし`)
+        assertWizardFooterAtBottom(restored, `${width}-restored`)
         assert.ok(await footer.isVisible())
       } finally { await page.close() }
     }
