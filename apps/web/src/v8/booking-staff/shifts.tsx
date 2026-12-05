@@ -35,6 +35,7 @@ import { canViewFeature } from '@/lib/staff-capability'
 import { useStaffRole } from '@/lib/staff-role'
 import { usePermissionAccess } from '@/lib/use-feature-access'
 import { useSamePageUrl } from '@/lib/use-same-page-url'
+import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { CalendarPlus,Plus,Smartphone,Trash2,UserX } from 'lucide-react'
 import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from 'react'
 import { bookingChannelsApi } from '@/v8/booking-menus/public/lib-booking-channels/index'
@@ -366,6 +367,7 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
   const [savingRules, setSavingRules] = useState(false)
   const [rulesSavedAt, setRulesSavedAt] = useState<string | null>(null)
   const [breakGroups, setBreakGroups] = useState<BreakGroup[]>([])
+  const [savedBreakSnapshot, setSavedBreakSnapshot] = useState('[]')
   const [breaksVersion, setBreaksVersion] = useState('')
   const [breakError, setBreakError] = useState<string | null>(null)
   const conflictContext = JSON.stringify([selectedAccountId, staffId])
@@ -522,7 +524,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
       if (requestId !== requestRef.current) return
       applyRules(rulesRes.rules)
       setRulesSavedAt(null)
-      setBreakGroups(groupBreaks(breaksRes.breaks))
+      const initialBreaks = groupBreaks(breaksRes.breaks)
+      setBreakGroups(initialBreaks)
+      setSavedBreakSnapshot(JSON.stringify(initialBreaks.map(({ weekdays, start, end }) => ({ weekdays, start, end }))))
       setBreaksVersion(breaksRes.version)
       setBreaksSavedAt(null)
       setBreakError(null)
@@ -686,7 +690,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
         }))),
       )
       if (saveGeneration !== requestRef.current) return
-      setBreakGroups(groupBreaks(result.breaks))
+      const savedBreaks = groupBreaks(result.breaks)
+      setBreakGroups(savedBreaks)
+      setSavedBreakSnapshot(JSON.stringify(savedBreaks.map(({ weekdays, start, end }) => ({ weekdays, start, end }))))
       setBreaksVersion(result.version)
       setBreaksSavedAt(new Date().toISOString())
       setOpenDaysFor(null)
@@ -715,7 +721,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
       if (weekly) {
         const latest = await bookingApi.getBreaks(selectedAccountId, staffId)
         if (generation !== requestRef.current) return
-        setBreakGroups(groupBreaks(latest.breaks))
+        const latestBreaks = groupBreaks(latest.breaks)
+        setBreakGroups(latestBreaks)
+        setSavedBreakSnapshot(JSON.stringify(latestBreaks.map(({ weekdays, start, end }) => ({ weekdays, start, end }))))
         setBreaksVersion(latest.version)
         setOpenDaysFor(null)
         breakSaveConflict.clear()
@@ -1135,8 +1143,22 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
           </div>
 </>
 
+  const rulesDirty = STAFF_DAYS.some(({ weekday }) => {
+    const saved = rules[weekday]
+    const current = draft[weekday] ?? EMPTY_RULE_DRAFT
+    return saved ? (!current.active || current.start !== saved.start || current.end !== saved.end) : current.active
+  })
+  const breaksDirty = JSON.stringify(breakGroups.map(({ weekdays, start, end }) => ({ weekdays, start, end }))) !== savedBreakSnapshot
+  const shiftsDirty = shifts.some((shift) => {
+    const row = shiftRows[shift.id]
+    return Boolean(row && (row.start !== shift.start_time || row.end !== shift.end_time))
+  }) || (dayAddOpen && Boolean(dayAddDate)) || editingDayRow !== null
+  const calendarDirty = calendarInput.trim() !== '' && calendarInput.trim() !== (calendarId ?? '')
+  const dirty = canEdit && loadStatus === 'ready' && (rulesDirty || breaksDirty || shiftsDirty || calendarDirty)
+  const anyBusy = savingRules || savingBreaks || savingShift || savingCalendar
+
   return (
-    <SaveErrorScope errors={saveErrors}><CreatePage boardId={node} dirty={false} footerActions={null}
+    <SaveErrorScope errors={saveErrors}><CreatePage boardId={node} dirty={dirty} busy={anyBusy} footerActions={null}
         title={isSelf ? '自分の勤務' : '勤務とシフト'}
         help={isSelf ? 'あなたの出勤・休憩・この日だけのシフトと、Google カレンダーのつながりを決めます。ほかの人の勤務は管理者だけが開けます。' : '担当スタッフの出勤・休憩・この日だけのシフトと、Google カレンダーのつながりを決めます。'}
         preview={previewContent}
@@ -1153,7 +1175,7 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
                     aria-label="担当者を切り替える"
                     size="full"
                     value={staffId}
-                    onChange={(value) => router.push(`/booking/staff/shifts?staff_id=${value}`)}
+                    onChange={(value) => requestUnsavedAction(() => router.push(`/booking/staff/shifts?staff_id=${value}`))}
                     options={staffList.map((item) => ({ ...entityOptionMetadata(item), value: item.id, label: staffLabel(item) }))}
                   /></SaveErrorField>
                 </span>

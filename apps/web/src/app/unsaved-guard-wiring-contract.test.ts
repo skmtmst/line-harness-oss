@@ -198,6 +198,10 @@ const GUARDED = [
   'v8/restaurant/line-followup/followup-editor.tsx',
   'v8/restaurant/line-followup/reservation-form-editor.tsx',
   'v8/ai-reply/qa-edit-dialog.tsx',
+  'app/booking/bookings/new/page.tsx',
+  'app/recipes/clone/page.tsx',
+  'components/forms/hq-form-definition-editor.tsx',
+  'v8/settings/line-notifications/screen.tsx',
 ] as const
 
 /*
@@ -306,6 +310,13 @@ const COVERED_BY_PARENT: Record<string, string | readonly string[]> = {
   // 配信の自動応答の編集は、一覧と同じ console.tsx の中で開く。書きかけの有無は親が持ち、番兵は親が持つ。
   'v8/hq-deliveries/auto-reply-editor.tsx': 'v8/hq-deliveries/console.tsx',
   // 作る・直す型（CreatePage）に dirty を渡す画面。離脱の番兵は型が持つ。
+  'components/shared/create-page.tsx': 'components/templates/create-page.tsx',
+  'components/friend-fields/edit-tag-page-v4.tsx': 'components/templates/create-page.tsx',
+  'v8/booking-staff/shifts.tsx': 'components/templates/create-page.tsx',
+  'v8/mileage/score-rules.tsx': 'components/templates/create-page.tsx',
+  'v8/scenario-first-step/first-step.tsx': 'components/templates/create-page.tsx',
+  'v8/scenarios/create.tsx': 'components/templates/create-page.tsx',
+  'v8/webhooks/edit.tsx': 'components/templates/create-page.tsx',
 }
 
 /*
@@ -327,8 +338,6 @@ const EXEMPTIONS: Record<string, string> = {
     '③-2 第3波：会員ランクのタブ。入力は段を足す・直す小窓（Dialog）の中だけで、窓の保存か［キャンセル］で閉じる。タブ本体は入力を溜めず、数える物・期間は選ぶと即保存する。',
   'v8/style-dashboard/settings-panels.tsx': '表示を変える引き出し・休みを入れる窓。入力は引き出し・窓の中だけで、閉じると戻る。引き出しは dirty の間、閉じる前に破棄の確認を出す',
   'v8/onboarding/wizard.tsx': '入力は窓の中だけ。閉じる・Esc・背景は共通Dialogの破棄確認を通り、破棄では保存しない。明示的な途中保存と失敗時の入力保持は実Wizardと実Dialogの操作試験で守る',
-  'components/friend-fields/edit-tag-page-v4.tsx':
-    '保管済みタグの名前と説明の訂正。元の取消は確認なしで入力を破棄するため、共通作成型も dirty=false で同じ動きを保つ。番兵の要否は削除台帳の司令塔に確認へ記録する',
   'v8/restaurant/google/google.tsx':
     '編集を持たないGoogleの外枠。タブ・店舗の切替を共通の未保存確認へ委ね、現在の編集画面自身の番兵が止める。URLの試験で確認→続ける/破棄の動きを守る',
   'components/shared/entity-picker.tsx': '選ぶ窓の候補は仮選択で、選ぶを押したときだけ親へ渡す。閉じる操作は仮選択を破棄し、親の保存前の値を変えない。',
@@ -352,8 +361,6 @@ const EXEMPTIONS: Record<string, string> = {
     'リマインダの作る・直す画面（v8/reminders/edit.tsx・番兵あり）の中の①基本の欄。保存の口に見えるのはフォルダを選ぶ欄からその場でフォルダを作る口（dLffh）だけで、入力の保存は親の画面の番兵が見張る',
   'app/affiliates/new/page.tsx':
     '「未保存の追加情報を破棄して一覧へ戻る」明示フロー。dirty管理ではなく部分保存の案内',
-  'app/booking/bookings/new/page.tsx':
-    'dirty管理なし（コメント中の「未保存」記述のみ）',
   'app/line-notifications/page.tsx':
     '入力を端末の下書きへ随時保存し、閉じる確認はエディタ内で済ませる設計。画面離脱への警告は要検討',
   'app/scenarios/mode/page.tsx':
@@ -384,8 +391,6 @@ const EXEMPTIONS: Record<string, string> = {
     'タグの編集（xn95q）を src/v8 に一から書いたもの。元の画面（components/friend-fields/edit-tag-page-v4.tsx・s1 未判定）と同じ扱いで、番兵の要否は元の画面と一緒に決める',
   'app/inflow-links/detail/page.tsx':
     '転送先の編集は保存ボタン確定式。下書き・dirty 管理がなく番兵の扱いは別途検討',
-  'v8/mileage/score-rules.tsx':
-    '下書き保存式の編集画面。番兵の扱いは別途検討',
   'components/friend-fields/tags-page-v4.tsx':
     '一覧上の操作（表示切替・分類・並び替え）は押した直後に即時保存し、下書きを持たない',
   'components/friend-fields/tag-editor-v4.tsx':
@@ -406,16 +411,12 @@ const EXEMPTIONS: Record<string, string> = {
   /* 2026-10-07：src/v8 に一から書いた画面の分類。元の画面ファイルがあるものはその扱いに合わせた。 */
   'v8/reminders/detail.tsx':
     'app/reminders/detail/detail-v8.tsx と同じ画面の★V8版。登録者の基準日は行内の小さな編集で「基準日を保存」で確定する。元の画面と同じ扱い',
-  'v8/settings/line-notifications/screen.tsx':
-    'app/line-notifications/page.tsx と同じ画面の★V8版。入力を端末の下書きへ随時保存し、開き直すと復元する。閉じる確認はエディタ内で済ませる設計で、画面離脱への警告は元の画面と一緒に決める',
   'v8/settings/staff/staff.tsx':
     'app/staff/page.tsx と同じ画面の★V8版。dirty は権限プレビューの「変更後の予定」の印で、編集は右の窓の中。窓のリンクは下書きを捨てて移る仕様として明示済み',
   'components/accounts/account-ordering.tsx':
     '★V8 LINEアカウント一覧（src/v8/settings/accounts）の「並び順と親子を変える」窓の中身。並び替えは窓の中だけで、窓を閉じると保存前の並びは捨てて一覧を読み直す（v7 の一覧からは開かない）',
   'v8/accounts-detail/dialogs.tsx':
     '★V8 LINEアカウントの詳細から開く窓（送受信を止める・資格情報の差し替え・アーカイブ・登録の内容を編集）。入力はすべて窓の中で、閉じると戻る',
-  'v8/booking-staff/shifts.tsx':
-    'app/booking/staff/shifts/staff-detail-v8.tsx と同じ画面の★V8版（d5fmnM・E3YDK・wvGke）。各段がそれぞれの「保存」「作る」「足す」でその場で確定する。元の画面と同じ扱い',
   'v8/events/bookings.tsx':
     'app/events/bookings/bookings-v8.tsx と同じ画面の★V8版（Mu8qW）。承認・キャンセル・待ち順は確認窓で確定して即時保存し、お知らせは「送る」で即時送信する。窓内の理由欄は閉じると戻る',
   'v8/friend-detail/dialogs.tsx':
@@ -434,8 +435,6 @@ const EXEMPTIONS: Record<string, string> = {
     'app/restaurant-test/v8/tables.tsx と同じ画面の★V8版（BERxg）。卓の追加・変更は窓（gBrCz）の中で、閉じると戻る',
   'components/shared/restaurant-table-pen-editor.tsx':
     '卓の追加・変更フォーム本体。下書きは親の tables.tsx が持ち、親の窓を閉じると保存前の値を破棄する。',
-  'v8/scenario-first-step/first-step.tsx':
-    'app/scenarios/first-step-v8.tsx と同じ画面の★V8版（V6xAo）。番兵の要否は元の画面（first-step/page.tsx・未判定）と一緒に決めるため同じ扱い',
   'v8/nen-pets/editor.tsx':
     'app/nen/pets/pet-editor.tsx と同じ窓の★V8版（eLjeQ）。入力はすべて窓の中で、閉じると戻る。番兵の要否は元の窓（未判定）と一緒に決めるため同じ扱い',
 }
@@ -472,8 +471,6 @@ const UNTRIAGED: Record<string, string> = {
   /* ★管理画面: 書き出し項目を共通 Checkbox へ寄せたら入力の印が3未満になり、編集画面の印が無くなったので行を消した。 */
   // 統括の入口はV8の再exportだけ。v8/hq/support.tsx の番兵を上の契約で点検する。
   // お問い合わせの入口はV8だけを読む。現役の返信下書き/起票の扱いは上で点検する。
-  'v8/webhooks/edit.tsx':
-    's3: 未判定。番兵が要る長い編集か、閉じれば戻る小さな操作かを担当が決める',
   'components/friends/single-friend-actions.tsx':
     's1: 未判定。番兵が要る長い編集か、閉じれば戻る小さな操作かを担当が決める',
 }
