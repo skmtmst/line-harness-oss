@@ -202,6 +202,7 @@ const GUARDED = [
   'app/recipes/clone/page.tsx',
   'components/forms/hq-form-definition-editor.tsx',
   'v8/settings/line-notifications/screen.tsx',
+  'v8/ops/support.tsx',
 ] as const
 
 /*
@@ -317,6 +318,7 @@ const COVERED_BY_PARENT: Record<string, string | readonly string[]> = {
   'v8/scenario-first-step/first-step.tsx': 'components/templates/create-page.tsx',
   'v8/scenarios/create.tsx': 'components/templates/create-page.tsx',
   'v8/webhooks/edit.tsx': 'components/templates/create-page.tsx',
+  'v8/onboarding/pricing.tsx': 'components/shared/form-leave-guard.tsx',
 }
 
 /*
@@ -427,8 +429,6 @@ const EXEMPTIONS: Record<string, string> = {
     'app/inflow-links/detail/page.tsx と同じ画面の★V8版（Q5le3）。リンクの編集は窓の中の保存で確定し、ほかの欄は読み取り専用のURL・絞り込み・件数',
   'v8/nen-posts/policy-history.tsx':
     'app/nen-members/photo-policy-history-v8.tsx と同じ小さな窓の★V8版。親の設定画面から開き、閉じれば保存前の値を破棄する',
-  'v8/ops/support.tsx':
-    '★V8 運営のお問い合わせ（受信箱型）。返信欄は問い合わせごとの下書きで「下書きを保存する」でサーバへ残し、開き直すと読み戻す。起票は窓の中。問い合わせの切り替えが画面内のため、離脱の扱いは元の画面（app/ops/support/page.tsx・未判定）と一緒に決める',
   'v8/restaurant/menu/menu.tsx':
     'app/restaurant-test/v8/menu.tsx と同じ画面の★V8版（MJoJR）。メニューの追加・変更は窓（NkmwU）の中で、閉じると戻る',
   'v8/restaurant/tables/tables.tsx':
