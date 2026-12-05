@@ -130,6 +130,25 @@
 :root .multiSingleRow { min-height: var(--tpl-field-h); height: var(--tpl-field-h); border: 0; padding: var(--tpl-field-pad-y) var(--tpl-field-pad-x); outline: 1px solid var(--color-control-border); outline-offset: -1px; line-height: var(--tpl-field-lh); box-shadow: var(--control-shadow); }
 :root .multiSingleRow[aria-invalid='true'] { outline-color: var(--color-danger); }
 
+/* 社内メモなど。普段は1行分の高さに収め、マウスを乗せる・入力すると複数行へ広げる。 */
+:root .multiExpandable {
+  min-height: var(--tpl-field-h);
+  height: var(--tpl-field-h);
+  padding: var(--tpl-field-pad-y) var(--tpl-field-pad-x);
+  line-height: var(--tpl-field-lh);
+  overflow: hidden;
+  resize: none;
+  transition: min-height var(--motion-fast) var(--motion-ease-out), height var(--motion-fast) var(--motion-ease-out), padding var(--motion-fast) var(--motion-ease-out);
+}
+:root .multiExpandable:is(:hover, :focus, :focus-visible, [data-filled]) {
+  min-height: var(--tpl-textarea-min-h);
+  height: auto;
+  padding: var(--tpl-textarea-pad);
+  line-height: var(--tpl-textarea-lh);
+  overflow: auto;
+  resize: vertical;
+}
+
 /* ・仕上げ7 */
 :root .field:disabled { opacity: var(--polish-disabled-opacity); }
 

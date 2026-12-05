@@ -127,18 +127,19 @@ it('明示した保存印と印なしの指定は、保存の既定より優先�
   expect(screen.getByRole('button', { name: '保存する' }).querySelectorAll('svg')).toHaveLength(0)
 })
 
-it('入力理由を帯の下段に一度だけ出し、操作の並び・属性・押せない条件を保つ', () => {
+it('入力理由は帯の下段へ増やさず、操作の並び・属性・押せない条件を保つ', () => {
   const activate = vi.fn()
   const { container, rerender } = render(<StickyBar actions={<><Button disabled disabledReason="名前を入れてください">キャンセル</Button><Button variant="primary" disabled disabledReason="名前を入れてください" data-probe="save" onClick={activate}>保存する</Button></>} />)
   const actions = container.querySelector('[data-sticky-actions]')!
   expect(actions.querySelectorAll('button')).toHaveLength(2)
   expect(actions.querySelector('[role="status"]')).toBeNull()
-  expect(screen.getAllByRole('status')).toHaveLength(1)
-  expect(screen.getByRole('status').textContent).toBe('名前を入れてください')
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('名前を入れてください')).toBeNull()
   const save = screen.getByRole('button', { name: '保存する' }) as HTMLButtonElement
   expect(save.disabled).toBe(true)
   expect(save.dataset.probe).toBe('save')
   expect(save.getAttribute('aria-description')).toBe('名前を入れてください')
+  expect(save.getAttribute('title')).toBe('名前を入れてください')
   fireEvent.click(save); expect(activate).not.toHaveBeenCalled()
   rerender(<StickyBar actions={<Button variant="primary" onClick={activate}>保存する</Button>} />)
   expect(screen.queryByRole('status')).toBeNull()

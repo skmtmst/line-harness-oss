@@ -181,6 +181,3 @@
 }
 
 .region { position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; flex-direction: column; gap: var(--sticky-region-gap); }
-
-.inputReasons { grid-column: 1 / -1; flex-basis: 100%; min-width: 0; text-align: center; color: var(--color-ink-secondary); font-size: var(--text-caption); overflow-wrap: anywhere; }
-.inlineBar:has(> .inputReasons), .splitTrailing:has(> .inputReasons) { flex-wrap: wrap; }

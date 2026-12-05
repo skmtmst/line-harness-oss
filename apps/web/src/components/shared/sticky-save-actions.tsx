@@ -34,7 +34,7 @@ export function normalizeStickySaveActions(node: ReactNode): ReactNode {
   return children === node.props.children ? node : cloneElement(node, {}, children)
 }
 
-/** 入力理由は操作の並びから外し、帯の下段へ一度だけ出す。押せない条件と読み上げはButtonに残す。 */
+/** 入力理由は帯の下段へ増やさず、押せない条件と読み上げ・title だけを Button に残す。 */
 export function separateStickyInputReasons(node: ReactNode): { actions: ReactNode; reasons: string[] } {
   const reasons = new Set<string>()
   const visit = (child: ReactNode): ReactNode => {
@@ -46,7 +46,7 @@ export function separateStickyInputReasons(node: ReactNode): { actions: ReactNod
       const props = button.props
       if (props.href === undefined && props.disabled && !props.hidden && !props.lockedReason && !props.busy && props.disabledReason) {
         reasons.add(props.disabledReason)
-        return cloneElement(button, { disabledReason: undefined, 'aria-description': props.disabledReason })
+        return cloneElement(button, { disabledReason: undefined, 'aria-description': props.disabledReason, title: props.title ?? props.disabledReason })
       }
       return child
     }

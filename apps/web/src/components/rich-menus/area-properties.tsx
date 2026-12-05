@@ -612,7 +612,7 @@ export function AreaProperties({
           <p className="text-ink-faint text-micro">
             {intent === 'url'
               ? 'URLを開くボタンでタグを付けたいときは、上の「計測リンクを使う」を選んでください。計測リンク側でタグを設定できます。'
-              : 'この動きは LINE の中で完結するため、押されたことがこちらに届きません。タグ付けやスコアは設定できません。'}
+              : 'この動きは LINE の中で完結するため、押されたことがこちらに届きません。タグ付けは設定できません。'}
           </p>
         ) : (
           <>
@@ -621,9 +621,9 @@ export function AreaProperties({
                   onUpdate}
               />
 
-            {intent === 'text' && (area.tagIds?.length || area.scoreChange) ? (
+            {intent === 'text' && area.tagIds?.length ? (
               <p className="text-ink-faint text-micro">
-                タグかスコアを設定すると、押されたことを受け取るしくみに切り替わります。
+                タグを設定すると、押されたことを受け取るしくみに切り替わります。
                 トークの見え方は変わりません。
               </p>
             ) : null}

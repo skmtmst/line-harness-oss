@@ -1,7 +1,7 @@
 'use client'
 
 import { inputPlaceholder } from './input-placeholder'
-import { forwardRef, useEffect, useRef, type ForwardedRef, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { forwardRef, useEffect, useRef, useState, type ForwardedRef, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { guardCompositionEnter } from './composition-enter'
 import { joinDescribedBy, useFieldContext } from './field-context'
 import styles from './text-field.module.css'
@@ -119,10 +119,12 @@ export const AffixedTextField = forwardRef<
  */
 export const TextArea = forwardRef<
   HTMLTextAreaElement,
-  ControlOwnProps & { action?: ReactNode; compact?: boolean; density?: 'regular' | 'compact'; height?: 'post' | 'reply'; size?: 'short' | 'single-row' } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className'>
+  ControlOwnProps & { action?: ReactNode; compact?: boolean; density?: 'regular' | 'compact'; height?: 'post' | 'reply'; size?: 'short' | 'single-row' | 'expandable' } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className'>
 >(function TextArea({ textSize, action, derived, compact, density, height, size, invalid, className, id, required, 'aria-describedby': describedBy, 'aria-invalid': ariaInvalid, 'aria-required': ariaRequired, onKeyDown, lockedReason, canChangeNow, ...rest }, ref) {
   const a11y = useControlA11y({ id, invalid, required, 'aria-describedby': describedBy, 'aria-invalid': ariaInvalid, 'aria-required': ariaRequired })
   const access = useTextControlAccess<HTMLTextAreaElement>({ disabled: rest.disabled, lockedReason, canChangeNow }, ref, a11y['aria-describedby'])
+  const [uncontrolledFilled, setUncontrolledFilled] = useState(() => String(rest.defaultValue ?? '').length > 0)
+  const filled = rest.value !== undefined ? String(rest.value).length > 0 : uncontrolledFilled
   const control = <textarea
       ref={access.ref}
       data-design-node="i5BW8b"
@@ -130,13 +132,23 @@ export const TextArea = forwardRef<
       data-input-field
       data-density={density}
       data-height={height}
+      data-expandable={size === 'expandable' ? '' : undefined}
+      data-filled={size === 'expandable' && filled ? '' : undefined}
       {...rest}
       disabled={lockedReason ? false : rest.disabled || access.disabled}
       readOnly={derived || rest.readOnly || (access.provided && access.blocked)}
       {...access.lock.handlers}
       onClick={access.provided ? event => { if (access.canChangeNow()) rest.onClick?.(event); else access.lock.handlers?.onClick(event) } : rest.onClick}
-      onChange={access.provided ? event => { if (access.canChangeNow()) rest.onChange?.(event) } : rest.onChange}
-      onInput={access.provided ? event => { if (access.canChangeNow()) rest.onInput?.(event) } : rest.onInput}
+      onChange={event => {
+        if (access.provided && !access.canChangeNow()) return
+        if (rest.value === undefined) setUncontrolledFilled(event.currentTarget.value.length > 0)
+        rest.onChange?.(event)
+      }}
+      onInput={event => {
+        if (access.provided && !access.canChangeNow()) return
+        if (rest.value === undefined) setUncontrolledFilled(event.currentTarget.value.length > 0)
+        rest.onInput?.(event)
+      }}
       onFocus={lockedReason ? event => { access.lock.handlers?.onFocus(); rest.onFocus?.(event) } : rest.onFocus}
       onBlur={lockedReason ? event => { access.lock.handlers?.onBlur(); rest.onBlur?.(event) } : rest.onBlur}
       placeholder={inputPlaceholder(rest.placeholder)}
@@ -147,7 +159,7 @@ export const TextArea = forwardRef<
       aria-describedby={access.lock.handlers?.['aria-describedby'] ?? a11y['aria-describedby']}
       aria-invalid={a11y['aria-invalid']}
       aria-required={a11y['aria-required']}
-      className={[styles.field, styles.multi, action && styles.composedControl, compact && styles.multiCompact, size === 'short' && styles.multiShort, size === 'single-row' && styles.multiSingleRow, a11y.invalid && styles.invalid, className].filter(Boolean).join(' ')}
+      className={[styles.field, styles.multi, action && styles.composedControl, compact && styles.multiCompact, size === 'short' && styles.multiShort, size === 'single-row' && styles.multiSingleRow, size === 'expandable' && styles.multiExpandable, a11y.invalid && styles.invalid, className].filter(Boolean).join(' ')}
     />
   return <>{action ? <div className={styles.composedArea} data-input-field>{control}<div className={styles.areaAction}>{action}</div></div> : control}{access.lock.node}</>
 })

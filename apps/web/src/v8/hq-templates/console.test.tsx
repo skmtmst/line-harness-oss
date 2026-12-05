@@ -211,7 +211,7 @@ describe('統括のテンプレートを作る（質問・カルーセル）', (
     const save = screen.getByRole('button', { name: '保存する' }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
     expect(save.getAttribute('aria-description')).toBe('カード 1 の本文を入力してください。')
-    expect(screen.getAllByRole('status').some(status => status.textContent === 'カード 1 の本文を入力してください。')).toBe(true)
+    expect(screen.queryByText('カード 1 の本文を入力してください。')).toBeNull()
     fireEvent.click(save)
     expect(calls.create).not.toHaveBeenCalled()
     /* エラー帯だけにせず、本文の欄を赤くして真下に理由を出しそこへフォーカスを移す。 */
