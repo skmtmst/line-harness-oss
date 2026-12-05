@@ -14,7 +14,7 @@
 .note { margin: 0; font-size: var(--text-caption); color: var(--color-warning); }
 
 /* まとめて選ぶ一覧。 */
-.embedded { flex: none; height: var(--tpl-picker-embed-h); }
+.embedded { flex: none; width: 100%; min-width: 0; height: var(--tpl-picker-embed-h); }
 .multiList { gap: var(--tpl-picker-gap); padding: var(--tpl-picker-list-pad); }
 .multiRows { display: flex; flex-direction: column; gap: var(--tpl-picker-row-gap); min-height: 0; overflow-y: auto; font-size: var(--text-body); }
 /* S2Vgi（正の形）：行は薄い枠の箱、選んだ行は緑の地と緑の枠。 */

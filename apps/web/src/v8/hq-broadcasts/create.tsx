@@ -1270,6 +1270,7 @@ export default function HqBroadcastCreate() {
       </Dialog>
       <Dialog
         open={conditionOpen}
+        contentLayout="form"
         title="詳細条件で絞り込む"
         description="条件に当てはまる友だちに送ります。タグ・シナリオは、送るアカウントごとに同じ名前のものを使います。"
         confirmLabel="この条件にする"
