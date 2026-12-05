@@ -858,6 +858,7 @@ export default function FriendsListV8() {
             <IconButton
               variant="attention"
               size="row"
+              className={styles.starButton}
               data-part="attention-star"
               data-hit-area=""
               pressed={attention}

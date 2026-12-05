@@ -431,7 +431,7 @@ function BookingMediaBody({ storeSelection }: { storeSelection: ReturnType<typeo
   ) : null
   if (!storeId) {
     const desired = stores.find(store => store.id === storeSelection.id)
-    return <><SettingsPage layout="narrow-nav" boardId="aSmph" headingSize="compact" title="予約サイト・グルメ媒体" actions={storePicker} navigation={<SettingsInnerNav inline />}>
+    return <><SettingsPage layout="narrow-nav" boardId="aSmph" title="予約サイト・グルメ媒体" actions={storePicker} navigation={<SettingsInnerNav inline />}>
       {storeSelection.status === 'loading' ? <ListState kind="loading" title="店舗を確認しています" />
         : storeSelection.status === 'error' ? <ListState kind="error" title="店舗を読み込めませんでした" error={storeSelection.error} onRetry={storeSelection.refresh} />
         : <>
@@ -524,7 +524,6 @@ function BookingMediaBody({ storeSelection }: { storeSelection: ReturnType<typeo
           navigation={<SettingsInnerNav inline />}
           saveActions={showSaveBar ? saveBarActions : undefined}
           saveStatus={showSaveBar ? saveBarStatus : undefined}
-          headingSize="compact"
           title="予約サイト・グルメ媒体"
           help="店ごとに、予約サイト・グルメ媒体の店舗ページと管理画面（ログイン）の URL を持ちます。管理画面の URL は「今日のお店」と「枠を閉じる知らせ」の［管理画面を開く］に使います。"
       explanation="他の予約サイトの空き枠は自動で変更しません。LINE や電話で予約が入ったら、他のサイトの同じ時刻の枠を閉じる知らせを出します。"
