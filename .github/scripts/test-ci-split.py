@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Tests for CI fast/heavy split, Plan A (post-merge), Plan B (affected),
-high-risk overrides, and variable-independent V8 behavior guard staging gate.
+high-risk overrides, and target-SHA-only V8 behavior guard staging gate.
 """
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -29,6 +31,51 @@ def full_behavior_steps(conclusion: str = "success") -> list[dict]:
         {"name": step_name, "status": "completed", "conclusion": conclusion}
         for step_name in post_merge_gate.REQUIRED_FULL_BEHAVIOR_STEPS
     ]
+
+
+def make_run(
+    run_id: int,
+    sha: str,
+    *,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    run_attempt: int = 1,
+    created_at: str = "2026-12-05T05:00:00Z",
+    run_started_at: str | None = None,
+) -> dict:
+    return {
+        "id": run_id,
+        "head_sha": sha,
+        "status": status,
+        "conclusion": conclusion,
+        "run_attempt": run_attempt,
+        "created_at": created_at,
+        "run_started_at": run_started_at or created_at,
+        "html_url": f"https://example.invalid/runs/{run_id}/attempts/{run_attempt}",
+    }
+
+
+def make_behavior_job(
+    job_id: int,
+    *,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    run_attempt: int = 1,
+    steps: list[dict] | None = None,
+    started_at: str = "2026-12-05T05:00:10Z",
+) -> dict:
+    if steps is None:
+        steps = full_behavior_steps("success") if conclusion == "success" and status == "completed" else []
+    return {
+        "id": job_id,
+        "name": post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
+        "status": status,
+        "conclusion": conclusion,
+        "run_attempt": run_attempt,
+        "started_at": started_at,
+        "html_url": f"https://example.invalid/jobs/{job_id}",
+        "steps": steps,
+    }
 
 
 class SelectorTest(unittest.TestCase):
@@ -114,300 +161,366 @@ class SelectorTest(unittest.TestCase):
 
 
 class StagingBehaviorGuardGateTest(unittest.TestCase):
+    def test_default_full_mode_keeps_existing_deploy_behavior_without_blocking(self):
+        api_called = False
+
+        def fail_if_called(*_args, **_kwargs):
+            nonlocal api_called
+            api_called = True
+            raise AssertionError("full mode must not block or depend on post-merge runs")
+
+        for raw_mode in ("", None, "full"):
+            ok, msg = post_merge_gate.evaluate(
+                mode_raw=raw_mode,
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha="a" * 40,
+                runs_fetcher=fail_if_called,
+                jobs_fetcher=fail_if_called,
+            )
+            self.assertTrue(ok, f"mode={raw_mode!r}: {msg}")
+            self.assertIn("full", msg)
+            self.assertFalse(api_called)
+
+    def test_invalid_mode_blocks_deploy(self):
+        ok, msg = post_merge_gate.evaluate(
+            mode_raw="post_merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha="a" * 40,
+            runs_fetcher=lambda *_a: [],
+            jobs_fetcher=lambda *_a: [],
+        )
+        self.assertFalse(ok)
+        self.assertIn("無効", msg)
+
     def test_screen_guard_failure_does_not_block_deploy_when_behavior_guard_passed(self):
         sha = "a" * 40
 
         def runs_fetcher(_repo, workflow, target_sha, _event):
             if workflow == post_merge_gate.POST_MERGE_WORKFLOW and target_sha == sha:
-                # Workflow run overall conclusion is `failure` because screen guard failed!
-                return [
-                    {
-                        "id": 100,
-                        "head_sha": sha,
-                        "status": "completed",
-                        "conclusion": "failure",
-                        "html_url": "https://example.invalid/runs/100",
-                    }
-                ]
+                # Workflow run overall conclusion is `failure` because screen guard failed.
+                return [make_run(100, sha, status="completed", conclusion="failure")]
             return []
 
         def jobs_fetcher(_repo, run_id):
             self.assertEqual(run_id, 100)
             return [
-                {
-                    "id": 101,
-                    "name": post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
-                    "status": "completed",
-                    "conclusion": "success",
-                    "html_url": "https://example.invalid/jobs/101",
-                    "steps": full_behavior_steps("success"),
-                },
+                make_behavior_job(101, status="completed", conclusion="success"),
                 {
                     "id": 102,
                     "name": "V8 screen guard post-merge (comparison)",
                     "status": "completed",
                     "conclusion": "failure",
+                    "run_attempt": 1,
                     "html_url": "https://example.invalid/jobs/102",
-                    "steps": [{"name": "No new V8 layout or owner-rule defects", "status": "completed", "conclusion": "failure"}],
+                    "steps": [
+                        {
+                            "name": "No new V8 layout or owner-rule defects",
+                            "status": "completed",
+                            "conclusion": "failure",
+                        }
+                    ],
                 },
             ]
 
         ok, msg = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
             sha=sha,
             runs_fetcher=runs_fetcher,
             jobs_fetcher=jobs_fetcher,
-            pulls_fetcher=lambda _r, _s: [],
-            latest_ui_sha_resolver=lambda _root, s: s,
         )
         self.assertTrue(ok, msg)
         self.assertIn("報告扱い", msg)
 
-    def test_post_merge_behavior_guard_failure_or_in_progress_blocks_deploy(self):
+    def test_post_merge_behavior_guard_failure_skipped_or_in_progress_blocks_deploy(self):
         sha = "a" * 40
         cases = [
             ("failure", "completed", "failure", full_behavior_steps("failure")),
             ("cancelled", "completed", "cancelled", full_behavior_steps("cancelled")),
+            ("skipped", "completed", "skipped", []),
             ("in_progress", "in_progress", None, []),
             ("queued", "queued", None, []),
             ("steps_skipped", "completed", "success", full_behavior_steps("skipped")),
         ]
-        for label, status, conclusion, steps in cases:
-            ok, msg = post_merge_gate.evaluate(
-                delivery_mode="apply",
-                repo="skmtmst/musubo",
-                sha=sha,
-                runs_fetcher=lambda _r, wf, s, _e: (
-                    [{"id": 200, "head_sha": sha, "status": status, "conclusion": conclusion}]
-                    if wf == post_merge_gate.POST_MERGE_WORKFLOW and s == sha
-                    else []
-                ),
-                jobs_fetcher=lambda _r, _id, st=status, c=conclusion, sp=steps: [
-                    {
-                        "id": 201,
-                        "name": post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
-                        "status": st,
-                        "conclusion": c,
-                        "steps": sp,
-                    }
-                ],
-                pulls_fetcher=lambda _r, _s: [],
-                latest_ui_sha_resolver=lambda _root, s: s,
-            )
-            self.assertFalse(ok, f"{label}: expected block, got pass ({msg})")
+        for mode in ("post-merge", "affected"):
+            for label, status, conclusion, steps in cases:
+                ok, msg = post_merge_gate.evaluate(
+                    mode_raw=mode,
+                    delivery_mode="apply",
+                    repo="skmtmst/musubo",
+                    sha=sha,
+                    runs_fetcher=lambda _r, wf, s, _e, st=status, c=conclusion: (
+                        [make_run(200, sha, status=st, conclusion=c)]
+                        if wf == post_merge_gate.POST_MERGE_WORKFLOW and s == sha
+                        else []
+                    ),
+                    jobs_fetcher=lambda _r, _id, st=status, c=conclusion, sp=steps: [
+                        make_behavior_job(201, status=st, conclusion=c, steps=sp)
+                    ],
+                )
+                self.assertFalse(ok, f"{mode}/{label}: expected block, got pass ({msg})")
 
-    def test_missing_or_skipped_post_merge_and_skipped_pr_blocks_even_if_variable_changed(self):
-        sha = "a" * 40
-        pr_head = "c" * 40
-        # Simulates PR merged under `post-merge` (PR behavior guard skipped),
-        # then repository variable flipped back to `full` before deploy.
-        for post_merge_jobs in (
-            [],  # post-merge workflow never ran
-            [
+    def test_missing_or_different_sha_run_blocks_without_substituting_other_shas(self):
+        target_sha = "a" * 40
+        other_sha = "b" * 40
+
+        # Case 1: no runs at all for target SHA (never falls back to PR head or older UI SHA).
+        ok_missing, msg_missing = post_merge_gate.evaluate(
+            mode_raw="post-merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha=target_sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [],
+            jobs_fetcher=lambda _r, _id: [],
+        )
+        self.assertFalse(ok_missing, msg_missing)
+        self.assertIn("実行記録がありません", msg_missing)
+
+        # Case 2: API returns a passing run for a DIFFERENT SHA (e.g. previous UI commit / PR head).
+        ok_other, msg_other = post_merge_gate.evaluate(
+            mode_raw="post-merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha=target_sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [make_run(300, other_sha)],
+            jobs_fetcher=lambda _r, _id: [make_behavior_job(301)],
+        )
+        self.assertFalse(ok_other, msg_other)
+
+        # Case 3: Completed run exists for target SHA, but without the behavior guard job.
+        ok_no_job, msg_no_job = post_merge_gate.evaluate(
+            mode_raw="post-merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha=target_sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [make_run(302, target_sha)],
+            jobs_fetcher=lambda _r, _id: [
                 {
-                    "id": 301,
-                    "name": post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
+                    "id": 303,
+                    "name": "V8 screen guard post-merge (general)",
                     "status": "completed",
-                    "conclusion": "skipped",
-                    "steps": [],
+                    "conclusion": "success",
+                    "run_attempt": 1,
                 }
             ],
-        ):
-            def runs_fetcher(_repo, wf, target_sha, _event, has_pm=bool(post_merge_jobs)):
-                if wf == post_merge_gate.POST_MERGE_WORKFLOW and target_sha == sha:
-                    return [{"id": 300, "head_sha": sha, "status": "completed", "conclusion": "skipped"}] if has_pm else []
-                if wf == post_merge_gate.PR_GATE_WORKFLOW and target_sha == pr_head:
-                    return [{"id": 310, "head_sha": pr_head, "status": "completed", "conclusion": "success"}]
-                return []
+        )
+        self.assertFalse(ok_no_job, msg_no_job)
 
-            def jobs_fetcher(_repo, run_id, pm_jobs=post_merge_jobs):
-                if run_id == 300:
-                    return pm_jobs
-                if run_id == 310:
-                    return [
-                        {
-                            "id": 311,
-                            "name": post_merge_gate.PR_GATE_BEHAVIOR_JOB,
-                            "status": "completed",
-                            "conclusion": "skipped",
-                            "steps": [],
-                        }
-                    ]
-                return []
+    def test_multiple_runs_latest_failure_or_in_progress_blocks_despite_earlier_success(self):
+        sha = "a" * 40
+        earlier_pass_run = make_run(
+            100, sha, status="completed", conclusion="success", created_at="2026-12-05T05:00:00Z"
+        )
+        cases = [
+            (
+                "newer_failed",
+                make_run(200, sha, status="completed", conclusion="failure", created_at="2026-12-05T06:00:00Z"),
+                [make_behavior_job(201, status="completed", conclusion="failure", steps=full_behavior_steps("failure"))],
+            ),
+            (
+                "newer_in_progress",
+                make_run(200, sha, status="in_progress", conclusion=None, created_at="2026-12-05T06:00:00Z"),
+                [make_behavior_job(201, status="in_progress", conclusion=None, steps=[])],
+            ),
+            (
+                "newer_queued_no_jobs_yet",
+                make_run(200, sha, status="queued", conclusion=None, created_at="2026-12-05T06:00:00Z"),
+                [],
+            ),
+            (
+                "newer_skipped",
+                make_run(200, sha, status="completed", conclusion="skipped", created_at="2026-12-05T06:00:00Z"),
+                [make_behavior_job(201, status="completed", conclusion="skipped", steps=[])],
+            ),
+            (
+                "newer_completed_missing_behavior_job",
+                make_run(200, sha, status="completed", conclusion="success", created_at="2026-12-05T06:00:00Z"),
+                [],
+            ),
+        ]
+        for label, newer_run, newer_jobs in cases:
+            # Test both orderings from the API to ensure order-independence.
+            for ordered_runs in ([earlier_pass_run, newer_run], [newer_run, earlier_pass_run]):
+                jobs_by_run = {
+                    100: [make_behavior_job(101, status="completed", conclusion="success")],
+                    200: newer_jobs,
+                }
+                ok, msg = post_merge_gate.evaluate(
+                    mode_raw="post-merge",
+                    delivery_mode="apply",
+                    repo="skmtmst/musubo",
+                    sha=sha,
+                    runs_fetcher=lambda _r, _wf, _s, _e, rs=ordered_runs: rs,
+                    jobs_fetcher=lambda _r, rid, m=jobs_by_run: m[rid],
+                )
+                self.assertFalse(ok, f"{label}: older success must not override newer run ({msg})")
+                self.assertIn("run #200", msg)
 
+    def test_multiple_runs_newer_success_overrides_earlier_failure_or_skip(self):
+        sha = "a" * 40
+        for earlier_conclusion in ("failure", "skipped", "cancelled"):
+            earlier_run = make_run(
+                100,
+                sha,
+                status="completed",
+                conclusion=earlier_conclusion,
+                created_at="2026-12-05T05:00:00Z",
+            )
+            newer_pass_run = make_run(
+                200,
+                sha,
+                status="completed",
+                conclusion="success",
+                created_at="2026-12-05T06:00:00Z",
+            )
+            jobs_by_run = {
+                100: [make_behavior_job(101, status="completed", conclusion=earlier_conclusion)],
+                200: [make_behavior_job(201, status="completed", conclusion="success")],
+            }
             ok, msg = post_merge_gate.evaluate(
+                mode_raw="post-merge",
                 delivery_mode="apply",
                 repo="skmtmst/musubo",
                 sha=sha,
-                runs_fetcher=runs_fetcher,
-                jobs_fetcher=jobs_fetcher,
-                pulls_fetcher=lambda _r, s: (
-                    [
-                        {
-                            "number": 999,
-                            "merged_at": "2026-12-05T05:00:00Z",
-                            "merge_commit_sha": sha,
-                            "base": {"ref": "codex/development"},
-                            "head": {"sha": pr_head},
-                        }
-                    ]
-                    if s == sha
-                    else []
-                ),
-                latest_ui_sha_resolver=lambda _root, s: s,
+                runs_fetcher=lambda _r, _wf, _s, _e, r1=earlier_run, r2=newer_pass_run: [r1, r2],
+                jobs_fetcher=lambda _r, rid, m=jobs_by_run: m[rid],
             )
-            self.assertFalse(ok, f"skipped PR guard must block deploy regardless of variable: {msg}")
+            self.assertTrue(ok, f"earlier={earlier_conclusion}: newer pass must allow deploy ({msg})")
+            self.assertIn("run #200", msg)
 
-    def test_targeted_only_pr_behavior_guard_does_not_satisfy_full_proof(self):
+    def test_multiple_run_attempts_selects_highest_attempt(self):
         sha = "a" * 40
-        pr_head = "c" * 40
-        ok, msg = post_merge_gate.evaluate(
+
+        # Same run_id: attempt #1 passed, attempt #2 failed -> BLOCK.
+        ok_fail, msg_fail = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
             sha=sha,
-            runs_fetcher=lambda _r, wf, s, _e: (
-                [{"id": 410, "head_sha": pr_head, "status": "completed", "conclusion": "success"}]
-                if wf == post_merge_gate.PR_GATE_WORKFLOW and s == pr_head
-                else []
-            ),
-            jobs_fetcher=lambda _r, _id: [
-                {
-                    "id": 411,
-                    "name": post_merge_gate.PR_GATE_BEHAVIOR_JOB,
-                    "status": "completed",
-                    "conclusion": "success",
-                    "steps": [
-                        {"name": "Targeted V8 behavior checks for affected screens", "status": "completed", "conclusion": "success"},
-                        *full_behavior_steps("skipped"),
-                    ],
-                }
+            runs_fetcher=lambda _r, _wf, _s, _e: [
+                make_run(100, sha, status="completed", conclusion="failure", run_attempt=2)
             ],
-            pulls_fetcher=lambda _r, _s: [
-                {
-                    "number": 998,
-                    "merged_at": "2026-12-05T05:00:00Z",
-                    "merge_commit_sha": sha,
-                    "base": {"ref": "codex/development"},
-                    "head": {"sha": pr_head},
-                }
+            jobs_fetcher=lambda _r, _rid: [
+                make_behavior_job(101, status="completed", conclusion="success", run_attempt=1),
+                make_behavior_job(
+                    102,
+                    status="completed",
+                    conclusion="failure",
+                    run_attempt=2,
+                    steps=full_behavior_steps("failure"),
+                ),
             ],
-            latest_ui_sha_resolver=lambda _root, s: s,
         )
-        self.assertFalse(ok, msg)
+        self.assertFalse(ok_fail, msg_fail)
+        self.assertIn("attempt #2", msg_fail)
 
-    def test_default_full_pr_behavior_guard_pass_allows_deploy_including_followup_non_ui_commit(self):
-        ui_sha = "1" * 40
-        docs_sha = "2" * 40
-        pr_head = "3" * 40
-
-        def runs_fetcher(_repo, wf, s, _event):
-            if wf == post_merge_gate.POST_MERGE_WORKFLOW:
-                return [{"id": 500, "head_sha": s, "status": "completed", "conclusion": "skipped"}]
-            if wf == post_merge_gate.PR_GATE_WORKFLOW and s == pr_head:
-                return [{"id": 510, "head_sha": pr_head, "status": "completed", "conclusion": "success"}]
-            return []
-
-        def jobs_fetcher(_repo, run_id):
-            if run_id == 500:
-                return [
-                    {
-                        "id": 501,
-                        "name": post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
-                        "status": "completed",
-                        "conclusion": "skipped",
-                        "steps": [],
-                    }
-                ]
-            if run_id == 510:
-                return [
-                    {
-                        "id": 511,
-                        "name": post_merge_gate.PR_GATE_BEHAVIOR_JOB,
-                        "status": "completed",
-                        "conclusion": "success",
-                        "steps": full_behavior_steps("success"),
-                    }
-                ]
-            return []
-
-        def pulls_fetcher(_repo, commit_sha):
-            if commit_sha == ui_sha:
-                return [
-                    {
-                        "number": 349,
-                        "merged_at": "2026-12-05T04:13:45Z",
-                        "merge_commit_sha": ui_sha,
-                        "base": {"ref": "codex/development"},
-                        "head": {"sha": pr_head},
-                    }
-                ]
-            return []
-
-        # Direct UI commit passes via its full PR behavior guard.
-        ok_ui, msg_ui = post_merge_gate.evaluate(
+        # Same run_id: attempt #1 passed, attempt #2 in_progress -> BLOCK.
+        ok_running, msg_running = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
-            sha=ui_sha,
-            runs_fetcher=runs_fetcher,
-            jobs_fetcher=jobs_fetcher,
-            pulls_fetcher=pulls_fetcher,
-            latest_ui_sha_resolver=lambda _root, _s: ui_sha,
+            sha=sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [
+                make_run(100, sha, status="in_progress", conclusion=None, run_attempt=2)
+            ],
+            jobs_fetcher=lambda _r, _rid: [
+                make_behavior_job(101, status="completed", conclusion="success", run_attempt=1),
+                make_behavior_job(102, status="in_progress", conclusion=None, run_attempt=2, steps=[]),
+            ],
         )
-        self.assertTrue(ok_ui, msg_ui)
+        self.assertFalse(ok_running, msg_running)
+        self.assertIn("attempt #2", msg_running)
 
-        # Follow-up non-UI commit (e.g. docs/.github) passes because latest UI commit passed full guard.
-        ok_docs, msg_docs = post_merge_gate.evaluate(
+        # Same run_id: attempt #1 failed, attempt #2 passed -> ALLOW.
+        ok_retry_pass, msg_retry_pass = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
-            sha=docs_sha,
-            runs_fetcher=runs_fetcher,
-            jobs_fetcher=jobs_fetcher,
-            pulls_fetcher=pulls_fetcher,
-            latest_ui_sha_resolver=lambda _root, _s: ui_sha,
+            sha=sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [
+                make_run(100, sha, status="completed", conclusion="success", run_attempt=2)
+            ],
+            jobs_fetcher=lambda _r, _rid: [
+                make_behavior_job(
+                    101,
+                    status="completed",
+                    conclusion="failure",
+                    run_attempt=1,
+                    steps=full_behavior_steps("failure"),
+                ),
+                make_behavior_job(102, status="completed", conclusion="success", run_attempt=2),
+            ],
         )
-        self.assertTrue(ok_docs, msg_docs)
+        self.assertTrue(ok_retry_pass, msg_retry_pass)
+        self.assertIn("attempt #2", msg_retry_pass)
 
-    def test_followup_non_ui_commit_cannot_bypass_unverified_ui_commit(self):
-        ui_sha = "1" * 40
-        docs_sha = "2" * 40
-        # Neither docs_sha nor ui_sha has a passing behavior guard.
-        ok, msg = post_merge_gate.evaluate(
+        # Older run_id=100 was re-run later (run_attempt=2, run_started_at=06:30) and failed,
+        # while run_id=200 (run_attempt=1, run_started_at=06:00) passed -> latest attempt (run #100 attempt #2) BLOCKS.
+        rerun_older = make_run(
+            100,
+            sha,
+            status="completed",
+            conclusion="failure",
+            run_attempt=2,
+            created_at="2026-12-05T05:00:00Z",
+            run_started_at="2026-12-05T06:30:00Z",
+        )
+        earlier_newer_id = make_run(
+            200,
+            sha,
+            status="completed",
+            conclusion="success",
+            run_attempt=1,
+            created_at="2026-12-05T06:00:00Z",
+            run_started_at="2026-12-05T06:00:00Z",
+        )
+        ok_rerun_blocks, msg_rerun_blocks = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
-            sha=docs_sha,
-            runs_fetcher=lambda _r, _wf, _s, _e: [],
-            jobs_fetcher=lambda _r, _id: [],
-            pulls_fetcher=lambda _r, _s: [],
-            latest_ui_sha_resolver=lambda _root, _s: ui_sha,
+            sha=sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [earlier_newer_id, rerun_older],
+            jobs_fetcher=lambda _r, rid: {
+                100: [
+                    make_behavior_job(
+                        102,
+                        status="completed",
+                        conclusion="failure",
+                        run_attempt=2,
+                        steps=full_behavior_steps("failure"),
+                    )
+                ],
+                200: [make_behavior_job(201, status="completed", conclusion="success", run_attempt=1)],
+            }[rid],
         )
-        self.assertFalse(ok, msg)
+        self.assertFalse(ok_rerun_blocks, msg_rerun_blocks)
+        self.assertIn("run #100 attempt #2", msg_rerun_blocks)
 
     def test_dry_run_and_config_replay_remain_allowed(self):
         ok_dry, _ = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="dry-run",
             repo="skmtmst/musubo",
             sha="a" * 40,
             runs_fetcher=lambda _r, _wf, _s, _e: [],
             jobs_fetcher=lambda _r, _id: [],
-            pulls_fetcher=lambda _r, _s: [],
         )
         self.assertTrue(ok_dry)
         ok_replay, _ = post_merge_gate.evaluate(
+            mode_raw="post-merge",
             delivery_mode="apply",
             repo="skmtmst/musubo",
             sha="a" * 40,
             worker_config_replay=True,
             runs_fetcher=lambda _r, _wf, _s, _e: [],
             jobs_fetcher=lambda _r, _id: [],
-            pulls_fetcher=lambda _r, _s: [],
         )
         self.assertTrue(ok_replay)
 
     def test_fetch_workflow_runs_returns_empty_on_404_and_raises_on_500(self):
-        from unittest.mock import patch
-        import subprocess
-
         not_found = subprocess.CompletedProcess(
             args=["gh", "api", "..."],
             returncode=1,
@@ -430,9 +543,21 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 post_merge_gate.fetch_workflow_runs("skmtmst/musubo", "v8-post-merge-guard.yml", "a" * 40)
 
+    def test_fetch_run_jobs_requests_latest_attempt_filter(self):
+        ok_proc = subprocess.CompletedProcess(
+            args=["gh", "api", "..."],
+            returncode=0,
+            stdout='{"jobs": []}',
+            stderr="",
+        )
+        with patch.object(post_merge_gate.subprocess, "run", return_value=ok_proc) as mocked:
+            self.assertEqual(post_merge_gate.fetch_run_jobs("skmtmst/musubo", 12345), [])
+            called_cmd = mocked.call_args[0][0]
+            self.assertIn("filter=latest", called_cmd[-1])
+
 
 class WorkflowWiringTest(unittest.TestCase):
-    def test_workflows_wire_single_variable_switch_and_variable_independent_staging_gate(self):
+    def test_workflows_wire_single_variable_switch_and_target_sha_staging_gate(self):
         pr_gate = yaml.safe_load((ROOT / ".github/workflows/required-pr-gate.yml").read_text())
         post_merge = yaml.safe_load((ROOT / ".github/workflows/v8-post-merge-guard.yml").read_text())
         staging = yaml.safe_load((ROOT / ".github/workflows/deploy-cloudflare-staging.yml").read_text())
@@ -466,16 +591,15 @@ class WorkflowWiringTest(unittest.TestCase):
         # Backlog reporter subscribes to V8 post-merge guard so screen guard stays report-only & recorded.
         self.assertIn("V8 post-merge guard", backlog[True]["workflow_run"]["workflows"])
 
-        # Staging deploy checks V8 behavior guard regardless of V8_HEAVY_GUARD_MODE before acquiring lock.
+        # Staging deploy wires V8_HEAVY_GUARD_MODE so default `full` keeps existing behavior,
+        # while `post-merge`/`affected` strictly verifies target SHA before acquiring lock.
         self.assertEqual(staging["permissions"].get("actions"), "read")
-        self.assertEqual(staging["permissions"].get("pull-requests"), "read")
+        self.assertNotIn("pull-requests", staging["permissions"])
         deploy_steps = staging["jobs"]["deploy"]["steps"]
-        checkout_step = next(s for s in deploy_steps if s.get("uses", "").startswith("actions/checkout@"))
-        self.assertEqual(checkout_step.get("with", {}).get("fetch-depth"), 0)
         gate_step = next(
             s for s in deploy_steps if s.get("name") == "Require V8 behavior guard pass before staging apply"
         )
-        self.assertNotIn("V8_HEAVY_GUARD_MODE", gate_step.get("env") or {})
+        self.assertEqual(gate_step["env"]["V8_HEAVY_GUARD_MODE"], "${{ vars.V8_HEAVY_GUARD_MODE }}")
         self.assertIn("check-post-merge-guard.py", gate_step["run"])
         names = [s.get("name", "") for s in deploy_steps]
         self.assertLess(

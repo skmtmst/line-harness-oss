@@ -2,9 +2,11 @@ name: V8 post-merge guard
 
 # Plan A (`V8_HEAVY_GUARD_MODE=post-merge`) runs the full heavy V8 browser guards
 # right after merge to `codex/development`:
-# - `v8-behavior-guard`: required before staging `apply` (`deploy-cloudflare-staging.yml`
-#   verifies this job's own `completed` + `success` conclusion via GitHub API, independent
-#   of `V8_HEAVY_GUARD_MODE` and independent of `v8-screen-guard`).
+# - `v8-behavior-guard`: required before staging `apply` under `post-merge` / `affected`
+#   (`deploy-cloudflare-staging.yml` verifies ONLY the target SHA's latest attempt of
+#   this job via GitHub API, independent of `v8-screen-guard`). Under the default `full`
+#   mode, PRs already run full `v8-behavior-guard` and staging deploy keeps its existing
+#   behavior without blocking on this post-merge workflow.
 # - `v8-screen-guard`: report-only (runs all 4 shards and records failures in the
 #   V8 guard backlog issue via `v8-backlog-report.yml`, without blocking staging deploy).
 # Under the default mode (`full`) or Plan B (`affected`), push triggers are skipped
