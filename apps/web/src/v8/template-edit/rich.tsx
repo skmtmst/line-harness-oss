@@ -536,6 +536,7 @@ export default function TemplateRichEditor({ visual = false, host }: { visual?: 
                 error={fields.error('image') ?? undefined}
                 size="compact"
                 aspectRatio="1 / 1"
+                controlsBelow
                 title="画像を追加"
                 previewAlt="リッチメッセージの画像"
                 value={imageSet ? imageUrl.trim() : null}
