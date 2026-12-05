@@ -184,7 +184,13 @@ jobs:
         if: steps.scope.outputs.run == 'true' && matrix.shard == 'general'
         env:
           V8_GUARD_BASE: http://127.0.0.1:4310
-        run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/friends-star-align.test.mjs apps/web/scripts/v8-guard/customer-info-panel-align.test.mjs apps/web/scripts/v8-guard/inherited-font-patrol.test.mjs
+          V8_GUARD_ARTIFACT_DIR: /tmp/v8-guard/additional-checks
+        run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/friends-star-align.test.mjs apps/web/scripts/v8-guard/customer-info-panel-align.test.mjs apps/web/scripts/v8-guard/inherited-font-patrol.test.mjs apps/web/scripts/v8-guard/account-edit-disclosure.test.mjs apps/web/scripts/v8-guard/account-registration-clearance.test.mjs apps/web/scripts/v8-guard/dashboard-token-expiry.test.mjs apps/web/scripts/v8-guard/style-entry-hit.test.mjs
+      - name: Additional V8 settings browser specs
+        if: steps.scope.outputs.run == 'true' && matrix.shard == 'general'
+        env:
+          VISUAL_QA_BASE: http://127.0.0.1:4310
+        run: pnpm exec playwright test --reporter=line apps/web/src/v8/settings/features/collapsed-height.spec.mjs apps/web/src/v8/settings/sns/settings-title-alignment.spec.mjs
       - name: Upload V8 screen guard results
         if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
