@@ -1,5 +1,7 @@
 'use client'
 
+import { knownValue } from '@/lib/known-value'
+
 import PermissionGatedButton from '@/components/shared/permission-gated-button'
 
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
@@ -31,6 +33,9 @@ import { deleteFolderDescription } from '@/components/shared/folder-row-actions'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import ListDateTime from '@/components/shared/list-date-time'
+import ListState from '@/components/shared/list-state'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import ListToolbar from '@/components/shared/list-toolbar'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import Notice from '@/components/shared/notice'
@@ -64,8 +69,9 @@ const PAGE_SIZE_OPTIONS = PAGE_SIZE_SELECT_OPTIONS
 
 export default function HqStoreList(props: HqStoreListProps) {
   const saveErrors = useSaveFormErrors()
+  const staffRole = useStaffRole()
   const {
-    type, rows, ready, busy, canEdit, accountTotal, stats, kind, kindCounts, onKindChange, folders, folderLoadFailed, folderFilter, onFolderFilter,
+    type, rows, ready, busy, loadError, onRetry, canEdit, accountTotal, stats, kind, kindCounts, onKindChange, folders, folderLoadFailed, folderFilter, onFolderFilter,
     onAddFolder, onRenameFolder, onDeleteFolder, onReloadFolders, onCreate, onEdit, onOpen, itemHref, onDistribute, onDistributeFolder, folderContents, onDuplicate, onRemove, notices, overlays,
   } = props
   const words = WORDS[type]
@@ -103,7 +109,7 @@ export default function HqStoreList(props: HqStoreListProps) {
   })
   const [folderError, setFolderError] = useState('')
   const [folderNameError, setFolderNameError] = useState('')
-  /* 送る版（revision）はいつも今の一覧から引く。409 で読み直したあとの2回目の保存が新しい版で通る。 */
+  /* 送る版（revision）は常に最新一覧から引き、409 再取得後の再保存が新しい版で通るようにする。 */
   const latestFolder = (folder: HqTemplateFolder) => folders.find((f) => f.id === folder.id) ?? folder
 
   const folderOf = (id: string | null | undefined) => folders.find((folder) => folder.id === id) ?? null
@@ -131,7 +137,7 @@ export default function HqStoreList(props: HqStoreListProps) {
 
   /*
    * 数の帯：ひな形（下書き N件＝まだ配っていない）・配ったアカウント・今月送った数（テンプレートだけ。
-   * ほかの種類は配ったひな形）・新しい版を未配布（API-18。直したあと配っていない先があるひな形の数）。
+   * ほかの種類は配ったひな形）・新しい版を未配布（更新後に未配布の先があるひな形の数）。
    */
   const distributed = rows.filter((row) => (row.distributed_account_count ?? 0) > 0).length
   const accountNames = new Set(rows.flatMap((row) => row.distributed_account_names ?? []))
@@ -424,7 +430,7 @@ export default function HqStoreList(props: HqStoreListProps) {
   const boxedTd = (key: string, inner: ReactNode) => <Td key={key}>{inner}</Td>
   const columns: Column[] = type === 'template' ? [
     { key: 'kind', head: '種類', col: <col key="kind" className={storeStyles.colKind} />, cell: (row) => {
-      const label = !row.kind || row.kind === 'message' ? hqMessageTypeLabel(row) : KIND_LABEL[row.kind] ?? emptyValue('unknown')
+      const label = !row.kind || row.kind === 'message' ? hqMessageTypeLabel(row) : knownValue(KIND_LABEL, row.kind, emptyValue('unknown'))
       return boxedTd('kind', label === emptyValue('unknown') ? label : <TagPill name={label} />)
     } },
     { key: 'state', head: '配布状況', col: <col key="state" className={storeStyles.colPublish} />, cell: (row) => boxedTd('state', stateCell(row)) },
@@ -450,9 +456,19 @@ export default function HqStoreList(props: HqStoreListProps) {
     { key: 'updated', head: '更新', col: <col key="updated" className={storeStyles.colUpdated} />, cell: (row) => plainTd('updated', <ListDateTime value={row.updated_at} />, row.updated_at) },
   ]
   const body = !ready ? (
-    <div className={storeStyles.stateCard} role="status">
-      <p className={storeStyles.stateTitle}>{busy ? 'ひな形を読み込み中…' : '読み込めませんでした。権限や接続を確認し、ページを再読み込みしてください。'}</p>
-    </div>
+    busy ? (
+      <ListState kind="loading" title="ひな形を読み込んでいます" />
+    ) : (
+      <ListState
+        kind="error"
+        permissionScope="hq"
+        title="ひな形を読み込めませんでした"
+        error={loadError ?? undefined}
+        forbiddenDescription={forbiddenMessageForRole(staffRole, 'hq', { tenantWide: canEdit, error: loadError })}
+        onRetry={onRetry}
+        retrying={busy}
+      />
+    )
   ) : filtered.length === 0 ? (
     <EmptyList
       icon={<FileText aria-hidden="true" />}
@@ -485,7 +501,7 @@ export default function HqStoreList(props: HqStoreListProps) {
         <tbody>
           {ordered.map((row) => {
             const folder = folderOf(row.folder_id)
-            const sub = templateSubLine(row, KIND_LABEL[(row.kind ?? 'message') as TemplateKind] ?? words.item)
+            const sub = templateSubLine(row, knownValue(KIND_LABEL, (row.kind ?? 'message') as TemplateKind, words.item))
             return (
               <Tr selected={selectedIds.includes(row.id)} key={row.id} data-row-id={row.id} density="template" onOpen={() => (onOpen ?? onEdit)(row)}>
                 {type === 'rich_menu' ? <Td presentation="template-plain">{rankOf.get(row.id) ?? emptyValue('unknown')}</Td> : null}

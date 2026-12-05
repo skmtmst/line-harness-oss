@@ -9,7 +9,7 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
  * 使っていない（0か所）ものは窓なしで外して5秒は元に戻せる・数が分からないものは削除の確認、使っているものは削除できない窓。
  */
 import React, { act } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listTemplates = vi.hoisted(() => vi.fn())
@@ -99,6 +99,19 @@ async function renderList() {
   })
 }
 
+it.each([
+  ['question', { ...used, id: 'question', name: '予約の質問', question: { type: 'single' } }],
+  ['rich_video', { ...used, id: 'video', name: '予約の動画', messageType: 'imagemap', messageContent: '{"video":{"url":"https://example.com/video"}}' }],
+])('検索語付きの %s タブで一致する行を表示する', async (tab, match) => {
+  window.history.replaceState(null, '', `/templates?q=予約&tab=${tab}`)
+  listTemplates.mockResolvedValue({ success: true, data: [used, match] })
+  await renderList()
+  expect(screen.getByText(match.name)).toBeTruthy()
+  expect(screen.queryByText(used.name)).toBeNull()
+})
+
+/* クーポンの一覧は独立した画面へ移した。検索語を URL に持つ試験は src/v8/coupons/list.test.tsx。 */
+
 function openMenuAndDelete(name: string) {
   fireEvent.click(screen.getByRole('button', { name: `テンプレート「${name}」の操作` }))
   fireEvent.click(screen.getByText('削除する'))
@@ -169,12 +182,27 @@ describe('V8 テンプレートの一覧', () => {
     }
   })
 
-  it('差し込みのキーを実名へ置き換えて見せ、一覧の本文は保存値のままにする', async () => {
+  it('右の欄では差し込みを見本の値に置き換えてスマホ枠に出し、表の抜粋にも記号を残さない', async () => {
+    listTemplates.mockResolvedValue({ success: true, data: [{ ...used, messageContent: '{{name}}さま {{reservation_datetime}}' }] })
+    await renderList()
+    const excerpt = document.querySelector('tr[data-row-id="t-used"] [data-list-name-description]')!
+    expect(excerpt.textContent).toBe('見本 花子さま 10月2日 18:00')
+    fireEvent.click(document.querySelector('tr[data-row-id="t-used"]')!)
+    const panel = await screen.findByRole('dialog')
+    expect(panel.querySelector('[data-line-preview-part="device-frame"]')).toBeTruthy()
+    expect(panel.querySelector('[data-line-preview-part="talk"]')?.textContent).toContain('見本 花子さま 10月2日 18:00')
+  })
+
+  it('アカウントごとの差し込みキー（共通情報・友だち情報）を抜粋と右のスマホで実名に置き換えて見せる', async () => {
     listTemplates.mockResolvedValue({ success: true, data: [{ ...used, messageContent: '{{account.name}} {{var.business_hours}} {{field.pet_name}}' }] })
     await renderList()
-    const thumb = document.querySelector('[data-line-bubble-thumb="text"]')!
-    expect(thumb.textContent).toBe('LINE公式アカウント名 営業時間 ペットの名前')
-    expect(thumb.querySelector('[data-token="{{var.business_hours}}"]')).toBeTruthy()
+    await waitFor(() => {
+      const excerpt = document.querySelector('tr[data-row-id="t-used"] [data-list-name-description]')
+      expect(excerpt?.textContent).toBe('お店の名前 営業時間 ペットの名前')
+    })
+    fireEvent.click(document.querySelector('tr[data-row-id="t-used"]')!)
+    const panel = await screen.findByRole('dialog')
+    expect(panel.querySelector('[data-line-preview-part="talk"]')?.textContent).toContain('お店の名前 営業時間 ペットの名前')
   })
 
   it('行と公開の札（未公開の変更・下書きだけ）が出る', async () => {
@@ -220,7 +248,7 @@ describe('V8 テンプレートの一覧', () => {
     expect(screen.queryByText('0通')).toBeNull()
   })
 
-  // 2026-10-06 オーナー決定：閲覧のみには押せないボタンを置かずに隠す（帯は出す）。
+  // 閲覧のみ権限には押せないボタンを置かずに隠す（閲覧のみの帯は出す）。
   it('サーバの役割が staff なら閲覧のみの帯が出て、選ぶ枠と作るボタンは出さない', async () => {
     role.value = verifiedStaffRole('staff')
     await renderList()
@@ -457,6 +485,28 @@ it('C-10: 保存された複数通だけを絞り込み、複数通の下書き�
 })
 
 
+it('URL の検索語を一覧へ引き継ぎ、一致するテンプレートだけを出す', async () => {
+  window.history.replaceState(null, '', '/templates?q=%E4%BA%88%E7%B4%84')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await renderList()
+  expect(screen.getByText('予約前日のご案内')).toBeTruthy()
+  expect(screen.queryByText('秋の新商品（画像）')).toBeNull()
+})
+
+it('一覧を開いたまま URL の検索語が変わると、検索欄と行を更新する', async () => {
+  window.history.replaceState(null, '', '/templates?q=%E4%BA%88%E7%B4%84')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await renderList()
+  expect(screen.getByText('予約前日のご案内')).toBeTruthy()
+  await act(async () => {
+    window.history.pushState(null, '', '/templates?q=%E6%96%B0%E5%95%86%E5%93%81')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  expect((screen.getByRole('searchbox', { name: 'テンプレートを検索' }) as HTMLInputElement).value).toBe('新商品')
+  expect(screen.queryByText('予約前日のご案内')).toBeNull()
+  expect(screen.getByText('秋の新商品（画像）')).toBeTruthy()
+})
+
 it('E-20: 質問タブのURLから開き、タブ切替もURLに残す', async () => {
   window.history.replaceState(null, '', '/templates?tab=question')
   window.dispatchEvent(new PopStateEvent('popstate'))
@@ -534,4 +584,29 @@ it.each([false, true])('テンプレートの一覧行に未分類の丸を出�
     expect(row.querySelector('[data-folder-dot]')?.getAttribute('data-folder-dot')).toBe('unfiled')
     if (narrow) expect(document.querySelector('[data-design-node="L7zA7C"]')).not.toBeNull()
   } finally { viewport.narrow = false }
+})
+
+it('広い幅の一覧は「LINEでの見え方」の列を置かず、名前の列に幅を回す（数の2列 96）', async () => {
+  const { Window } = await import('happy-dom')
+  const postcss = (await import('postcss')).default
+  await renderList()
+  const cols = [...document.querySelectorAll('table colgroup col')].map(col => col.className)
+  const style = document.querySelector('style[data-vite-dev-id$="/v8/templates/list.module.css"]')
+  expect(style?.textContent).toBeTruthy()
+  const css = postcss.parse(style!.textContent!)
+  css.walkAtRules('layer', rule => { if (rule.nodes) rule.replaceWith(...rule.nodes); else rule.remove() })
+  const window = new Window()
+  try {
+    const sheet = window.document.createElement('style')
+    sheet.textContent = css.toString()
+    window.document.head.append(sheet)
+    window.document.body.innerHTML = `<table><colgroup>${cols.map(name => `<col class="${name}">`).join('')}</colgroup></table>`
+    const widths = [...window.document.querySelectorAll('col')].map(col => window.getComputedStyle(col).width)
+    /* 並び：選択・名前・公開・使っている所・今月送った数・更新・操作。 */
+    expect(widths).toHaveLength(7)
+    expect(widths[3]).toBe('96px')
+    expect(widths[4]).toBe('96px')
+  } finally {
+    await window.happyDOM.close()
+  }
 })

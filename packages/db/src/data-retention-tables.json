@@ -2511,6 +2511,14 @@
       "column": "line_account_id"
     }
   },
+  "photo_safety_rechecks": {
+    "category": "purge",
+    "scope": { "by": "lineAccount", "column": "line_account_id" }
+  },
+  "photo_safety_recheck_events": {
+    "category": "retain",
+    "scope": { "by": "lineAccount", "column": "line_account_id" }
+  },
   "nen_photo_review_events": {
     "category": "retain",
     "scope": {
@@ -3997,6 +4005,13 @@
       "column": "line_account_id"
     }
   },
+  "coupon_receipts": {
+    "category": "purge",
+    "scope": {
+      "by": "lineAccount",
+      "column": "line_account_id"
+    }
+  },
   "coupon_redemptions": {
     "category": "purge",
     "scope": {
@@ -4685,6 +4700,13 @@
     "category": "global"
   },
   "account_styles": {
+    "category": "purge",
+    "scope": {
+      "by": "lineAccount",
+      "column": "line_account_id"
+    }
+  },
+  "account_style_preferences": {
     "category": "purge",
     "scope": {
       "by": "lineAccount",
