@@ -8,6 +8,7 @@ import { BatteryFull, ChevronDown, ChevronLeft, Menu, Phone, Search, Signal, Wif
 import HelpTip from './help-tip'
 import FlexPreview, { safeFlexAssetUrl, sampleFlexText } from '@/components/flex-preview'
 import { broadcastButtonsFlex } from '@line-crm/shared'
+import type { InsertTokenNames } from './insert-tokens'
 import { fillPreviewSample, previewSampleNote } from './preview-sample'
 import styles from './line-preview.module.css'
 import TruncatedText from './truncated-text'
@@ -131,13 +132,14 @@ function withUrlLines(text: string): ReactNode {
 }
 
 /** cfVyj の受信メッセージ。日時・送り主・本文をそのまま渡す。 */
-export function LinePreviewMessage({ accountName, avatar, time, children, direction = 'incoming', density, bare = false }: {
+export function LinePreviewMessage({ accountName, avatar, time, children, direction = 'incoming', density, bare = false, tokenNames }: {
   accountName: string; avatar: ReactNode; time: string; children: ReactNode; direction?: 'incoming' | 'outgoing'; density?: 'compact'
   /** 写真など、それ自体が角丸の札になる中身。白い吹き出しとしっぽを付けず、そのまま置く。 */
   bare?: boolean
+  tokenNames?: InsertTokenNames
 }) {
   /* 本文が文字なら、差し込みの記号を見本の値にして出す（記号のままスマホに出さない）。 */
-  const sample = typeof children === 'string' ? fillPreviewSample(children) : null
+  const sample = typeof children === 'string' ? fillPreviewSample(children, tokenNames) : null
   const body = sample ? sample.text : children
   const sampleNote = sample ? previewSampleNote(sample.kinds) : null
   if (direction === 'outgoing') return <div className={styles.outgoingRow}>

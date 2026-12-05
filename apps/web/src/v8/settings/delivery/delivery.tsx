@@ -479,7 +479,6 @@ export default function DeliverySettingsPage({ services: initialServices = SERVI
           layout="narrow-nav"
           boardId="dF4Ov"
           navigation={<SettingsInnerNav inline />}
-          headingSize="compact"
           readOnlyBand={role !== null && !canManage}
           readOnlyNeed="manager"
           title="デリバリー連携"
