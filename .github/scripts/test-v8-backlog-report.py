@@ -31,6 +31,15 @@ class BacklogTest(unittest.TestCase):
                 step['if'] = re.sub(r" && matrix\.shard == '[^']+'(?=\s*(?:}})?$)", '', step['if'])
             if step.get('uses', '').startswith('actions/upload-artifact@'):
                 step['with']['name'] = step['with']['name'].replace('-${{ matrix.shard }}', '')
+        scope = next(step for step in nightly['steps'] if step.get('id') == 'scope')
+        self.assertIn('git rev-list -n 1 --before="24 hours ago" HEAD', scope['run'])
+        self.assertIn('compare=true', scope['run'])
+        base = next(step for step in nightly['steps'] if step.get('name') == 'Build the base admin against the same mock API')
+        self.assertEqual(base['env']['BASE_SHA'], '${{ steps.scope.outputs.base_sha }}')
+        # The selection of the comparison base is intentionally different at night.
+        nightly['steps'][1] = copy.deepcopy(required['steps'][1])
+        nightly_base = next(step for step in nightly['steps'] if step.get('name') == 'Build the base admin against the same mock API')
+        nightly_base['env']['BASE_SHA'] = '${{ github.event.pull_request.base.sha }}'
         original = json.loads(Path('.github/scripts/v8-guard-before-split.json').read_text())
         required['steps'] = required['steps'][:10] + original + required['steps'][-2:]
         self.assertEqual(required, nightly)
