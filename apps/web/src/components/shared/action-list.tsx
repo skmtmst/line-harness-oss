@@ -6,7 +6,8 @@ import ConfirmDialog from './confirm-dialog'
 import Button from './button'
 import ActionMenu, { type ActionMenuItem } from './action-menu'
 import { RowActions, useReorder } from './row-actions'
-import { EntityPickerDialog, EntityMultiPickerDialog, type EntityPickerItem } from './entity-picker'
+import { EntityPickerDialog, EntityMultiPickerDialog, type EntityPickerFolder, type EntityPickerItem } from './entity-picker'
+import { EntityKindPickerDialog, type EntityKind, type EntityLike } from './entity-picker-sources'
 import ReorderHandle, { type ReorderHandleProps } from './reorder-handle'
 import styles from './action-list.module.css'
 import NumberedActionRow from './numbered-action-row'
@@ -21,8 +22,13 @@ export type ActionChoice<T> = {
   disabledReason?: string
   picker?: {
     title: string
-    items: EntityPickerItem[]
+    items: ReadonlyArray<EntityPickerItem & Partial<EntityLike>>
     multiple?: boolean
+    /** 種類を渡すとフォルダ・作成リンク・見本を共通の選ぶ窓と同じ形で出す。 */
+    kind?: EntityKind
+    accountId?: string | null
+    folders?: EntityPickerFolder[]
+    foldersFailed?: boolean
     /** 種類ごとのフォルダ・作成・見本も、既存の選ぶ窓へ渡す。 */
     render?: (props: { onConfirm: (ids: string[]) => void; onCancel: () => void; permission?: ContentChangeAccess }) => ReactNode
     apply: (item: T, ids: string[]) => T
@@ -68,9 +74,11 @@ export function ActionAddButton<T>({ choices, onAdd, disabled = false, lockedRea
         icon: choice.icon ? <choice.icon size={16} aria-hidden="true" /> : undefined,
         onSelect: () => { if (!permits()) return; if (choice.picker) setPendingId(choice.id); else add(choice.make()) },
       }))} />
-    {(canChangeNow || !blocked) && pending?.picker ? pending.picker.render ? pending.picker.render({ onConfirm: confirmTarget, onCancel: () => setPendingId(null), ...(canChangeNow ? { permission: { disabled: nativeDisabled, lockedReason, canChangeNow: permission.canChangeNow } } : {}) }) : pending.picker.multiple
-      ? <EntityMultiPickerDialog title={pending.picker.title} items={pending.picker.items} initialIds={[]} allowEmpty={false} confirmDisabled={canChangeNow ? nativeDisabled : undefined} confirmLockedReason={canChangeNow ? lockedReason : undefined} canChangeNow={canChangeNow ? permission.canChangeNow : undefined} onConfirm={confirmTarget} onCancel={() => setPendingId(null)} />
-      : <EntityPickerDialog title={pending.picker.title} items={pending.picker.items} confirmDisabled={canChangeNow ? nativeDisabled : undefined} confirmLockedReason={canChangeNow ? lockedReason : undefined} canChangeNow={canChangeNow ? permission.canChangeNow : undefined} onConfirm={id => confirmTarget([id])} onCancel={() => setPendingId(null)} />
+    {(canChangeNow || !blocked) && pending?.picker ? pending.picker.render ? pending.picker.render({ onConfirm: confirmTarget, onCancel: () => setPendingId(null), ...(canChangeNow ? { permission: { disabled: nativeDisabled, lockedReason, canChangeNow: permission.canChangeNow } } : {}) }) : pending.picker.kind
+      ? <EntityKindPickerDialog kind={pending.picker.kind} title={pending.picker.title} options={pending.picker.items} multiple={pending.picker.multiple} accountId={pending.picker.accountId} allowEmpty={false} confirmDisabled={canChangeNow ? nativeDisabled : undefined} confirmLockedReason={canChangeNow ? lockedReason : undefined} canChangeNow={canChangeNow ? permission.canChangeNow : undefined} onConfirm={confirmTarget} onCancel={() => setPendingId(null)} />
+      : pending.picker.multiple
+      ? <EntityMultiPickerDialog title={pending.picker.title} items={[...pending.picker.items]} folders={pending.picker.folders} foldersFailed={pending.picker.foldersFailed} initialIds={[]} allowEmpty={false} confirmDisabled={canChangeNow ? nativeDisabled : undefined} confirmLockedReason={canChangeNow ? lockedReason : undefined} canChangeNow={canChangeNow ? permission.canChangeNow : undefined} onConfirm={confirmTarget} onCancel={() => setPendingId(null)} />
+      : <EntityPickerDialog title={pending.picker.title} items={[...pending.picker.items]} folders={pending.picker.folders} foldersFailed={pending.picker.foldersFailed} confirmDisabled={canChangeNow ? nativeDisabled : undefined} confirmLockedReason={canChangeNow ? lockedReason : undefined} canChangeNow={canChangeNow ? permission.canChangeNow : undefined} onConfirm={id => confirmTarget([id])} onCancel={() => setPendingId(null)} />
       : null}
   </>
 }
