@@ -24,6 +24,31 @@ class BacklogTest(unittest.TestCase):
         for step in required['steps']:
             if step.get('uses', '').startswith('actions/upload-artifact@'):
                 step['with']['name'] = step['with']['name'].replace('-${{ matrix.shard }}', '')
+            if 'if' in step:
+                # PR-side targeted mode (Plan B) shares setup/upload steps without weakening full runs.
+                step['if'] = (
+                    step['if']
+                    .replace(
+                        "(steps.scope.outputs.run == 'true' || steps.scope.outputs.targeted == 'true')",
+                        "steps.scope.outputs.run == 'true'",
+                    )
+                    .replace(
+                        "steps.scope.outputs.run == 'true' || steps.scope.outputs.targeted == 'true'",
+                        "steps.scope.outputs.run == 'true'",
+                    )
+                )
+        targeted_steps = [
+            step
+            for step in required['steps']
+            if step.get('name') in (
+                'Targeted V8 layout defects on affected routes',
+                'Targeted V8 screen inventory on affected routes',
+            )
+        ]
+        self.assertEqual(len(targeted_steps), 2)
+        for step in targeted_steps:
+            self.assertIn("steps.scope.outputs.targeted == 'true'", step['if'])
+            required['steps'].remove(step)
         extra = [step for step in nightly['steps'] if step.get('name') == 'Additional V8 browser alignment checks']
         self.assertEqual(len(extra), 1)
         for filename in (
