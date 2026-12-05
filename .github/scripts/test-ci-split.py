@@ -210,8 +210,6 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
         base_sha = "1" * 40
         pr_head_sha = "2" * 40
         ui_merge_sha = "3" * 40
-        docs_head_sha = "4" * 40
-        docs_merge_sha = "5" * 40
 
         commits = {
             ui_merge_sha: {
@@ -219,21 +217,15 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
                 "parents": [base_sha, pr_head_sha],
                 "changed_files": ["apps/web/src/v8/friends/list.tsx"],
             },
-            docs_merge_sha: {
-                "sha": docs_merge_sha,
-                "parents": [ui_merge_sha, docs_head_sha],
-                "changed_files": ["docs/README.md"],
-            },
         }
         pulls = {
             ui_merge_sha: [make_merged_pr(349, merge_commit_sha=ui_merge_sha, head_sha=pr_head_sha)],
-            docs_merge_sha: [make_merged_pr(350, merge_commit_sha=docs_merge_sha, head_sha=docs_head_sha)],
         }
 
         def runs_fetcher(_repo, workflow, target_sha, event):
             # Even when the PR workflow overall conclusion is `failure` due to report-only
             # `v8-screen-guard`, passing `required-pr-gate` + full `V8 behavior guard` proves
-            # the PR did not skip behavior guard. No post-merge runs exist at all.
+            # the target SHA's own PR did not skip behavior guard. No post-merge runs exist at all.
             if (
                 workflow == post_merge_gate.PR_GATE_WORKFLOW
                 and target_sha == pr_head_sha
@@ -263,20 +255,19 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             ]
 
         for raw_mode in ("", None, "full"):
-            for target_sha in (ui_merge_sha, docs_merge_sha):
-                ok, msg = post_merge_gate.evaluate(
-                    mode_raw=raw_mode,
-                    delivery_mode="apply",
-                    repo="skmtmst/musubo",
-                    sha=target_sha,
-                    runs_fetcher=runs_fetcher,
-                    jobs_fetcher=jobs_fetcher,
-                    pulls_fetcher=lambda _r, s: pulls.get(s, []),
-                    commit_inspector=lambda s: commits.get(s),
-                    diff_files_fetcher=lambda _a, _b: [],
-                )
-                self.assertTrue(ok, f"mode={raw_mode!r}, sha={target_sha[:8]}: {msg}")
-                self.assertIn("PR #349", msg)
+            ok, msg = post_merge_gate.evaluate(
+                mode_raw=raw_mode,
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha=ui_merge_sha,
+                runs_fetcher=runs_fetcher,
+                jobs_fetcher=jobs_fetcher,
+                pulls_fetcher=lambda _r, s: pulls.get(s, []),
+                commit_inspector=lambda s: commits.get(s),
+                diff_files_fetcher=lambda _a, _b: [],
+            )
+            self.assertTrue(ok, f"mode={raw_mode!r}, sha={ui_merge_sha[:8]}: {msg}")
+            self.assertIn("PR #349", msg)
 
     def test_post_merge_or_affected_merged_pr_switched_back_to_full_requires_target_sha_post_merge_pass(self):
         base_sha = "1" * 40
@@ -456,6 +447,8 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
         def pr_only_runs(_r, wf, s, ev):
             if wf == post_merge_gate.PR_GATE_WORKFLOW and s == ui_pr_head and ev == "pull_request":
                 return [make_run(610, ui_pr_head, status="completed", conclusion="success", event="pull_request")]
+            if wf == post_merge_gate.PR_GATE_WORKFLOW and s == docs_pr_head and ev == "pull_request":
+                return [make_run(615, docs_pr_head, status="completed", conclusion="success", event="pull_request")]
             return []
 
         def pr_skipped_jobs(_r, rid, _att):
@@ -464,6 +457,17 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
                     make_pr_gate_job(611),
                     make_behavior_job(
                         612,
+                        name=post_merge_gate.PR_BEHAVIOR_JOB,
+                        status="completed",
+                        conclusion="skipped",
+                        steps=[],
+                    ),
+                ]
+            if rid == 615:
+                return [
+                    make_pr_gate_job(616),
+                    make_behavior_job(
+                        617,
                         name=post_merge_gate.PR_BEHAVIOR_JOB,
                         status="completed",
                         conclusion="skipped",
@@ -511,8 +515,10 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
         )
         self.assertTrue(ok_target_pass, msg_target_pass)
 
-        # Case 3: Earlier UI commit ALREADY passed post-merge behavior guard on its own SHA,
-        # and follow-up docs PR touched zero UI files under `full` -> ALLOW.
+        # Case 3: Earlier UI commit (`ui_merge_sha`) passed post-merge behavior guard on its
+        # own SHA, but target SHA (`docs_merge_sha`) skipped PR behavior guard and has NO
+        # passing post-merge behavior guard on `docs_merge_sha` -> MUST BLOCK (no other-SHA
+        # substitution even for non-UI target commits).
         def ui_pass_runs(_r, wf, s, ev):
             if wf == post_merge_gate.POST_MERGE_WORKFLOW and s == ui_merge_sha:
                 return [make_run(730, ui_merge_sha, status="completed", conclusion="success")]
@@ -534,7 +540,11 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             commit_inspector=lambda s: commits.get(s),
             diff_files_fetcher=lambda _a, _b: [],
         )
-        self.assertTrue(ok_ui_verified, msg_ui_verified)
+        self.assertFalse(
+            ok_ui_verified,
+            f"passing post-merge on another SHA ({ui_merge_sha[:8]}) must NOT allow {docs_merge_sha[:8]}: {msg_ui_verified}",
+        )
+        self.assertIn(docs_merge_sha[:10], msg_ui_verified)
 
         # Case 4: Earlier UI commit had attempt #1 pass then attempt #2 fail -> MUST BLOCK.
         def ui_failed_latest_runs(_r, wf, s, ev):
@@ -1455,30 +1465,189 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 post_merge_gate.fetch_commit_pulls("skmtmst/musubo", "a" * 40)
 
-    def test_first_parent_scan_limit_exceeded_fails_closed(self):
-        # Build a chain of MAX_FIRST_PARENT_SCAN + 2 non-UI commits with no post-merge pass -> BLOCK.
-        chain = [f"{i:040x}" for i in range(1, post_merge_gate.MAX_FIRST_PARENT_SCAN + 3)]
+    def test_full_mode_non_ui_commit_never_inherits_other_sha_pr_or_post_merge_pass(self):
+        base_sha = "1" * 40
+        ui_pr_head = "2" * 40
+        ui_merge_sha = "3" * 40
+        non_ui_pr_head = "4" * 40
+        non_ui_merge_sha = "5" * 40
+        other_sha = "9" * 40
+
         commits = {
-            chain[i]: {
-                "sha": chain[i],
-                "parents": [chain[i - 1]],
-                "changed_files": ["docs/README.md"],
-            }
-            for i in range(1, len(chain))
+            ui_merge_sha: {
+                "sha": ui_merge_sha,
+                "parents": [base_sha, ui_pr_head],
+                "changed_files": ["apps/web/src/v8/friends/list.tsx"],
+            },
+            non_ui_merge_sha: {
+                "sha": non_ui_merge_sha,
+                "parents": [ui_merge_sha, non_ui_pr_head],
+                "changed_files": ["docs/README.md", ".github/workflows/deploy-cloudflare-staging.yml"],
+            },
         }
-        ok, msg = post_merge_gate.evaluate(
-            mode_raw="full",
-            delivery_mode="apply",
-            repo="skmtmst/musubo",
-            sha=chain[-1],
-            runs_fetcher=lambda *_a: [],
-            jobs_fetcher=lambda *_a: [],
-            pulls_fetcher=lambda *_a: [],
-            commit_inspector=lambda s: commits.get(s),
-            diff_files_fetcher=lambda _a, _b: [],
-        )
-        self.assertFalse(ok, msg)
-        self.assertIn("no_ui_commit_within", msg)
+        pulls = {
+            ui_merge_sha: [make_merged_pr(349, merge_commit_sha=ui_merge_sha, head_sha=ui_pr_head)],
+            non_ui_merge_sha: [make_merged_pr(350, merge_commit_sha=non_ui_merge_sha, head_sha=non_ui_pr_head)],
+        }
+
+        non_ui_pr_job_variants = [
+            (
+                "pr_job_skipped",
+                [
+                    make_pr_gate_job(911),
+                    make_behavior_job(
+                        912,
+                        name=post_merge_gate.PR_BEHAVIOR_JOB,
+                        status="completed",
+                        conclusion="skipped",
+                        steps=[],
+                    ),
+                ],
+            ),
+            (
+                "pr_required_steps_skipped",
+                [
+                    make_pr_gate_job(911),
+                    make_behavior_job(
+                        912,
+                        name=post_merge_gate.PR_BEHAVIOR_JOB,
+                        status="completed",
+                        conclusion="success",
+                        steps=full_behavior_steps("skipped"),
+                    ),
+                ],
+            ),
+            (
+                "pr_behavior_job_absent",
+                [make_pr_gate_job(911)],
+            ),
+        ]
+
+        for variant_name, non_ui_pr_jobs in non_ui_pr_job_variants:
+            for raw_mode in ("", None, "full"):
+                inspected_commits: list[str] = []
+                queried_pulls: list[str] = []
+
+                def commit_insp(s, _log=inspected_commits):
+                    _log.append(s)
+                    return commits.get(s)
+
+                def pulls_fetch(_r, s, _log=queried_pulls):
+                    _log.append(s)
+                    return pulls.get(s, [])
+
+                # Parent `ui_merge_sha` passed BOTH full PR behavior guard AND post-merge
+                # behavior guard, and another SHA also passed post-merge. Even if the
+                # post-merge API query returns another SHA's passing run, `non_ui_merge_sha`
+                # MUST BLOCK because its own PR skipped behavior guard and `non_ui_merge_sha`
+                # itself has no passing post-merge behavior guard.
+                def runs_only_other_shas(_r, wf, s, ev):
+                    if wf == post_merge_gate.PR_GATE_WORKFLOW and ev == "pull_request":
+                        if s == ui_pr_head:
+                            return [make_run(900, ui_pr_head, event="pull_request")]
+                        if s == non_ui_pr_head:
+                            return [make_run(910, non_ui_pr_head, event="pull_request")]
+                    if wf == post_merge_gate.POST_MERGE_WORKFLOW:
+                        return [
+                            make_run(920, ui_merge_sha, status="completed", conclusion="success"),
+                            make_run(921, other_sha, status="completed", conclusion="success"),
+                        ]
+                    return []
+
+                def jobs_only_other_shas(_r, rid, _att, _non_ui_jobs=non_ui_pr_jobs):
+                    if rid == 900:
+                        return [
+                            make_pr_gate_job(901),
+                            make_behavior_job(902, name=post_merge_gate.PR_BEHAVIOR_JOB),
+                        ]
+                    if rid == 910:
+                        return _non_ui_jobs
+                    if rid in (920, 921):
+                        return [make_behavior_job(rid + 100, status="completed", conclusion="success")]
+                    return []
+
+                ok_block, msg_block = post_merge_gate.evaluate(
+                    mode_raw=raw_mode,
+                    delivery_mode="apply",
+                    repo="skmtmst/musubo",
+                    sha=non_ui_merge_sha,
+                    runs_fetcher=runs_only_other_shas,
+                    jobs_fetcher=jobs_only_other_shas,
+                    pulls_fetcher=pulls_fetch,
+                    commit_inspector=commit_insp,
+                    diff_files_fetcher=lambda _a, _b: [],
+                )
+                self.assertFalse(
+                    ok_block,
+                    f"{variant_name}/{raw_mode!r}: must NOT inherit parent PR/post-merge pass ({msg_block})",
+                )
+                self.assertEqual(inspected_commits, [non_ui_merge_sha])
+                self.assertEqual(queried_pulls, [non_ui_merge_sha])
+                self.assertIn(non_ui_merge_sha[:10], msg_block)
+
+                # Target SHA's own post-merge behavior guard failed/in_progress/skipped -> BLOCK
+                for bad_label, bad_status, bad_conclusion, bad_steps in (
+                    ("failed", "completed", "failure", full_behavior_steps("failure")),
+                    ("cancelled", "completed", "cancelled", full_behavior_steps("cancelled")),
+                    ("in_progress", "in_progress", None, []),
+                    ("skipped", "completed", "skipped", []),
+                ):
+                    def runs_target_bad(_r, wf, s, ev, st=bad_status, c=bad_conclusion):
+                        if wf == post_merge_gate.POST_MERGE_WORKFLOW and s == non_ui_merge_sha:
+                            return [
+                                make_run(920, ui_merge_sha, status="completed", conclusion="success"),
+                                make_run(930, non_ui_merge_sha, status=st, conclusion=c),
+                            ]
+                        return runs_only_other_shas(_r, wf, s, ev)
+
+                    def jobs_target_bad(_r, rid, att, st=bad_status, c=bad_conclusion, sp=bad_steps):
+                        if rid == 930:
+                            return [make_behavior_job(931, status=st, conclusion=c, steps=sp)]
+                        return jobs_only_other_shas(_r, rid, att)
+
+                    ok_bad, msg_bad = post_merge_gate.evaluate(
+                        mode_raw=raw_mode,
+                        delivery_mode="apply",
+                        repo="skmtmst/musubo",
+                        sha=non_ui_merge_sha,
+                        runs_fetcher=runs_target_bad,
+                        jobs_fetcher=jobs_target_bad,
+                        pulls_fetcher=lambda _r, s: pulls.get(s, []),
+                        commit_inspector=lambda s: commits.get(s),
+                        diff_files_fetcher=lambda _a, _b: [],
+                    )
+                    self.assertFalse(
+                        ok_bad,
+                        f"{variant_name}/{raw_mode!r}/{bad_label}: target SHA non-pass must block ({msg_bad})",
+                    )
+
+                # Once target SHA (`non_ui_merge_sha`) ITSELF passes post-merge behavior guard -> ALLOW.
+                def runs_target_pass(_r, wf, s, ev):
+                    if wf == post_merge_gate.POST_MERGE_WORKFLOW and s == non_ui_merge_sha:
+                        return [make_run(940, non_ui_merge_sha, status="completed", conclusion="success")]
+                    return runs_only_other_shas(_r, wf, s, ev)
+
+                def jobs_target_pass(_r, rid, att):
+                    if rid == 940:
+                        return [make_behavior_job(941, status="completed", conclusion="success")]
+                    return jobs_only_other_shas(_r, rid, att)
+
+                ok_allow, msg_allow = post_merge_gate.evaluate(
+                    mode_raw=raw_mode,
+                    delivery_mode="apply",
+                    repo="skmtmst/musubo",
+                    sha=non_ui_merge_sha,
+                    runs_fetcher=runs_target_pass,
+                    jobs_fetcher=jobs_target_pass,
+                    pulls_fetcher=lambda _r, s: pulls.get(s, []),
+                    commit_inspector=lambda s: commits.get(s),
+                    diff_files_fetcher=lambda _a, _b: [],
+                )
+                self.assertTrue(
+                    ok_allow,
+                    f"{variant_name}/{raw_mode!r}: target SHA own post-merge pass must allow ({msg_allow})",
+                )
+                self.assertIn("run #940", msg_allow)
 
 
 class WorkflowWiringTest(unittest.TestCase):

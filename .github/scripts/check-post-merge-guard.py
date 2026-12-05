@@ -13,26 +13,23 @@ Policy (independent of variable flipping from `post-merge`/`affected` back to `f
   - `conclusion == 'success'`
   - all required full-suite behavior steps `completed` + `success`
 - Unset or `full` (default): does NOT blindly bypass the gate based on the current
-  variable alone. Instead, inspects the target revision's PR provenance:
-  - Finds the most recent UI-touching commit along `--first-parent` from `target_sha`
-    (starting with `target_sha` itself; fail closed if git history/parents/diffs cannot
-    be resolved).
-  - Verifies whether that commit was merged via a PR into `codex/development` whose UI
-    files match the PR head commit and whose latest `required-pr-gate.yml` (`pull_request`)
-    attempt completed `required-pr-gate` with `success` AND ran the FULL `V8 behavior guard`
-    (all `REQUIRED_FULL_BEHAVIOR_STEPS` `completed` + `success`, with strict `run_attempt`
-    matching).
+  variable alone, and NEVER walks back to an earlier commit or substitutes another
+  SHA's PR/post-merge pass. Instead, inspects ONLY `target_sha`'s own PR provenance:
+  - Resolves `target_sha` directly (fail closed if git history/parents cannot be resolved).
+  - Verifies whether `target_sha` itself was merged via a PR into `codex/development`
+    whose UI files match the PR head commit and whose latest `required-pr-gate.yml`
+    (`pull_request`) attempt completed `required-pr-gate` with `success` AND ran the FULL
+    `V8 behavior guard` (all `REQUIRED_FULL_BEHAVIOR_STEPS` `completed` + `success`, with
+    strict `run_attempt` matching).
   - If proven (`pr_full_passed`): preserves existing `full`-mode deploy behavior without
     requiring `v8-post-merge-guard.yml`.
-  - If the PR skipped or only partially ran `V8 behavior guard` (e.g. merged under
-    `post-merge` or `affected`, then variable switched back to `full`), OR if provenance
-    cannot be verified (missing PR, direct push, diverged UI merge, missing/unverifiable
-    PR run, attempt mismatch, shallow git history):
-    - If `target_sha` itself did NOT touch UI files and the most recent UI-touching commit
-      already passed `V8 behavior guard (post-merge)` on its own exact SHA (latest attempt),
-      deploy is allowed because all UI changes in `target_sha` are already verified.
-    - Otherwise, REQUIRES `V8 behavior guard (post-merge)` to have passed on the EXACT
-      `target_sha` (latest attempt) even while `V8_HEAVY_GUARD_MODE=full`.
+  - If `target_sha`'s own PR skipped or only partially ran `V8 behavior guard` (including
+    PRs merged under `post-merge`/`affected` and non-UI PRs where `V8 behavior guard` was
+    skipped), OR if provenance cannot be verified (missing PR, direct push, diverged UI
+    merge, missing/unverifiable PR run, attempt mismatch, shallow git history):
+    REQUIRES `V8 behavior guard (post-merge)` to have passed on the EXACT `target_sha`
+    (latest attempt) even while `V8_HEAVY_GUARD_MODE=full`. Another SHA's PR or post-merge
+    pass is NEVER accepted as a substitute.
 - Failures in `V8 screen guard post-merge (...)` remain report-only and do NOT block deploy.
 - Any other mode value: fail closed.
 """
@@ -55,7 +52,6 @@ PR_BEHAVIOR_JOB = "V8 behavior guard"
 PR_GATE_SUMMARY_JOB = "required-pr-gate"
 TARGET_BRANCH = "codex/development"
 VALID_MODES: tuple[str, ...] = ("full", "affected", "post-merge")
-MAX_FIRST_PARENT_SCAN = 50
 
 UI_GUARD_PATTERN = re.compile(
     r"^(apps/web/|packages/shared/|scripts/visual-qa/|pnpm-lock\.yaml$)"
@@ -557,39 +553,6 @@ def inspect_pr_behavior_guard_for_commit(
     return ("pr_behavior_skipped", f"{reason} / {detail}")
 
 
-def _find_latest_ui_commit(
-    sha: str, commit_inspector
-) -> tuple[str | None, dict | None, str]:
-    """Walk `--first-parent` from `sha` to find the most recent UI-touching commit.
-
-    Returns (ui_sha, ui_commit_info, error_detail).
-    """
-    cursor = sha
-    seen: set[str] = set()
-    for _ in range(MAX_FIRST_PARENT_SCAN):
-        if cursor in seen:
-            return (None, None, f"git_cycle_detected ({cursor[:10]})")
-        seen.add(cursor)
-        info = commit_inspector(cursor)
-        if not isinstance(info, dict):
-            return (None, None, f"git_history_unavailable ({cursor[:10]})")
-        parents = info.get("parents")
-        changed_files = info.get("changed_files")
-        if (
-            not isinstance(parents, list)
-            or not parents
-            or not isinstance(changed_files, list)
-        ):
-            return (None, None, f"git_parent_or_diff_unavailable ({cursor[:10]})")
-        if any(
-            isinstance(path, str) and UI_GUARD_PATTERN.search(path)
-            for path in changed_files
-        ):
-            return (cursor, info, "")
-        cursor = parents[0]
-    return (None, None, f"no_ui_commit_within_{MAX_FIRST_PARENT_SCAN}_commits")
-
-
 def _format_post_merge_result(
     *, sha: str, state: str, detail: str, prefix: str = ""
 ) -> tuple[bool, str]:
@@ -666,62 +629,38 @@ def evaluate(
         )
         return _format_post_merge_result(sha=sha, state=state, detail=detail)
 
-    # mode == "full": verify whether this revision (or its latest UI-touching commit)
-    # actually passed FULL V8 behavior guard in its PR. Never allow a variable flip
-    # from `post-merge`/`affected` back to `full` to bypass the post-merge behavior gate.
-    ui_sha, ui_info, scan_err = _find_latest_ui_commit(sha, commit_inspector)
-    if ui_sha is not None and ui_info is not None:
+    # mode == "full": inspect ONLY target_sha's own PR provenance. Never walk back
+    # to an earlier commit or substitute another SHA's PR/post-merge pass, and never
+    # allow a variable flip from `post-merge`/`affected` back to `full` to bypass
+    # the target-SHA post-merge behavior gate.
+    commit_info = commit_inspector(sha)
+    if isinstance(commit_info, dict):
         pr_state, pr_detail = inspect_pr_behavior_guard_for_commit(
             repo=repo,
-            commit_sha=ui_sha,
-            commit_info=ui_info,
+            commit_sha=sha,
+            commit_info=commit_info,
             pulls_fetcher=pulls_fetcher,
             runs_fetcher=runs_fetcher,
             jobs_fetcher=jobs_fetcher,
             diff_files_fetcher=diff_files_fetcher,
         )
         if pr_state == "pr_full_passed":
-            if ui_sha == sha:
-                return (
-                    True,
-                    f"V8_HEAVY_GUARD_MODE=full（既定）かつ対象コミット ({sha[:10]}) の PR 必須検査で V8 behavior guard が全件合格済みのため、従来どおり配備を進めます: {pr_detail}",
-                )
             return (
                 True,
-                f"V8_HEAVY_GUARD_MODE=full（既定）かつ対象コミット ({sha[:10]}) に画面変更はなく、直近の画面変更コミット ({ui_sha[:10]}) の PR 必須検査で V8 behavior guard が全件合格済みのため、従来どおり配備を進めます: {pr_detail}",
+                f"V8_HEAVY_GUARD_MODE=full（既定）かつ対象コミット ({sha[:10]}) の PR 必須検査で V8 behavior guard が全件合格済みのため、従来どおり配備を進めます: {pr_detail}",
             )
-
-        # If target_sha itself did NOT change UI files, check whether the latest UI commit
-        # already paid off its skipped PR check via a passing post-merge behavior guard on ui_sha.
-        if ui_sha != sha:
-            ui_pm_state, ui_pm_detail = inspect_post_merge_behavior_job(
-                repo=repo,
-                sha=ui_sha,
-                runs_fetcher=runs_fetcher,
-                jobs_fetcher=jobs_fetcher,
-            )
-            if ui_pm_state == "passed":
-                return (
-                    True,
-                    f"V8_HEAVY_GUARD_MODE=full（既定）かつ対象コミット ({sha[:10]}) に画面変更はなく、直近の画面変更コミット ({ui_sha[:10]}) で統合後の V8 behavior guard (post-merge) が合格済みのため、配備を進めます: {ui_pm_detail}",
-                )
-            provenance_reason = (
-                f"直近の画面変更コミット ({ui_sha[:10]}) が PR で V8 behavior guard 全件合格を確認できず"
-                f"（{pr_state}: {pr_detail}）、統合後 behavior guard も未合格（{ui_pm_state}）のため"
-            )
-        else:
-            provenance_reason = (
-                f"対象コミット ({sha[:10]}) の PR 検査で V8 behavior guard が省略または未確認"
-                f"（{pr_state}: {pr_detail}）のため"
-            )
+        provenance_reason = (
+            f"対象コミット ({sha[:10]}) の PR 検査で V8 behavior guard が省略または未確認"
+            f"（{pr_state}: {pr_detail}）のため"
+        )
     else:
         provenance_reason = (
-            f"対象コミット ({sha[:10]}) で PR 検査の省略有無を確定できない"
-            f"（unverifiable: {scan_err}）のため"
+            f"対象コミット ({sha[:10]}) の git 情報を取得できず PR 検査の省略有無を確定できない"
+            f"（unverifiable: git_history_unavailable ({sha[:10]})）のため"
         )
 
-    # Skipped PR behavior guard or unverifiable provenance -> require target_sha post-merge pass
-    # even though V8_HEAVY_GUARD_MODE is currently `full`.
+    # Target SHA's own PR skipped behavior guard or provenance cannot be verified ->
+    # require target_sha's own post-merge pass even while V8_HEAVY_GUARD_MODE is `full`.
     pm_state, pm_detail = inspect_post_merge_behavior_job(
         repo=repo,
         sha=sha,
