@@ -1,3 +1,4 @@
+- [検証環境の固定件数集計の反映履歴](release-log/unreleased/338-kenta-readonly-count.md)
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [クーポンをテンプレートから独立させた追加と変更の履歴](release-log/unreleased/346-claude-coupon-independent.md)
 - [リッチメニューのタグ適用モーダル初回読み込み失敗時の再読込修正履歴](release-log/unreleased/341-kenta-rich-menu-tag-retry.md)
@@ -482,6 +483,7 @@
 
 ## セキュリティ
 
+- [検証環境の固定件数 API](security/staging-fixed-counts.md)
 - [LINE受信の安全対策](security/line-webhook-isolation-2026-10-19.md)
 
 - [Security Policy](../SECURITY.md)
