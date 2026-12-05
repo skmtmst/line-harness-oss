@@ -86,6 +86,25 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
           </section>
         </div>
       </div>
+      <div id="standardHost" style="width: 320px; box-sizing: border-box; border-right: 1px solid #1d1d1f12;">
+        <div class="panel" data-customer-info-panel>
+          <section class="section" aria-label="基本">
+            <div class="head"><h3>基本</h3></div>
+            <dl class="rows">
+              <div class="row"><dt>生年月日</dt><dd><span class="value" data-birthday-value>1988年4月12日（38歳）</span><span style="display:inline-flex;width:16px;height:16px;flex:none;"></span></dd></div>
+              <div class="row"><dt>アレルギー</dt><dd><span class="emptyValue" data-empty-value="">未設定</span></dd></div>
+            </dl>
+          </section>
+          <section class="section" aria-label="対応">
+            <div class="head"><h3>対応</h3></div>
+            <div class="content">
+              <dl class="supportRows">
+                <dt>最後の連絡</dt><dd><span class="emptyValue" data-empty-value="">—</span></dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
       <div id="outside">
         <dl class="supportRows">
           <dt>接続の状態</dt><dd><span class="value">接続済み</span></dd>
@@ -96,7 +115,7 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
     for (const hostWidth of [320, 220]) {
       await page.evaluate((w) => { document.getElementById('host').style.width = `${w}px` }, hostWidth)
       const measured = await page.evaluate(() => {
-        const panel = document.querySelector('[data-customer-info-panel]')
+        const panel = document.querySelector('#host [data-customer-info-panel]')
         const dts = [...panel.querySelectorAll('dl dt')]
         const dds = [...panel.querySelectorAll('dl dd')]
         const pairs = dts.map((dt, index) => {
@@ -147,6 +166,25 @@ test('顧客情報パネルは幅に関わらず全段の値の左端と文字�
         assert.equal(item.fontStyle, 'normal', `値「${item.text}」の書体`)
       }
     }
+
+    const standard = await page.evaluate(() => {
+      const panel = document.querySelector('#standardHost [data-customer-info-panel]')
+      const dts = [...panel.querySelectorAll('dl dt')]
+      const dds = [...panel.querySelectorAll('dl dd')]
+      const pairs = dts.map((dt, index) => ({
+        label: dt.textContent?.trim(),
+        dtOverflow: dt.scrollWidth - dt.clientWidth,
+        ddLeft: dds[index].getBoundingClientRect().left,
+      }))
+      const bday = panel.querySelector('[data-birthday-value]')
+      return { pairs, bdayClientWidth: bday.clientWidth, bdayScrollWidth: bday.scrollWidth }
+    })
+    const standardLeft = standard.pairs[0].ddLeft
+    for (const pair of standard.pairs) {
+      assert.ok(Math.abs(pair.ddLeft - standardLeft) <= 1, `友だち詳細: ${pair.label} の値の左端がずれています (${pair.ddLeft} vs ${standardLeft})`)
+      assert.ok(pair.dtOverflow <= 1, `友だち詳細: ${pair.label} が項目名列からはみ出しています (overflow=${pair.dtOverflow}px)`)
+    }
+    assert.ok(standard.bdayScrollWidth <= standard.bdayClientWidth + 1, `友だち詳細: 生年月日が切れています (scroll=${standard.bdayScrollWidth}, client=${standard.bdayClientWidth})`)
 
     const outside = await page.evaluate(() => {
       const dt = document.querySelector('#outside dt')
