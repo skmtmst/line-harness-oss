@@ -47,7 +47,14 @@ export function AutoFormLeaveGuard({ busy }: { busy?: boolean }) {
       if (target.closest('[role="dialog"],[role="alertdialog"]')) return
       if (target.closest('[aria-haspopup="listbox"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],button[aria-pressed]')) input.onInputChange()
       const button = target.closest('button')
-      if (button && /保存|作る|作成|公開|更新|登録|適用|追加|確定|送信|複製/.test(button.textContent ?? '')) savingSnapshot.current = formInputSnapshot(frame)
+      if (button) {
+        const text = button.textContent?.trim() ?? ''
+        const inFooter = Boolean(button.closest('[data-template-region="footer"], [data-shared-part="sticky-bar"]'))
+        const isSaveAction = inFooter
+          ? /保存|作る|作成|公開|更新|登録|適用|追加|確定|送信|複製/.test(text)
+          : /保存|作る|作成|公開|更新|登録/.test(text)
+        if (isSaveAction) savingSnapshot.current = formInputSnapshot(frame)
+      }
     }
     const portalOptionClick = (event: Event) => {
       const target = event.target as Element | null

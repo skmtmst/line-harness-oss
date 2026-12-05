@@ -385,6 +385,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
   const [breaksSavedAt, setBreaksSavedAt] = useState<string | null>(null)
   const [openDaysFor, setOpenDaysFor] = useState<string | null>(null)
   const [dateRows, setDateRows] = useState<Array<{ key: string; id: string | null; date: string; start: string; end: string }>>([])
+  const snapshotDateRows = (rows: Array<{ id: string | null; date: string; start: string; end: string }>) =>
+    JSON.stringify(rows.map(({ id, date, start, end }) => ({ id, date, start, end })))
+  const [savedDateRowsSnapshot, setSavedDateRowsSnapshot] = useState('[]')
   const [breakDatesVersion, setBreakDatesVersion] = useState('')
   const [shiftError, setShiftError] = useState<string | null>(null)
   const [savingShift, setSavingShift] = useState(false)
@@ -530,7 +533,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
       setBreaksVersion(breaksRes.version)
       setBreaksSavedAt(null)
       setBreakError(null)
-      setDateRows(breakDatesRes.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time })))
+      const initialDateRows = breakDatesRes.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time }))
+      setDateRows(initialDateRows)
+      setSavedDateRowsSnapshot(snapshotDateRows(initialDateRows))
       setBreakDatesVersion(breakDatesRes.version)
       applyShifts(shiftsRes.shifts)
       setGeneratedCount(null)
@@ -731,7 +736,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
       } else {
         const latest = await bookingApi.getBreakDates(selectedAccountId, staffId)
         if (generation !== requestRef.current) return
-        setDateRows(latest.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time })))
+        const reloadedDateRows = latest.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time }))
+        setDateRows(reloadedDateRows)
+        setSavedDateRowsSnapshot(snapshotDateRows(reloadedDateRows))
         setBreakDatesVersion(latest.version)
         setEditingDayRow(null)
         dateSaveConflict.clear()
@@ -775,7 +782,9 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
         nextRows.map((row) => ({ ...(row.id ? { id: row.id } : {}), work_date: row.date, start_time: row.start, end_time: row.end })),
       )
       if (saveGeneration !== requestRef.current) return false
-      setDateRows(result.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time })))
+      const savedDateRows = result.breaks.map((item) => ({ key: item.id, id: item.id, date: item.work_date, start: item.start_time, end: item.end_time }))
+      setDateRows(savedDateRows)
+      setSavedDateRowsSnapshot(snapshotDateRows(savedDateRows))
       setBreakDatesVersion(result.version)
       dateSaveConflict.clear()
       if (menuId) await loadAvailability(selectedAccountId, menuId, timeZone, saveGeneration)
@@ -1149,10 +1158,11 @@ function StaffShiftsDetail({ staffId, isSelf }: { staffId: string; isSelf: boole
     return saved ? (!current.active || current.start !== saved.start || current.end !== saved.end) : current.active
   })
   const breaksDirty = JSON.stringify(breakGroups.map(({ weekdays, start, end }) => ({ weekdays, start, end }))) !== savedBreakSnapshot
+  const dateRowsDirty = snapshotDateRows(dateRows) !== savedDateRowsSnapshot
   const shiftsDirty = shifts.some((shift) => {
     const row = shiftRows[shift.id]
     return Boolean(row && (row.start !== shift.start_time || row.end !== shift.end_time))
-  }) || (dayAddOpen && Boolean(dayAddDate)) || editingDayRow !== null
+  }) || dateRowsDirty || (dayAddOpen && Boolean(dayAddDate || dayAddMemo.trim()))
   const calendarDirty = calendarInput.trim() !== '' && calendarInput.trim() !== (calendarId ?? '')
   const dirty = canEdit && loadStatus === 'ready' && (rulesDirty || breaksDirty || shiftsDirty || calendarDirty)
   const anyBusy = savingRules || savingBreaks || savingShift || savingCalendar

@@ -121,3 +121,28 @@ test('本文内の切り替え選択は未保存として扱い、ページ上�
   expect(screen.getByRole('dialog', { name: '保存していない変更があります' })).toBeTruthy()
   expect(leave).toHaveBeenCalledTimes(1)
 })
+
+test('本文内の「追加」ボタン押下後に別の保存通知が出ても未保存の入力は保存済みとみなさない', () => {
+  const leave = vi.fn()
+  function Form() {
+    const [name, setName] = useState('')
+    return (
+      <div data-page-template="create">
+        <AutoFormLeaveGuard />
+        <div data-template-region="content">
+          <input aria-label="名前" value={name} onChange={(event) => setName(event.target.value)} />
+          <button type="button" onClick={() => notifySaved()}>項目を追加</button>
+        </div>
+        <div data-template-region="footer">
+          <button type="button" onClick={leave}>キャンセル</button>
+        </div>
+      </div>
+    )
+  }
+  render(<Form />)
+  fireEvent.change(screen.getByLabelText('名前'), { target: { value: '未保存の名前' } })
+  fireEvent.click(screen.getByRole('button', { name: '項目を追加' }))
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+  expect(screen.getByRole('dialog', { name: '保存していない変更があります' })).toBeTruthy()
+  expect(leave).not.toHaveBeenCalled()
+})

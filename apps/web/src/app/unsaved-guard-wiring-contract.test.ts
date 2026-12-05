@@ -319,6 +319,13 @@ const COVERED_BY_PARENT: Record<string, string | readonly string[]> = {
   'v8/scenarios/create.tsx': 'components/templates/create-page.tsx',
   'v8/webhooks/edit.tsx': 'components/templates/create-page.tsx',
   'v8/onboarding/pricing.tsx': 'components/shared/form-leave-guard.tsx',
+  // 入口は V8 画面の再 export のみ。番兵は画面本体（screen.tsx）が持つ。
+  'app/line-notifications/page.tsx': 'v8/settings/line-notifications/screen.tsx',
+  // タグ編集（通常・保管済み）と共通アクション作成は CreatePage の番兵が守る。
+  'v8/tag-edit/edit.tsx': 'components/templates/create-page.tsx',
+  'v8/automations/common-action-new.tsx': 'components/templates/create-page.tsx',
+  // 統括テンプレート作成・編集は画面自身の FormLeaveGuard と子エディタの番兵が守る。
+  'v8/hq-templates/console.tsx': 'components/shared/form-leave-guard.tsx',
 }
 
 /*
@@ -363,8 +370,6 @@ const EXEMPTIONS: Record<string, string> = {
     'リマインダの作る・直す画面（v8/reminders/edit.tsx・番兵あり）の中の①基本の欄。保存の口に見えるのはフォルダを選ぶ欄からその場でフォルダを作る口（dLffh）だけで、入力の保存は親の画面の番兵が見張る',
   'app/affiliates/new/page.tsx':
     '「未保存の追加情報を破棄して一覧へ戻る」明示フロー。dirty管理ではなく部分保存の案内',
-  'app/line-notifications/page.tsx':
-    '入力を端末の下書きへ随時保存し、閉じる確認はエディタ内で済ませる設計。画面離脱への警告は要検討',
   'app/scenarios/mode/page.tsx':
     '★V7: 方式選択はラジオの即時確定で未保存を持たない。名前・フォルダ欄は新規時は確定時に同送、既存時は欄内の保存で確定する小さな操作のため番兵を付けない',
   'components/scenarios/trigger-editor.tsx':
@@ -385,12 +390,8 @@ const EXEMPTIONS: Record<string, string> = {
     '一覧の一括操作（移動・再開）は押した直後に即時保存し、下書きを持たない',
   'v8/automations/list.tsx':
     '自動化の一覧。入力欄は「試しに動かす」の窓の友だちIDだけで、押して試すまでの一時の値。保存する下書きを持たない（2026-10-08 入力欄を正本の TextField へ移したので見張りに拾われた）',
-  'v8/automations/common-action-new.tsx':
-    'app/common-actions/common-action-new-v8.tsx と同じ画面を src/v8 に一から書いたもの（j2hfkS）。番兵の要否は元の画面（new/page.tsx・s3 未判定）と一緒に決めるため、同じ扱いでここに置く',
   'v8/tags/field-migrate.tsx':
     'app/tags/field-migrate-v8.tsx と同じ項目移行画面を src/v8 に一から書いたもの（GobMd）。事前確認→明示実行の2段階で、途中離脱で失うのは確認状態だけ',
-  'v8/tag-edit/edit.tsx':
-    'タグの編集（xn95q）を src/v8 に一から書いたもの。元の画面（components/friend-fields/edit-tag-page-v4.tsx・s1 未判定）と同じ扱いで、番兵の要否は元の画面と一緒に決める',
   'app/inflow-links/detail/page.tsx':
     '転送先の編集は保存ボタン確定式。下書き・dirty 管理がなく番兵の扱いは別途検討',
   'components/friend-fields/tags-page-v4.tsx':
@@ -423,8 +424,6 @@ const EXEMPTIONS: Record<string, string> = {
     'app/events/bookings/bookings-v8.tsx と同じ画面の★V8版（Mu8qW）。承認・キャンセル・待ち順は確認窓で確定して即時保存し、お知らせは「送る」で即時送信する。窓内の理由欄は閉じると戻る',
   'v8/friend-detail/dialogs.tsx':
     '★V8 友だち詳細の個別操作から開く2つの窓（対応状況を編集・シナリオに登録する）。入力は窓の中で、閉じると戻る',
-  'v8/hq-templates/console.tsx':
-    'app/hq/templates/template-console.tsx と同じ画面の★V8版。多段の作る・配る流れで、段の途中離脱の扱いは元の画面と一緒に決めるため同じ扱い',
   'v8/inflow-links/detail.tsx':
     'app/inflow-links/detail/page.tsx と同じ画面の★V8版（Q5le3）。リンクの編集は窓の中の保存で確定し、ほかの欄は読み取り専用のURL・絞り込み・件数',
   'v8/nen-posts/policy-history.tsx':
@@ -437,6 +436,8 @@ const EXEMPTIONS: Record<string, string> = {
     '卓の追加・変更フォーム本体。下書きは親の tables.tsx が持ち、親の窓を閉じると保存前の値を破棄する。',
   'v8/nen-pets/editor.tsx':
     'app/nen/pets/pet-editor.tsx と同じ窓の★V8版（eLjeQ）。入力はすべて窓の中で、閉じると戻る。番兵の要否は元の窓（未判定）と一緒に決めるため同じ扱い',
+  'components/friends/single-friend-actions.tsx':
+    '友だち1人に対するその場の個別操作パネル（対応状況・担当・テンプレート送信・タグ付け外し等）と予約送信の小窓。各操作は1回押して即時実行して閉じる小さな操作で、画面に残る編集下書きを持たない',
 }
 
 /*
@@ -471,8 +472,6 @@ const UNTRIAGED: Record<string, string> = {
   /* ★管理画面: 書き出し項目を共通 Checkbox へ寄せたら入力の印が3未満になり、編集画面の印が無くなったので行を消した。 */
   // 統括の入口はV8の再exportだけ。v8/hq/support.tsx の番兵を上の契約で点検する。
   // お問い合わせの入口はV8だけを読む。現役の返信下書き/起票の扱いは上で点検する。
-  'components/friends/single-friend-actions.tsx':
-    's1: 未判定。番兵が要る長い編集か、閉じれば戻る小さな操作かを担当が決める',
 }
 
 /*
