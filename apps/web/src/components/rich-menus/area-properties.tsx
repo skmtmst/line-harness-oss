@@ -25,7 +25,7 @@ import { TextField as SharedTextField } from '@/components/shared/text-field'
 import { useAccountStyle } from '@/hooks/use-account-style'
 import RestaurantMenuAction, { RESTAURANT_MENU_DRAFT_URL } from './restaurant-menu-action'
 
-type Option = { id: string; name: string; folderId?: string | null; updatedAt?: string | null }
+type Option = { id: string; name: string; folderId?: string | null; groupId?: string | null; messageType?: string | null; updatedAt?: string | null }
 
 type Props = {
   area: Area
@@ -491,6 +491,7 @@ export function AreaProperties({
             <SaveErrorField names={["templateId","area.templateId"]}><EntityKindField
               kind="template"
               label="送るテンプレート"
+              accountId={accountId}
               options={templates}
               value={area.templateId ?? ''}
               onChange={(value) => onUpdate({ templateId: value || null })}
