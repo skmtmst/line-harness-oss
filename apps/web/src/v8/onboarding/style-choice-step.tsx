@@ -112,6 +112,13 @@ export default function StyleChoiceStep({ accountName, accountLabel, viewing, on
   const openRef = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const previousViewing = useRef(viewing)
+  useEffect(() => {
+    if (previousViewing.current === viewing) return
+    previousViewing.current = viewing
+    const scrollBody = rootRef.current?.closest<HTMLElement>('[data-window-body]')
+    if (scrollBody) scrollBody.scrollTop = 0
+  }, [viewing])
   const previousDetail = useRef(detail)
   useEffect(() => {
     if (previousDetail.current === detail) return

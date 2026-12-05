@@ -65,6 +65,16 @@ describe('スタイルを選ぶ画面（共通節 S）', () => {
     expect(calls.save).not.toHaveBeenCalled()
   })
 
+  it('スクロールした状態でスタイルを切り替えると、本文の先頭へ戻る', () => {
+    render(<StyleSetupWizard accountId="a" state={pending} onClose={calls.closed} />)
+    const dialog = screen.getByRole('dialog', { name: '使い方のスタイルを選ぶ' })
+    const body = dialog.querySelector<HTMLElement>('[data-window-body]')!
+    body.scrollTop = 180
+    expect(body.scrollTop).toBe(180)
+    view('consult')
+    expect(body.scrollTop).toBe(0)
+  })
+
   it('見る・選ぶでは保存せず、［次へ］の先の保存で選んだスタイルだけを送る', async () => {
     render(<StyleSetupWizard accountId="a" state={pending} onClose={calls.closed} />)
     expect(viewing()).toBe(styleLabel('restaurant'))
