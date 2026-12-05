@@ -24,6 +24,12 @@ class BacklogTest(unittest.TestCase):
         for step in required['steps']:
             if step.get('uses', '').startswith('actions/upload-artifact@'):
                 step['with']['name'] = step['with']['name'].replace('-${{ matrix.shard }}', '')
+        extra = [step for step in nightly['steps'] if step.get('name') == 'Additional V8 browser alignment checks']
+        self.assertEqual(len(extra), 1)
+        for filename in ('friends-star-align.test.mjs', 'customer-info-panel-align.test.mjs', 'inherited-font-patrol.test.mjs'):
+            self.assertIn(filename, extra[0]['run'])
+        self.assertIn("matrix.shard == 'general'", extra[0]['if'])
+        nightly['steps'].remove(extra[0])
         nightly.pop('strategy')
         nightly['name'] = 'V8 screen guard'
         for step in nightly['steps']:

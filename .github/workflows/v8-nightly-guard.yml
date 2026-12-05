@@ -180,6 +180,11 @@ jobs:
         run: |
           node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 scripts/visual-qa/friends-table-state.test.mjs
           node scripts/visual-qa/friends-table.browser.mjs http://127.0.0.1:4310 /tmp/v8-guard/stress-table
+      - name: Additional V8 browser alignment checks
+        if: steps.scope.outputs.run == 'true' && matrix.shard == 'general'
+        env:
+          V8_GUARD_BASE: http://127.0.0.1:4310
+        run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/friends-star-align.test.mjs apps/web/scripts/v8-guard/customer-info-panel-align.test.mjs apps/web/scripts/v8-guard/inherited-font-patrol.test.mjs
       - name: Upload V8 screen guard results
         if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
