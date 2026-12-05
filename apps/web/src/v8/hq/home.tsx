@@ -8,7 +8,7 @@ import { jstDate } from '@/lib/jst-datetime'
 import { DataTable, Tr, Th, Td, PersonCell, TableHeadRow } from '@/components/shared/table';
 import { useListUrlValue } from '@/components/shared/list-url-state';
 import Link from 'next/link';
-import { Folder as FolderIcon, Inbox, LayoutGrid, List, LogIn, Pencil, Plus, RotateCcw, Settings, MessageCircle } from 'lucide-react';
+import { Folder as FolderIcon, FolderOpen, Inbox, LayoutGrid, List, LogIn, Pencil, Plus, RotateCcw, Settings, MessageCircle } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
@@ -124,6 +124,7 @@ export default function HqHomeV8() {
   const [size, setSize] = useState(20)
   const [page, setPage] = useListUrlValue('page', 1)
   const [folders, setFolders] = useState<(Folder & { itemCount?: number })[]>([])
+  const [foldersLoaded, setFoldersLoaded] = useState(false)
   /* フォルダの追加・名前と色を変える窓（同じ窓。editing があれば変える）。 */
   const [folderDialog, setFolderDialog] = useState<{ editing: Folder | null } | null>(null)
   const [folderName, setFolderName] = useState('')
@@ -154,6 +155,7 @@ export default function HqHomeV8() {
       const res = await api.lineAccountFolders.list()
       if (res.success && Array.isArray(res.data?.folders)) {
         setFolders([...res.data.folders].sort((a, b) => a.displayOrder - b.displayOrder))
+        setFoldersLoaded(true)
       }
     } catch (saveFailure) {
       saveErrors.capture(saveFailure)
@@ -330,7 +332,12 @@ export default function HqHomeV8() {
   const connectionBadgeText = connectionTotal ? [totals.warnings && `要確認 ${formatNumber(totals.warnings)}`, totals.unconfirmed && `未確認 ${formatNumber(totals.unconfirmed)}`].filter(Boolean).join('・') : undefined
 
   /* 所属は1つ。アーカイブを除く同じ一覧で、すべて・フォルダ・未分類を数える。 */
-  const folderOf = useCallback((account: AccountWithStats) => (account as { folderId?: string | null }).folderId ?? null, [])
+  const folderOf = useCallback((account: AccountWithStats) => {
+    const id = (account as { folderId?: string | null }).folderId ?? null
+    if (!id) return null
+    if (foldersLoaded && !folders.some((item) => item.id === id) && !(account as { folder?: Folder | null }).folder) return null
+    return id
+  }, [folders, foldersLoaded])
   const folderCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const account of currentAccounts) {
@@ -653,6 +660,10 @@ export default function HqHomeV8() {
             const nameCharacters = Array.from(name)
             const namePrefix = nameCharacters.slice(0, -6).join('')
             const nameSuffix = nameCharacters.slice(-6).join('')
+            const accountFolderId = folderOf(account)
+            const accountFolder = folderDotOf(account)
+            const folderPending = !accountFolder && accountFolderId !== null
+            const visibleTags = (account.tags ?? []).filter((tag, index, tags) => tag.name.trim() !== accountFolder?.name.trim() && tags.findIndex(other => other.name.trim() === tag.name.trim()) === index)
             return (
               <Card key={account.id} as="article" layout="vertical" padding="default" gap="var(--polish-space-field)" aria-label={name} actions={cardActions(account)}>
                 <div className={styles.cardHead}>
@@ -660,17 +671,25 @@ export default function HqHomeV8() {
                   <div className={styles.cardName}>
                     {/* 絵 `JKjsE`：名前の前に左の列（フォルダ）の色の丸。未分類は色の無い輪。 */}
                     <p className={styles.name} title={name}>
-                      <FolderDotName folder={folderDotOf(account)}>{nameCharacters.length > 6 ? <span className={styles.middleName} title={name}><span className="sr-only">{name}</span><span aria-hidden="true" className={styles.middleNamePrefix}>{namePrefix}</span><span aria-hidden="true" data-hq-name-suffix="">{nameSuffix}</span></span> : <span title={name}>{name}</span>}</FolderDotName>
+                      <FolderDotName folder={accountFolder}>{nameCharacters.length > 6 ? <span className={styles.middleName} title={name}><span className="sr-only">{name}</span><span aria-hidden="true" className={styles.middleNamePrefix}>{namePrefix}</span><span aria-hidden="true" data-hq-name-suffix="">{nameSuffix}</span></span> : <span title={name}>{name}</span>}</FolderDotName>
                     </p>
                     {/* B-31：名前の下は1行で省略し、全文は title。 */}
                     <TruncatedText className={styles.meta} value={accountMeta(account, nameOf((account as { parentLineAccountId?: string | null }).parentLineAccountId))} />
                   </div>
                   <StatusBadge tone={state.tone === 'ok' ? 'success' : state.tone === 'warn' ? 'caution' : 'neutral'}>{state.label}</StatusBadge>
                 </div>
-                <TagOverflow label={`${name}の分類`}>
-                  {folderDotOf(account) ? <IconLabel icon={FolderIcon} aria-label={`フォルダ：${folderDotOf(account)!.name}`}>{folderDotOf(account)!.name}</IconLabel> : null}
-                  {(account.tags ?? []).filter((tag, index, tags) => tag.name.trim() !== folderDotOf(account)?.name.trim() && tags.findIndex(other => other.name.trim() === tag.name.trim()) === index).map(tag => <TagPill key={tag.id} name={tag.name} color={tag.color} />)}
-                </TagOverflow>
+                {folderPending && visibleTags.length === 0 ? (
+                  <span className={styles.folderPlaceholder} aria-hidden="true" data-folder-placeholder="">{'\u00a0'}</span>
+                ) : (
+                  <TagOverflow label={`${name}の分類`}>
+                    {accountFolder ? (
+                      <IconLabel icon={FolderIcon} aria-label={`フォルダ：${accountFolder.name}`}>{accountFolder.name}</IconLabel>
+                    ) : !folderPending ? (
+                      <IconLabel icon={FolderOpen} aria-label="フォルダ：未分類">未分類</IconLabel>
+                    ) : null}
+                    {visibleTags.map(tag => <TagPill key={tag.id} name={tag.name} color={tag.color} />)}
+                  </TagOverflow>
+                )}
                 <dl className={styles.stats}>
                   <div className={styles.stat}>
                     <dt>友だち</dt>

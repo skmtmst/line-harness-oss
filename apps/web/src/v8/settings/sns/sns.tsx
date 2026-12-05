@@ -592,7 +592,6 @@ export default function SnsSettingsPage() {
     <SaveErrorScope errors={saveErrors}><SettingsPage
       layout="narrow-nav"
       boardId="y3GGTs"
-      headingSize="compact"
       title="メール・SNS連携"
       help="メール・Googleビジネス・Instagram とつないで、受信箱での対応やお店の情報をまとめて扱います。"
       navigation={<SettingsInnerNav inline />}
