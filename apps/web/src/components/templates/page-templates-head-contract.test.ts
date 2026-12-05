@@ -125,10 +125,10 @@ describe('型の見出し（379板の絵）', () => {
     expect(css).toMatch(/\.preview \{[^}]*width:\s*var\(--tpl-preview-narrow-width\)/s)
   })
 
-  it('保存の帯は浮かせずページ末尾に置き、左右12の余白を保つ', () => {
+  // 保存の帯が浮かずページ末尾に置かれることは create-footer-bottom.test.mjs などの実ブラウザ検査で確かめる。
+  it('保存の帯は左右12の余白を保つ', () => {
     const footer = css.match(/\.footer \{[^}]*\}/s)
     expect(footer, '型の保存の帯がありません').toBeTruthy()
-    expect(footer![0]).toMatch(/position:\s*static/)
     expect(footer![0]).toMatch(/margin:\s*12px var\(--tpl-fx4-footer-inset\)/)
     expect(globals).toMatch(/--tpl-fx4-footer-inset: 12px;/)
   })
