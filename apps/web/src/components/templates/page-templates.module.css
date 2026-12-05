@@ -326,7 +326,7 @@
   align-self: stretch; min-height: 0;
 }
 :global(:root) [data-page-template='create'][data-has-footer] .preview {
-  min-height: 0; max-height: calc(100dvh - 74px); overflow-y: auto; overflow-x: hidden;
+  min-height: 0; max-height: var(--tpl-preview-max-h); overflow-y: auto; overflow-x: hidden;
   /* 左右に同じ送り幅を確保し、スクロールバーで中央の見え方を片側へ寄せない。 */
   scrollbar-gutter: stable both-edges;
 }
