@@ -11,7 +11,7 @@ import os
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -895,6 +895,158 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             summary = summary_file.read_text(encoding="utf-8")
             self.assertIn("dry-run プレビュー", summary)
             self.assertIn(merge_sha, summary)
+
+    def test_cli_exit_codes_for_preview_and_apply_on_target_sha_failure(self):
+        fail_sha = "f" * 40
+        pass_sha = "e" * 40
+        fail_run_id = 9876
+        pass_run_id = 9877
+
+        def fake_subprocess_run(cmd, **_kwargs):
+            path = cmd[-1]
+            if f"head_sha={fail_sha}" in path and post_merge_gate.POST_MERGE_WORKFLOW in path:
+                payload = {
+                    "workflow_runs": [
+                        make_run(
+                            fail_run_id,
+                            fail_sha,
+                            status="completed",
+                            conclusion="failure",
+                            run_attempt=1,
+                            event="workflow_dispatch",
+                        )
+                    ]
+                }
+            elif f"/actions/runs/{fail_run_id}/attempts/1/jobs" in path:
+                payload = {
+                    "jobs": [
+                        make_behavior_job(
+                            98761,
+                            status="completed",
+                            conclusion="failure",
+                            run_attempt=1,
+                            steps=full_behavior_steps("failure"),
+                        )
+                    ]
+                }
+            elif f"head_sha={pass_sha}" in path and post_merge_gate.POST_MERGE_WORKFLOW in path:
+                payload = {
+                    "workflow_runs": [
+                        make_run(
+                            pass_run_id,
+                            pass_sha,
+                            status="completed",
+                            conclusion="success",
+                            run_attempt=1,
+                            event="workflow_dispatch",
+                        )
+                    ]
+                }
+            elif f"/actions/runs/{pass_run_id}/attempts/1/jobs" in path:
+                payload = {
+                    "jobs": [
+                        make_behavior_job(
+                            98771,
+                            status="completed",
+                            conclusion="success",
+                            run_attempt=1,
+                        )
+                    ]
+                }
+            elif "/commits/" in path and "/pulls" in path:
+                payload = []
+            else:
+                payload = {"workflow_runs": []}
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout=json.dumps(payload),
+                stderr="",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_file = Path(tmp) / "preview-fail-summary.md"
+
+            # 1) `--preview` stays display-only (exit 0) even when BOTH current-mode apply
+            #    and post-merge verdicts are BLOCK due to a real `failure` run on target SHA.
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with patch.dict(
+                os.environ,
+                {
+                    "V8_HEAVY_GUARD_MODE": "full",
+                    "GH_REPO": "skmtmst/musubo",
+                    "GITHUB_SHA": fail_sha,
+                    "GITHUB_STEP_SUMMARY": str(summary_file),
+                    "DELIVERY_MODE": "dry-run",
+                },
+                clear=False,
+            ), patch.object(
+                post_merge_gate.subprocess, "run", side_effect=fake_subprocess_run
+            ), patch.object(
+                post_merge_gate, "inspect_git_commit", return_value=None
+            ), redirect_stdout(out_buf), redirect_stderr(err_buf):
+                rc_preview = post_merge_gate.main(["--preview"])
+
+            self.assertEqual(rc_preview, 0)
+            self.assertEqual(err_buf.getvalue(), "")
+            preview_out = out_buf.getvalue()
+            self.assertIn("apply 判定 (mode=full): BLOCK", preview_out)
+            self.assertIn("post-merge 必須条件", preview_out)
+            self.assertIn(f"failure / run #{fail_run_id} attempt #1", preview_out)
+            summary = summary_file.read_text(encoding="utf-8")
+            self.assertIn(f"`{fail_sha}`", summary)
+            self.assertEqual(summary.count("停止 (BLOCK)"), 2)
+            self.assertIn(f"failure / run #{fail_run_id} attempt #1", summary)
+
+            # 2) Real `apply` gate (without `--preview`) MUST exit 1 on `failure` in BOTH
+            #    `post-merge` and `full` modes, citing the failed run on target SHA.
+            for mode in ("post-merge", "full"):
+                out_apply = io.StringIO()
+                err_apply = io.StringIO()
+                with patch.dict(
+                    os.environ,
+                    {
+                        "DELIVERY_MODE": "apply",
+                        "V8_HEAVY_GUARD_MODE": mode,
+                        "GH_REPO": "skmtmst/musubo",
+                        "GITHUB_SHA": fail_sha,
+                    },
+                    clear=False,
+                ), patch.object(
+                    post_merge_gate.subprocess, "run", side_effect=fake_subprocess_run
+                ), patch.object(
+                    post_merge_gate, "inspect_git_commit", return_value=None
+                ), redirect_stdout(out_apply), redirect_stderr(err_apply):
+                    rc_apply = post_merge_gate.main([])
+
+                self.assertEqual(rc_apply, 1, f"mode={mode}: apply must exit 1 on failure")
+                self.assertEqual(out_apply.getvalue(), "")
+                err_text = err_apply.getvalue()
+                self.assertIn("::error::", err_text)
+                self.assertIn(fail_sha[:10], err_text)
+                self.assertIn(f"failure / run #{fail_run_id} attempt #1", err_text)
+
+            # 3) Contrast: passing target-SHA post-merge run exits 0 on `apply`.
+            out_pass = io.StringIO()
+            err_pass = io.StringIO()
+            with patch.dict(
+                os.environ,
+                {
+                    "DELIVERY_MODE": "apply",
+                    "V8_HEAVY_GUARD_MODE": "post-merge",
+                    "GH_REPO": "skmtmst/musubo",
+                    "GITHUB_SHA": pass_sha,
+                },
+                clear=False,
+            ), patch.object(
+                post_merge_gate.subprocess, "run", side_effect=fake_subprocess_run
+            ), redirect_stdout(out_pass), redirect_stderr(err_pass):
+                rc_pass = post_merge_gate.main([])
+
+            self.assertEqual(rc_pass, 0)
+            self.assertEqual(err_pass.getvalue(), "")
+            self.assertIn(f"run #{pass_run_id} attempt #1", out_pass.getvalue())
 
     def test_invalid_mode_blocks_deploy(self):
         ok, msg = post_merge_gate.evaluate(
