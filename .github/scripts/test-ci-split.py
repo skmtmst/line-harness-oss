@@ -5,6 +5,7 @@ high-risk overrides, and target-SHA-only V8 behavior guard staging gate.
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import unittest
 from pathlib import Path
@@ -499,6 +500,168 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
         self.assertFalse(ok_rerun_blocks, msg_rerun_blocks)
         self.assertIn("run #100 attempt #2", msg_rerun_blocks)
 
+    def test_same_run_attempt_mismatch_or_missing_latest_attempt_job_blocks(self):
+        sha = "a" * 40
+
+        # Direct reproduction of REVIEW-352 #3 item 2:
+        # Same run has attempt #2 in_progress/queued/completed, but returned jobs only have
+        # attempt #1 passing -> must fail closed and report attempt #2 mismatch.
+        for mode in ("post-merge", "affected"):
+            for run_status, run_conclusion in (
+                ("in_progress", None),
+                ("queued", None),
+                ("completed", "success"),
+            ):
+                received_attempts: list[int] = []
+
+                def stale_jobs_fetcher(_r, _rid, attempt, *, log=received_attempts):
+                    log.append(attempt)
+                    return [
+                        make_behavior_job(101, status="completed", conclusion="success", run_attempt=1)
+                    ]
+
+                ok, msg = post_merge_gate.evaluate(
+                    mode_raw=mode,
+                    delivery_mode="apply",
+                    repo="skmtmst/musubo",
+                    sha=sha,
+                    runs_fetcher=lambda _r, _wf, _s, _e, st=run_status, c=run_conclusion: [
+                        make_run(100, sha, status=st, conclusion=c, run_attempt=2)
+                    ],
+                    jobs_fetcher=stale_jobs_fetcher,
+                )
+                self.assertEqual(received_attempts, [2])
+                self.assertFalse(
+                    ok,
+                    f"{mode}/{run_status}: stale attempt #1 pass must not satisfy attempt #2 ({msg})",
+                )
+                self.assertIn("run #100 attempt #2", msg)
+                self.assertIn("attempt_mismatch", msg)
+
+        # Latest attempt (#2) has no jobs yet (empty jobs list) -> must block.
+        for run_status, run_conclusion in (("in_progress", None), ("completed", "success")):
+            ok_empty, msg_empty = post_merge_gate.evaluate(
+                mode_raw="post-merge",
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha=sha,
+                runs_fetcher=lambda _r, _wf, _s, _e, st=run_status, c=run_conclusion: [
+                    make_run(100, sha, status=st, conclusion=c, run_attempt=2)
+                ],
+                jobs_fetcher=lambda _r, _rid, _att: [],
+            )
+            self.assertFalse(ok_empty, f"{run_status}: missing attempt #2 jobs must block ({msg_empty})")
+            self.assertIn("run #100 attempt #2", msg_empty)
+
+        # Reverse mismatch: run is attempt #1, returned job claims attempt #2 -> must block.
+        ok_reverse, msg_reverse = post_merge_gate.evaluate(
+            mode_raw="post-merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha=sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [
+                make_run(100, sha, status="completed", conclusion="success", run_attempt=1)
+            ],
+            jobs_fetcher=lambda _r, _rid, _att: [
+                make_behavior_job(102, status="completed", conclusion="success", run_attempt=2)
+            ],
+        )
+        self.assertFalse(ok_reverse, msg_reverse)
+        self.assertIn("run #100 attempt #1", msg_reverse)
+        self.assertIn("attempt_mismatch", msg_reverse)
+
+        # Missing or invalid job.run_attempt must NOT be defaulted to attempt #1.
+        for bad_job_attempt in (None, 0, False, "invalid"):
+            bad_job = make_behavior_job(101, status="completed", conclusion="success", run_attempt=1)
+            bad_job["run_attempt"] = bad_job_attempt
+            ok_bad_job, msg_bad_job = post_merge_gate.evaluate(
+                mode_raw="post-merge",
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha=sha,
+                runs_fetcher=lambda _r, _wf, _s, _e: [
+                    make_run(100, sha, status="completed", conclusion="success", run_attempt=1)
+                ],
+                jobs_fetcher=lambda _r, _rid, _att, j=bad_job: [j],
+            )
+            self.assertFalse(ok_bad_job, f"job.run_attempt={bad_job_attempt!r} must block ({msg_bad_job})")
+            self.assertIn("attempt_mismatch", msg_bad_job)
+
+        # Missing or invalid run.run_attempt must fail closed.
+        for bad_run_attempt in (None, 0, False, "invalid"):
+            bad_run = make_run(100, sha, status="completed", conclusion="success", run_attempt=1)
+            bad_run["run_attempt"] = bad_run_attempt
+            ok_bad_run, msg_bad_run = post_merge_gate.evaluate(
+                mode_raw="post-merge",
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha=sha,
+                runs_fetcher=lambda _r, _wf, _s, _e, r=bad_run: [r],
+                jobs_fetcher=lambda _r, _rid, _att=None: [
+                    make_behavior_job(101, status="completed", conclusion="success", run_attempt=1)
+                ],
+            )
+            self.assertFalse(ok_bad_run, f"run.run_attempt={bad_run_attempt!r} must block ({msg_bad_run})")
+            self.assertIn("invalid_run_attempt", msg_bad_run)
+
+        # Job carrying a different run_id must be ignored and block.
+        foreign_job = make_behavior_job(101, status="completed", conclusion="success", run_attempt=2)
+        foreign_job["run_id"] = 99
+        ok_foreign, msg_foreign = post_merge_gate.evaluate(
+            mode_raw="post-merge",
+            delivery_mode="apply",
+            repo="skmtmst/musubo",
+            sha=sha,
+            runs_fetcher=lambda _r, _wf, _s, _e: [
+                make_run(100, sha, status="completed", conclusion="success", run_attempt=2)
+            ],
+            jobs_fetcher=lambda _r, _rid, _att: [foreign_job],
+        )
+        self.assertFalse(ok_foreign, msg_foreign)
+
+    def test_evaluate_fetches_latest_attempt_jobs_endpoint_via_default_fetcher(self):
+        sha = "a" * 40
+        called_paths: list[str] = []
+
+        def fake_subprocess_run(cmd, **_kwargs):
+            path = cmd[-1]
+            called_paths.append(path)
+            if "/actions/workflows/" in path:
+                payload = {
+                    "workflow_runs": [
+                        make_run(100, sha, status="in_progress", conclusion=None, run_attempt=2)
+                    ]
+                }
+            else:
+                # Even if an API response somehow returned a stale attempt #1 job,
+                # the gate must still block on attempt mismatch.
+                payload = {
+                    "jobs": [
+                        make_behavior_job(101, status="completed", conclusion="success", run_attempt=1)
+                    ]
+                }
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout=json.dumps(payload),
+                stderr="",
+            )
+
+        with patch.object(post_merge_gate.subprocess, "run", side_effect=fake_subprocess_run):
+            ok, msg = post_merge_gate.evaluate(
+                mode_raw="post-merge",
+                delivery_mode="apply",
+                repo="skmtmst/musubo",
+                sha=sha,
+            )
+
+        self.assertFalse(ok, msg)
+        self.assertIn("attempt_mismatch", msg)
+        self.assertTrue(
+            any("/actions/runs/100/attempts/2/jobs?per_page=100" in p for p in called_paths),
+            f"expected /attempts/2/jobs call, got {called_paths}",
+        )
+
     def test_dry_run_and_config_replay_remain_allowed(self):
         ok_dry, _ = post_merge_gate.evaluate(
             mode_raw="post-merge",
@@ -543,7 +706,7 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 post_merge_gate.fetch_workflow_runs("skmtmst/musubo", "v8-post-merge-guard.yml", "a" * 40)
 
-    def test_fetch_run_jobs_requests_latest_attempt_filter(self):
+    def test_fetch_run_jobs_requests_attempt_endpoint_or_latest_filter(self):
         ok_proc = subprocess.CompletedProcess(
             args=["gh", "api", "..."],
             returncode=0,
@@ -551,9 +714,20 @@ class StagingBehaviorGuardGateTest(unittest.TestCase):
             stderr="",
         )
         with patch.object(post_merge_gate.subprocess, "run", return_value=ok_proc) as mocked:
+            self.assertEqual(post_merge_gate.fetch_run_jobs("skmtmst/musubo", 12345, 2), [])
+            called_cmd = mocked.call_args[0][0]
+            self.assertEqual(
+                called_cmd[-1],
+                "/repos/skmtmst/musubo/actions/runs/12345/attempts/2/jobs?per_page=100",
+            )
+
+        with patch.object(post_merge_gate.subprocess, "run", return_value=ok_proc) as mocked:
             self.assertEqual(post_merge_gate.fetch_run_jobs("skmtmst/musubo", 12345), [])
             called_cmd = mocked.call_args[0][0]
             self.assertIn("filter=latest", called_cmd[-1])
+
+        with self.assertRaises(ValueError):
+            post_merge_gate.fetch_run_jobs("skmtmst/musubo", 12345, 0)
 
 
 class WorkflowWiringTest(unittest.TestCase):

@@ -8,18 +8,23 @@ Behavior by `V8_HEAVY_GUARD_MODE`:
   GitHub API that `.github/workflows/v8-post-merge-guard.yml` ran on the EXACT target
   commit SHA and that the latest attempt (considering `run_started_at`/`created_at`,
   run `id`, and `run_attempt`) of the `V8 behavior guard (post-merge)` job ONLY has:
+  - jobs fetched from `/actions/runs/{run_id}/attempts/{run_attempt}/jobs`
+  - job `run_attempt` strictly equal to the latest run's `run_attempt` (fail closed if
+    missing, invalid, or mismatched with an older attempt's job)
   - `status == 'completed'`
   - `conclusion == 'success'`
   - all required full-suite behavior steps `completed` + `success`
   Never substitutes a passing run from another SHA (such as a pre-merge PR head SHA or
-  an earlier UI commit SHA). Missing, `skipped`, `in_progress`/`queued`, or failed
-  latest attempts block staging apply. Failures in `V8 screen guard post-merge (...)`
-  remain report-only and do NOT block deploy.
+  an earlier UI commit SHA) or a job from a different attempt of the same run. Missing,
+  `skipped`, `in_progress`/`queued`, attempt-mismatched, or failed latest attempts block
+  staging apply. Failures in `V8 screen guard post-merge (...)` remain report-only and
+  do NOT block deploy.
 - Any other value: fail closed.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import inspect
 import json
 import os
 import subprocess
@@ -69,13 +74,78 @@ def fetch_workflow_runs(
     return payload.get("workflow_runs", [])
 
 
-def fetch_run_jobs(repo: str, run_id: int) -> list[dict]:
-    payload = _gh_api_json(
-        f"/repos/{repo}/actions/runs/{int(run_id)}/jobs?filter=latest&per_page=100"
-    )
+def _parse_positive_int(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        parsed = int(value.strip())
+        return parsed if parsed >= 1 else None
+    return None
+
+
+def _format_attempt_label(value: object) -> str:
+    parsed = _parse_positive_int(value)
+    return f"#{parsed}" if parsed is not None else "#unknown"
+
+
+def fetch_run_jobs(
+    repo: str, run_id: int, run_attempt: int | None = None
+) -> list[dict]:
+    parsed_run_id = _parse_positive_int(run_id)
+    if parsed_run_id is None:
+        raise ValueError(f"Invalid run_id: {run_id!r}")
+    if run_attempt is not None:
+        parsed_attempt = _parse_positive_int(run_attempt)
+        if parsed_attempt is None:
+            raise ValueError(f"Invalid run_attempt: {run_attempt!r}")
+        path = (
+            f"/repos/{repo}/actions/runs/{parsed_run_id}/attempts/"
+            f"{parsed_attempt}/jobs?per_page=100"
+        )
+    else:
+        path = f"/repos/{repo}/actions/runs/{parsed_run_id}/jobs?filter=latest&per_page=100"
+    payload = _gh_api_json(path)
     if not isinstance(payload, dict):
         return []
     return payload.get("jobs", [])
+
+
+def _call_jobs_fetcher(
+    jobs_fetcher, repo: str, run_id: int, run_attempt: int
+) -> list[dict]:
+    try:
+        sig = inspect.signature(jobs_fetcher)
+        params = list(sig.parameters.values())
+    except (TypeError, ValueError):
+        return jobs_fetcher(repo, run_id, run_attempt)
+
+    if any(
+        p.name == "run_attempt"
+        and p.kind
+        in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
+        for p in params
+    ):
+        return jobs_fetcher(repo, run_id, run_attempt=run_attempt)
+
+    required_positional = [
+        p
+        for p in params
+        if p.kind
+        in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        )
+        and p.default is inspect.Parameter.empty
+    ]
+    if len(required_positional) >= 3:
+        return jobs_fetcher(repo, run_id, run_attempt)
+
+    return jobs_fetcher(repo, run_id)
 
 
 def _parse_timestamp(value: object) -> float:
@@ -98,8 +168,8 @@ def _run_sort_key(run: dict) -> tuple[float, int, int]:
     ts = _parse_timestamp(run.get("run_started_at")) or _parse_timestamp(run.get("created_at"))
     return (
         ts,
-        int(run.get("id") or 0),
-        int(run.get("run_attempt") or 1),
+        _parse_positive_int(run.get("id")) or 0,
+        _parse_positive_int(run.get("run_attempt")) or 0,
     )
 
 
@@ -107,9 +177,9 @@ def _job_sort_key(job: dict) -> tuple[int, float, int]:
     """Order job attempts within a run from oldest attempt to newest attempt."""
     ts = _parse_timestamp(job.get("started_at")) or _parse_timestamp(job.get("created_at"))
     return (
-        int(job.get("run_attempt") or 1),
+        _parse_positive_int(job.get("run_attempt")) or 0,
         ts,
-        int(job.get("id") or 0),
+        _parse_positive_int(job.get("id")) or 0,
     )
 
 
@@ -135,15 +205,18 @@ def job_ran_and_passed_full_behavior(job: dict) -> bool:
 
 def _attempt_detail(run: dict, job: dict | None = None) -> str:
     run_id = run.get("id")
-    attempt = (job.get("run_attempt") if job else None) or run.get("run_attempt") or 1
+    attempt = (
+        _parse_positive_int(job.get("run_attempt")) if job else None
+    ) or _parse_positive_int(run.get("run_attempt"))
+    attempt_label = f"#{attempt}" if attempt is not None else "#unknown"
     url = (
         (job.get("html_url") if job else None)
         or run.get("html_url")
         or (f"run #{run_id}" if run_id is not None else "run #unknown")
     )
     if run_id is not None:
-        return f"run #{run_id} attempt #{attempt} ({url})"
-    return f"attempt #{attempt} ({url})"
+        return f"run #{run_id} attempt {attempt_label} ({url})"
+    return f"attempt {attempt_label} ({url})"
 
 
 def inspect_post_merge_behavior_job(
@@ -159,25 +232,54 @@ def inspect_post_merge_behavior_job(
       'passed', 'in_progress', 'failed', 'skipped', 'missing'.
     """
     runs = runs_fetcher(repo, POST_MERGE_WORKFLOW, sha, None)
-    matching_runs = [run for run in runs if run.get("head_sha") == sha]
+    matching_runs = [
+        run for run in runs if isinstance(run, dict) and run.get("head_sha") == sha
+    ]
     if not matching_runs:
         return ("missing", "")
 
     latest_run = max(matching_runs, key=_run_sort_key)
-    latest_run_id = latest_run.get("id")
+    expected_attempt = _parse_positive_int(latest_run.get("run_attempt"))
+    if expected_attempt is None:
+        return ("failed", f"invalid_run_attempt / {_attempt_detail(latest_run)}")
+
+    latest_run_id = _parse_positive_int(latest_run.get("id"))
     if latest_run_id is None:
         if latest_run.get("status") != "completed":
             return ("in_progress", _attempt_detail(latest_run))
         return ("missing", _attempt_detail(latest_run))
 
-    jobs = jobs_fetcher(repo, int(latest_run_id))
-    behavior_jobs = [job for job in jobs if job.get("name") == POST_MERGE_BEHAVIOR_JOB]
-    if not behavior_jobs:
+    jobs = _call_jobs_fetcher(jobs_fetcher, repo, latest_run_id, expected_attempt)
+    behavior_jobs = [
+        job
+        for job in jobs
+        if isinstance(job, dict)
+        and job.get("name") == POST_MERGE_BEHAVIOR_JOB
+        and (
+            job.get("run_id") is None
+            or _parse_positive_int(job.get("run_id")) == latest_run_id
+        )
+    ]
+    matching_attempt_jobs = [
+        job
+        for job in behavior_jobs
+        if _parse_positive_int(job.get("run_attempt")) == expected_attempt
+    ]
+    if not matching_attempt_jobs:
+        detail = _attempt_detail(latest_run)
+        if behavior_jobs:
+            observed = sorted(
+                {_format_attempt_label(job.get("run_attempt")) for job in behavior_jobs}
+            )
+            detail = (
+                f"{detail} / attempt_mismatch "
+                f"(expected #{expected_attempt}, found {', '.join(observed)})"
+            )
         if latest_run.get("status") != "completed":
-            return ("in_progress", _attempt_detail(latest_run))
-        return ("missing", _attempt_detail(latest_run))
+            return ("in_progress", detail)
+        return ("missing", detail)
 
-    latest_job = max(behavior_jobs, key=_job_sort_key)
+    latest_job = max(matching_attempt_jobs, key=_job_sort_key)
     detail = _attempt_detail(latest_run, latest_job)
 
     if latest_job.get("status") != "completed":
