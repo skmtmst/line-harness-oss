@@ -32,7 +32,7 @@ class BacklogTest(unittest.TestCase):
             if step.get('uses', '').startswith('actions/upload-artifact@'):
                 step['with']['name'] = step['with']['name'].replace('-${{ matrix.shard }}', '')
         scope = next(step for step in nightly['steps'] if step.get('id') == 'scope')
-        self.assertIn('git rev-list -n 1 --before="24 hours ago" HEAD', scope['run'])
+        self.assertIn('git rev-list -n 1 --first-parent --before="24 hours ago" HEAD', scope['run'])
         self.assertIn('compare=true', scope['run'])
         base = next(step for step in nightly['steps'] if step.get('name') == 'Build the base admin against the same mock API')
         self.assertEqual(base['env']['BASE_SHA'], '${{ steps.scope.outputs.base_sha }}')

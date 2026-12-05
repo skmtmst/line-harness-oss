@@ -33,7 +33,7 @@ jobs:
       - name: Decide whether to run the screen guard
         id: scope
         run: |
-          base_sha=$(git rev-list -n 1 --before="24 hours ago" HEAD)
+          base_sha=$(git rev-list -n 1 --first-parent --before="24 hours ago" HEAD)
           if [ -z "$base_sha" ]; then
             echo "No commit at least 24 hours old; cannot compare" >&2
             exit 1
