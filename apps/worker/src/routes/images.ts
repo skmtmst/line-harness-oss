@@ -1,5 +1,11 @@
 import { getPinnedMediaObject } from '../services/media-upload-storage.js';
 import { photoImageScanAllowed } from '../services/photo-image-gate.js';
+import {
+  isPhotoSubmissionImageKey,
+  isStoredPhotoImageKey,
+  pausedPhotoImageResponse,
+  photoPublicPipelineEnabled,
+} from '../lib/photo-public-pipeline.js';
 import { inputError, inputJsonBoundary, readBoundedBytes } from '../lib/input-errors.js';
 import { Hono, type Context } from 'hono';
 import { DEFAULT_TENANT_ID } from '@line-crm/shared';
@@ -133,6 +139,13 @@ images.post('/api/images', requireRole('owner', 'admin', 'staff'), async (c, nex
 images.get('/api/images/:key', requireRole('owner', 'admin'), async (c) => {
   const key = c.req.param('key');
   if (!await ownedImage(c, key)) return fail(c, 404, 'IMAGE_NOT_FOUND');
+  if (!photoPublicPipelineEnabled(c.env) && c.env.DB) {
+    try {
+      if (await isStoredPhotoImageKey(c.env.DB, key)) return pausedPhotoImageResponse(c);
+    } catch {
+      return pausedPhotoImageResponse(c);
+    }
+  }
   const object = await c.env.IMAGES.get(key);
   if (!object) return fail(c, 404, 'IMAGE_NOT_FOUND');
   return new Response(object.body, { headers: {
@@ -156,6 +169,9 @@ images.get('/images/*', async (c) => {
   const isPrivate = privateImageKey(key);
   if (isPrivate ? !await privateImageSignatureValid(new URL(c.req.url), c.env.API_KEY) : !publicImageKey(key)) {
     return fail(c, 404, 'IMAGE_NOT_FOUND');
+  }
+  if (!photoPublicPipelineEnabled(c.env) && isPhotoSubmissionImageKey(key)) {
+    return pausedPhotoImageResponse(c);
   }
   if (key.startsWith('nen-photo-review/') || key.startsWith('nen-photo-public/')) {
     let recovered: {status:string;original_key:string;original_etag:string;original_sha256:string;current_original_key:string;current_hash:string|null;current_review_key:string|null;current_public_key:string|null;blocked:number;lock_token:string|null;review_key:string;review_etag:string;public_key:string;public_etag:string} | null;
@@ -183,6 +199,13 @@ images.get('/images/*', async (c) => {
   }
   // ウェビナーが media キーも参照できるため、名前空間だけで公開とせず、元動画は参加者用の再生 API で守る。
   if (!isPrivate && await isWebinarSource(c.env.DB, key)) return fail(c, 404, 'IMAGE_NOT_FOUND');
+  if (!photoPublicPipelineEnabled(c.env) && c.env.DB) {
+    try {
+      if (await isStoredPhotoImageKey(c.env.DB, key)) return pausedPhotoImageResponse(c);
+    } catch {
+      return pausedPhotoImageResponse(c);
+    }
+  }
   let mediaEtag: string | undefined;
   if (key.startsWith('media/')) {
     // 現在または公開履歴が参照する、完全一致のオブジェクトだけを公開する。
