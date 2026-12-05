@@ -1113,13 +1113,17 @@ it('配信名が空では進めず、入力後は戻っても値を保つ', asyn
   expect((screen.getByLabelText('配信名') as HTMLInputElement).value).toBe('お知らせ')
 })
 
-it('社内メモは普段1行で収まり、入力すると広がる印が付く', () => {
-  render(<HqBroadcastCreate />)
+it('社内メモは入力済みでも普段1行で収まり、1行目＋…の省略と title の全文を持つ', () => {
+  const { container } = render(<HqBroadcastCreate />)
   const memo = screen.getByLabelText('社内メモ') as HTMLTextAreaElement
   expect(memo.hasAttribute('data-expandable')).toBe(true)
   expect(memo.hasAttribute('data-filled')).toBe(false)
-  fireEvent.change(memo, { target: { value: '担当者メモ' } })
-  expect(memo.hasAttribute('data-filled')).toBe(true)
-  fireEvent.change(memo, { target: { value: '' } })
+  expect(memo.title).toBe('')
+  fireEvent.change(memo, { target: { value: '担当者メモ\n2行目の補足' } })
   expect(memo.hasAttribute('data-filled')).toBe(false)
+  expect(memo.title).toBe('担当者メモ\n2行目の補足')
+  expect(container.querySelector('[data-expandable-preview]')?.textContent).toBe('担当者メモ…')
+  fireEvent.change(memo, { target: { value: '' } })
+  expect(memo.title).toBe('')
+  expect(container.querySelector('[data-expandable-preview]')).toBeNull()
 })

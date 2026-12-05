@@ -7,30 +7,41 @@ const web = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'u
 const globals = web('src/app/globals.css')
 const css = (name) => web(`src/components/shared/${name}.module.css`)
 
-test('expandable複数行入力は既定1行で収まり、ホバー・フォーカス・入力で複数行へ広がる', async () => {
+test('expandable複数行入力は入力済みでも普段1行に収まり、ホバー・フォーカス中だけ広がって離れると1行に戻る', async () => {
   const browser = await connectGuardBrowser()
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
-    await page.setContent(`<html><style>${globals}\n${css('text-field')}\n*{box-sizing:border-box}</style><body style="padding:24px"><div style="width:400px"><textarea class="field multi multiExpandable" data-expandable="" rows="1" placeholder="友だちには表示されません"></textarea></div></body></html>`)
+    await page.setContent(`<html><style>${globals}\n${css('text-field')}\n*{box-sizing:border-box}</style><body style="padding:24px"><div style="width:260px"><span class="expandableWrap" data-expandable-wrap=""><textarea class="field multi multiExpandable" data-expandable="" data-has-preview="" rows="1" title="1行目のとても長い社内メモで枠からはみ出す内容&#10;2行目のメモ" placeholder="友だちには表示されません">1行目のとても長い社内メモで枠からはみ出す内容\n2行目のメモ</textarea><span class="expandablePreview" data-expandable-preview="" aria-hidden="true">1行目のとても長い社内メモで枠からはみ出す内容…</span></span></div></body></html>`)
     const area = page.locator('textarea')
+    const preview = page.locator('[data-expandable-preview]')
     const height = () => area.evaluate(el => el.getBoundingClientRect().height)
-    assert.ok(await height() <= 40, `既定で1行に収まっていない: ${await height()}`)
+    assert.ok(await height() <= 40, `入力済み・未操作で1行に収まっていない: ${await height()}`)
+    const previewStyle = await preview.evaluate(el => {
+      const s = getComputedStyle(el)
+      return { display: s.display, textOverflow: s.textOverflow, whiteSpace: s.whiteSpace, overflow: s.overflow }
+    })
+    assert.equal(previewStyle.display, 'block')
+    assert.equal(previewStyle.textOverflow, 'ellipsis')
+    assert.equal(previewStyle.whiteSpace, 'nowrap')
 
     await area.hover()
     await page.waitForTimeout(180)
     assert.ok(await height() >= 110, `ホバーで広がっていない: ${await height()}`)
+    assert.equal(await preview.evaluate(el => getComputedStyle(el).display), 'none')
 
     await page.mouse.move(0, 0)
     await page.waitForTimeout(180)
     assert.ok(await height() <= 40, `ホバー解除で1行に戻らない: ${await height()}`)
+    assert.equal(await preview.evaluate(el => getComputedStyle(el).display), 'block')
 
     await area.focus()
     await page.waitForTimeout(180)
     assert.ok(await height() >= 110, `フォーカスで広がっていない: ${await height()}`)
 
-    await area.evaluate(el => { el.setAttribute('data-filled', ''); el.blur() })
+    await area.evaluate(el => { el.blur() })
+    await page.mouse.move(0, 0)
     await page.waitForTimeout(180)
-    assert.ok(await height() >= 110, `入力済みで広がったままにならない: ${await height()}`)
+    assert.ok(await height() <= 40, `入力済みでフォーカス解除後に1行へ戻らない: ${await height()}`)
   } finally { await browser.close() }
 })
 

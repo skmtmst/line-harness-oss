@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ArrowRight, Check, Save, Upload, X } from 'lucide-react'
 import Button from './button'
+import PermissionGatedButton from './permission-gated-button'
 import StickyBar from './sticky-bar'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -153,4 +154,14 @@ it('隠れた操作の入力理由を帯へ取り出さず、権限理由もinli
   expect(button.getAttribute('aria-disabled')).toBe('true')
   fireEvent.focus(button)
   expect(screen.getByRole('tooltip').textContent).toBe('管理者だけが使えます')
+})
+
+it('権限ありの PermissionGatedButton でも入力理由を帯の下へ出さず属性に残す', () => {
+  render(<StickyBar actions={<PermissionGatedButton allowed disabled disabledReason="名前を入力してください。">下書きとして保存</PermissionGatedButton>} />)
+  const draft = screen.getByRole('button', { name: '下書きとして保存' }) as HTMLButtonElement
+  expect(draft.disabled).toBe(true)
+  expect(draft.getAttribute('aria-description')).toBe('名前を入力してください。')
+  expect(draft.title).toBe('名前を入力してください。')
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('名前を入力してください。')).toBeNull()
 })

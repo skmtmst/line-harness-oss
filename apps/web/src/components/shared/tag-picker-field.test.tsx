@@ -72,7 +72,9 @@ test('単一選択の欄は2つ目を選ぶと置き換え、閲覧のみは操�
   rerender(<TapExtrasField name="ボタン1" value={{ tagIds: ['t1'], scoreChange: 10 }} tags={tags} readOnly onChange={() => {}} />)
   expect(screen.queryByRole('button')).toBeNull()
   expect(screen.getByText('予約に興味')).toBeTruthy()
-  expect(screen.queryByText(/スコア/)).toBeNull()
+  expect(screen.getByText('保存済みのスコア')).toBeTruthy()
+  expect(screen.getByText('+10 点（新しく足せません）')).toBeTruthy()
+  expect(screen.queryByRole('spinbutton')).toBeNull()
 })
 test('閉じた追加処理を開いてタグを選び、スコア欄は出さず外すとタグを外す', async () => {
   const change = vi.fn()

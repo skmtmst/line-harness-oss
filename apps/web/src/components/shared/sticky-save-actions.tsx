@@ -1,6 +1,7 @@
 import { Children, cloneElement, isValidElement, type ReactNode, type ReactElement } from 'react'
 import { Check, Save } from 'lucide-react'
 import Button, { type ButtonProps } from './button'
+import PermissionGatedButton from './permission-gated-button'
 
 type ActionChildren = { children?: ReactNode; hidden?: boolean; inert?: boolean; 'aria-hidden'?: boolean | 'true' | 'false' }
 
@@ -41,10 +42,10 @@ export function separateStickyInputReasons(node: ReactNode): { actions: ReactNod
     if (Array.isArray(child)) return Children.map(child, visit)
     if (!isValidElement<ActionChildren>(child)) return child
     if (child.props.hidden || child.props.inert || child.props['aria-hidden'] === true || child.props['aria-hidden'] === 'true') return child
-    if (child.type === Button) {
-      const button = child as ReactElement<ButtonProps>
+    if (child.type === Button || child.type === PermissionGatedButton) {
+      const button = child as ReactElement<ButtonProps & { allowed?: boolean }>
       const props = button.props
-      if (props.href === undefined && props.disabled && !props.hidden && !props.lockedReason && !props.busy && props.disabledReason) {
+      if ((child.type === Button || props.allowed) && props.href === undefined && props.disabled && !props.hidden && !props.lockedReason && !props.busy && props.disabledReason) {
         reasons.add(props.disabledReason)
         return cloneElement(button, { disabledReason: undefined, 'aria-description': props.disabledReason, title: props.title ?? props.disabledReason })
       }

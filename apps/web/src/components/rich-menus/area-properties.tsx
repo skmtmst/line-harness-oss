@@ -621,9 +621,11 @@ export function AreaProperties({
                   onUpdate}
               />
 
-            {intent === 'text' && area.tagIds?.length ? (
+            {intent === 'text' && (area.tagIds?.length || (typeof area.scoreChange === 'number' && area.scoreChange !== 0)) ? (
               <p className="text-ink-faint text-micro">
-                タグを設定すると、押されたことを受け取るしくみに切り替わります。
+                {typeof area.scoreChange === 'number' && area.scoreChange !== 0
+                  ? 'タグや保存済みのスコアが設定されていると、押されたことを受け取るしくみに切り替わります。'
+                  : 'タグを設定すると、押されたことを受け取るしくみに切り替わります。'}
                 トークの見え方は変わりません。
               </p>
             ) : null}

@@ -607,10 +607,14 @@ it('畳んだ右欄は共通の窓で見え方を読め、保存せずに閉じ�
 
 it('リサーチ（EsYo4）：選択肢は札の並び。札を押すとその選択肢の「行うこと」が出て、届き方はお客さまが答える画面', async () => {
   await mount('kind=research&visual=1')
-  // 問1 は「止めたい」に点数が入っているので、その行うことが出ている。
+  // 問1 は「止めたい」に保存済みの点数が入っているので、読むだけの行と外す操作が出ている。
   const q1 = screen.getByRole('region', { name: '問 1' })
   expect(q1.textContent).toContain('選択肢「止めたい」が選ばれたら')
+  expect(q1.textContent).toContain('保存済みのスコア')
+  expect(q1.textContent).toContain('+10 点（新しく足せません）')
   expect(q1.textContent).not.toContain('スコアを足す')
+  expect(within(q1).queryByRole('spinbutton')).toBeNull()
+  expect(within(q1).getByRole('button', { name: '問1の選択肢3の保存済みスコアを外す' })).toBeTruthy()
   expect(within(q1).getByRole('switch', { name: '問 1 を必ず答えてもらう' }).getAttribute('aria-checked')).toBe('true')
   // 問2 は押すまで出さない。札を押すと出る。
   const q2 = screen.getByRole('region', { name: '問 2' })
