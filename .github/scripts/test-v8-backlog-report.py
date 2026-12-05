@@ -136,6 +136,43 @@ class BacklogTest(unittest.TestCase):
             report.process_run(run)
             self.assertEqual(save.call_args.args[0], 'night-2026-11-27')
 
+    def test_post_merge_records_screen_guard_failures_only(self):
+        run = {
+            'id': 9,
+            'status': 'completed',
+            'name': 'V8 post-merge guard',
+            'event': 'push',
+            'head_branch': 'codex/development',
+            'head_sha': 'abcdef1234567890',
+        }
+        jobs = [
+            {
+                'name': 'V8 behavior guard (post-merge)',
+                'conclusion': 'failure',
+                'steps': [{'name': 'Behavior and mixed V8 browser fixtures', 'conclusion': 'failure'}],
+            },
+            {
+                'name': 'V8 screen guard post-merge (comparison)',
+                'conclusion': 'failure',
+                'steps': [{'name': 'No new V8 layout or owner-rule defects', 'conclusion': 'failure'}],
+            },
+            {
+                'name': 'V8 screen guard post-merge (inventory)',
+                'conclusion': 'success',
+                'steps': [{'name': 'Inventory edge insets, folder dots and page actions on all admin screens', 'conclusion': 'success'}],
+            },
+        ]
+        with patch.object(report, 'pages', return_value=jobs):
+            self.assertEqual(report.failed_steps(run), ['No new V8 layout or owner-rule defects'])
+        with patch.object(report, 'failed_steps', return_value=['No new V8 layout or owner-rule defects']), patch.object(report, 'save_entry') as save:
+            report.process_run(run)
+            save.assert_called_once_with(
+                'post-merge-abcdef1234',
+                '本線後見張り abcdef1234',
+                ['No new V8 layout or owner-rule defects'],
+                run,
+            )
+
     def test_success_does_not_create_issue(self):
         with patch.object(report, 'api') as api, patch.object(report, 'pages') as pages:
             report.save_entry('night-2026-11-27', 'night', [], {'id': 1})

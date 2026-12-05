@@ -66,6 +66,7 @@ on:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 
 concurrency:
   group: cloudflare-staging
@@ -102,6 +103,8 @@ jobs:
       STAGING_PAGES_PROJECT: nen-line-stg-admin-git
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Require retired legacy staging paths before this run
         run: node scripts/deploy/verify-legacy-staging-retired.mjs
@@ -144,10 +147,9 @@ jobs:
           grep -q 'database_name = "nen-line-stg"' apps/worker/wrangler.staging.toml
           node scripts/deploy/staging-cron-policy.mjs apps/worker/wrangler.staging.toml
 
-      - name: Require post-merge V8 guard pass before staging apply
+      - name: Require V8 behavior guard pass before staging apply
         if: env.DELIVERY_MODE == 'apply' && env.WORKER_CONFIG_REPLAY != 'true' && env.PAGES_CONFIG_REPLAY != 'true'
         env:
-          V8_HEAVY_GUARD_MODE: ${{ vars.V8_HEAVY_GUARD_MODE }}
           GH_REPO: ${{ github.repository }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 .github/scripts/check-post-merge-guard.py
 
