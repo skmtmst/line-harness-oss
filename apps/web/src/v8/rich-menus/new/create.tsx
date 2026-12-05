@@ -350,7 +350,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
   const publishDirty = JSON.stringify(publishPlan) !== JSON.stringify(publishBaseline)
   const dirty = baselineSignature !== null && (signatureNow() !== baselineSignature || publishDirty)
   const createdDraft = !host && !editGroupId && !done && group?.status === 'draft' ? group : null
-  const { leaveTarget, confirmLeave, cancelLeave, disarm } = useUnsavedGuard({
+  const { leaveTarget, confirmLeave, cancelLeave, disarm, guarded } = useUnsavedGuard({
     dirty: dirty || Boolean(createdDraft),
     busy: saving || publishing || discardingDraft,
   })
@@ -1272,7 +1272,7 @@ export default function RichMenuCreateV8({ editGroupId, host, initialStep }: { e
           </div>
         ) : null} noticeSpacing="band" identity={undefined} steps={<Steps label="リッチメニューを作る手順" steps={stepperSteps} currentKey={step} readOnly={!host && !canOperate} summaries={{ shape: `${name}・${tabCount}タブ`, buttons: `${pages.reduce((total, page) => total + page.areas.length, 0)}個のボタン`, audience: describeMenuAudience(audience, Boolean(host)) }} />}  preview={(inDialog) => renderRail(inDialog)} previewCompactWhenNarrow footerActions={
           !host && !canOperate ? <Button href="/rich-menus">一覧へ戻る</Button> : host ? (
-            <HqRichMenuFooterActions host={host} publishStep={step === 'publish'} busy={busy} saving={saving} sizeKnown={publishSizeKnown}
+            <HqRichMenuFooterActions host={{ ...host, onCancel: () => guarded(host.onCancel) }} publishStep={step === 'publish'} busy={busy} saving={saving} sizeKnown={publishSizeKnown}
               nextText={step === 'publish' ? '' : nextLabel(step)} onSave={(distribute) => void hostSave(distribute)} onNext={() => void goNext()} />
           ) : <>
             <Button href="/rich-menus">キャンセル</Button>

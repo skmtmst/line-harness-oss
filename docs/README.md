@@ -1626,3 +1626,4 @@
 - [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
 - [開店準備ガイドの強調枠・詳細条件の窓・アカウント配布窓の表示修正の反映履歴](release-log/unreleased/req1205-a.md) — 反映履歴、確認 2026-12-05。
 - [シナリオ・タグ・テンプレートなどの選ぶ窓でフォルダから選べるように統一した反映履歴](release-log/unreleased/req1205-b.md) — 反映履歴、確認 2026-12-05。
+- [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。

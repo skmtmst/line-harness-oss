@@ -556,9 +556,7 @@
 /* ===== 下の帯（保存） ===== */
 
 .saveBarWrap {
-  position: sticky;
-  bottom: var(--tpl-bm-12);
-  z-index: 20;
+  position: static;
   margin: 0 var(--tpl-bm-12) var(--tpl-bm-12);
 }
 
