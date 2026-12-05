@@ -1,3 +1,4 @@
+- [検証環境の固定件数集計の反映履歴](release-log/unreleased/338-kenta-readonly-count.md)
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [クーポンをテンプレートから独立させた追加と変更の履歴](release-log/unreleased/346-claude-coupon-independent.md)
 - [リッチメニューのタグ適用モーダル初回読み込み失敗時の再読込修正履歴](release-log/unreleased/341-kenta-rich-menu-tag-retry.md)
@@ -482,6 +483,7 @@
 
 ## セキュリティ
 
+- [検証環境の固定件数 API](security/staging-fixed-counts.md)
 - [LINE受信の安全対策](security/line-webhook-isolation-2026-10-19.md)
 
 - [Security Policy](../SECURITY.md)
@@ -506,12 +508,14 @@
 - [二段階認証を付ける手順](security/TWO-FACTOR-SETUP.md)
 - [ブラウザの読み込み制限（CSP）](security/csp.md)
 - [本人確認・ログイン・保存期限の実装説明](security/step-up-and-retention.md)
+- [検証環境の写真ごとの安全確認口（設計書）](security/photo-safety-per-photo-check.md)
 
 ## 反映履歴
 
 - [写真の受付・公開経路の一時停止の反映履歴](release-log/unreleased/348-kenta-photo-interim-stop.md)
 
 - [画面の内部説明と確認項目の整理（第1束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-a.md)
+- [検証環境の写真ごとの安全確認口（設計書）の反映履歴](release-log/unreleased/350-kenta-photo-verify-design.md)
 
 - [画面の内部説明と確認項目の整理（第2束）の反映履歴](release-log/unreleased/335-kenta-q04-v8-b.md)
 
