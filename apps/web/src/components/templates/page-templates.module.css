@@ -306,23 +306,11 @@
 :global(:root) .settingsNav { align-self: flex-start; }
 :global(:root) .messages { display: flex; flex-direction: column; }
 
-/* 作成・編集・設定の保存帯は浮かせずページ末尾へ置き、板全体を自然に送る。
-   独立した viewport 明示の板と登録ウィザードだけは本文内スクロールを保つ。 */
-:global(:root) .frame[data-page-template='wizard'][data-has-footer] { height: calc(100dvh - 74px); min-height: 0; }
+/* すべての画面の保存・操作帯は浮かせずページ末尾へ置き、板全体を自然に送る。 */
 :global(:root) .frame[data-frame-height='content'] { height: auto; min-height: 0; max-height: none; }
-:global(:root) .frame[data-page-template='wizard'][data-has-footer] > [data-template-region='body'],
-:global(:root) .frame[data-standalone][data-has-footer][data-frame-height='viewport']:not([data-page-template='settings'], [data-page-template='create']) > [data-template-region='body'] { flex: 1; min-height: 0; overflow-y: auto; }
-/* 下部の操作帯があるウィザードは、本文末尾を帯の上へ送れる余白を持つ。 */
-:global(:root) .frame[data-page-template='wizard'][data-has-footer]:has(> .footer) > [data-template-region='body']::after {
-  --tpl-wizard-footer-clearance: 96px;
-  content: ''; display: block; flex: none; height: var(--tpl-wizard-footer-clearance);
-}
 :global(:root) .frame [data-template-region='preview'][data-preview-narrow='hidden'] { align-self: flex-start; }
 :global(:root) .footer { flex-shrink: 0; }
 :global(:root) .footer[data-shadow-inset] { margin-inline: calc(var(--polish-space-section) * 2); margin-bottom: calc(var(--polish-space-section) * 2 + var(--space-8)); }
-:global(:root) .footer[data-footer-placement='floating'] {
-  margin-top: 0;
-}
 
 /* 作成・編集の左右2列はページ全体のスクロールで流し、右の見え方だけを画面上部へ沿わせる。 */
 :global(:root) [data-page-template='create'][data-has-footer] > .split,
@@ -535,7 +523,7 @@
 :global(:root) .frame[data-template-layout='distribution'] { --tpl-toolbar-pad-block: var(--tpl-distribution-toolbar-pad); }
 :global(:root) .frame[data-template-layout='distribution'] .listBody { flex: none; }
 :global(:root) .frame[data-template-layout='distribution'] .listBody { margin-bottom: var(--tpl-toolbar-gap); }
-/* 下の帯は表の直後で浮かせず、白い板の下端に置く（・）。表が長いときは sticky で画面の下に追従する。 */
+/* 下の帯は浮かせず、白い板の末尾に置く（・）。 */
 :global(:root) .frame[data-template-layout='distribution'] > .footer { margin: auto 0 0; }
 .subtitle{margin:0;color:var(--color-ink-secondary);font-size:var(--text-caption);line-height:var(--tpl-rs-lh-13);}
 
@@ -723,24 +711,7 @@
 :global(:root) .settingsFlow:has(> .createNotice:not(:empty)) > .settings .customerLookMain,
 :global(:root) .settingsFlow:has(> .createNotice:not(:empty)) > .settings .customerLookPreview { padding-top: 0; }
 
-/* 独立した保存帯付きの板が viewport を明示した時だけ、親の可用高へ収める。
-   対象条件は ../app-shell.module.css の親からの割当てと対で保つ。 */
-@media (min-width: 1024px) {
-  :global(main[id='main-content'] > [data-design-shell]) > .frame[data-standalone][data-has-footer][data-frame-height='viewport']:not([data-page-template='settings'], [data-page-template='create']) {
-    flex: 1;
-    min-height: 0;
-    height: auto;
-  }
-}
-
-/* この経路は本文だけを送り、保存帯の内側と外側は通常の流れで場所を持つ。 */
-@media (min-width: 1024px) {
-  :global(main[id='main-content'] > [data-design-shell]) > .frame[data-standalone][data-has-footer][data-frame-height='viewport']:not([data-page-template='settings'], [data-page-template='create']) > .footer,
-  :global(main[id='main-content'] > [data-design-shell]) > .frame[data-standalone][data-has-footer][data-frame-height='viewport']:not([data-page-template='settings'], [data-page-template='create']) > .footer > :global([data-shared-part='sticky-bar']) {
-    position: static;
-    bottom: auto;
-  }
-}
+/* 保存帯は全画面でページ末尾へ通常配置するため、viewport 固定の本文内スクロールは行わない。 */
 
 :global(:root) .titleRow:has([data-help-reserving]) { align-items: flex-start; }
 
