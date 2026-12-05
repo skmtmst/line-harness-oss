@@ -488,7 +488,7 @@ describe('回答フォームの編集（V8）', () => {
 
   it('ほかの人が先に保存していたら（409）帯を出し、主のボタンは「比べてから保存」になる', async () => {
     formsUpdate.mockImplementation(async () => { throw new ApiError(409, 'conflict', 'VERSION_CONFLICT', { updatedAt: '' }) })
-    // 再送の見分けで読み直したとき、中身が違う＝ほかの人の保存。
+    // 再送の判別で再取得したとき、中身が異なれば他者の保存とみなす。
     formsGet.mockImplementationOnce(async () => ({ success: true, data: structuredClone(formData) }))
       .mockImplementation(async () => ({ success: true, data: { ...structuredClone(formData), name: '来店アンケート（マサト）' } }))
     await render('id=form-1')
@@ -776,7 +776,7 @@ it('予約担当は読込中・失敗・取得済み0件を区別する', async 
   menuStaff.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail })).mockResolvedValueOnce({ staff: [] })
   await render('id=form-1&page=2')
   expect(screen.getByText('読み込み中…')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '担当：変える' }))
+  fireEvent.click(screen.getByRole('button', { name: '担当：変更する' }))
   let dialog = screen.getByRole('dialog', { name: 'スタッフを選ぶ' })
   expect(dialog.querySelector('[data-list-state="loading"]')).toBeTruthy()
   expect(within(dialog).queryByText('当てはまる候補がありません。')).toBeNull()
@@ -840,7 +840,7 @@ it('窓の再試行は対象メニューだけを読み直す', async () => {
   await render('id=form-1&page=2')
   expect(await screen.findByText('スタッフを読み込めませんでした')).toBeTruthy()
   menuStaff.mockClear().mockResolvedValue({ staff: [{ id: 'staff-1', display_name: '担当1' }] })
-  fireEvent.click(screen.getByRole('button', { name: '担当：変える' }))
+  fireEvent.click(screen.getByRole('button', { name: '担当：変更する' }))
   const dialog = screen.getByRole('dialog', { name: 'スタッフを選ぶ' })
   fireEvent.click(within(dialog).getByRole('button', { name: /もう一度/ }))
   expect(await within(dialog).findByRole('radio', { name: '担当1' })).toBeTruthy()
