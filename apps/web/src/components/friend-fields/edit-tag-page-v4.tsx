@@ -134,9 +134,10 @@ export function ArchivedTagEditor({ tag, accountId, onCancel, onSaved }: {
       const result = await api.tags.updateArchivedNameAndDescription(tag.id, accountId, tag.version ?? 1, payload, saveKeysRef.current.get(sig))
       if (!result.success) throw new Error(result.error)
       saveKeysRef.current.clear(sig)
-      setSavedBaseline({ name: result.data.tag.name, description: result.data.tag.description ?? '' })
+      const savedTag = result.data.tag
+      setSavedBaseline({ name: savedTag?.name ?? name, description: savedTag ? (savedTag.description ?? '') : description })
       notifyToast(result.data.replayed ? '保存済みでした。' : '保存しました。')
-      onSaved(result.data.tag)
+      onSaved(savedTag ?? { ...tag, name, description: description || null })
     } catch (reason) {
       const fieldFailure = saveErrors.capture(reason)
 
