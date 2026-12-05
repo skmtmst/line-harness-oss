@@ -36,8 +36,8 @@ type RenderButtonsStepContext = {
   setActivePageId: Dispatch<SetStateAction<string | null>>
   setSelectedAreaId: Dispatch<SetStateAction<string | null>>
   size: "large" | "compact"
-  tags: { id: string; name: string; }[]
-  templates: { id: string; name: string; }[]
+  tags: { id: string; name: string; groupId?: string | null }[]
+  templates: { id: string; name: string; folderId?: string | null; messageType?: string | null; updatedAt?: string | null }[]
   trackedLinks: { id: string; name: string; }[]
   updateArea: (pageId: string, areaId: string, patch: Partial<Area>) => void
 }
