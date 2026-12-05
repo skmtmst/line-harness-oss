@@ -155,7 +155,7 @@
 :global(:root) [data-page-template='list'] .heading[data-has-crumbs] > .actions { order: 3; margin-left: auto; }
 /* 詳細の補足行は題・操作の下。長い補足が題の幅を奪わない。 */
 :global(:root) [data-page-template='detail'] .heading > .crumbs { flex-basis: 100%; min-width: 0; order: 2; }
-:global(:root) .footer { position: sticky; bottom: 12px; z-index: 20; margin: 12px var(--tpl-fx4-footer-inset); } /* 採用 A-1 浮いた下の帯（オーナー 2026-10-04）。左右は絵の下の帯（left 12）に合わせる */
+:global(:root) .footer { position: static; flex-shrink: 0; margin: 12px var(--tpl-fx4-footer-inset); } /* 作成・編集の操作帯は浮かせずページ末尾へ置く */
 :global(:root) .detailSummary { width: 320px; padding: var(--polish-space-card) var(--polish-space-section); border-right: 1px solid var(--color-hairline); flex-shrink: 0; }
 :global(:root) .detailContent { padding: var(--polish-space-card) var(--polish-space-section); display: flex; flex-direction: column; gap: var(--tpl-detail-content-gap); flex: 1; min-width: 0; }
 /* 実行の記録：本文と補助欄は型が組み、短い板は中身で終わる。 */
@@ -306,15 +306,12 @@
 :global(:root) .settingsNav { align-self: flex-start; }
 :global(:root) .messages { display: flex; flex-direction: column; }
 
-/* 保存の帯は短い画面でも見える。本文だけを縦に送り、帯を追い出さない。 */
-:global(:root) .frame[data-has-footer] { height: calc(100dvh - 74px); min-height: 0; }
-:global(:root) .frame[data-frame-height='content'] { height: auto; min-height: 0; max-height: calc(100dvh - 74px); }
-:global(:root) .frame[data-frame-height='content']:not([data-has-footer]) { max-height: none; }
-:global(:root) .frame[data-has-footer] > .split,
-:global(:root) .frame[data-has-footer] > .settings,
-:global(:root) .frame[data-has-footer] > .settingsFlow > .settings { min-height: 0; overflow-y: auto; }
-:global(:root) .frame[data-has-footer] > [data-template-region='body'],
-:global(:root) .frame[data-has-footer] > .settingsFlow > [data-template-region='body'] { flex: 1; min-height: 0; overflow-y: auto; }
+/* 作成・編集・設定の保存帯は浮かせずページ末尾へ置き、板全体を自然に送る。
+   独立した viewport 明示の板と登録ウィザードだけは本文内スクロールを保つ。 */
+:global(:root) .frame[data-page-template='wizard'][data-has-footer] { height: calc(100dvh - 74px); min-height: 0; }
+:global(:root) .frame[data-frame-height='content'] { height: auto; min-height: 0; max-height: none; }
+:global(:root) .frame[data-page-template='wizard'][data-has-footer] > [data-template-region='body'],
+:global(:root) .frame[data-standalone][data-has-footer][data-frame-height='viewport']:not([data-page-template='settings'], [data-page-template='create']) > [data-template-region='body'] { flex: 1; min-height: 0; overflow-y: auto; }
 /* 下部の操作帯があるウィザードは、本文末尾を帯の上へ送れる余白を持つ。 */
 :global(:root) .frame[data-page-template='wizard'][data-has-footer]:has(> .footer) > [data-template-region='body']::after {
   --tpl-wizard-footer-clearance: 96px;
@@ -323,26 +320,25 @@
 :global(:root) .frame [data-template-region='preview'][data-preview-narrow='hidden'] { align-self: flex-start; }
 :global(:root) .footer { flex-shrink: 0; }
 :global(:root) .footer[data-shadow-inset] { margin-inline: calc(var(--polish-space-section) * 2); margin-bottom: calc(var(--polish-space-section) * 2 + var(--space-8)); }
-/* 帯の位置は保ち、入力のスクロール領域は帯の上までに収める。 */
 :global(:root) .footer[data-footer-placement='floating'] {
   margin-top: 0;
 }
 
-/* 入力と見え方は別々に送る。本文全体のスクロールバーで左右の列幅を削らない。 */
+/* 作成・編集の左右2列はページ全体のスクロールで流し、右の見え方だけを画面上部へ沿わせる。 */
 :global(:root) [data-page-template='create'][data-has-footer] > .split,
-:global(:root) [data-page-template='create'][data-has-footer] > .createFlow > .split { align-items: flex-start; overflow: hidden; }
+:global(:root) [data-page-template='create'][data-has-footer] > .createFlow > .split { align-items: flex-start; }
 @media (min-width: 1024px) {
   :global(:root) [data-page-template='create'][data-has-footer] > .split,
-:global(:root) [data-page-template='create'][data-has-footer] > .createFlow > .split {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+  :global(:root) [data-page-template='create'][data-has-footer] > .createFlow > .split {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
   }
 }
 :global(:root) [data-page-template='create'][data-has-footer] .createContent {
-  align-self: stretch; max-height: 100%; min-height: 0; overflow-y: auto;
+  align-self: stretch; min-height: 0;
 }
 :global(:root) [data-page-template='create'][data-has-footer] .preview {
-  min-height: 0; overflow-y: auto; overflow-x: hidden;
+  min-height: 0; max-height: calc(100dvh - 74px); overflow-y: auto; overflow-x: hidden;
   /* 左右に同じ送り幅を確保し、スクロールバーで中央の見え方を片側へ寄せない。 */
   scrollbar-gutter: stable both-edges;
 }
@@ -390,7 +386,7 @@
   :global(:root) .dashboardRow[data-aside-size='column'] > .dashboardAside { grid-column: 1 / -1; }
   :global(:root) .dashboardRow[data-aside-size='column'] > .dashboardAside { border-left: 0; border-top: 1px solid var(--color-hairline); }
   :global(:root) .detailSummary { width: 100%; border-right: 0; border-bottom: 1px solid var(--color-hairline); }
-  :global(:root) .preview { width: 100%; border-left: 0; border-top: 1px solid var(--color-hairline); }
+  :global(:root) .preview { position: static; max-height: none; overflow: visible; width: 100%; border-left: 0; border-top: 1px solid var(--color-hairline); }
 }
 
 /* ★V8 Pencil の座標どおり（司令塔 2026-10-05）：頭の行の間・詳細の題と説明。板の頭の戻る（← 〇〇へ）は 2026-10-08 に無くした。 */
