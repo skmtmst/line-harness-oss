@@ -129,6 +129,30 @@ describe('統括の一括配信の詳細（M2tJM）', () => {
     render(<HqBroadcastDetail />)
     const rail = await screen.findByRole('list', { name: '配信の状態' })
     expect(within(rail).getByText('予約中').getAttribute('aria-current')).toBe('step')
+    expect(screen.getByRole('heading', { name: '配信の設定' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '配信した設定' })).toBeNull()
+    expect(screen.getByText('送る日時')).toBeTruthy()
+    expect(screen.queryByText('送った日時')).toBeNull()
+  })
+
+  it('未送信の下書きでは「配信の設定」、送信済みでは「配信した設定」を表示する', async () => {
+    hq.approval.mockResolvedValue({ success: true, data: { gate: { required: false, singleOperator: false, recipientCount: 0 }, approval: { status: 'not_required' } } })
+    params.value = new URLSearchParams('id=r-draft')
+    hq.get.mockResolvedValue({ data: run('r-draft', '下書きの配信', [target('a', 'prepared', 0, null)], { status: 'prepared', scheduledAt: '2026-01-15T02:00:00.000Z' }) })
+    render(<HqBroadcastDetail />)
+    expect(await screen.findByRole('heading', { name: '配信の設定' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '配信した設定' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: '配信の設定とメッセージ' })).toBeTruthy()
+    expect(screen.getByText('送る日時')).toBeTruthy()
+    cleanup()
+
+    params.value = new URLSearchParams('id=r-sent')
+    hq.get.mockResolvedValue({ data: run('r-sent', '送った配信', [target('a', 'sent', 100, 50)], { status: 'scheduled', scheduledAt: '2026-01-15T02:00:00.000Z' }) })
+    render(<HqBroadcastDetail />)
+    expect(await screen.findByRole('heading', { name: '配信した設定' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '配信の設定' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: '配信した設定とメッセージ' })).toBeTruthy()
+    expect(screen.getByText('送った日時')).toBeTruthy()
   })
 
   it('送り方：分けて送る分数があればその分数', () => {

@@ -580,6 +580,7 @@ function HqBroadcastDetailBody() {
 
   /* 店の配信の詳細と同じ頭・数の帯・右の「配信した設定」とスマホ。統括だけの口はアカウント別の内訳（表）とやり直し。 */
   const sentTo = run ? run.targets.filter((t) => !t.excluded) : []
+  const isSent = Boolean(run && run.status !== 'prepared' && run.status !== 'cancelled' && sentTo.length > 0 && sentTo.every((t) => t.status === 'sent' || t.status === 'failed' || t.status === 'partial_failed' || t.status === 'needs_confirmation'))
   const delivered = sentTo.reduce((sum, t) => sum + (t.successCount ?? 0), 0)
   const failedPeople = sentTo.reduce((sum, t) => sum + failedCount(t), 0)
   const skipped = run ? run.targets.filter((t) => t.excluded || t.status === 'excluded').length : 0
@@ -617,7 +618,7 @@ function HqBroadcastDetailBody() {
         steps={<>{run ? <HqDeliveryRail run={run} approvalPending={approval.state?.approval.status === 'pending'} /> : null}</>}
         /* 店の詳細と同じ形：題の右に状態の札、題の下に1行の要約。 */
         titleAccessory={badge ? <StatusBadge tone={tone}>{badge.label}</StatusBadge> : undefined}
-        crumbs={run ? <p className={detailStyles.meta}>{`${messageText.replace(' 1通', '')}・${audience}・${run.scheduledAt ? `${jpDateTime(run.scheduledAt)} に${run.status === 'prepared' ? '送る予定' : '送信'}` : 'すぐ送る'}・${n(sentTo.length)}アカウント`}</p> : undefined}
+        crumbs={run ? <p className={detailStyles.meta}>{`${messageText.replace(' 1通', '')}・${audience}・${run.scheduledAt ? `${jpDateTime(run.scheduledAt)} に${isSent ? '送信' : '送る予定'}` : 'すぐ送る'}・${n(sentTo.length)}アカウント`}</p> : undefined}
         actions={<>{run ? (
             <div className={detailStyles.actions}>
               {/* CSV は見るだけの操作。閲覧のみにも出す。 */}
@@ -702,14 +703,14 @@ function HqBroadcastDetailBody() {
             ) : null}
             </ListPageSection>
           </div>
-          {run ? <aside className={detailStyles.side} aria-label="配信した設定とメッセージ">
-            <h3 className={detailStyles.secTitle}>配信した設定</h3>
+          {run ? <aside className={detailStyles.side} aria-label={isSent ? '配信した設定とメッセージ' : '配信の設定とメッセージ'}>
+            <h3 className={detailStyles.secTitle}>{isSent ? '配信した設定' : '配信の設定'}</h3>
             <dl className={detailStyles.rows}>
               {[
                 ['送るアカウント', `${n(sentTo.length)}アカウント${skipped ? `（外した ${n(skipped)}）` : ''}`],
                 ['対象', `${audience} ${n(people)} 人`],
-                [run?.status === 'prepared' ? '送る日時' : '送った日時', run?.scheduledAt ? jpDateTime(run.scheduledAt) : 'すぐ送る'],
-                ['送り方', deliveryWayText(run?.input, run?.status !== 'prepared')],
+                [isSent ? '送った日時' : '送る日時', run?.scheduledAt ? jpDateTime(run.scheduledAt) : 'すぐ送る'],
+                ['送り方', deliveryWayText(run?.input, isSent)],
                 ['メッセージ', messageText],
               ].map(([label, value]) => (
                 <div key={label} className={detailStyles.row}><dt>{label}</dt><dd title={value}>{value}</dd></div>
