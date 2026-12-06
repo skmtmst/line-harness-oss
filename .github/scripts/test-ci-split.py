@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -203,6 +204,30 @@ class SelectorTest(unittest.TestCase):
             res = selector.decide([shared_file], "affected", ROOT)
             self.assertEqual(res["behavior_guard_run"], "full", shared_file)
             self.assertEqual(res["screen_guard_run"], "full", shared_file)
+
+
+class AffectedShardRegistrationTest(unittest.TestCase):
+    def test_registered_candidates_preserve_the_pre_shard_inventory(self):
+        baseline = set(json.loads((ROOT / '.github/scripts/v8-affected-before-shards.json').read_text())['tests'])
+        current = set(selector.load_registered_guard_tests(ROOT))
+        self.assertTrue(baseline <= current, f'Lost pre-shard candidates: {sorted(baseline - current)}')
+        shared = (ROOT / '.github/workflows/v8-behavior-shard.yml').read_text()
+        required = set(re.findall(r'apps/web/scripts/v8-guard/[\w.-]+\.test\.mjs', shared)) - selector.EXCLUDED_TARGETED_TESTS
+        self.assertTrue(required <= current, f'Lost reusable-workflow candidates: {sorted(required - current)}')
+        # Simulate losing the call target. The old scanner would silently do this
+        # after moving the checks: it must no longer match the frozen inventory.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.github/workflows').mkdir(parents=True)
+            (root / 'apps/web/scripts').mkdir(parents=True)
+            (root / 'apps/web/scripts/v8-guard').symlink_to(ROOT / 'apps/web/scripts/v8-guard', target_is_directory=True)
+            for name in ['required-pr-gate.yml','v8-nightly-guard.yml']:
+                (root / '.github/workflows' / name).write_text((ROOT / '.github/workflows' / name).read_text())
+            missing = set(selector.load_registered_guard_tests(root))
+            self.assertNotEqual(missing, baseline)
+            self.assertIn('apps/web/scripts/v8-guard/close-plain.test.mjs', baseline - missing)
+            (root / '.github/workflows/v8-behavior-shard.yml').write_text((ROOT / '.github/workflows/v8-behavior-shard.yml').read_text())
+            self.assertTrue(baseline <= set(selector.load_registered_guard_tests(root)))
 
 
 class StagingBehaviorGuardGateTest(unittest.TestCase):
