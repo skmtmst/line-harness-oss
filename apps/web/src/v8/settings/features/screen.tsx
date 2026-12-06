@@ -123,9 +123,9 @@ function FeatureRow({ item, features, usage, featureUsage, usageRetry, sharedSwi
         </p>
         <p className={styles.rowNote}>{item.note}</p>
       </div>
-      {showFavorite && <span data-disabled={busy || !canManage || item.preparing ? "" : undefined}><button type="button" data-part="favorite-star" className={`${styles.favoriteButton} ${favorite && !item.preparing ? styles.favoriteActive : ''}`}
+      {showFavorite && <span data-disabled={busy || !canManage ? "" : undefined}><button type="button" data-part="favorite-star" className={`${styles.favoriteButton} ${favorite ? styles.favoriteActive : ''}`}
         aria-label={`${item.label}をお気に入り${favorite ? 'から外す' : 'に入れる'}`}
-        aria-pressed={favorite && !item.preparing} disabled={busy || !canManage || item.preparing} onClick={() => onFavoriteToggle?.(item.id)}>
+        aria-pressed={favorite} disabled={busy || !canManage} onClick={() => onFavoriteToggle?.(item.id)}>
         <Star aria-hidden="true" />
       </button></span>}
       {item.required ? (
@@ -218,9 +218,10 @@ function FeatureGroupCard({ group, features, usageByItemId, usageByFeatureId, us
               sharedSwitch={Boolean(item.keys[0]) && (switchCount.get(item.keys[0]) ?? 0) > 1}
               canManage={canManage}
               lockedReason={lockedReason}
-              busy={busy}
+              /* 準備中の行は、お気に入りの星も押せない形にする（保存中と同じ止め方）。 */
+              busy={busy || item.preparing}
               onToggle={onItemToggle}
-              favorite={favorites?.includes(item.id)}
+              favorite={!item.preparing && favorites?.includes(item.id)}
               showFavorite={showFavorites}
               onFavoriteToggle={onFavoriteToggle}
             />
