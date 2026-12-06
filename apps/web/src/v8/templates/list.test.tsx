@@ -442,26 +442,64 @@ it('U2：題の共通説明を開いて閉じ、一覧の操作を保つ', async
 
 afterEach(() => { verifiedStaffRole(null) })
 
-it('通数は排他的な切り替えで、差し込みと未使用は併用し、矢印でも条件を保つ', async () => {
-  listTemplates.mockResolvedValue({ success: true, data: [used, unused, { ...used, id: 'multi', name: '複数', hasDraft: false, messageBubbles: [{ id: '1', type: 'text', text: 'a' }, { id: '2', type: 'text', text: 'b' }] }] })
+it('通数は操作行の切り替えで、差し込みと未使用はよく使う絞り込みの中で保存済み絞り込みと組み合わせて使える', async () => {
+  const usedWithVars = { ...used, id: 'used-vars', name: '使用中・差し込みあり', messageContent: '{{name}}様へご案内', usageCount: 2, hasDraft: false, publishedAt: '2026-09-01T00:00:00Z' }
+  const unusedWithVars = { ...unused, id: 'unused-vars', name: '未使用・差し込みあり・下書き', messageContent: '{{name}}様向け下書き', usageCount: 0, hasDraft: false, publishedAt: null }
+  const unusedNoVars = { ...unused, id: 'unused-plain', name: '未使用・差し込みなし・下書き', messageContent: '差し込みのない本文', usageCount: 0, hasDraft: false, publishedAt: null }
+  const multi = { ...used, id: 'multi', name: '複数', messageContent: '{{name}}様へ複数通', usageCount: 0, hasDraft: false, publishedAt: '2026-09-01T00:00:00Z', messageBubbles: [{ id: '1', type: 'text', text: '{{name}}a' }, { id: '2', type: 'text', text: 'b' }] }
+  listTemplates.mockResolvedValue({ success: true, data: [usedWithVars, unusedWithVars, unusedNoVars, multi] })
   await renderList()
+
+  // 差し込みあり・使っていないは操作の行に直接置かず、よく使う絞り込みの中に収める。
+  expect(screen.queryByRole('button', { name: '差し込みあり' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '使っていない' })).toBeNull()
+
   const group = screen.getByRole('group', { name: 'メッセージの数' })
   const single = within(group).getByRole('button', { name: '1通のみ' })
   const multiple = within(group).getByRole('button', { name: '複数通' })
   fireEvent.click(single)
-  fireEvent.click(screen.getByRole('button', { name: '差し込みあり' }))
-  fireEvent.click(screen.getByRole('button', { name: '使っていない' }))
+
+  // よく使う絞り込みから「差し込みあり」「使っていない」を重ねて選ぶ。
+  const quickTrigger = () => screen.getByRole('button', { name: /よく使う絞り込み/ })
+  fireEvent.click(quickTrigger())
+  fireEvent.click(screen.getByRole('menuitem', { name: '差し込みあり' }))
+  fireEvent.click(quickTrigger())
+  fireEvent.click(screen.getByRole('menuitem', { name: '使っていない' }))
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.queryByText('使用中・差し込みあり')).toBeNull()
+  expect(screen.queryByText('未使用・差し込みなし・下書き')).toBeNull()
+  expect(screen.queryByText('複数')).toBeNull()
+
+  // 保存した絞り込み（下書きだけ）と組み合わせても効く。
+  fireEvent.click(quickTrigger())
+  fireEvent.click(screen.getByRole('menuitem', { name: '下書きだけ' }))
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.queryByText('複数')).toBeNull()
+
+  // 通数を矢印キーで変えても、よく使う絞り込みの条件を保つ。
   expect(single.getAttribute('aria-pressed')).toBe('true')
   fireEvent.keyDown(single, { key: 'ArrowRight' })
   expect(multiple.getAttribute('aria-pressed')).toBe('true')
   expect(single.getAttribute('aria-pressed')).toBe('false')
   expect(document.activeElement).toBe(multiple)
-  expect(screen.getByRole('button', { name: '差し込みあり' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('button', { name: '使っていない' }).getAttribute('aria-pressed')).toBe('true')
+  expect(quickTrigger().getAttribute('aria-pressed')).toBe('true')
+
+  // 「下書きだけ」を外して「すべて」に戻すと、差し込みあり＋使っていないの複数通も一致する。
+  fireEvent.click(quickTrigger())
+  fireEvent.click(screen.getByRole('menuitem', { name: '下書きだけ' }))
   fireEvent.click(within(group).getByRole('button', { name: 'すべて', exact: true }))
   expect(single.getAttribute('aria-pressed')).toBe('false')
   expect(multiple.getAttribute('aria-pressed')).toBe('false')
-  expect(screen.getByRole('button', { name: '使っていない' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.getByText('複数')).toBeTruthy()
+  expect(screen.queryByText('使用中・差し込みあり')).toBeNull()
+
+  // 「すべて外す」でよく使う絞り込みをまとめて解除できる。
+  fireEvent.click(quickTrigger())
+  fireEvent.click(screen.getByRole('menuitem', { name: 'すべて外す' }))
+  expect(quickTrigger().getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByText('使用中・差し込みあり')).toBeTruthy()
+  expect(screen.getByText('未使用・差し込みなし・下書き')).toBeTruthy()
 })
 
 
