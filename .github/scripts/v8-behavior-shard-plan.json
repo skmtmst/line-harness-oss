@@ -131,6 +131,12 @@
       "original": "Behavior and mixed V8 browser fixtures",
       "name": "Behavior and mixed V8 browser fixtures (shard 8)",
       "shard": 8
+    },
+    {
+      "original": "Setup chip navigation and style choice video layout",
+      "name": "Setup chip navigation and style choice video layout",
+      "shard": 5,
+      "added_after_baseline": true
     }
   ],
   "mixed_timing": {
@@ -183,5 +189,17 @@
       "7": 794.1340000000001,
       "8": 794.3070000000001
     }
+  },
+  "additional_timing": {
+    "shard": 5,
+    "reason": "The successful sharded run 47639022584 measured shard 5 at 566s versus the longest shard at 1096s. Preserve the original two-file invocation as a separate step, with approximately 530s of measured headroom.",
+    "source_run": 47639022584,
+    "measured_shard_seconds": 566,
+    "measured_longest_shard_seconds": 1096,
+    "local_test_seconds": {
+      "setup-chip-navigation": 24.852,
+      "style-choice-video-layout": 8.891
+    },
+    "local_timing_note": "Maximum of three successful local runs per test; about 34s combined. This supports placement only and is not a new CI timing measurement."
   }
 }

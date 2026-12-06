@@ -251,6 +251,12 @@ jobs:
         fi
         echo "Running targeted V8 behavior checks (${#guard_tests[@]} files): ${guard_tests[*]}"
         node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 "${guard_tests[@]}"
+    - name: Setup chip navigation and style choice video layout
+      if: ${{ (steps.scope.outputs.run == 'true') && inputs.shard == 5 }}
+      env:
+        V8_GUARD_BASE: http://127.0.0.1:4310
+        V8_GUARD_DETAIL_OUT: /tmp/detail-out
+      run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/setup-chip-navigation.test.mjs apps/web/scripts/v8-guard/style-choice-video-layout.test.mjs
     - name: Full V8 behavior shard coverage
       if: steps.scope.outputs.run == 'true'
       run: echo "All full behavior checks assigned to this shard passed."
