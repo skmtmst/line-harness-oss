@@ -1200,3 +1200,39 @@ it('フォームを使う店を確かめられない時は「この店だけ」�
     }
   } finally { if(original)vi.mocked(fetchApi).mockImplementation(original) }
 })
+
+it.each([
+  { kind: 'scenario', restrictedTags: false },
+  { kind: 'scenario', restrictedTags: true },
+  { kind: 'tag', restrictedTags: false },
+])('候補のフォルダから選べ、他機能の権限不足でも読める候補を保つ（$kind・タグ制限$restrictedTags）', async ({ kind, restrictedTags }) => {
+  const { fetchApi } = await import('@/lib/api')
+  const original = vi.mocked(fetchApi).getMockImplementation()
+  const scenarioList = vi.spyOn(api.scenarios, 'list').mockResolvedValue({ success: true, data: [{ id: 'scenario-folder', name: '初回案内', folderId: 'folder-1' }] } as never)
+  const folders = vi.spyOn(api.folders, 'list').mockResolvedValue({ success: true, data: [{ id: 'folder-1', name: '受付用', color: '#087a3e' }] } as never)
+  const tagGroups = vi.spyOn(api.tagGroups, 'list').mockResolvedValue({ success: true, data: [{ id: 'folder-1', name: '受付用', color: '#087a3e' }] } as never)
+  vi.mocked(fetchApi).mockImplementation((async (path: string) => {
+    if (path.startsWith('/api/tags')) {
+      if (restrictedTags) throw new ApiError(403, '権限がありません')
+      return { success: true, data: [{ id: 'tag-folder', name: '受付済み', groupId: 'folder-1' }] }
+    }
+    return original?.(path)
+  }) as typeof fetchApi)
+  try {
+    await render('id=form-1')
+    if (restrictedTags) expect(await screen.findByText(/権限のない候補は表示されません/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: '答え終わったあと' }))
+    fireEvent.click(screen.getByRole('button', { name: '行うことを足す' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kind === 'tag' ? 'タグを付ける・外す' : 'シナリオを開始・停止' }))
+    const nav = await screen.findByRole('navigation', { name: 'フォルダ' })
+    fireEvent.click(await within(nav).findByRole('button', { name: /受付用/ }))
+    expect(screen.getByRole(kind === 'tag' ? 'checkbox' : 'radio', { name: kind === 'tag' ? '受付済み' : '初回案内' })).toBeTruthy()
+    if (kind === 'tag') expect(tagGroups).toHaveBeenCalledWith('acc-1')
+    else expect(folders).toHaveBeenCalledWith('scenario', 'acc-1')
+  } finally {
+    if (original) vi.mocked(fetchApi).mockImplementation(original)
+    scenarioList.mockRestore()
+    folders.mockRestore()
+    tagGroups.mockRestore()
+  }
+})
