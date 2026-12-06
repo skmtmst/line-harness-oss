@@ -1,3 +1,5 @@
+import type { FriendIdentityColumn } from '@line-crm/db';
+
 /** 個人情報を残さない送信取消の印。期限は、結果不明でも本文を残し続けないための上限。 */
 export const CUSTOMER_WORKFLOW_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -25,9 +27,9 @@ export const stripeAccountingPatch = `CASE WHEN process_kind='booking_stripe_web
  * 友だち ID とアカウントを確実に結べる工程だけを選ぶ。名前や電話番号は照合しない。
  * ?1: friend ID, ?2: LINE user ID, ?3: account ID
  */
-export const customerWorkflowCondition = `EXISTS (
+export const customerWorkflowCondition = (column: FriendIdentityColumn) => `EXISTS (
   SELECT 1 FROM friends owner WHERE owner.id=?1 AND owner.line_account_id=?3
-    AND owner.line_user_id IS ?2 AND ?3 IS NOT NULL
+    AND owner.${column} IS ?2 AND ?3 IS NOT NULL
 ) AND (
   (workflow_steps.scope_id='friend:' || ?1 AND workflow_steps.process_kind='form_destinations')
   OR (workflow_steps.scope_id LIKE 'stripe-test:%' AND (
@@ -69,6 +71,9 @@ export const customerWorkflowCondition = `EXISTS (
       OR workflow_steps.subject_id IN (SELECT id FROM webinar_journey_followups WHERE friend_id=?1)))
     OR (?2 IS NOT NULL AND ?2<>'' AND workflow_steps.process_kind='booking_line_delivery'
       AND json_extract(CASE WHEN json_valid(workflow_steps.input_json) THEN workflow_steps.input_json ELSE '{}' END,'$.snapshot.to')=?2)
+    -- 複数宛先の親は残し、本人宛ての子工程は独立して止める。
+    OR (?2 IS NOT NULL AND ?2<>'' AND workflow_steps.process_kind='line_event'
+      AND json_extract(CASE WHEN json_valid(workflow_steps.input_json) THEN workflow_steps.input_json ELSE '{}' END,'$.to')=?2)
     OR (?2 IS NOT NULL AND ?2<>'' AND workflow_steps.process_kind='line_event'
       AND EXISTS (SELECT 1 FROM workflow_steps child WHERE child.scope_id=workflow_steps.scope_id
         AND child.process_kind=workflow_steps.process_kind AND child.subject_id=workflow_steps.subject_id
@@ -91,17 +96,9 @@ export async function redactCustomerWorkflows(db:D1Database, now = Date.now()):P
           THEN json_extract(result_json,'$.requestId') ELSE NULL END ELSE NULL END),${stripeAccountingPatch}), updated_at=?
     WHERE rowid IN (SELECT rowid FROM workflow_steps WHERE customer_redaction_requested_at IS NOT NULL
       AND COALESCE(error_code,'') NOT IN ('customer_deleted','customer_deleted_unknown')
-      AND (status NOT IN ('running','unknown') OR customer_redaction_requested_at<=?)
-      AND (status<>'running' OR lease_expires_at<=?) ORDER BY customer_redaction_requested_at LIMIT 100)`)
-    .bind(now,now-CUSTOMER_WORKFLOW_WAIT_MS,now).run();
-  // 結果待ちの工程が残る間は宛先照合を維持し、完了から7日と通常の借受時間後に消す。
-  await db.prepare(`UPDATE operation_audit SET detail_json=json_remove(detail_json,'$.recipientDigest') WHERE rowid IN (
-    SELECT audit.rowid FROM operation_audit audit WHERE audit.target_kind='customer_deletion' AND audit.action='deleted'
-      AND json_valid(audit.detail_json) AND json_extract(audit.detail_json,'$.recipientDigest') IS NOT NULL
-      AND CAST(strftime('%s',json_extract(audit.detail_json,'$.completedAt')) AS INTEGER)*1000<=?
-      AND NOT EXISTS (SELECT 1 FROM workflow_steps w WHERE w.customer_redaction_requested_at IS NOT NULL
-        AND COALESCE(w.error_code,'') NOT IN ('customer_deleted','customer_deleted_unknown')
-        AND (w.scope_id='friend:' || audit.friend_id OR w.scope_id='line:' || json_extract(audit.detail_json,'$.accountId')))
-    LIMIT 100)`).bind(now-CUSTOMER_WORKFLOW_WAIT_MS-300_000).run();
+      AND (status NOT IN ('running','unknown') OR customer_redaction_requested_at<=?) ORDER BY customer_redaction_requested_at LIMIT 100)`)
+    .bind(now,now-CUSTOMER_WORKFLOW_WAIT_MS).run();
+  // ダイジェストは削除後の新規送信を防ぎ、再登録を照合する最小限の印として保持する。
+  // 本文・公開UIDは残さない。7日後に印を落とすと新しい工程から再送できてしまう。
   return result.meta.changes;
 }

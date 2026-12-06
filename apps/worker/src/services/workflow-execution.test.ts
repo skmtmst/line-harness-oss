@@ -19,14 +19,14 @@ describe('PKG67 shared workflow recovery',()=>{
   expect(await customerDestinationBlocked(item.db,digest,'a','U1')).toBe(true);
   expect(await customerDestinationBlocked(item.db,await customerDestinationDigest('b','U1'),'b','U1')).toBe(false);
  });
- it('7日を過ぎても送信中の借受期限が残る間は本文の消去を待つ',async()=>{
+ it('7日で送信中の本文も消去し、借受期限では延長しない',async()=>{
   const step={...ref,stepKey:'send'},now=Date.now();
   await ensureWorkflowStep(item.db,step,{input:{to:'U1',messages:[{type:'text',text:'private'}]}});
   item.raw.prepare("UPDATE workflow_steps SET status='running',lease_owner='owner',lease_expires_at=?,customer_redaction_requested_at=? WHERE step_key='send'")
    .run(now+CUSTOMER_WORKFLOW_WAIT_MS+60_000,now);
-  expect(await redactCustomerWorkflows(item.db,now+CUSTOMER_WORKFLOW_WAIT_MS)).toBe(0);
+  expect(await redactCustomerWorkflows(item.db,now+CUSTOMER_WORKFLOW_WAIT_MS-1)).toBe(0);
   expect((await getWorkflowStep(item.db,step))?.input_json).toContain('private');
-  expect(await redactCustomerWorkflows(item.db,now+CUSTOMER_WORKFLOW_WAIT_MS+60_001)).toBe(1);
+  expect(await redactCustomerWorkflows(item.db,now+CUSTOMER_WORKFLOW_WAIT_MS)).toBe(1);
   expect((await getWorkflowStep(item.db,step))?.input_json).toBe('{"redacted":true}');
  });
  it('削除受付前から実行中のクリックは受付後も結果を記録できる',async()=>{

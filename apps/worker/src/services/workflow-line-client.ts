@@ -5,7 +5,7 @@ import { claimWorkflowStep, ensureWorkflowStep, failWorkflowStep, finishWorkflow
 import type { WorkflowExecution } from './workflow-execution.js';
 import { WorkflowDeferred } from './workflow-execution.js';
 import { EXTERNAL_DELIVERY_MAX_ATTEMPTS, externalDeliveryRetryAt, externalDeliveryNotBefore, EXTERNAL_DELIVERY_RETRY_AFTER_MAX_MINUTES } from './external-delivery-retry.js';
-import { customerDestinationBlocked, customerDestinationDigest, noCustomerDeletionForDigest } from './customer-deletion-destination.js';
+import { customerDestinationBlocked, customerDestinationDigest, customerDeletionDestinationCondition } from './customer-deletion-destination.js';
 
 /** 送信開始が記録されていない失敗は拒否の証明にせず、新しい操作を割り当てて再送しない。 */
 export async function holdUncertainLineStep(db:D1Database,ref:WorkflowStepRef,previous:WorkflowStepRow,code:'delivery_unknown'|'reply_unknown'='delivery_unknown'):Promise<boolean>{
@@ -68,7 +68,7 @@ export function workflowLineClient(client: LineClient, execution: WorkflowExecut
         }
         const marked = await execution.db.prepare(`UPDATE workflow_steps SET error_code='delivery_started'
           WHERE ${WORKFLOW_WHERE} AND status='running' AND lease_owner=? AND lease_expires_at>?
-            AND (? IS NULL OR ${noCustomerDeletionForDigest})`)
+            AND (? IS NULL OR ${await customerDeletionDestinationCondition(execution.db)})`)
           .bind(...workflowBindings(ref), row.lease_owner, Date.now(),savedDigest,savedDigest,accountId,original.to ?? null).run();
         if (marked.meta.changes !== 1) throw new WorkflowDeferred('busy');
         started = true;

@@ -2,7 +2,7 @@ import { auditEventStatement, RETENTION_R2_KEY_COLUMNS } from '@line-crm/db';
 import relations from './customer-data-relations.json';
 import protectedRelations from './customer-data-protected-relations.json';
 import { customerWorkflowCondition, redactedWorkflowInput, stripeAccountingPatch } from './customer-workflow-redaction.js';
-import { customerDestinationDigest } from './customer-deletion-destination.js';
+import { customerDestinationDigest, customerDeletionIdentityColumn } from './customer-deletion-destination.js';
 
 export type DeletionKind = 'form_response' | 'friend_data';
 export type DeletionTarget = {
@@ -88,6 +88,13 @@ export async function deleteCustomerData(env: { DB: D1Database; IMAGES?: Pick<R2
   const db = env.DB, id = deletionJournalId(target.kind, target.id);
   const prior = await deletionJournal(db, target.kind, target.id);
   if (prior?.action === 'deleted') return { deleted: true, replayed: true };
+  const identityColumn = target.kind === 'friend_data' ? await customerDeletionIdentityColumn(db) : 'line_user_id';
+  const workflowCondition = customerWorkflowCondition(identityColumn);
+  if (target.kind === 'friend_data' && !await db.prepare(`SELECT id FROM friends
+    WHERE id=? AND ${identityColumn} IS ? AND line_account_id IS ?`)
+    .bind(target.id,target.lineUserId ?? null,target.accountId).first()) {
+    throw new DeletionFailure(409, 'deletion_identity_conflict');
+  }
   const conditions = conditionsFor(target);
   const params = target.kind === 'friend_data' ? [target.id, target.lineUserId ?? '', target.accountId] : [target.id];
   // 未適用・途中の移行では削除意図や R2 を変更する前に止める。SQL 識別子は承認済みの保持参照だけを使う。
@@ -148,7 +155,7 @@ export async function deleteCustomerData(env: { DB: D1Database; IMAGES?: Pick<R2
   try {
     const snapshots: Snapshot[] = [];
     const workflowRows = target.kind === 'friend_data'
-      ? (await db.prepare(`SELECT rowid AS rowid,status,input_json,result_json,customer_redaction_requested_at FROM workflow_steps WHERE ${customerWorkflowCondition}`)
+      ? (await db.prepare(`SELECT rowid AS rowid,status,input_json,result_json,customer_redaction_requested_at FROM workflow_steps WHERE ${workflowCondition}`)
         .bind(target.id, target.lineUserId ?? null, target.accountId).all<{rowid:number;status:string;input_json:string|null;result_json:string|null;customer_redaction_requested_at:number|null}>()).results
       : [];
     // DB 往復数が増え過ぎないよう、読取をまとめる。
@@ -175,10 +182,10 @@ export async function deleteCustomerData(env: { DB: D1Database; IMAGES?: Pick<R2
     const statements = [db.prepare('PRAGMA defer_foreign_keys = ON'), guard("action = 'deleting' AND json_extract(detail_json, '$.token') = ?", [token])];
     if (target.kind === 'friend_data') {
       const workflowParams = [target.id, target.lineUserId ?? null, target.accountId];
-      statements.push(guard('EXISTS (SELECT 1 FROM friends WHERE id=?1 AND line_user_id IS ?2 AND line_account_id IS ?3)', workflowParams));
+      statements.push(guard(`EXISTS (SELECT 1 FROM friends WHERE id=?1 AND ${identityColumn} IS ?2 AND line_account_id IS ?3)`, workflowParams));
       const workflowIds = JSON.stringify(workflowRows.map(row => row.rowid));
-      statements.push(guard(`(SELECT COUNT(*) FROM workflow_steps WHERE ${customerWorkflowCondition})=json_array_length(?4)
-        AND NOT EXISTS (SELECT 1 FROM workflow_steps WHERE ${customerWorkflowCondition} AND rowid NOT IN (SELECT value FROM json_each(?4)))`, [...workflowParams,workflowIds]));
+      statements.push(guard(`(SELECT COUNT(*) FROM workflow_steps WHERE ${workflowCondition})=json_array_length(?4)
+        AND NOT EXISTS (SELECT 1 FROM workflow_steps WHERE ${workflowCondition} AND rowid NOT IN (SELECT value FROM json_each(?4)))`, [...workflowParams,workflowIds]));
       statements.push(guard(`NOT EXISTS (SELECT 1 FROM json_each(?) expected LEFT JOIN workflow_steps actual ON actual.rowid=json_extract(expected.value,'$.rowid')
         WHERE actual.rowid IS NULL OR actual.status IS NOT json_extract(expected.value,'$.status')
           OR actual.input_json IS NOT json_extract(expected.value,'$.input_json') OR actual.result_json IS NOT json_extract(expected.value,'$.result_json')

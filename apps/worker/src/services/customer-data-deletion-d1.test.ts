@@ -3,7 +3,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteCustomerData } from './customer-data-deletion.js';
 import { CUSTOMER_WORKFLOW_WAIT_MS, redactCustomerWorkflows } from './customer-workflow-redaction.js';
-import {claimWorkflowStep} from '@line-crm/db';
+import {upsertFriend,claimWorkflowStep} from '@line-crm/db';
 import { cleanupDeliveryOrphans } from './delivery-orphan-cleanup.js';
 
 let mf: Miniflare;
@@ -63,6 +63,21 @@ describe('local workerd D1 binding', () => {
     expect(await native.prepare('SELECT id FROM form_submission_files WHERE id=?').bind(fileId).first()).toBeNull();
     expect(remove).toHaveBeenCalledExactlyOnceWith([`private/${fileId}`]);
   }, 30_000);
+  it('実際の作成関数のscope付き友だちを公開UIDで削除し、他店の同UIDは残す', async () => {
+    const uid=`U-scoped-${friendId}`;
+    await native.prepare("INSERT OR IGNORE INTO line_accounts(id,name,channel_id,channel_access_token,channel_secret) VALUES ('second','Second','second','token','secret')").run();
+    const friend=await upsertFriend(db(),{lineUserId:uid,lineAccountId:'account'});
+    const other=await upsertFriend(db(),{lineUserId:uid,lineAccountId:'second'});
+    expect(await native.prepare('SELECT line_user_id FROM friends WHERE id=?').bind(friend.id).first()).toEqual({line_user_id:`musubo-scope:${friend.id}:${uid}`});
+    await native.prepare(`INSERT INTO workflow_steps(scope_id,process_kind,subject_id,step_key,status,retry_key,input_json,created_at,updated_at)
+      VALUES ('line:account','booking_line_delivery',?,'send','pending','key',?,1,1)`)
+      .bind(friend.id,JSON.stringify({snapshot:{to:uid,body:'private'}})).run();
+    await deleteCustomerData(env(),{kind:'friend_data',id:friend.id,friendId:friend.id,accountId:'account',lineUserId:friend.line_user_id},'owner');
+    expect(await native.prepare('SELECT id FROM friends WHERE id=?').bind(friend.id).first()).toBeNull();
+    expect(await native.prepare('SELECT id FROM friends WHERE id=?').bind(other.id).first()).toBeTruthy();
+    expect(await native.prepare('SELECT status,input_json FROM workflow_steps WHERE subject_id=?').bind(friend.id).first())
+      .toEqual({status:'canceled',input_json:'{"redacted":true}'});
+  },30_000);
   it('顧客削除で未送信と完了を匿名化し、送信中と結果不明は結果または期限を待つ', async () => {
     const now=Date.now();
     for (const status of ['pending','failed','succeeded','unknown','running']) {
@@ -98,7 +113,7 @@ describe('local workerd D1 binding', () => {
     expect(detail.workflowPendingAtDeletion).toBe(2);
     await redactCustomerWorkflows(db(),Date.parse(detail.completedAt)+CUSTOMER_WORKFLOW_WAIT_MS+300_001);
     const cleaned=await native.prepare('SELECT detail_json FROM operation_audit WHERE id=?').bind(`customer-delete:friend_data:${friendId}`).first<{detail_json:string}>();
-    expect(JSON.parse(cleaned!.detail_json).recipientDigest).toBeUndefined();
+    expect(JSON.parse(cleaned!.detail_json).recipientDigest).toBe(detail.recipientDigest);
   },30_000);
   it('削除受付とR2削除の間に本人の新しい送信工程を作らせない',async()=>{
     remove.mockImplementation(async()=>{
@@ -130,8 +145,13 @@ describe('local workerd D1 binding', () => {
     expect(selected).toEqual({status:'canceled',input_json:'{"redacted":true}'});
     const single=await native.prepare('SELECT status FROM workflow_steps WHERE subject_id=?').bind(`${friendId}-single`).all<{status:string}>();
     expect(single.results.map(row=>row.status)).toEqual(['canceled','canceled']);
-    const multi=await native.prepare('SELECT status FROM workflow_steps WHERE subject_id=?').bind(`${friendId}-multi`).all<{status:string}>();
-    expect(multi.results.map(row=>row.status)).toEqual(['pending','pending','pending']);
+    const multi=await native.prepare('SELECT step_key,status,input_json FROM workflow_steps WHERE subject_id=? ORDER BY step_key')
+      .bind(`${friendId}-multi`).all<{step_key:string;status:string;input_json:string}>();
+    expect(multi.results).toEqual([
+      {step_key:'__run',status:'pending',input_json:'{"eventType":"message"}'},
+      {step_key:'line:one:0',status:'canceled',input_json:'{"redacted":true}'},
+      {step_key:'line:two:0',status:'pending',input_json:'{"to":"LINE-other","messages":["other"]}'},
+    ]);
   },30_000);
   it('アカウントと友だちが一致する決済関連とその受信だけを匿名化する',async()=>{
     const now=Date.now();

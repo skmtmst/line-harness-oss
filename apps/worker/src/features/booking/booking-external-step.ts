@@ -3,7 +3,7 @@ import { ensureWorkflowStep, workflowBindings, workflowJson, WORKFLOW_WHERE, typ
 import { createCallState, createExternalCall, validateState } from '../../lib/external-call/index.js';
 import { type CallIdentity, type CallPolicy, type CallResult, type CallState, type Outcome } from '../../lib/external-call/types.js';
 import { BookingExternalCircuits } from './booking-external-circuits.js';
-import { customerDestinationBlocked, customerDestinationDigest, noCustomerDeletionForDigest } from '../../services/customer-deletion-destination.js';
+import { customerDestinationBlocked, customerDestinationDigest, customerDeletionDestinationCondition } from '../../services/customer-deletion-destination.js';
 
 interface Snapshot<S> { identity: CallIdentity; policy: CallPolicy; snapshot: S }
 interface Result<T> { callState: CallState; value?: T }
@@ -75,7 +75,7 @@ export async function runBookingExternalStep<S, T>(db: D1Database, options: Book
           || (previous.phase !== 'ready' && previous.phase !== 'started')) return false;
         validateState(next);
         const where = `${WORKFLOW_WHERE} AND input_json=? AND result_json IS ? AND attempt_count=?
-          AND status NOT IN ('succeeded','exhausted','canceled')${next.phase==='started' && savedDigest ? ` AND ${noCustomerDeletionForDigest}` : ''}`;
+          AND status NOT IN ('succeeded','exhausted','canceled')${next.phase==='started' && savedDigest ? ` AND ${await customerDeletionDestinationCondition(db)}` : ''}`;
         const args = [...workflowBindings(options.ref), created.input_json, previousJson, previous.attempts,
           ...(next.phase==='started' && savedDigest ? [savedDigest,options.identity.scope.accountId,savedDestination] : [])];
         const nextJson = workflowJson({ callState: next, ...(next.phase === 'succeeded' ? { value } : {}) });
