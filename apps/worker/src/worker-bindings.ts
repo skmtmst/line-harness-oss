@@ -85,6 +85,8 @@ export type WorkerBindings = {
     MEET_CALLBACK_SECRET?: string;
     LINE_CHANNEL_SECRET: string;
     LINE_CHANNEL_ACCESS_TOKEN: string;
+    /** 環境別の顧客削除照合鍵。32バイト以上。通常変数やDBへ保存しない。 */
+    CUSTOMER_DELETION_HMAC_SECRET?: string;
     API_KEY: string;
     LEGACY_API_KEY?: string;
     LIFF_URL: string;

@@ -87,6 +87,16 @@ export const customerWorkflowCondition = (column: FriendIdentityColumn) => `EXIS
 
 /** 完了を確認できたものは消し、結果不明は受付から7日を上限に待つ。 */
 export async function redactCustomerWorkflows(db:D1Database, now = Date.now()):Promise<number> {
+  // 本人の受付時点を基準に消す。他人や同店の別工程の待機は期限を延ばさない。
+  await db.prepare(`UPDATE operation_audit SET detail_json=CASE WHEN action='deleted' THEN json_remove(detail_json,'$.recipientDigest','$.workflowPendingIds','$.token','$.leaseUntil')
+      ELSE json_remove(detail_json,'$.recipientDigest','$.workflowPendingIds') END
+    WHERE target_kind='customer_deletion' AND id LIKE 'customer-delete:friend_data:%'
+      AND json_valid(detail_json) AND (json_extract(detail_json,'$.recipientDigest') IS NOT NULL OR json_type(detail_json,'$.workflowPendingIds') IS NOT NULL)
+      AND (COALESCE(json_extract(detail_json,'$.acceptedAt'),CAST(strftime('%s',created_at) AS INTEGER)*1000)<=?
+        OR (action='deleted' AND json_type(detail_json,'$.workflowPendingIds')='array'
+          AND NOT EXISTS(SELECT 1 FROM workflow_steps w WHERE w.rowid IN
+            (SELECT value FROM json_each(operation_audit.detail_json,'$.workflowPendingIds')) AND w.status IN ('running','unknown'))))`)
+    .bind(now-CUSTOMER_WORKFLOW_WAIT_MS).run();
   const result = await db.prepare(`UPDATE workflow_steps SET status='canceled', lease_owner=NULL, lease_expires_at=NULL,
       next_attempt_at=NULL, error_code=CASE WHEN status IN ('running','unknown') THEN 'customer_deleted_unknown' ELSE 'customer_deleted' END,
       input_json=${redactedWorkflowInput}, result_json=json_patch(json_object('redacted',json('true'),'previousStatus',status,
@@ -96,9 +106,7 @@ export async function redactCustomerWorkflows(db:D1Database, now = Date.now()):P
           THEN json_extract(result_json,'$.requestId') ELSE NULL END ELSE NULL END),${stripeAccountingPatch}), updated_at=?
     WHERE rowid IN (SELECT rowid FROM workflow_steps WHERE customer_redaction_requested_at IS NOT NULL
       AND COALESCE(error_code,'') NOT IN ('customer_deleted','customer_deleted_unknown')
-      AND (status NOT IN ('running','unknown') OR customer_redaction_requested_at<=?) ORDER BY customer_redaction_requested_at LIMIT 100)`)
+      AND (status NOT IN ('running','unknown') OR customer_redaction_requested_at<=?) ORDER BY customer_redaction_requested_at)`)
     .bind(now,now-CUSTOMER_WORKFLOW_WAIT_MS).run();
-  // ダイジェストは削除後の新規送信を防ぎ、再登録を照合する最小限の印として保持する。
-  // 本文・公開UIDは残さない。7日後に印を落とすと新しい工程から再送できてしまう。
   return result.meta.changes;
 }

@@ -109,11 +109,11 @@ describe('local workerd D1 binding', () => {
     expect(await claimWorkflowStep(db(),{scopeId:'line:account',processKind:'tracked_click',subjectId:`${friendId}-unknown`,stepKey:'__run'})).toBeNull();
     const journal=await native.prepare('SELECT detail_json FROM operation_audit WHERE id=?').bind(`customer-delete:friend_data:${friendId}`).first<{detail_json:string}>();
     const detail=JSON.parse(journal!.detail_json);
-    expect(detail.recipientDigest).toHaveLength(64);
+    expect(detail.recipientDigest).toBeUndefined();
     expect(detail.workflowPendingAtDeletion).toBe(2);
     await redactCustomerWorkflows(db(),Date.parse(detail.completedAt)+CUSTOMER_WORKFLOW_WAIT_MS+300_001);
     const cleaned=await native.prepare('SELECT detail_json FROM operation_audit WHERE id=?').bind(`customer-delete:friend_data:${friendId}`).first<{detail_json:string}>();
-    expect(JSON.parse(cleaned!.detail_json).recipientDigest).toBe(detail.recipientDigest);
+    expect(JSON.parse(cleaned!.detail_json).recipientDigest).toBeUndefined();
   },30_000);
   it('削除受付とR2削除の間に本人の新しい送信工程を作らせない',async()=>{
     remove.mockImplementation(async()=>{

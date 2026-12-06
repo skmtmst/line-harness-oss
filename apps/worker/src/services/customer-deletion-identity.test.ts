@@ -54,9 +54,7 @@ describe.each([false, true])('本人照合・旧DB=%s', legacy => {
     expect(redacted).toMatchObject({ status: 'canceled', input_json: '{"redacted":true}' });
     expect(JSON.stringify(redacted)).not.toMatch(/U_synthetic|private-body/);
     expect(sql.raw.prepare("SELECT input_json FROM workflow_steps WHERE subject_id='other-event' AND step_key LIKE 'line:%'").get()).toMatchObject({ input_json: expect.stringContaining('other-body') });
-    expect(await customerDestinationBlocked(sql.db, digest, 'a', 'U_synthetic')).toBe(true);
-    const beforeRegistration = (await acquireWorkflow(sql.db, root('new-before-registration')))!;
-    await expect(client(beforeRegistration, send).pushMessage('U_synthetic', [{ type: 'text', text: 'new' }])).rejects.toThrow('customer_deleted');
+    expect(await customerDestinationBlocked(sql.db, digest, 'a', 'U_synthetic')).toBe(false);
     const registered = await makeFriend();
     expect(registered.id).not.toBe(friend.id);
     expect(await customerDestinationBlocked(sql.db, digest, 'a', 'U_synthetic')).toBe(false);

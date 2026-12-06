@@ -1,9 +1,12 @@
+import { env as workerEnv } from 'cloudflare:workers';
 import { withFriendIdentityColumn, type FriendIdentityColumn } from '@line-crm/db';
 
-/** 保存するのはアカウントと高エントロピーな LINE ID の照合用ダイジェストだけ。 */
-export async function customerDestinationDigest(accountId:string,to:string):Promise<string> {
+/** 環境別Worker secretで照合値を作る。秘密値は保存・ログ・エラーに含めない。 */
+export async function customerDestinationDigest(accountId:string,to:string,secret:unknown=(workerEnv as {CUSTOMER_DELETION_HMAC_SECRET?:string}).CUSTOMER_DELETION_HMAC_SECRET):Promise<string> {
+  if(typeof secret!=='string'||new TextEncoder().encode(secret).length<32) throw new Error('customer_deletion_hmac_secret_missing');
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   const bytes=new TextEncoder().encode(JSON.stringify([accountId,to]));
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  const hash=new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes));
   return Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
