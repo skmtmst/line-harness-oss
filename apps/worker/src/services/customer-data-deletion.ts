@@ -1,4 +1,4 @@
-import { auditEventStatement, RETENTION_R2_KEY_COLUMNS } from '@line-crm/db';
+import { auditEventStatement, RETENTION_R2_KEY_COLUMNS, withFriendIdentityColumn, type FriendIdentityColumn } from '@line-crm/db';
 import relations from './customer-data-relations.json';
 import protectedRelations from './customer-data-protected-relations.json';
 
@@ -57,14 +57,14 @@ const responseConditions: Record<string, string> = {
     AND c.idempotency_key = form_submit_outbox.idempotency_key)`,
   form_capacity_claims: 'submission_id = ?1',
 };
-function conditionsFor(target: DeletionTarget): Record<string, string> {
+function conditionsFor(target: DeletionTarget, identityColumn: FriendIdentityColumn): Record<string, string> {
   if (target.kind === 'form_response') return responseConditions;
   const result = Object.fromEntries(Object.keys(graph).map(table => [table, friendDeletionCondition(table)]));
   result.event_booking_transition_runs = `line_account_id IS ?3 AND (json_extract(input_snapshot,'$.friendId')=?1 OR json_extract(input_snapshot,'$.recipient')=?2)`;
   result.style_analytics_results = `line_account_id IS ?3 AND EXISTS(SELECT 1 FROM json_each(style_analytics_results.selection_json,'$.ids') p WHERE json_extract(p.value,'$.friendId')=?1)`;
   result.media_file_scans = 'id IN (SELECT scan_id FROM form_submission_files WHERE friend_id = ?1)';
   // 同名・同電話は本人照合に使わない。LINE ID とアカウントが友だちの現在値と一致する場合だけ扱う。
-  const identity = `?2 <> '' AND ?3 IS NOT NULL AND EXISTS (SELECT 1 FROM friends f WHERE f.id = ?1 AND f.line_account_id = ?3 AND f.line_user_id = ?2)`;
+  const identity = `?2 <> '' AND ?3 IS NOT NULL AND EXISTS (SELECT 1 FROM friends f WHERE f.id = ?1 AND f.line_account_id = ?3 AND f.${identityColumn} = ?2)`;
   result.line_message_unsends = `${identity} AND source_user_id = ?2 AND line_message_account_key = 'account:' || ?3`;
   result.rt_reservations = `${identity} AND rt_reservations.line_uid = ?2 AND EXISTS (SELECT 1 FROM rt_stores s WHERE s.id = rt_reservations.store_id AND s.line_account_id = ?3)`;
   result.rt_customer_notice_outbox = `EXISTS (SELECT 1 FROM rt_reservations WHERE ${result.rt_reservations} AND rt_reservations.id = rt_customer_notice_outbox.reservation_id)`;
@@ -92,13 +92,19 @@ export async function deleteCustomerData(env: { DB: D1Database; IMAGES?: Pick<R2
   const db = env.DB, id = deletionJournalId(target.kind, target.id);
   const prior = await deletionJournal(db, target.kind, target.id);
   if (prior?.action === 'deleted') return { deleted: true, replayed: true };
-  const conditions = conditionsFor(target);
+  let identityColumn: FriendIdentityColumn = 'line_user_id';
+  if (target.kind === 'friend_data') {
+    const identity = await withFriendIdentityColumn(async column => ({ column, row: await db
+      .prepare(`SELECT 1 FROM friends WHERE id = ? AND line_account_id IS ? AND ${column} IS ?`)
+      .bind(target.id, target.accountId, target.lineUserId ?? null).first() }));
+    identityColumn = identity.column;
+    if (!identity.row) throw new DeletionFailure(409, 'deletion_identity_conflict');
+  }
+  const conditions = conditionsFor(target, identityColumn);
   const params = target.kind === 'friend_data' ? [target.id, target.lineUserId ?? '', target.accountId] : [target.id];
   if (target.kind === 'friend_data') {
     const columns = (await db.prepare('PRAGMA table_info(rt_reservations)').all<{ name: string }>()).results;
     if (!columns.some(column => column.name === 'customer_anonymized')) throw new DeletionFailure(409, 'deletion_schema_approval_required');
-    const identity = await db.prepare('SELECT 1 FROM friends WHERE id = ? AND line_account_id IS ? AND line_user_id IS ?').bind(target.id, target.accountId, target.lineUserId ?? null).first();
-    if (!identity) throw new DeletionFailure(409, 'deletion_identity_conflict');
     const notices = conditions.rt_customer_notice_outbox;
     const conflict = await db.prepare(`SELECT 1 FROM rt_customer_notice_outbox WHERE ${notices} AND line_uid <> ?2 LIMIT 1`).bind(...params).first();
     const ambiguousWaitlist = await db.prepare(`SELECT 1 FROM rt_reservations JOIN rt_seat_waitlist w ON w.id=rt_reservations.waitlist_entry_id WHERE ${conditions.rt_reservations} AND (w.store_id <> rt_reservations.store_id OR w.line_uid IS NOT ?2) LIMIT 1`).bind(...params).first();
@@ -185,7 +191,7 @@ export async function deleteCustomerData(env: { DB: D1Database; IMAGES?: Pick<R2
       return db.prepare(`UPDATE operation_audit SET target_kind = CASE WHEN (${normalized}) THEN 'customer_deletion' ELSE NULL END WHERE id = ?`).bind(...bindings, id);
     };
     const statements = [db.prepare('PRAGMA defer_foreign_keys = ON'), guard("action = 'deleting' AND json_extract(detail_json, '$.token') = ?", [token])];
-    if (target.kind === 'friend_data') statements.push(guard('EXISTS (SELECT 1 FROM friends WHERE id = ?1 AND line_user_id IS ?2 AND line_account_id IS ?3)', params));
+    if (target.kind === 'friend_data') statements.push(guard(`EXISTS (SELECT 1 FROM friends WHERE id = ?1 AND ${identityColumn} IS ?2 AND line_account_id IS ?3)`, params));
     // R2 待機中に追加された保持対象を、連動削除で失わないようにする。
     for (const check of protectedChecks) statements.push(guard(`NOT EXISTS (SELECT 1 FROM ${q(check.table)} WHERE ${check.condition})`, check.condition.includes('?3') ? params : [params[0]]));
     // R2 待機中に増えたファイルや子行も、再試行で到達できる形を保つ。

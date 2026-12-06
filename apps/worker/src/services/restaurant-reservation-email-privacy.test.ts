@@ -1,3 +1,5 @@
+import { upsertFriend } from '@line-crm/db';
+import { deleteCustomerData } from './customer-data-deletion.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTestD1, type SqliteD1 } from '../test-utils/d1-sqlite.js';
 import type { Env } from '../worker-env.js';
@@ -71,4 +73,17 @@ it('匿名化していない予約は媒体メールの再取込で名前・電�
   await ingest(true);
   expect(reservation()).toMatchObject({ customer_name: '変更 太郎', customer_phone: '09022222222', note: '媒体コース: 個人向けコース', cancel_reason: '私的な理由',
     guest_count: 4, starts_at: '2026-11-01T12:30:00+09:00', ends_at: '2026-11-01T05:30:00.000Z', status: 'cancelled' });
+});
+
+
+it('実作成した友だちの削除後、店が名前を編集しても同じ予約のメール再取込で個人情報を戻さない', async () => {
+  await ingest(false);
+  const friend = await upsertFriend(fixture.db, { lineAccountId: 'acc', lineUserId: 'U_mail_privacy' });
+  fixture.raw.prepare("UPDATE rt_reservations SET line_uid=? WHERE external_id='TEST-123'").run(friend.line_user_id);
+  await deleteCustomerData({ DB: fixture.db }, { kind: 'friend_data', id: friend.id, friendId: friend.id, accountId: 'acc', lineUserId: friend.line_user_id }, 'owner');
+  expect(fixture.raw.prepare("SELECT customer_anonymized FROM rt_reservations WHERE external_id='TEST-123'").get()).toEqual({ customer_anonymized: 1 });
+  fixture.raw.exec("UPDATE rt_reservations SET customer_name='店舗で編集' WHERE external_id='TEST-123'");
+  await ingest(true);
+  expect(reservation()).toMatchObject({ customer_name: '店舗で編集', customer_phone: null, line_uid: null, allergy_note: null,
+    note: null, cancel_reason: null, guest_count: 4, status: 'cancelled' });
 });
