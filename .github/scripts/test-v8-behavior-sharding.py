@@ -96,6 +96,29 @@ class BehaviorSharding(unittest.TestCase):
                     self.assertTrue(all(line.startswith('node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 ') for line in part['run'].splitlines()))
         self.assertEqual(len(plan), len({entry['name'] for entry in plan}))
 
+    def test_added_page_guards_run_in_shared_shard_before_coverage_marker(self):
+        name = 'Setup chip navigation and style choice video layout'
+        steps = workflow('v8-behavior-shard.yml')['jobs']['checks']['steps']
+        plan = json.loads((ROOT / '.github/scripts/v8-behavior-shard-plan.json').read_text())['assignments']
+        step = next(s for s in steps if s.get('name') == name)
+        assignment = next(entry for entry in plan if entry['name'] == name)
+        self.assertEqual(assignment['shard'], 5)
+        self.assertEqual(step['if'], "${{ (steps.scope.outputs.run == 'true') && inputs.shard == 5 }}")
+        self.assertEqual(step['env'], {'V8_GUARD_BASE': 'http://127.0.0.1:4310', 'V8_GUARD_DETAIL_OUT': '/tmp/detail-out'})
+        files = ['apps/web/scripts/v8-guard/setup-chip-navigation.test.mjs',
+                 'apps/web/scripts/v8-guard/style-choice-video-layout.test.mjs']
+        self.assertEqual(step['run'], 'node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 ' + ' '.join(files))
+        for filename in files:
+            self.assertEqual(sum(s.get('run', '').count(filename) for s in steps), 1)
+        self.assertLess(steps.index(step), next(i for i, s in enumerate(steps) if s.get('name') == 'Full V8 behavior shard coverage'))
+        scoped = {s['name'] for s in steps if 'inputs.shard ==' in s.get('if', '')}
+        self.assertEqual(scoped, {entry['name'] for entry in plan})
+        for filename in ['required-pr-gate.yml', 'v8-post-merge-guard.yml']:
+            caller = workflow(filename)['jobs']['v8-behavior-shard-5']
+            self.assertEqual(caller['uses'], './.github/workflows/v8-behavior-shard.yml')
+            self.assertEqual(caller['with']['shard'], assignment['shard'])
+            self.assertEqual(caller['with']['full'], '${{ needs.v8-behavior-prepare.outputs.run }}')
+
     def test_prepared_builds_round_trip_and_reject_corruption(self):
         import tempfile
         import tarfile
