@@ -322,7 +322,7 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
           }
         }
         const [tagRes, ffRes, scenarioRes, reminderRes, templateRes] = await Promise.all([
-          permitMissing(fetchApi<{ success: boolean; data: Array<{ id: string; name: string }> }>(tagPath)),
+          permitMissing(fetchApi<{ success: boolean; data: Array<{ id: string; name: string; groupId?: string | null }> }>(tagPath)),
           permitMissing(selectedAccountId ? api.friendFields.list(selectedAccountId, undefined, { suppressFeatureDisabledEvent: true }) : Promise.resolve({ success: true as const, data: [] as never[] })),
           permitMissing(api.scenarios.list(accountFilter)),
           permitMissing(api.reminders.list(accountFilter)),
@@ -334,11 +334,11 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
           return res.data
         }
         setRefs({
-          tags: rowsOf(tagRes).map((t) => ({ id: t.id, name: t.name })),
+          tags: rowsOf(tagRes).map((t) => ({ id: t.id, name: t.name, groupId: t.groupId ?? null })),
           friendFields: rowsOf(ffRes).map((f) => ({ id: f.id, name: f.name, ecIsMaster: f.ecIsMaster })),
-          scenarios: rowsOf(scenarioRes).map((s) => ({ id: s.id, name: s.name })),
-          reminders: rowsOf(reminderRes).map((r) => ({ id: r.id, name: r.name })),
-          templates: rowsOf(templateRes).map((t) => ({ id: t.id, name: t.name, type: t.messageType })),
+          scenarios: rowsOf(scenarioRes).map((s) => ({ id: s.id, name: s.name, folderId: s.folderId ?? null })),
+          reminders: rowsOf(reminderRes).map((r) => ({ id: r.id, name: r.name, folderId: (r as { folderId?: string | null }).folderId ?? null })),
+          templates: rowsOf(templateRes).map((t) => ({ id: t.id, name: t.name, type: t.messageType, folderId: t.folderId ?? null, updatedAt: t.updatedAt })),
           bookingMenus: [],
           bookingGroups: [],
           bookingMenuStaff: {},
