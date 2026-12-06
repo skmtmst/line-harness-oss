@@ -69,7 +69,7 @@ test('代理ログインでは振り分けが使う質問の変更もできな�
  const r=await gapCall(gapApp(d,[forms],gapOwner,true),'/api/forms/form?account_id=a','PUT',{layout:draft,expectedContentRevision:1});
  expect(r.status).toBe(403);expect(d.raw.prepare("SELECT layout,content_revision FROM forms WHERE id='form'").get()).toEqual(before);
 });
-test('フォーム閲覧権限だけでも同じ店舗の予約先候補を取得できる',async()=>{
+test('対象アカウントのフォーム編集権限がある人だけ同じ店舗の予約先候補を取得できる',async()=>{
  d.raw.exec("INSERT INTO menus(id,line_account_id,name,duration_minutes,base_price) VALUES('other-menu','b','他店',30,0)");
  const staff={...gapOwner,id:'s',role:'staff' as const,permissionKeys:['/form-submissions'],accountScope:'all' as const};
  const r=await gapCall(gapApp(d,[formRouting],staff),'/api/forms/form/routing/targets?account_id=a');
@@ -78,17 +78,34 @@ test('フォーム閲覧権限だけでも同じ店舗の予約先候補を取�
  expect(body.data.menus.map(m=>m.id)).toContain('menu');
  expect(body.data.menus.map(m=>m.id)).not.toContain('other-menu');
  expect(body.data.staff).toEqual(expect.arrayContaining([expect.objectContaining({id:'bs',menuId:'menu'})]));
-});
-test('フォーム権限がなければ予約先候補を取得できない',async()=>{
- const staff={...gapOwner,id:'s',role:'staff' as const,permissionKeys:[],accountScope:'all' as const};
- expect((await gapCall(gapApp(d,[formRouting],staff),'/api/forms/form/routing/targets?account_id=a')).status).toBe(403);
-});
-test('閲覧のみのフォーム担当も予約先候補を見られ、他店の候補は見られない',async()=>{
- const staff={...gapOwner,id:'s',role:'staff' as const,readOnly:true,permissionKeys:[],viewPermissionKeys:['/form-submissions'],accountScope:'all' as const};
- expect((await gapCall(gapApp(d,[formRouting],staff),'/api/forms/form/routing/targets?account_id=a')).status).toBe(200);
  expect((await gapCall(gapApp(d,[formRouting],staff),'/api/forms/form/routing/targets?account_id=b')).status).toBe(404);
 });
-test('候補一覧の入口はフォームの閲覧権限で認可される',async()=>{
+test('フォーム編集権限があっても対象アカウント外なら予約先候補を取得できない',async()=>{
+ d.raw.exec("INSERT INTO line_accounts(id,channel_id,name,channel_access_token,channel_secret,tenant_id,liff_id) VALUES('a2','ch-a2','2号店','test-token','secret','t','liff-a2')");
+ d.raw.exec("INSERT INTO staff_members(id,name,role,api_key,tenant_id,account_scope,permission_keys) VALUES('s-scoped','店舗限定','staff','scoped-key','t','accounts','[\"/form-submissions\"]')");
+ d.raw.exec("INSERT INTO staff_account_scopes(staff_id,line_account_id,created_at) VALUES('s-scoped','a2','2026-10-16T00:00:00Z')");
+ const scoped={...gapOwner,id:'s-scoped',role:'staff' as const,permissionKeys:['/form-submissions'],accountScope:'accounts' as const};
+ expect((await gapCall(gapApp(d,[formRouting],scoped),'/api/forms/form/routing/targets?account_id=a')).status).toBe(404);
+});
+test('フォーム編集権限がなければ予約先候補を取得できない',async()=>{
+ const noPerm={...gapOwner,id:'s',role:'staff' as const,permissionKeys:[],accountScope:'all' as const};
+ const viewOnly={...gapOwner,id:'s',role:'staff' as const,permissionKeys:[],viewPermissionKeys:['/form-submissions'],accountScope:'all' as const};
+ expect((await gapCall(gapApp(d,[formRouting],noPerm),'/api/forms/form/routing/targets?account_id=a')).status).toBe(403);
+ expect((await gapCall(gapApp(d,[formRouting],viewOnly),'/api/forms/form/routing/targets?account_id=a')).status).toBe(403);
+});
+test('閲覧のみ・統括閲覧・代理ログインには振り分けの候補を返さない',async()=>{
+ const readOnlyOwner={...gapOwner,readOnly:true};
+ const readOnlyStaff={...gapOwner,id:'s',role:'staff' as const,readOnly:true,permissionKeys:['/form-submissions'],viewPermissionKeys:['/form-submissions'],accountScope:'all' as const};
+ const hqViewer={...gapOwner,id:'hq-v',role:'staff' as const,hqRole:'viewer' as const,permissionKeys:[],viewPermissionKeys:['/form-submissions'],accountScope:'all' as const};
+ for(const [staff,impersonated] of [[readOnlyOwner,false],[readOnlyStaff,false],[hqViewer,false],[gapOwner,true]] as const){
+  const r=await gapCall(gapApp(d,[formRouting],staff,impersonated),'/api/forms/form/routing/targets?account_id=a');
+  expect(r.status).toBe(403);
+  const body=await r.json() as {success:boolean;data?:unknown};
+  expect(body.success).toBe(false);
+  expect(body.data).toBeUndefined();
+ }
+});
+test('候補一覧の入口はフォーム権限の経路として認可される',async()=>{
  const {permissionForApiPath}=await import('../middleware/auth/permissions/auth.js');
  expect(permissionForApiPath('/api/forms/form/routing/targets')).toBe('/form-submissions');
 });

@@ -7,8 +7,9 @@ import {resolveAccountIdFromLiff,resolveFriendId,verifyCallerLineUserId} from '.
 import {requireDeliveryAccess,requirePermission} from '../middleware/role-guard.js';
 export const formRouting=new Hono<Env>();
 formRouting.onError((e,c)=>c.json({success:false,error:e instanceof GapError?e.code:'routing_unavailable'},e instanceof GapError?e.status:503));
-// Forms viewers need only the scoped names and IDs required to choose destinations.
-formRouting.get('/api/forms/:id/routing/targets',requireDeliveryAccess('forms','view'),async(c)=>{
+// Only users who can edit forms for the target account may load routing destination candidates.
+formRouting.get('/api/forms/:id/routing/targets',requireDeliveryAccess('forms','edit'),async(c)=>{
+ if(c.get('impersonation'))throw new GapError('IMPERSONATION_WRITE_BLOCKED',403);
  const a=await gapAccount(c);await loadRoutingLayout(c.env.DB,c.req.param('id'),a,false);
  const [menus,staff,groups,groupMenus]=await Promise.all([
   c.env.DB.prepare(`SELECT id,name,duration_minutes AS durationMinutes FROM menus WHERE line_account_id=? AND is_active=1 AND deleted_at IS NULL AND addon_only=0 ORDER BY name,id`).bind(a).all<{id:string;name:string;durationMinutes:number}>(),
