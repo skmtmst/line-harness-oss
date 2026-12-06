@@ -65,6 +65,18 @@ describe.each(['before797', 'emptyReplay', 'mainReplayThen787'])('787の本人�
   const insert = (subject: string, input: unknown, account = 'a') => ensureWorkflowStep(db,
     { scopeId: `line:${account}`, processKind: 'line_event', subjectId: subject, stepKey: 'send' }, { input });
 
+  it('実トリガーの宛先照合はfriendsの主キーを引き、全件走査しない', async () => {
+    const owner = await friend();
+    journal(owner.id);
+    const trigger = raw.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='workflow_steps_no_deleted_customer_insert'")
+      .get() as { sql: string };
+    const condition = trigger.sql.match(/\bWHEN\s+([\s\S]+)\s+BEGIN SELECT RAISE/)![1]
+      .replace(/\bNEW\.scope_id/g, '@scope').replace(/\bNEW\.input_json/g, '@input');
+    const plan = raw.prepare(`EXPLAIN QUERY PLAN SELECT 1 WHERE ${condition}`)
+      .all({ scope: 'line:a', input: JSON.stringify({ to: owner.line_user_id }) }) as { detail: string }[];
+    expect(plan.filter(row => /\bSCAN f\b/.test(row.detail))).toEqual([]);
+    expect(plan.some(row => /SEARCH f USING INDEX .*\(id=\?\)/.test(row.detail))).toBe(true);
+  });
   it.each(['to', 'snapshot.to', 'toLineUserId'])('実作成した新旧の友だちの公開UIDを%sで指定しても削除受付中は挿入を拒む', async path => {
     const owner = await friend();
     expect(owner.line_user_id).toBe('U_synthetic');

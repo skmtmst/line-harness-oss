@@ -35,11 +35,12 @@ BEFORE INSERT ON workflow_steps
 WHEN EXISTS (
   SELECT 1 FROM operation_audit audit WHERE audit.target_kind='customer_deletion'
     AND audit.id='customer-delete:friend_data:' || audit.friend_id
-    AND audit.friend_id IN (
+    AND (audit.friend_id IN (
       SELECT CASE WHEN NEW.scope_id LIKE 'friend:%' THEN substr(NEW.scope_id,8) END
       UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.friendId')
       UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.friendId')
-      UNION SELECT f.id FROM friends f WHERE NEW.scope_id='line:' || f.line_account_id AND f.line_user_id IS NOT NULL AND f.line_user_id<>''
+    ) OR EXISTS (SELECT 1 FROM friends f WHERE f.id=audit.friend_id
+        AND NEW.scope_id='line:' || f.line_account_id AND f.line_user_id IS NOT NULL AND f.line_user_id<>''
         AND NULLIF(CASE
           WHEN substr(f.line_user_id,1,length('musubo-scope:' || f.id || ':'))='musubo-scope:' || f.id || ':'
             THEN substr(f.line_user_id,length('musubo-scope:' || f.id || ':')+1)
@@ -47,7 +48,7 @@ WHEN EXISTS (
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.to'),
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.to'),
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.toLineUserId'))
-    )
+    ))
     AND (
       NEW.scope_id='friend:' || audit.friend_id OR
       (NEW.scope_id='line:' || json_extract(audit.detail_json,'$.accountId') AND (
