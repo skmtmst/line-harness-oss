@@ -111,6 +111,9 @@
 .previewToggle { display: none; align-self: stretch; }
 .previewToggle > * { width: 100%; }
 .previewDialog { display: flex; justify-content: center; }
+/* 見本を列の残りの高さへ収める時の入れ物。縮めた分だけ高さも詰める。 */
+.fitPreview { align-self: stretch; }
+.fitPreviewBody { transform-origin: top center; }
 
 /* 1152 の板：右の列は余白16・中の幅いっぱい。スマホは窓で開く。 */
 @container v8-page (max-width: 1099px) {

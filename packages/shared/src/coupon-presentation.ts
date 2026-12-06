@@ -117,16 +117,22 @@ export function couponPeriodLabels(payload: Pick<CouponPresentationInput, 'start
 /** No persistence or authorization decisions: callers validate before displaying. */
 export function couponPresentation(payload: CouponPresentationInput, fallbackName: string) {
   const discount = record(payload.discount), cashback = record(payload.cashback), code = record(payload.code);
+  // 作成中の見本は、数が未入力・不正のままでも呼ばれる。数として読めない時は「—」だけを出す。
+  const finite = (value: unknown) => Number.isFinite(Number(value)) && value !== null && value !== '';
   const yen = (value: unknown) => Number(value).toLocaleString('ja-JP');
+  const EMPTY = '—';
   let benefit = '', beforePrice = '';
   if (payload.couponType === 'discount') {
-    if (discount?.mode === 'amount') benefit = `${yen(discount.amountYen)} 円引き`;
-    if (discount?.mode === 'percent') benefit = `${Number(discount.percent)}%引き`;
-    if (discount?.mode === 'price') { beforePrice = `${yen(discount.beforeYen)} 円`; benefit = `${yen(discount.afterYen)} 円`; }
+    if (discount?.mode === 'amount') benefit = finite(discount.amountYen) ? `${yen(discount.amountYen)} 円引き` : EMPTY;
+    if (discount?.mode === 'percent') benefit = finite(discount.percent) ? `${Number(discount.percent)}%引き` : EMPTY;
+    if (discount?.mode === 'price') {
+      beforePrice = finite(discount.beforeYen) ? `${yen(discount.beforeYen)} 円` : '';
+      benefit = finite(discount.afterYen) ? `${yen(discount.afterYen)} 円` : EMPTY;
+    }
   }
   if (payload.couponType === 'cashback') {
-    if (cashback?.mode === 'amount') benefit = `${yen(cashback.amountYen)} 円キャッシュバック`;
-    if (cashback?.mode === 'percent') benefit = `${Number(cashback.percent)}%キャッシュバック`;
+    if (cashback?.mode === 'amount') benefit = finite(cashback.amountYen) ? `${yen(cashback.amountYen)} 円キャッシュバック` : EMPTY;
+    if (cashback?.mode === 'percent') benefit = finite(cashback.percent) ? `${Number(cashback.percent)}%キャッシュバック` : EMPTY;
   }
   const period = couponPeriodLabels(payload);
   return {
