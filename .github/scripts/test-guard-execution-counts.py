@@ -189,6 +189,35 @@ class GuardExecutionCountsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     COUNTS.check_evidence(reduced, {'tap': floors})
 
+    def test_added_page_success_log_passes_current_policy_and_preserves_coverage(self):
+        fixture = json.loads(SCRIPT.with_name('fixtures').joinpath(
+            'v8-behavior-added-page-counts.json').read_text())
+        policies = json.loads(SCRIPT.with_name('v8-behavior-counts.json').read_text())
+        policy = policies['steps']['setup-video']
+        self.assertEqual(policy['source_run'], fixture['run'])
+        self.assertEqual(policy['source_job'], fixture['job'])
+        self.assertEqual(policy['name'], fixture['step'])
+        self.assertEqual(policy['tap'], fixture['minimums'])
+        workflow = yaml.safe_load((SCRIPT.parents[2] / '.github/workflows/v8-behavior-shard.yml').read_text())
+        step = next(s for s in workflow['jobs']['checks']['steps']
+                    if s.get('name') == fixture['step'])
+        self.assertEqual(step['run'], fixture['command'])
+        COUNTS.check_evidence(fixture['output'], policy)
+        too_high = dict(policy, tap=[policy['tap'][0] + 1])
+        with self.assertRaises(ValueError):
+            COUNTS.check_evidence(fixture['output'], too_high)
+        reduced = re.sub(r'(?m)^# pass (\d+)$',
+                         lambda match: '# pass ' + str(int(match[1]) - 1),
+                         fixture['output'], count=1)
+        with self.assertRaises(ValueError):
+            COUNTS.check_evidence(reduced, policy)
+        historical = json.loads(SCRIPT.with_name('fixtures').joinpath(
+            'v8-behavior-counts-from-run.json').read_text())
+        original_pass = sum(sum(s['minimums']) for s in historical['steps'].values())
+        full_pass = sum(sum(p.get('tap', [])) for key, p in policies['steps'].items()
+                        if key != 'targeted')
+        self.assertGreaterEqual(full_pass, original_pass + sum(fixture['minimums']))
+
     def test_targeted_run_requires_at_least_one_case_per_selected_file(self):
         output = '\n'.join(['# tests 1', '# pass 1', '# fail 0', '# cancelled 0',
                             '# skipped 0', '# duration_ms 1'])

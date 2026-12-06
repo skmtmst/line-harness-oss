@@ -6,6 +6,14 @@
     "note": "Minimums from successful logs; raise when coverage grows. Never lower to bypass a failure. Targeted selection is dynamic and requires at least one actual case."
   },
   "steps": {
+    "setup-video": {
+      "tap": [
+        2
+      ],
+      "name": "Setup chip navigation and style choice video layout",
+      "source_run": 47685972276,
+      "source_job": 146207725800
+    },
     "close-menu": {
       "tap": [
         4
