@@ -14204,7 +14204,10 @@ WHEN EXISTS (
       UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.friendId')
       UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.friendId')
       UNION SELECT f.id FROM friends f WHERE NEW.scope_id='line:' || f.line_account_id AND f.line_user_id IS NOT NULL AND f.line_user_id<>''
-        AND f.line_user_id IN (
+        AND NULLIF(CASE
+          WHEN substr(f.line_user_id,1,length('musubo-scope:' || f.id || ':'))='musubo-scope:' || f.id || ':'
+            THEN substr(f.line_user_id,length('musubo-scope:' || f.id || ':')+1)
+          ELSE f.line_user_id END,'') IN (
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.to'),
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.to'),
           json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.toLineUserId'))
@@ -14215,7 +14218,10 @@ WHEN EXISTS (
         json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.friendId')=audit.friend_id OR
         json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.friendId')=audit.friend_id OR
         EXISTS (SELECT 1 FROM friends f WHERE f.id=audit.friend_id AND f.line_account_id=json_extract(audit.detail_json,'$.accountId')
-          AND f.line_user_id IS NOT NULL AND f.line_user_id<>'' AND f.line_user_id IN (
+          AND f.line_user_id IS NOT NULL AND f.line_user_id<>'' AND NULLIF(CASE
+          WHEN substr(f.line_user_id,1,length('musubo-scope:' || f.id || ':'))='musubo-scope:' || f.id || ':'
+            THEN substr(f.line_user_id,length('musubo-scope:' || f.id || ':')+1)
+          ELSE f.line_user_id END,'') IN (
             json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.to'),
             json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.to'),
             json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.toLineUserId')
