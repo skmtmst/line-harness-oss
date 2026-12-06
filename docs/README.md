@@ -1631,3 +1631,4 @@
 - [管理画面の入力欄・下部バー・操作行・面設定・スイッチ・カード余白・タブ間隔の調整の反映履歴](release-log/unreleased/353-kenta-req1205-c.md) — 反映履歴、確認 2026-12-05。
 - [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/353-kenta-req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
+- [クーポンの数値欄の枠と見本の収まりの修正の反映履歴](release-log/unreleased/360-claude-coupon-number-field-preview.md) — 反映履歴、確認 2026-12-06。
