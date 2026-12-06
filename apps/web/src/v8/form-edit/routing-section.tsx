@@ -119,7 +119,7 @@ export default function RoutingSection({ blocks, refs, routing, readOnly, stores
       {storeNotice ? <Notice id="fe-routing-stores" tone={storeNotice.tone}>{storeNotice.text}</Notice> : null}
       {value.enabled ? <>
         {unavailableRows.length ? <Notice tone="warn">{unavailableRows.join('・')}の行き先が使えません。行き先を選び直してください。</Notice> : null}
-        {refs.bookingGroupsError ? <Notice tone="warn">予約先の候補を読み込めませんでした。権限を確認して画面を読み直してください。</Notice> : null}
+        {!readOnly && refs.bookingGroupsError ? <Notice tone="warn">予約先の候補を読み込めませんでした。権限を確認して画面を読み直してください。</Notice> : null}
         <div className={styles.questionRow}>
           <span className={styles.label}>分ける質問</span>
           {readOnly ? <span className="text-body">{question?.label ?? '質問がありません'}</span> : questions.length === 0 ? <span className="text-body">使える質問を追加してください。</span> : <EntitySelect aria-label="分ける質問" value={questionId} options={questions.map((q) => ({ value: q.id, label: `${q.label}（${choiceModeLabel(q.type)}）` }))}

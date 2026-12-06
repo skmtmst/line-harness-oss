@@ -999,7 +999,7 @@ it('振り分け先ごとのメニューについて担当候補を読み込む'
   await waitFor(() => expect(menuStaff.mock.calls.map((call) => call[1])).toEqual(expect.arrayContaining(['bm-1','bm-2','bm-3'])))
 })
 
-it('代理ログイン中は振り分けを閲覧・試行できるが編集できない', async () => {
+it('代理ログイン中は振り分けを閲覧・試行できるが編集できず候補一覧も呼ばない', async () => {
   const { rememberSessionSnapshot, forgetSessionSnapshot } = await import('@/lib/session-snapshot')
   const data=structuredClone(formData)
   const block=data.layout.sections[1].blocks[0]
@@ -1012,7 +1012,25 @@ it('代理ログイン中は振り分けを閲覧・試行できるが編集で�
     expect(await screen.findByRole('button',{name:'試しに答える'})).toBeTruthy()
     expect(screen.queryByRole('button',{name:'行き先を追加'})).toBeNull()
     expect(screen.queryByRole('button',{name:'どれにも当たらないときの出すメニュー'})).toBeNull()
+    expect(routingTargets).not.toHaveBeenCalled()
   } finally { forgetSessionSnapshot() }
+})
+
+it('閲覧のみの担当は振り分け候補一覧を呼ばず、候補なしで読み取り表示になる', async () => {
+  const data=structuredClone(formData)
+  const block=data.layout.sections[1].blocks[0]
+  if(block.kind!=='input'||!block.booking) throw new Error('fixture')
+  block.booking.routing={enabled:true,rules:[{conditions:[{questionId:'q1',op:'is',value:'ご相談'}],target:{menuId:'routing-menu',staffGroupId:'group-1'}}],fallback:{menuId:'routing-menu'}}
+  formsGet.mockResolvedValue({success:true,data})
+  staffMe.mockResolvedValue({success:true,data:{role:'staff',readOnly:true,permissionKeys:[],permissionViewKeys:['/form-submissions']}})
+  routingTargets.mockRejectedValue(new ApiError(403,'この機能を操作する権限がありません'))
+  await render('id=form-1')
+  expect(await screen.findByRole('heading',{name:'答えで予約の行き先を分ける'})).toBeTruthy()
+  expect(routingTargets).not.toHaveBeenCalled()
+  expect(screen.queryByText(/予約先の候補を読み込めませんでした/)).toBeNull()
+  expect(screen.queryByRole('button',{name:'行き先を追加'})).toBeNull()
+  expect(screen.queryByRole('button',{name:'1 行目の出すメニュー'})).toBeNull()
+  expect(screen.getByText('担当の組（登録済み）')).toBeTruthy()
 })
 
 it('フォーム権限の候補一覧を使い、振り分け先の担当と組を表示する', async () => {

@@ -3,7 +3,7 @@
 import CopyTextButton from '@/components/shared/copy-text-button';
 import { notifySaved } from '@/components/shared/toast';
 import { useFeatureAccess } from '@/lib/use-feature-access';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Copy, FlaskConical, Smartphone, Upload } from 'lucide-react';
 import { liffActionUrl, emptyLayout, resolveCustomerFormTheme, formThemeContrastError, newBlockId, validateFormForPublish, parseFormReferences, type FormBlock, type FormLayout, type FormOptions, type FormSection, type PublicFormReference } from '@line-crm/shared';
@@ -55,7 +55,10 @@ import { formatNumber as polishFormatNumber } from '@/lib/format';
 import TextLink from '@/components/shared/text-link';
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import ReadOnlyNotice from '@/components/shared/read-only-notice';
+import { readPermissionSessionSnapshot, SESSION_SNAPSHOT_CHANGED } from '@/lib/session-snapshot';
 import { TAB_ITEMS, TAB_NODE, type Snapshot } from "./edit-gap-parts"
+const subscribeSessionSnapshot = (onStoreChange: () => void) => { if (typeof window === 'undefined') return () => {}; window.addEventListener(SESSION_SNAPSHOT_CHANGED, onStoreChange); return () => window.removeEventListener(SESSION_SNAPSHOT_CHANGED, onStoreChange) }
+const serverSessionSnapshot = () => null
 function FormEditInner({ host }: { host?: FormEditHost }) {
   const captureResource = usePageResourceTask()
   const saveErrors = useSaveFormErrors()
@@ -79,6 +82,8 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
   const featureAccess = useFeatureAccess('forms')
   const canEdit = host ? !host.readOnly : featureAccess
   const readOnly = host ? Boolean(host.readOnly) : !canEdit
+  const permissionSession = useSyncExternalStore(subscribeSessionSnapshot, readPermissionSessionSnapshot, serverSessionSnapshot)
+  const canEditRouting = !host && !readOnly && !permissionSession?.impersonation
 
   /* 一覧・動作指定と同じ共通関数で、友だちに配るURLを作る。 */
   const liffId = selectedAccount?.liffId ?? null
@@ -125,7 +130,7 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [bookingStaffErrors,setBookingStaffErrors]=useState<Record<string, boolean>>({})
   const bookingStaffAccount = useRef(selectedAccountId)
-  const scopedRoutingRefs = routingRefs?.key === JSON.stringify([selectedAccountId,id]) ? routingRefs : undefined
+  const scopedRoutingRefs = canEditRouting && routingRefs?.key === JSON.stringify([selectedAccountId,id]) ? routingRefs : undefined
   /* まだ保存していない新しいフォームは、選んでいる店だけで作られる。 */
   const routingStoreScope: RoutingStoreScope = host || !id ? 'single' : routingStores?.key === JSON.stringify([selectedAccountId, id]) ? routingStores.scope : 'checking'
   const hasBooking = hasBookingBlock([...layout.header, ...layout.sections.flatMap((section) => section.blocks)])
@@ -389,9 +394,9 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
     }
   }, [selectedAccountId])
 
-  // Form viewers can choose routing destinations without broader booking permissions.
+  // 対象アカウントのフォームを編集できる人だけ予約先候補を読み込む（閲覧のみ・代理ログインでは呼ばない）。
   useEffect(() => {
-    if (host || !selectedAccountId || !id) return
+    if (!canEditRouting || !selectedAccountId || !id) { setRoutingRefs(null); return }
     let cancelled = false
     void formRoutingApi.targets(selectedAccountId, id).then((result) => {
       if (cancelled) return
@@ -399,9 +404,9 @@ function FormEditInner({ host }: { host?: FormEditHost }) {
       for (const menu of result.data.menus) routingMenuStaff[menu.id] = []
       for (const staff of result.data.staff) routingMenuStaff[staff.menuId]?.push({id:staff.id,name:staff.name})
       setRoutingRefs({key:JSON.stringify([selectedAccountId,id]), routingMenus:result.data.menus, routingMenuStaff, bookingGroups:result.data.groups, bookingGroupsError:false})
-    }).catch(() => { if (!cancelled) setRoutingRefs({key:JSON.stringify([selectedAccountId,id]),bookingGroups:undefined,bookingGroupsError:true}) })
+    }).catch((caught) => { if (!cancelled) setRoutingRefs(caught instanceof ApiError && caught.status === 403 ? null : {key:JSON.stringify([selectedAccountId,id]),bookingGroups:undefined,bookingGroupsError:true}) })
     return () => { cancelled = true }
-  }, [host, selectedAccountId, id])
+  }, [canEditRouting, selectedAccountId, id])
 
   // 行き先のメニューは店ごとに違い、保存はフォームを使う全部の店で行き先を確かめる。
   // フォームを使う店を一覧の利用先（保存の検査と同じ対応表）から読む。読めない・一覧に無い時は「この店だけ」とみなさない。
