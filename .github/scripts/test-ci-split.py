@@ -1825,14 +1825,16 @@ class WorkflowWiringTest(unittest.TestCase):
             post_merge["jobs"]["v8-behavior-guard"]["name"],
             post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
         )
-        # Every required full behavior step name exists in both workflows.
-        for wf_name, job in (
-            ("required-pr-gate.yml", pr_gate["jobs"]["v8-behavior-guard"]),
-            ("v8-post-merge-guard.yml", post_merge["jobs"]["v8-behavior-guard"]),
-        ):
+        # The stable checks now aggregate eight individually observable shard jobs.
+        # Legacy run proof still checks REQUIRED_FULL_BEHAVIOR_STEPS; new runs must
+        # carry full coverage markers and all eight matching-attempt worker jobs.
+        for wf_name, workflow in (("required-pr-gate.yml", pr_gate), ("v8-post-merge-guard.yml", post_merge)):
+            job = workflow["jobs"]["v8-behavior-guard"]
             step_names = {s.get("name") for s in job["steps"]}
-            for required_step in post_merge_gate.REQUIRED_FULL_BEHAVIOR_STEPS:
-                self.assertIn(required_step, step_names, f"{wf_name} missing {required_step}")
+            self.assertIn(post_merge_gate.FULL_SHARD_STEP, step_names)
+            self.assertIn("Require all behavior shards", step_names)
+            for number in range(1, 9):
+                self.assertIn(f"v8-behavior-shard-{number}", job["needs"])
 
         # Backlog reporter subscribes to V8 post-merge guard so screen guard stays report-only & recorded.
         self.assertIn("V8 post-merge guard", backlog[True]["workflow_run"]["workflows"])
