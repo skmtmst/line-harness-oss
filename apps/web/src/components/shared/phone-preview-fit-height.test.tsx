@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FitPreview } from './fit-preview'
+import { PhonePreviewFitHeight } from './phone-preview-fit-height'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -21,7 +21,7 @@ describe('見本を右の列の高さへ収める', () => {
     render(
       <div data-role="page" style={{ overflowY: 'auto' }}>
         <aside data-template-region="preview" style={{ position: 'sticky', maxHeight: '754px', paddingBottom: '24px' }}>
-          <FitPreview><span data-testid="phone">見本</span></FitPreview>
+          <PhonePreviewFitHeight><span data-testid="phone">見本</span></PhonePreviewFitHeight>
         </aside>
       </div>,
     )
@@ -38,14 +38,14 @@ describe('見本を右の列の高さへ収める', () => {
       if (this.firstElementChild?.firstElementChild?.getAttribute('data-testid') === 'phone') return rect(368, 0)
       return rect(0, 0)
     })
-    render(<div data-role="page" style={{ overflowY: 'auto' }}><aside data-template-region="preview" style={{ position: 'sticky', maxHeight: '754px' }}><FitPreview><span data-testid="phone">見本</span></FitPreview></aside></div>)
+    render(<div data-role="page" style={{ overflowY: 'auto' }}><aside data-template-region="preview" style={{ position: 'sticky', maxHeight: '754px' }}><PhonePreviewFitHeight><span data-testid="phone">見本</span></PhonePreviewFitHeight></aside></div>)
     const body = screen.getByTestId('phone').parentElement as HTMLElement
     expect(body.style.transform).toBe('scale(1)')
     expect((body.parentElement as HTMLElement).style.height).toBe('300px')
   })
   it('列が固定されていない幅（縦に積む時）は縮めない', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => 690)
-    render(<div style={{ overflowY: 'auto' }}><aside data-template-region="preview" style={{ position: 'static', maxHeight: 'none' }}><FitPreview><span data-testid="phone">見本</span></FitPreview></aside></div>)
+    render(<div style={{ overflowY: 'auto' }}><aside data-template-region="preview" style={{ position: 'static', maxHeight: 'none' }}><PhonePreviewFitHeight><span data-testid="phone">見本</span></PhonePreviewFitHeight></aside></div>)
     const body = screen.getByTestId('phone').parentElement as HTMLElement
     expect(body.style.transform).toBe('')
     expect((body.parentElement as HTMLElement).style.height).toBe('')

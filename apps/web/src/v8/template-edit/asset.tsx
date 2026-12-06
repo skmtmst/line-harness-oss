@@ -65,7 +65,7 @@ import Dialog, { DialogActions } from '@/components/shared/dialog'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import type { CouponStats } from '@/lib/api'
-import { FitPreview } from './fit-preview'
+import { PhonePreviewFitHeight } from '@/components/shared/phone-preview-fit-height'
 import styles from './edit.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import NumberInput from '@/components/shared/number-field'
@@ -494,7 +494,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
       startsAt: couponStartsAt, endsAt: couponEndsAt,
       oncePerFriend: couponOnce === 'limited' ? initialPayload?.oncePerFriend !== false : couponOnce === 'once',
       ...(countTouched ? { maxUsesPerFriend: couponOnce === 'unlimited' ? null : couponOnce === 'limited' ? initialPayload?.maxUsesPerFriend : 1 } : {}),
-    }} name={name} accountName={sendName} wrapPhone={inDialog ? undefined : node => <FitPreview>{node}</FitPreview>} />
+    }} name={name} accountName={sendName} wrapPhone={inDialog ? undefined : node => <PhonePreviewFitHeight>{node}</PhonePreviewFitHeight>} />
   )
 
   if (!canMutate && kind !== 'coupon') {

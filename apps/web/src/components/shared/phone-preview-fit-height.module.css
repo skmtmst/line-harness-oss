@@ -1,0 +1,3 @@
+/* 見本を列の残りの高さへ収める時の入れ物。縮めた分だけ高さも詰める。 */
+.root { align-self: stretch; }
+.body { transform-origin: top center; }

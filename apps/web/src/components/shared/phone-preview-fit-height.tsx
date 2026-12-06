@@ -1,6 +1,6 @@
 'use client'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import styles from './edit.module.css'
+import styles from './phone-preview-fit-height.module.css'
 
 /** これより小さくすると文字が読めないので、ここで止めて残りは列を送って見る。 */
 const MIN_SCALE = 0.4
@@ -13,8 +13,12 @@ function scrollBox(start: HTMLElement): HTMLElement | null {
   return null
 }
 
-/** 右の列の残りの高さに合わせて見本を縮め、列を送らずに上から下まで見せる。元の大きさより大きくはしない。 */
-export function FitPreview({ children }: { children: ReactNode }) {
+/**
+ * スマホの見本（LinePreview）を、右の列の残りの高さに合わせて縮める入れ物。
+ * 列を送らずに上から下まで見せる。元の大きさより大きくはしない。
+ * 幅に合わせて縮める PhonePreviewScale の高さ版で、スマホそのものは描かない（中身は LinePreview を渡す）。
+ */
+export function PhonePreviewFitHeight({ children }: { children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<{ scale: number; height: number } | null>(null)
@@ -45,8 +49,8 @@ export function FitPreview({ children }: { children: ReactNode }) {
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
   }, [])
   return (
-    <div ref={outer} className={styles.fitPreview} data-fit-preview={fit ? fit.scale : undefined} style={fit ? { height: fit.height } : undefined}>
-      <div ref={body} className={styles.fitPreviewBody} style={fit ? { transform: `scale(${fit.scale})` } : undefined}>{children}</div>
+    <div ref={outer} className={styles.root} data-fit-preview={fit ? fit.scale : undefined} style={fit ? { height: fit.height } : undefined}>
+      <div ref={body} className={styles.body} style={fit ? { transform: `scale(${fit.scale})` } : undefined}>{children}</div>
     </div>
   )
 }
