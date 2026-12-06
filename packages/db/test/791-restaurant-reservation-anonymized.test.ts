@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { expect, it } from 'vitest';
 
@@ -15,3 +15,37 @@ it('adds a durable marker without updating old reservations or firing update tri
     expect(() => db.prepare('UPDATE rt_reservations SET customer_anonymized=2').run()).toThrow();
   } finally { db.close(); }
 });
+
+
+it.each([false, true])('791を本線全適用後=%sで当て、空DBからの再生も完了する', async late => {
+  const db = new Database(':memory:');
+  const root = new URL('../', import.meta.url);
+  const migration = '791_restaurant_reservation_anonymized.sql';
+  let applied = false, count = 0;
+  const apply791 = () => {
+    const beforeFriends = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='friends' ORDER BY name").all();
+    expect((db.pragma('table_xinfo(friends)') as { name: string }[]).some(c => c.name === 'line_platform_user_id')).toBe(late);
+    expect((db.pragma('table_info(rt_reservations)') as { name: string }[]).some(c => c.name === 'customer_anonymized')).toBe(false);
+    db.exec(readFileSync(new URL(`migrations/${migration}`, root), 'utf8'));
+    expect((db.pragma('table_info(rt_reservations)') as { name: string; dflt_value: string }[]).find(c => c.name === 'customer_anonymized')?.dflt_value).toBe('0');
+    expect(db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='friends' ORDER BY name").all()).toEqual(beforeFriends);
+    applied = true;
+  };
+  try {
+    db.exec(readFileSync(new URL('schema.sql', root), 'utf8'));
+    const files = readdirSync(new URL('migrations/', root)).filter(f => f.endsWith('.sql'))
+      .sort((a, b) => Number(a.split('_')[0]) - Number(b.split('_')[0]) || a.localeCompare(b));
+    for (const file of files) {
+      if (file === migration) { if (!late) apply791(); continue; }
+      for (const sql of readFileSync(new URL(`migrations/${file}`, root), 'utf8').split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)) {
+        try { db.exec(sql); }
+        catch (error) { if (!/duplicate column name|already exists/i.test(String(error))) throw new Error(`${file}: ${String(error)}`); }
+        if (++count % 50 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+      }
+    }
+    if (late) apply791();
+    expect(applied).toBe(true);
+    expect((db.pragma('table_xinfo(friends)') as { name: string }[]).some(c => c.name === 'line_platform_user_id')).toBe(true);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+  } finally { db.close(); }
+}, 120_000);
