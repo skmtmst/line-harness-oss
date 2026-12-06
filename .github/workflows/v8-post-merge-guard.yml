@@ -106,6 +106,7 @@ jobs:
           V8_GUARD_DETAIL_OUT: /tmp/detail-out
         run: |
           node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/auto-reply-runs-head.test.mjs
+          node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/setup-chip-navigation.test.mjs apps/web/scripts/v8-guard/style-choice-video-layout.test.mjs
           node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/detail-surface-pages.test.mjs
           node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/hq-token-notice.test.mjs
           node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/kpi-delta-row.test.mjs
