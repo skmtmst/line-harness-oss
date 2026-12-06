@@ -77,8 +77,9 @@ function usageBody() {
             activity: metric(null, 'failed', '利用状況の集計に失敗しました'),
             lastUsedAt: metric(null, 'failed', '利用状況の集計に失敗しました'),
           }),
-          featureUsage('inflow_tracking', {
-            activityUnit: 'クリック',
+          // 友だち追加URL（inflow_tracking）は消せない項目になりスイッチが無いので、切り替えられるマイルで確かめる。
+          featureUsage('mileage', {
+            activityUnit: '付与',
             activity: metric(0),
             lastUsedAt: metric('2026-03-05T00:00:00.000Z'),
           }),
@@ -191,8 +192,10 @@ describe('N-448 全任意機能の利用状況バッジ', () => {
     const broadcasts = rows.find((row) => rowText(row).includes('一斉配信'))
     expect(broadcasts && rowText(broadcasts)).toContain('90日で 7配信')
     // 90日の利用は無いが過去の最終利用はある。
-    const inflow = rows.find((row) => rowText(row).includes('流入と計測'))
-    expect(inflow && rowText(inflow)).toContain('最終利用 03/05')
+    const mileage = rows.find((row) => rowText(row).includes('マイル'))
+    expect(mileage && rowText(mileage)).toContain('最終利用 03/05')
+    // 友だち追加URLは切り替えられる行に入らない（消せない項目）。
+    expect(rows.some((row) => rowText(row).includes('友だち追加URL'))).toBe(false)
     // 計測できない機能は 0 にせず未計測＋理由。
     const analytics = rows.find((row) => rowText(row).includes('分析'))
     expect(analytics && rowText(analytics)).toContain('未計測')

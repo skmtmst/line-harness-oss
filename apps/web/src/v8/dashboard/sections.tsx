@@ -11,6 +11,7 @@ import { Bell, Send, TriangleAlert, UserPlus } from 'lucide-react'
 import type { NotificationCenterItem } from '@line-crm/shared'
 import { api, fetchApi, type BookingRequest, type DashboardOverview, type DashboardUpcoming, type DeliveryFailureOrigins } from '@/lib/api'
 import SectionHeader from './head'
+import { OPS_STATUS_PATH, useOpsStatusVisible } from '@/lib/ops-status-access'
 import { DashboardAsideSection } from '@/components/templates/dashboard-page'
 import ActivityItem from '@/components/shared/activity-item'
 import { DelayedSkeleton, Skeleton } from '@/components/shared/skeleton'
@@ -173,12 +174,16 @@ export function OperationalAlerts({ risk, healthIssues, oldestWaitMinutes, twoFa
   failed?: boolean
   updatedAt?: Date | null
 }) {
+  const opsStatusShown = useOpsStatusVisible()
   const currentHealthIssue = risk === 'warning' || risk === 'danger'
   const count = referenceCount ?? (risk === null ? null : currentHealthIssue ? Math.max(1, healthIssues ?? 1) : 0)
   const twoFactorText = `・組織全体の二段階認証：${twoFactor === null ? emptyValue('unknown') : `${twoFactor.enabled} / ${formatNumber(twoFactor.total)}人`}`
   return (
     <DashboardAsideSection>
-      <SectionHeader title="運用アラート" href="/emergency" linkLabel="運用状態へ" />
+      {/* 「運用状態へ」は、運営が代理で入っている時だけ出す（店の人には入口を出さない）。 */}
+      {opsStatusShown
+        ? <SectionHeader title="運用アラート" href={OPS_STATUS_PATH} linkLabel="運用状態へ" />
+        : <SectionHeader title="運用アラート" />}
       <p className={styles.alertHead}>
         <span className={failed || count === null ? styles.faintStrong : styles.strong}>
           {failed ? '未取得' : count === null ? emptyValue('unknown') : `接続・自動処理 ${formatNumber(count)}件`}

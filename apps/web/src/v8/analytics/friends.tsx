@@ -108,10 +108,10 @@ function RouteBreakdown({ accountId, from, to }: { accountId: string; from: stri
   if (!Array.isArray(rawRoutes) || !rawRoutes.every((route) => route && typeof route === 'object')) {
     return <ListState kind="error" description="流入経路のデータを読み込めませんでした。" onRetry={state.retry} />
   }
-  // 右の列は人数の多い順に上位5件（全件は「流入と計測で詳しく見る」）。
+  // 右の列は人数の多い順に上位5件（全件は「友だち追加URLで詳しく見る」）。
   const routes = [...rawRoutes].sort((a, b) => (shownValue(b.friendAdds) ?? -1) - (shownValue(a.friendAdds) ?? -1)).slice(0, 5)
   const max = Math.max(1, ...routes.map((route) => shownValue(route.friendAdds) ?? 0))
-  if (routes.length === 0) return <p className={styles.sideNote}>この期間に流入リンクから増えた友だちはいません</p>
+  if (routes.length === 0) return <p className={styles.sideNote}>この期間に友だち追加URLから増えた友だちはいません</p>
   return <ul className={styles.routeRows}>{routes.map((route) => <li key={route.id} className={styles.routeRow}>
     <div className={styles.sideRow}><span className={styles.sideName} ><TruncatedText value={String(route.name ?? '')} /></span><strong className={styles.sideValue}>{`${metricText(route.friendAdds)} 人`}</strong></div>
     <div className={styles.track} title={`現在 ${metricText(route.currentFriends)} 人・1人あたり ${metricText(route.costPerFriend)} 円`}><span style={{ width: `${(shownValue(route.friendAdds) ?? 0) / max * 100}%` }} /></div>
@@ -170,9 +170,9 @@ export default function FriendsV8({ accountId }: { accountId: string }) {
       <DetailColumns presentation="analysis" asideLabel="流入と減った友だちを見る" expanded={asideExpanded} onExpandedChange={setAsideExpanded} aside={<>
 
           <Card variant="form" padding="roomy" layout="vertical" gap="normal" aria-labelledby="friends-routes-title">
-            <CardHeader size="stacked" titleId="friends-routes-title" title="どこから増えたか" meta={`流入リンクごと・${periodLabel}`} />
+            <CardHeader size="stacked" titleId="friends-routes-title" title="どこから増えたか" meta={`友だち追加URLごと・${periodLabel}`} />
             <RouteBreakdown accountId={accountId} from={range.from} to={range.to} />
-            <TextLink href="/inflow-links">流入と計測で詳しく見る</TextLink>
+            <TextLink href="/inflow-links">友だち追加URLで詳しく見る</TextLink>
           </Card>
           <Card variant="form" padding="roomy" layout="vertical" gap="normal" aria-labelledby="friends-removed-title">
             <CardHeader size="stacked" titleId="friends-removed-title" title="減った友だち" help={<HelpTip label="減った友だちの説明">ブロックと友だち解除を合わせた人数です。ブロックだけの内訳は未取得です。</HelpTip>} />

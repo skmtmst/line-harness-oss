@@ -335,7 +335,7 @@ export function useFeatureSettings() {
    */
   const toggleItem = (item: FeatureItem, next: boolean) => {
     if (saving) return
-    if (item.required || item.keys.length === 0) return
+    if (item.required || item.preparing || item.keys.length === 0) return
     setFeatures((current) => {
       const changed = { ...current }
       for (const key of item.keys) changed[key] = next
@@ -355,7 +355,7 @@ export function useFeatureSettings() {
     setFeatures((current) => {
       const changed = { ...current }
       for (const item of group.items) {
-        if (item.required) continue
+        if (item.required || item.preparing) continue
         for (const key of item.keys) changed[key] = next
       }
       return changed
