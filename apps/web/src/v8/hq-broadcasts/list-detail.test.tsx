@@ -120,7 +120,7 @@ describe('統括の一括配信の詳細（M2tJM）', () => {
     const labels = within(rail).getAllByRole('listitem').map((item) => item.textContent)
     expect(labels).toEqual(['下書き', '送信中', '送信済み', '失敗あり'])
     expect(within(rail).getByText('送信済み').getAttribute('aria-current')).toBe('step')
-    await waitFor(() => expect(screen.getByText('すぐに全員へ（分けて送らない）')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('一斉配信（分割なし）')).toBeTruthy())
   })
 
   it('予約した配信は予約中の段を出す', async () => {
@@ -155,8 +155,61 @@ describe('統括の一括配信の詳細（M2tJM）', () => {
     expect(screen.getByText('送った日時')).toBeTruthy()
   })
 
+  const startedCases = [
+    { name: '一部送信済み・残り送信中', status: 'scheduled', targets: [target('a', 'sent', 100, 50), target('b', 'sending', 0, null)] },
+    { name: '成功がまだ0人の送信中', status: 'scheduled', targets: [target('a', 'sending', 0, null)] },
+    { name: '一部送信済みで途中停止', status: 'stopped', targets: [target('a', 'sent', 100, 50), { ...target('b', 'sending', 0, null), stopped: true }] },
+    { name: 'アカウント側だけ停止', status: 'scheduled', targets: [target('a', 'sent', 100, 50), { ...target('b', 'sending', 0, null), stopped: true }] },
+    { name: '送信前に停止', status: 'stopped', targets: [target('a', 'scheduled', 0, null)] },
+    { name: '一部失敗・残り待機中', status: 'scheduled', targets: [target('a', 'partial_failed', 40, null), target('b', 'scheduled', 0, null)] },
+    { name: '取り消した配信', status: 'cancelled', targets: [target('a', 'scheduled', 0, null)] },
+  ]
+  it.each(startedCases.flatMap(state => [null, '2026-01-15T02:00:00.000Z'].flatMap(scheduledAt =>
+    [0, 30].map(minutes => ({ ...state, scheduledAt, minutes })))))('$name・日時$scheduledAt・分割$minutesでは未送信の予定と案内しない', async ({ name, status, targets, scheduledAt, minutes }) => {
+    params.value = new URLSearchParams('id=started')
+    const input = { ...run('started', name, targets).input, scheduledAt, stealthSpreadMinutes: minutes }
+    hq.get.mockResolvedValue({ data: run('started', name, targets, { status, scheduledAt, input }) })
+    render(<HqBroadcastDetail />)
+    const aside = await screen.findByRole('complementary', { name: '配信の設定とメッセージ' })
+    expect(within(aside).getByRole('heading', { name: '配信の設定' })).toBeTruthy()
+    expect(within(aside).getByText('配信日時')).toBeTruthy()
+    expect(within(aside).queryByText('送る日時')).toBeNull()
+    expect(within(aside).queryByText('送った日時')).toBeNull()
+    expect(within(aside).getByText(minutes ? '30分で分割' : '一斉配信（分割なし）')).toBeTruthy()
+    expect(aside.textContent).not.toMatch(/すぐ送る|分けて送る/)
+    expect(screen.queryByText(/に送る予定/)).toBeNull()
+    if (!scheduledAt) expect(screen.getAllByText('即時配信').length).toBeGreaterThan(0)
+  })
+
+  it('除外中の送信済みアカウントがあっても、残る対象が未送信なら予定として案内する', async () => {
+    params.value = new URLSearchParams('id=scheduled')
+    hq.get.mockResolvedValue({ data: run('scheduled', '未送信の配信', [
+      { ...target('a', 'sent', 100, 50), excluded: true }, target('b', 'scheduled', 0, null),
+    ], { scheduledAt: '2026-01-15T02:00:00.000Z' }) })
+    render(<HqBroadcastDetail />)
+    const aside = await screen.findByRole('complementary', { name: '配信の設定とメッセージ' })
+    expect(within(aside).getByText('送る日時')).toBeTruthy()
+    expect(screen.getByText(/に送る予定/)).toBeTruthy()
+  })
+
+  it.each([null, '2026-01-15T02:00:00.000Z'].flatMap(scheduledAt =>
+    [0, 30].map(minutes => ({ scheduledAt, minutes }))))('送信完了・日時$scheduledAt・分割$minutesは実績として案内する', async ({ scheduledAt, minutes }) => {
+    params.value = new URLSearchParams('id=completed')
+    const targets = [target('a', 'sent', 100, 50), target('b', 'sent', 200, 100)]
+    const input = { ...run('completed', '送信完了', targets).input, scheduledAt, stealthSpreadMinutes: minutes }
+    hq.get.mockResolvedValue({ data: run('completed', '送信完了', targets, { scheduledAt, input }) })
+    render(<HqBroadcastDetail />)
+    const aside = await screen.findByRole('complementary', { name: '配信した設定とメッセージ' })
+    expect(within(aside).getByRole('heading', { name: '配信した設定' })).toBeTruthy()
+    expect(within(aside).getByText('送った日時').nextElementSibling?.textContent)
+      .toBe(scheduledAt ? '1月15日（木）11:00' : 'すぐに送信')
+    expect(within(aside).getByText(minutes ? '30分で分割' : '一斉配信（分割なし）')).toBeTruthy()
+    expect(aside.textContent).not.toMatch(/日時の指定なし|すぐ送る|分けて送る/)
+    expect(screen.queryByText(/に送る予定/)).toBeNull()
+  })
+
   it('送り方：分けて送る分数があればその分数', () => {
-    expect(deliveryWayText({ stealthSpreadMinutes: 30 }, true)).toBe('30分かけて分けて送る')
+    expect(deliveryWayText({ stealthSpreadMinutes: 30 }, true)).toBe('30分で分割')
     expect(deliveryWayText({}, false)).toBe('すぐに全員へ')
   })
 })
