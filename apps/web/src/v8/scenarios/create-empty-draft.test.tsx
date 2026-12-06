@@ -20,6 +20,7 @@ vi.mock('./write-access', () => ({
 import NewPage from '@/app/scenarios/new/page'
 import ModePage from '@/app/scenarios/mode/page'
 import ClientErrorReporter from '@/components/client-error-reporter'
+import { API_URL } from '@/lib/api/transport/session'
 import { scenarioReferenceData } from '@/components/scenarios/scenario-reference-data'
 import { browserDraftKey } from '@/v8/autosave/public/use-browser-draft'
 import { useScenarioDraft } from '@/v8/autosave/public/use-scenario-draft'
@@ -29,6 +30,7 @@ const scenario = { id: 'sc-1', name: '保存済みの名前', lineAccountId: 'ac
 const content = { name: '復元する名前', folderId: '', mode: 'absolute_time' }
 const DRAFT_VERSION = '11111111-1111-4111-8111-111111111111'
 const SAVED_VERSION = '22222222-2222-4222-8222-222222222222'
+const apiOrigin = new URL(String(API_URL)).origin
 const row = (value: unknown, version = DRAFT_VERSION) => ({
   key: 'key', lineAccountId: 'account-a', content: { value }, version,
   updatedAt: '2026-12-06T00:00:00Z', updatedBy: 'staff-a', expiresAt: '2026-12-31T00:00:00Z',
@@ -115,8 +117,18 @@ function expectQuiet() {
   expect(runtimeError).not.toHaveBeenCalled()
   expect(unhandled).not.toHaveBeenCalled()
   expect(reports).toEqual([])
-  const external = fetchSpy.mock.calls.filter(([input]) => !String(input).startsWith('http://127.0.0.1:8788/'))
+  const external = fetchSpy.mock.calls.filter(([input]) => new URL(String(input)).origin !== apiOrigin)
   expect(external).toEqual([])
+}
+
+function expectScenarioFolderRead() {
+  const folders = fetchSpy.mock.calls
+    .filter(([input]) => new URL(String(input)).pathname === '/api/folders')
+    .map(([input, init]) => ({
+      method: init?.method ?? 'GET',
+      params: [...new URL(String(input)).searchParams].sort(),
+    }))
+  expect(folders).toEqual([{ method: 'GET', params: [['account_id', 'account-a'], ['kind', 'scenario']] }])
 }
 
 const pages = [
@@ -135,6 +147,7 @@ it.each(pages.flatMap(page => [false, true].map(identified => ({ ...page, identi
   expect(writes[0]).toMatchObject({ expectedVersion: 0, content: { value: { name: '新しい入力' } } })
   expect(new URL(reads[0]!).searchParams.get('allowMissing')).toBe('1')
   expect(screen.queryByRole('button', { name: '前の入力を戻す' })).toBeNull()
+  expectScenarioFolderRead()
   expectQuiet()
 })
 
@@ -146,6 +159,7 @@ it.each(pages)('$nameでサーバーに下書きがなくても、ブラウザ�
   fireEvent.click(await screen.findByRole('button', { name: '前の入力を戻す' }))
   expect((screen.getByRole('textbox', { name: 'シナリオ名' }) as HTMLInputElement).value).toBe('復元する名前')
   expect(writes[0]).toMatchObject({ expectedVersion: 0, content: { value: content } })
+  expectScenarioFolderRead()
   expectQuiet()
 })
 
@@ -156,6 +170,7 @@ it.each(pages)('$nameで保存済みの下書きは復元でき、未保存と�
   fireEvent.click(await screen.findByRole('button', { name: '前の入力を戻す' }))
   expect((screen.getByRole('textbox', { name: 'シナリオ名' }) as HTMLInputElement).value).toBe('復元する名前')
   expect(writes).toEqual([])
+  expectScenarioFolderRead()
   expectQuiet()
 })
 
