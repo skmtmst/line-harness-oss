@@ -1,3 +1,4 @@
+import { requireCustomerRefundReview } from './booking-refund-review.js';
 import type { BookingPaymentRecord } from '@line-crm/db';
 
 export interface RefundInput {
@@ -43,8 +44,24 @@ export async function refundHistory(db: D1Database, account: string, paymentId: 
   return rows.results.map(refundDto);
 }
 
+/** 失敗はHTTPにも記録にも残す。状態確認のための409は自動返金不能と混同しない。 */
+export async function simulatePaymentRefund(db:D1Database,payment:BookingPaymentRecord,input:RefundInput,actor:{id:string;name:string}) {
+  try { return await simulateRefund(db,payment,input,actor); }
+  catch(error) {
+    if(!(error instanceof PaymentActionError)||['simulation_only','refund_not_available'].includes(error.code)) {
+      const redacted=await db.prepare(`SELECT 1 FROM booking_payments WHERE id=? AND line_account_id=?
+        AND customer_redacted_at IS NOT NULL AND status='paid' AND refunded_amount<amount`).bind(payment.id,payment.line_account_id).first();
+      if(redacted) {
+        await requireCustomerRefundReview(db,payment.id,payment.line_account_id);
+        throw new PaymentActionError('customer_refund_review_required',409);
+      }
+    }
+    throw error;
+  }
+}
+
 /** 模擬決済だけを1取引で返金する。外部送金と通知の配送は実行しない。 */
-export async function simulatePaymentRefund(db: D1Database, payment: BookingPaymentRecord,
+async function simulateRefund(db: D1Database, payment: BookingPaymentRecord,
   input: RefundInput, actor: { id: string; name: string }) {
   const account = payment.line_account_id;
   // 顧客削除後も返金はできるが、自由記述を再び保存しない。
