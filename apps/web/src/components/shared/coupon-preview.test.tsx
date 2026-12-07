@@ -12,6 +12,17 @@ describe('受け取った人のクーポン見本', () => {
     for (const text of ['500 円', 'お会計で提示', 'クーポンコード：SALE500', 'スタッフに提示してください', '1回のみ使用可能']) expect(screen.getByText(text)).toBeTruthy()
     expect(screen.getByAltText('クーポンの写真')).toBeTruthy()
   })
+  it('キャッシュバックの数が未入力の見本は NaN ではなく「—」を出す', () => {
+    const { container } = render(<CouponPreview payload={{ ...payload, couponType: 'cashback', discount: { mode: 'none' }, cashback: { mode: 'amount', amountYen: NaN } }} name="券" />)
+    expect(screen.getByText('—')).toBeTruthy()
+    expect(container.textContent).not.toContain('NaN')
+  })
+  it('スマホだけを包み、状態の切り替えは包みの外に残す', () => {
+    render(<CouponPreview payload={payload} name="券" wrapPhone={phone => <div data-testid="fit">{phone}</div>} />)
+    const fit = screen.getByTestId('fit')
+    expect(fit.contains(screen.getByText('500 円'))).toBe(true)
+    expect(fit.contains(screen.getByRole('button', { name: '使用済み' }))).toBe(false)
+  })
   it.each(['使用済み', '期限切れ'])('%sでは写真とコードそのものを描画しない', state => {
     render(<CouponPreview payload={payload} name="券" />)
     fireEvent.click(screen.getByRole('button', { name: state }))

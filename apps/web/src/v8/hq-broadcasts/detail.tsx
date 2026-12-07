@@ -372,11 +372,11 @@ function HqDeliveryRail({ run, approvalPending }: { run: HqBroadcastRun; approva
   )
 }
 
-/** 送り方（店の配信の詳細と同じ言葉）。分けて送る分数が入っていれば、その分数。 */
-export function deliveryWayText(input: Pick<HqBroadcastRun['input'], 'stealthSpreadMinutes'> | null | undefined, sent: boolean): string {
+/** 送り方と分割の時間。未送信以外は、これから送る約束に見えない名詞で示す。 */
+export function deliveryWayText(input: Pick<HqBroadcastRun['input'], 'stealthSpreadMinutes'> | null | undefined, neutral: boolean): string {
   const minutes = input?.stealthSpreadMinutes ?? 0
-  if (minutes > 0) return `${minutes}分かけて分けて送る`
-  return sent ? 'すぐに全員へ（分けて送らない）' : 'すぐに全員へ'
+  if (minutes > 0) return neutral ? `${minutes}分で分割` : `${minutes}分かけて分けて送る`
+  return neutral ? '一斉配信（分割なし）' : 'すぐに全員へ'
 }
 
 export default function HqBroadcastDetail() {
@@ -580,6 +580,14 @@ function HqBroadcastDetailBody() {
 
   /* 店の配信の詳細と同じ頭・数の帯・右の「配信した設定」とスマホ。統括だけの口はアカウント別の内訳（表）とやり直し。 */
   const sentTo = run ? run.targets.filter((t) => !t.excluded) : []
+  // 送信中や停止後を、まだ送っていない予約と同じ未来形で案内しない。
+  const isBeforeSending = Boolean(run && (run.status === 'prepared' || run.status === 'scheduled')
+    && sentTo.every(t => !t.stopped && !(t.successCount > 0) && ['draft', 'prepared', 'scheduled'].includes(t.status)))
+  const isSent = Boolean(run && run.status !== 'prepared' && run.status !== 'cancelled' && run.status !== 'stopped'
+    && sentTo.length > 0 && sentTo.every(t => !t.stopped && ['sent', 'failed', 'partial_failed', 'needs_confirmation'].includes(t.status)))
+  const deliveryTimeText = run?.scheduledAt
+    ? isBeforeSending ? `${jpDateTime(run.scheduledAt)} に送る予定` : isSent ? `${jpDateTime(run.scheduledAt)} に送信` : `配信日時：${jpDateTime(run.scheduledAt)}`
+    : isBeforeSending ? 'すぐ送る' : isSent ? 'すぐに送信' : '即時配信'
   const delivered = sentTo.reduce((sum, t) => sum + (t.successCount ?? 0), 0)
   const failedPeople = sentTo.reduce((sum, t) => sum + failedCount(t), 0)
   const skipped = run ? run.targets.filter((t) => t.excluded || t.status === 'excluded').length : 0
@@ -617,7 +625,7 @@ function HqBroadcastDetailBody() {
         steps={<>{run ? <HqDeliveryRail run={run} approvalPending={approval.state?.approval.status === 'pending'} /> : null}</>}
         /* 店の詳細と同じ形：題の右に状態の札、題の下に1行の要約。 */
         titleAccessory={badge ? <StatusBadge tone={tone}>{badge.label}</StatusBadge> : undefined}
-        crumbs={run ? <p className={detailStyles.meta}>{`${messageText.replace(' 1通', '')}・${audience}・${run.scheduledAt ? `${jpDateTime(run.scheduledAt)} に${run.status === 'prepared' ? '送る予定' : '送信'}` : 'すぐ送る'}・${n(sentTo.length)}アカウント`}</p> : undefined}
+        crumbs={run ? <p className={detailStyles.meta}>{`${messageText.replace(' 1通', '')}・${audience}・${deliveryTimeText}・${n(sentTo.length)}アカウント`}</p> : undefined}
         actions={<>{run ? (
             <div className={detailStyles.actions}>
               {/* CSV は見るだけの操作。閲覧のみにも出す。 */}
@@ -702,14 +710,14 @@ function HqBroadcastDetailBody() {
             ) : null}
             </ListPageSection>
           </div>
-          {run ? <aside className={detailStyles.side} aria-label="配信した設定とメッセージ">
-            <h3 className={detailStyles.secTitle}>配信した設定</h3>
+          {run ? <aside className={detailStyles.side} aria-label={isSent ? '配信した設定とメッセージ' : '配信の設定とメッセージ'}>
+            <h3 className={detailStyles.secTitle}>{isSent ? '配信した設定' : '配信の設定'}</h3>
             <dl className={detailStyles.rows}>
               {[
                 ['送るアカウント', `${n(sentTo.length)}アカウント${skipped ? `（外した ${n(skipped)}）` : ''}`],
                 ['対象', `${audience} ${n(people)} 人`],
-                [run?.status === 'prepared' ? '送る日時' : '送った日時', run?.scheduledAt ? jpDateTime(run.scheduledAt) : 'すぐ送る'],
-                ['送り方', deliveryWayText(run?.input, run?.status !== 'prepared')],
+                [isBeforeSending ? '送る日時' : isSent ? '送った日時' : '配信日時', run?.scheduledAt ? jpDateTime(run.scheduledAt) : isBeforeSending ? 'すぐ送る' : isSent ? 'すぐに送信' : '即時配信'],
+                ['送り方', deliveryWayText(run?.input, !isBeforeSending)],
                 ['メッセージ', messageText],
               ].map(([label, value]) => (
                 <div key={label} className={detailStyles.row}><dt>{label}</dt><dd title={value}>{value}</dd></div>

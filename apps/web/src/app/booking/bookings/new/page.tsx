@@ -896,9 +896,9 @@ export default function NewProxyBookingPage() {
                     size="full"
                   />
                 </Field>
-                <Field label="スタッフ">
+                <Field label="担当">
                   <EntitySelect
-                    aria-label="スタッフ"
+                    aria-label="担当"
                     value={staffId}
                     onChange={setStaffId}
                     options={[{ value: '', label: '選択してください' }, ...staff.map((item) => ({ ...entityOptionMetadata(item), value: item.id, label: item.display_name }))]}
