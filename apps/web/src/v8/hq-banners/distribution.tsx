@@ -11,7 +11,6 @@ import Button from '@/components/shared/button'
 import Checkbox from '@/components/shared/checkbox'
 import Dialog from '@/components/shared/dialog'
 import { DistributionAccountName, DistributionToolbar } from '@/components/shared/distribution-table'
-import FolderPanel from '@/components/shared/folder-panel'
 import FolderSelect from '@/components/shared/folder-select'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
@@ -22,7 +21,7 @@ import { DataTable, TableHeadRow, Td, Th, Tr } from '@/components/shared/table'
 import { DistributionPage } from '@/components/templates/distribution-page'
 import { formatNumber } from '@/lib/format'
 import type { BannerImage } from '@/lib/hq-banners'
-import { accountsInFolder, distributionFolderRows, type useDistributionFolders } from '@/v8/hq-templates/public/distribution-accounts/index'
+import { accountsInFolder, DistributionFolderPanel, distributionFolderRows, type useDistributionFolders } from '@/v8/hq-templates/public/distribution-accounts/index'
 import styles from './project.module.css'
 
 type Target = { id: string; name: string }
@@ -120,10 +119,7 @@ export function BannerDistributionV8({ projectName, images, accounts, accountsFa
         <strong className={styles.distributionSelected}>{`選んだ ${formatNumber(selected.length)} アカウント`}</strong>
         <span className={styles.distributionSearch}><SearchField aria-label="アカウントを検索" placeholder="アカウント名で探す" value={search} onChange={setSearch} onClear={() => setSearch('')} /></span>
       </DistributionToolbar>}
-      folders={folderRows.length > 1 ? <>
-        <FolderPanel heading="アカウントのフォルダ" headingHelp="フォルダごとに選べます。" rows={folderRows} activeId={filter} onSelect={onFilter} />
-        {folders.failed ? <Notice tone="warn" message="フォルダを読み込めませんでした。ページを再読み込みしてください。" /> : null}
-      </> : undefined}
+      folders={folderRows.length > 1 ? <DistributionFolderPanel rows={folderRows} activeId={filter} onSelect={onFilter} failed={folders.failed} /> : undefined}
       collapsedFolders={folderRows.length > 1 ? <FolderSelect aria-label="アカウントのフォルダ" label="フォルダ" value={filter} onChange={onFilter}
         folders={folders.folders.map((folder) => ({ value: folder.id, label: folder.name, color: folder.color }))} allOption={{ value: 'all', label: 'すべて' }} unfiled={{ value: 'none', label: '未分類' }} /> : undefined}
       actions={<>
