@@ -1099,7 +1099,7 @@ export {
   BANNER_GENERATION_STATUSES, BANNER_IMAGE_SOURCES, BANNER_MAX_REFERENCE_IMAGES, BANNER_MODES, BANNER_PERSON_OPTIONS, BANNER_QUALITIES,
   BANNER_REFERENCE_MODES, bannerGenerationWorkflowRef, bannerReferencesFromRow, countBannerImages, countRecentFailedBannerGenerations, createBannerGeneration, createBannerImage,
   createBannerImageDelivery, createBannerProject, getBannerGeneration, getBannerImage, getBannerImageDelivery, getBannerImageWithDetail,
-  getBannerProject, getBannerStats, getBannerUsageThisMonth, getBannerUsageToday, isBannerReferenceMode, listBannerGenerations,
+  getBannerProject, getBannerStats, getBannerUsageThisMonth, getBannerUsageToday, countBannerLineAccounts, isBannerReferenceMode, listBannerGenerations,
   listBannerImages, listBannerProjects, recordBannerUsage, touchBannerProject, updateBannerGenerationProgress, updateBannerImage,
   updateBannerProject,
 } from './banner-generation';

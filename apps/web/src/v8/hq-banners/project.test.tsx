@@ -92,7 +92,7 @@ beforeEach(() => {
   document.documentElement.dataset.theme = 'v8'
   roleBox.role = 'owner'
   getGeneration.mockReset();runGeneration.mockReset();createGeneration.mockReset()
-  presets.mockResolvedValue({ success: true, data: { presets: [PRESET], maxCount: 4, engineReady: true, usage: { month: { used: 40, limit: 150, remaining: 110 }, today: { used: 6, limit: 30, remaining: 24 }, paused: false, pausedReason: null } } })
+  presets.mockResolvedValue({ success: true, data: { presets: [PRESET], maxCount: 4, engineReady: true, usage: { month: { used: 40, limit: 150, remaining: 110 }, today: { used: 6 }, paused: false, pausedReason: null } } })
   getProject.mockResolvedValue({
     success: true,
     data: {
