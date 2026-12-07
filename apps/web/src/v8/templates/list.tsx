@@ -23,14 +23,12 @@ import { OverlayDepthContext } from '@/components/shared/overlay-utils'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import { emptyValue } from '@/components/shared/empty-value'
-import SegmentedControl from '@/components/shared/segmented'
-import FilterChip from '@/components/shared/filter-chip'
 import { type FolderDotFolder } from '@/components/shared/folder-dot'
 import FolderPanel,{ FOLDER_RAIL_WIDTH,FolderPanelNote,type FolderPanelRow } from '@/components/shared/folder-panel'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
-import ListToolbar,{ ListToolbarFrame,ListToolbarOptional } from '@/components/shared/list-toolbar'
+import ListToolbar from '@/components/shared/list-toolbar'
 import { useListScrollMemory,useListUrlState,useOnAccountSwitch } from '@/components/shared/list-url-state'
 import Notice from '@/components/shared/notice'
 import Pagination from '@/components/shared/pagination'
@@ -51,7 +49,7 @@ import { runOptimistic } from '@/lib/undoable'
 import { useFeatureAccess } from '@/lib/use-feature-access'
 import { useNarrowViewport } from '@/lib/use-narrow-viewport'
 import type { Folder } from '@line-crm/shared'
-import { Bookmark,Braces,Copy,FileText,Folder as FolderIcon,Link2,Mail,Plus,Send,Unlink } from 'lucide-react'
+import { Bookmark,Check,Copy,FileText,Folder as FolderIcon,Link2,Mail,Plus,Send } from 'lucide-react'
 import { Fragment,useCallback,useContext,useEffect,useMemo,useRef,useState } from 'react'
 import { loadTemplateExamples,type TemplateExample } from './examples'
 import styles from './list.module.css'
@@ -917,54 +915,98 @@ export default function TemplatesListV8() {
     setTemplateQuery(clampSearchQuery(value))
     setPage(1)
   }
-  const filterChips = (
-    <div role="group" aria-label="中身で絞り込む" className={styles.chipGroup}>
-      <SegmentedControl aria-label="メッセージの数" value={chips.single ? 'single' : chips.multiple ? 'multiple' : 'all'}
-        onChange={value => setChips(current => ({ ...current, single: value === 'single', multiple: value === 'multiple' }))}
-        options={[{ value: 'all', label: 'すべて' }, { value: 'single', label: '1通のみ' }, ...(tabItems.some(hasMultipleMessages) ? [{ value: 'multiple', label: '複数通' }] : [])]} />
-      <FilterChip selected={chips.variables} onChange={() => toggleChip('variables')} title="名前や情報を差し込むテンプレート" icon={<Braces size={16} aria-hidden="true" />}>
-        差し込みあり
-      </FilterChip>
-      <FilterChip selected={chips.unused} onChange={() => toggleChip('unused')} title="どこからも使われていないテンプレート" icon={<Unlink size={16} aria-hidden="true" />}>
-        使っていない
-      </FilterChip>
-    </div>
-  )
-  /* よく使う絞り込み（絵：栞の印＋文字のボタン。押すと選ぶメニュー）。1152 は印だけ。 */
+  /* メッセージの数（すべて・1通のみ・複数通）も「よく使う絞り込み」の中で選ぶ（12-07 オーナー：店と統括で3つにそろえる）。 */
+  const countLabel = chips.single ? '1通のみ' : chips.multiple ? '複数通' : undefined
+  const setCount = (value: 'all' | 'single' | 'multiple') => {
+    setSavedMenuOpen(false)
+    setChips(current => ({ ...current, single: value === 'single', multiple: value === 'multiple' }))
+  }
+  /* よく使う絞り込み（栞の印＋文字のボタン。差し込みあり・使っていないもこの中で組み合わせて選べる）。 */
   const savedLabel = SAVED_FILTER_OPTIONS.find((o) => o.value === savedFilter && o.value !== '')?.label
-  const savedBox = (iconOnly: boolean) => (
+  const savedActiveLabels = [
+    ...(countLabel ? [countLabel] : []),
+    ...(savedLabel ? [savedLabel] : []),
+    ...(chips.variables ? ['差し込みあり'] : []),
+    ...(chips.unused ? ['使っていない'] : []),
+  ]
+  const savedActiveCount = savedActiveLabels.length
+  const savedButtonText = savedActiveCount === 0
+    ? 'よく使う絞り込み'
+    : savedActiveCount === 1
+      ? savedActiveLabels[0]
+      : `絞り込み（${formatNumber(savedActiveCount)}件）`
+  const savedBox = (
     <Button
       type="button"
       variant="secondary"
-      aria-label={iconOnly ? `よく使う絞り込み${savedLabel ? `：${savedLabel}` : ''}` : undefined}
-      title={iconOnly ? (savedLabel ?? 'よく使う絞り込み') : undefined}
+      filterActive={savedActiveCount > 0}
+      aria-label={savedActiveCount > 0 ? `よく使う絞り込み：${savedActiveLabels.join('・')}` : undefined}
+      title={savedActiveCount > 0 ? savedActiveLabels.join('・') : 'よく使う絞り込み'}
       aria-haspopup="menu"
       aria-expanded={savedMenuOpen}
-      aria-pressed={savedFilter !== ''}
       onClick={(event) => {
         savedAnchorRef.current = event.currentTarget
         setSavedMenuOpen((current) => !current)
       }}
     >
       <Bookmark size={16} aria-hidden="true" />
-      {iconOnly ? null : (savedLabel ?? 'よく使う絞り込み')}
+      {savedButtonText}
     </Button>
   )
+  const checkMark = (active: boolean) => active
+    ? <Check size={16} aria-hidden="true" />
+    : <span className={styles.checkSpace} aria-hidden="true" />
   const savedMenu = (
     <ActionMenu
       open={savedMenuOpen}
       onClose={() => setSavedMenuOpen(false)}
       anchorRef={savedAnchorRef}
+      matchAnchorWidth
       ariaLabel="よく使う絞り込み"
-      items={SAVED_FILTER_OPTIONS.filter((o) => o.value !== '').map((o) => ({
-        id: o.value,
-        label: savedFilter === o.value ? `${o.label}（選択中・押すと外す）` : o.label,
-        onSelect: () => {
-          setSavedMenuOpen(false)
-          setSavedFilter((current) => (current === o.value ? '' : o.value))
-          setPage(1)
+      choiceHeading="メッセージの数"
+      items={[
+        { id: 'count-all', label: 'すべて', icon: checkMark(!countLabel), onSelect: () => setCount('all') },
+        { id: 'count-single', label: '1通のみ', icon: checkMark(chips.single), onSelect: () => setCount('single') },
+        { id: 'count-multiple', label: '複数通', icon: checkMark(chips.multiple), onSelect: () => setCount('multiple') },
+        ...SAVED_FILTER_OPTIONS.filter((o) => o.value !== '').map((o, index) => ({
+          ...(index === 0 ? { dividerBefore: true, sectionBefore: 'よく使う絞り込み' } : {}),
+          id: o.value,
+          label: o.label,
+          icon: checkMark(savedFilter === o.value),
+          onSelect: () => {
+            setSavedMenuOpen(false)
+            setSavedFilter((current) => (current === o.value ? '' : o.value))
+            setPage(1)
+          },
+        })),
+        {
+          id: 'chip-variables',
+          label: '差し込みあり',
+          icon: checkMark(chips.variables),
+          onSelect: () => {
+            setSavedMenuOpen(false)
+            toggleChip('variables')
+          },
         },
-      }))}
+        {
+          id: 'chip-unused',
+          label: '使っていない',
+          icon: checkMark(chips.unused),
+          onSelect: () => {
+            setSavedMenuOpen(false)
+            toggleChip('unused')
+          },
+        },
+        ...(savedActiveCount > 0 ? [{
+          id: 'saved-clear',
+          label: 'すべて外す',
+          dividerBefore: true,
+          onSelect: () => {
+            setSavedMenuOpen(false)
+            setUrlView({ view: '', chips: '', page: '1' })
+          },
+        }] : []),
+      ]}
     />
   )
   const perPageBox = (
@@ -986,18 +1028,16 @@ export default function TemplatesListV8() {
 
 
   const wideToolbar = (
-    <ListToolbarFrame>
-      <ListToolbar
-        search={{
-          placeholder: '名前・本文・差し込みで探す',
-          label: 'テンプレートを検索',
-          value: templateQuery,
-          onChange: onSearch,
-        }}
-        filters={filterChips}
-        trailing={<><ListToolbarOptional label="よく使う絞り込み">{savedBox(false)}</ListToolbarOptional>{perPageBox}</>}
-      />
-    </ListToolbarFrame>
+    <ListToolbar
+      singleRow
+      search={{
+        placeholder: '名前・本文・差し込みで探す',
+        label: 'テンプレートを検索',
+        value: templateQuery,
+        onChange: onSearch,
+      }}
+      trailing={<>{savedBox}{perPageBox}</>}
+    />
   )
 
   /* ===== 一覧の中身（：読込中・読み込めない・空・0件を分ける） ===== */
@@ -1065,6 +1105,7 @@ export default function TemplatesListV8() {
   return (
     <SaveErrorScope errors={saveErrors}><ListPage heightMode="content" tableInset folderWidth={FOLDER_RAIL_WIDTH}
       skeleton
+      createPlacement="narrow-heading"
       boardId={narrow ? 'L7zA7C' : 'v19Ivv'}
       headingSize="regular"
       {...heading}

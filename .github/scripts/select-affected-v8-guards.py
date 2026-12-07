@@ -175,14 +175,19 @@ def load_registered_guard_tests(root: Path) -> dict[str, set[str]]:
     req = root / ".github/workflows/required-pr-gate.yml"
     nig = root / ".github/workflows/v8-nightly-guard.yml"
     candidates: set[str] = set()
-    for wf in (req, nig):
-        if wf.is_file():
-            candidates.update(
-                re.findall(
-                    r"apps/web/scripts/v8-guard/[\w.-]+\.test\.mjs",
-                    wf.read_text(encoding="utf-8", errors="ignore"),
-                )
-            )
+    # Follow local workflow calls too: behavior checks may live in a reusable
+    # workflow while the caller still owns the required check and classification.
+    pending = [req, nig]
+    visited: set[Path] = set()
+    while pending:
+        wf = pending.pop()
+        if wf in visited or not wf.is_file():
+            continue
+        visited.add(wf)
+        text = wf.read_text(encoding="utf-8", errors="ignore")
+        candidates.update(re.findall(r"apps/web/scripts/v8-guard/[\w.-]+\.test\.mjs", text))
+        calls = re.findall(r"(?m)^\s*uses:\s*['\"]?(\./\.github/workflows/[\w.-]+\.ya?ml)['\"]?\s*(?:#.*)?$", text)
+        pending.extend(root / path[2:] for path in calls)
     mapping: dict[str, set[str]] = {}
     for rel in sorted(candidates):
         if rel in EXCLUDED_TARGETED_TESTS:

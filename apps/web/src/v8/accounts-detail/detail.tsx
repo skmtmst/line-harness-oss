@@ -34,6 +34,7 @@ import { emptyValue } from '@/components/shared/empty-value';
 import { DetailLoading } from '@/components/templates/detail-page';
 import ReadOnlyNotice from '@/components/shared/read-only-notice';
 import { Row, ActionValue } from "./detail-gap-parts"
+import { OPS_STATUS_PATH, useOpsStatusVisible } from '@/lib/ops-status-access'
 type Skipped = Array<{ id: string; kind: string; title: string | null; skippedAt: string }>
 
 const CAN_DO = ['・友だち追加URLとQRはここに出ます', '・人ごとの既定のアカウントはここで決めます', '・接続の異常や停止は、ここで見張ります'].join('\n')
@@ -42,10 +43,12 @@ const LINKS = [
   { href: '/', label: 'ダッシュボード' },
   { href: '/friends', label: '友だち' },
   { href: '/staff', label: 'ログインユーザー' },
-  { href: '/emergency', label: '運用状態' },
+  // 運用状態は、運営が代理で入っている時だけ出す。
+  { href: OPS_STATUS_PATH, label: '運用状態' },
 ] as const
 
 export default function AccountDetailV8() {
+  const opsStatusShown = useOpsStatusVisible()
   const archiveReasonId = useId()
   const search = useSearchParams()
   const id = search?.get('id') ?? ''
@@ -389,7 +392,7 @@ export default function AccountDetailV8() {
             <Card variant="aside" aria-labelledby="acd-links">
               <CardHeader size="stacked" headingLevel={3} titleId="acd-links" title="つながる先" />
               <p className={styles.links}>
-                {LINKS.map((link, index) => (
+                {LINKS.filter((link) => link.href !== OPS_STATUS_PATH || opsStatusShown).map((link, index) => (
                   <span key={link.href}>{index > 0 ? '　' : ''}<TextLink href={link.href}>{link.label}</TextLink></span>
                 ))}
               </p>

@@ -351,6 +351,35 @@ describe('来店スタンプ（管理画面）', () => {
     await waitFor(() => expect(fx.grant).toHaveBeenCalledWith('card-1', expect.objectContaining({ friendId: 'f1', count: 2, reason: '紙のカードから移す：レシートあり', source: 'paper' })))
   })
 
+  it('いまの店がカードの「押せる店」に入っていない時は、押印を押す前に止めて理由を出す', async () => {
+    // 渋谷店（acc-2）はカードの押せる店に入っていない。画面は同じ統括のカード（銀座店だけが対象）を代わりに出す。
+    fx.accountId = 'acc-2'
+    window.history.replaceState(null, '', '/visit-stamps?friend=f1')
+    render(<VisitStampsV8 />)
+    await screen.findByRole('heading', { name: '店で手入力' })
+    const button = screen.getByRole('button', { name: '押印を足す' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    const describedBy = (button.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    expect(describedBy.map(id => document.getElementById(id)?.textContent)).toContain('この店は「押せる店」に入っていません。カードの設定で追加してください。')
+    fireEvent.focus(button)
+    expect(document.body.textContent).toContain('この店は「押せる店」に入っていません。カードの設定で追加してください。')
+    // 押してもサーバーへ送らない（押してから「権限がありません」で失敗させない）。
+    fireEvent.click(button)
+    expect(fx.grant).not.toHaveBeenCalled()
+    // ほかの欄は今までどおり触れる。
+    expect((screen.getByPlaceholderText('例：レシートを確認済み') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: '1個ふやす' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('押せる店に入っている店では、押印のボタンを止めない', async () => {
+    window.history.replaceState(null, '', '/visit-stamps?friend=f1')
+    render(<VisitStampsV8 />)
+    await screen.findByRole('heading', { name: '店で手入力' })
+    const button = screen.getByRole('button', { name: '押印を足す' })
+    expect(button.getAttribute('aria-disabled')).not.toBe('true')
+    expect(document.body.textContent).not.toContain('「押せる店」に入っていません')
+  })
+
   it('担当者（staff）は承認と手入力ができ、カードの保存・暗証番号は出さない', async () => {
     fx.role = verifiedStaffRole('staff')
     render(<VisitStampsV8 />)
