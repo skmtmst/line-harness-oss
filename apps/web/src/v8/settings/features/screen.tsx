@@ -23,7 +23,7 @@ import { TextField } from '@/components/shared/text-field'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import { canManageRole, useStaffRole } from '@/lib/staff-role'
 import { useAccountStyle } from '@/hooks/use-account-style'
-import { groupEnabledCount, groupFeatureCount, itemIsEnabled, type FeatureGroup, type FeatureItem } from '@/lib/feature-settings'
+import { PREPARING_FEATURE_REASON, groupEnabledCount, groupFeatureCount, itemIsEnabled, type FeatureGroup, type FeatureItem } from '@/lib/feature-settings'
 import { SbSettingsScreen } from '../sb-frame/settings-screen'
 import { FEATURE_SETTINGS_CONFLICT_MESSAGE } from './feature-settings-view'
 import { groupSummary, shortUsageDate, useFeatureSettings, type FeatureUsage, type UsageCategory } from './use-feature-settings'
@@ -112,7 +112,7 @@ function FeatureRow({ item, features, usage, featureUsage, usageRetry, sharedSwi
 }) {
   const enabled = itemIsEnabled(item, features)
   return (
-    <li className={styles.row}>
+    <li className={styles.row} data-preparing={item.preparing ? '' : undefined}>
       <div className={styles.rowText}>
         <p className={styles.rowName}>
           <span className={styles.rowLabel} title={item.label}>{item.label}</span>
@@ -133,6 +133,9 @@ function FeatureRow({ item, features, usage, featureUsage, usageRetry, sharedSwi
           <Lock className={styles.requiredIcon} aria-hidden="true" />
           消せない
         </span>
+      ) : item.preparing ? (
+        /* 準備中：オフのまま押せない。理由は焦点・マウスで出す。 */
+        <Toggle checked={false} label={`${item.label}のスイッチ`} lockedReason={PREPARING_FEATURE_REASON} />
       ) : (
         <SaveErrorField names={["enabled"]}><Toggle
           checked={enabled}
@@ -215,9 +218,10 @@ function FeatureGroupCard({ group, features, usageByItemId, usageByFeatureId, us
               sharedSwitch={Boolean(item.keys[0]) && (switchCount.get(item.keys[0]) ?? 0) > 1}
               canManage={canManage}
               lockedReason={lockedReason}
-              busy={busy}
+              /* 準備中の行は、お気に入りの星も押せない形にする（保存中と同じ止め方）。 */
+              busy={busy || item.preparing}
               onToggle={onItemToggle}
-              favorite={favorites?.includes(item.id)}
+              favorite={!item.preparing && favorites?.includes(item.id)}
               showFavorite={showFavorites}
               onFavoriteToggle={onFavoriteToggle}
             />

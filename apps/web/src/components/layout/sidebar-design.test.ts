@@ -29,6 +29,8 @@ const DESIGN: Array<{ section: string | null; items: string[] }> = [
       'リマインダ',
       '自動応答',
       '友だち追加時',
+      // 1204-1205 A35：旧「流入と計測」を「友だち追加URL」に改め、「友だち追加時」のすぐ下へ。
+      '友だち追加URL',
       'ウェビナー',
     ],
   },
@@ -47,7 +49,7 @@ const DESIGN: Array<{ section: string | null; items: string[] }> = [
   { section: '予約', items: ['予約管理', '予約設定', 'イベント予約', '来店スタンプ', 'クーポン', '自分の勤務'] },
   {
     section: '成果と分析',
-    items: ['成果とアフィリエイト', 'マイル', '流入と計測', 'コンバージョン', '分析'],
+    items: ['成果とアフィリエイト', 'マイル', 'コンバージョン', '分析'],
   },
   { section: '自動化', items: ['オートメーション', '外部連携'] },
   // 2026-09-16（Masato の決定）: 専用機能は「会員／投稿／NEN配信」。写真審査は「投稿」に改名。
@@ -90,7 +92,7 @@ const ROUTES: Record<string, string> = {
   成果とアフィリエイト: '/affiliates?tab=affiliates',
   回答フォーム: '/form-submissions',
   マイル: '/mileage',
-  流入と計測: '/inflow-links',
+  友だち追加URL: '/inflow-links',
   コンバージョン: '/affiliates?tab=points',
   分析: '/analytics',
   オートメーション: '/automations',
