@@ -42,7 +42,7 @@ async function seedSession(token: string, staffId: string, device: { ua?: string
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
-  testDb = createTestD1();
+  testDb = createTestD1({ now: () => new Date() });
   for (const id of ['staff-1', 'staff-2', 'staff-other-tenant']) {
     testDb.raw.prepare(
       `INSERT INTO staff_members (id, name, role, api_key, is_active, tenant_id)
