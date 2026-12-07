@@ -174,12 +174,12 @@ describe('MJoJR メニュー管理のV8', () => {
     fireEvent.click(screen.getByRole('button', { name: '写真を外す' }))
     expect(screen.queryByText(warning)).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: '写真を追加' }))
+    fireEvent.click(screen.getByRole('button', { name: '登録メディアから選択する' }))
     const gallery = within(screen.getByRole('dialog', { name: 'コースの写真を選ぶ' }))
     const photo = await gallery.findByRole('checkbox', { name: '料理.png' })
     expect(gallery.queryByRole('checkbox', { name: '別の店舗.png' })).toBeNull()
     fireEvent.click(photo)
-    expect(photo.getAttribute('aria-checked')).toBe('true')
+    expect((photo as HTMLInputElement).checked).toBe(true)
     fireEvent.click(gallery.getByRole('button', { name: '1枚を追加' }))
     fireEvent.click(screen.getByRole('button', { name: '保存する' }))
     await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledExactlyOnceWith('account-1', 'm1',
