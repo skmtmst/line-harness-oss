@@ -41,10 +41,23 @@ async function openStyleDialog(browser, { baseUrl, route, width, height, registr
     await route.continue()
   })
 
-  await page.goto(new URL(route, baseUrl).toString(), { waitUntil: 'networkidle' })
+  await page.goto(new URL(route, baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   await page.getByRole('dialog', { name: '使い方のスタイルを選ぶ' }).waitFor({ timeout: 20000 })
-  await page.waitForTimeout(300)
+  await waitForStyleDialogReady(page)
   return page
+}
+
+async function waitForStyleDialogReady(page) {
+  await page.waitForFunction(() => {
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.textContent?.includes('使い方のスタイルを選ぶ'))
+    const video = dialog?.querySelector('video')
+    return Boolean(video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0)
+  }, undefined, { timeout: 20000 })
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
 }
 
 async function inspectStyleDialog(page) {
@@ -122,7 +135,7 @@ test('スタイル選びの窓は1100px以上で左右に並べて動画文字�
 
           if (checkDetail) {
             await page.getByRole('button', { name: '詳しく見る' }).click()
-            await page.waitForTimeout(300)
+            await waitForStyleDialogReady(page)
             const detailMetrics = await inspectStyleDialog(page)
             assert.ok(isReadableWide(detailMetrics), `詳しく見る ${width}x${height}: ${JSON.stringify(detailMetrics)}`)
           }

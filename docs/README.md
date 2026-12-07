@@ -20,6 +20,8 @@
 
 新しい文書や図を追加・移動したら、この一覧にも一度だけ登録してください。`pnpm exec tsx scripts/docs/check.ts` で未掲載・重複・ローカルリンクの欠落を検査します。コード例・外部URL・アプリの画面URLはファイルリンクと分けます。最初の引き継ぎはSTART-HEREから読みます。存在しない行き先は置きません。
 
+- [受信箱の表示と操作](../apps/web/src/v8/inbox-chat/BEHAVIOR.md)
+- [対応マークの動き](../apps/web/src/components/friend-fields/BEHAVIOR.md)
 - [イベント編集の文字表示を修正](release-log/unreleased/209-kenta-bare-text-size.md)
 - [試験決済の要確認通知の追加](release-log/unreleased/170-kenta-pii-stripe-review.md)
 - [列車4の画面修正の反映履歴](release-log/unreleased/243-kenta-train4-1126.md)
@@ -1627,10 +1629,14 @@
 - [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
 - [左メニューの友だち追加URL・デリバリー受注・運用状態の整理の反映履歴](release-log/unreleased/362-claude-sidebar-friend-url-ops.md) — 反映履歴、確認 2026-12-06。
 - [統合前の検査の切り替えの準備と毎晩の見張りの直しの反映履歴](release-log/unreleased/352-kenta-ci-split.md) — 反映履歴、確認 2026-12-05。
+- [回答フォームで予約の行き先を分ける設定の反映履歴](release-log/unreleased/358-kenta-form-routing-rebuild.md) — 反映履歴、確認 2026-12-06。
+- [受信箱の未読の数・右の欄・対応マークの反映履歴](release-log/unreleased/357-kenta-inbox-head-rebuild.md) — 反映履歴、確認 2026-12-06。
+- [シナリオを作る画面の下書き読み込みの失敗を無くした反映履歴](release-log/unreleased/356-kenta-scenario-draft-404.md) — 反映履歴、確認 2026-12-06。
 - [見回りの直し（予約管理の担当の名前・下書きの配信の設定）の反映履歴](release-log/unreleased/355-kenta-todo-screen.md) — 反映履歴、確認 2026-12-06。
 - [開店準備ガイドの強調枠・詳細条件の窓・アカウント配布窓の表示修正の反映履歴](release-log/unreleased/353-kenta-req1205-a.md) — 反映履歴、確認 2026-12-05。
 - [シナリオ・タグ・テンプレートなどの選ぶ窓でフォルダから選べるように統一した反映履歴](release-log/unreleased/353-kenta-req1205-b.md) — 反映履歴、確認 2026-12-05。
 - [管理画面の入力欄・下部バー・操作行・面設定・スイッチ・カード余白・タブ間隔の調整の反映履歴](release-log/unreleased/353-kenta-req1205-c.md) — 反映履歴、確認 2026-12-05。
 - [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/353-kenta-req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
+- [分析の機能を使っていないのに設定画面に「利用状況を読めませんでした」と出ていたのの反映履歴](release-log/unreleased/359-kenta-analytics-chip.md) — 反映履歴、確認 2026-12-06。
 - [画面の動作確認を8つに分けて並行する変更の反映履歴](release-log/unreleased/361-kenta-guard-shard.md) — 反映履歴、確認 2026-12-06。
