@@ -413,32 +413,23 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
     setRecoveredAccountId('')
   }
 
-  const advanceConnectionCard = (checks: Record<string, boolean>) => {
-    if (currentStep !== 2 || !connectionCardsDone(form, checks)[sub - 1]) return
-    const next = connectionCardsDone(form, checks).findIndex(done => !done)
-    // 完了した4つ目のカードは開いたまま確認できる。
-    if (next >= 0) setSub(next + 1)
+  // ［次のステップ］。入力・チェック・Enter では進めず、押したときだけ、まだ済んでいない次の項目を開く。
+  const goNextConnectionCard = () => {
+    const done = connectionCardsDone(form, acks)
+    if (currentStep !== 2 || !done[sub - 1]) return
+    const next = done.findIndex(finished => !finished)
+    setSub(next >= 0 ? next + 1 : done.length)
   }
 
-  const validateChannelField = (key: Step2Field, advance?: boolean) => {
+  const validateChannelField = (key: Step2Field) => {
     setTouchedFields((current) => ({ ...current, [key]: true }))
-    const errors = channelErrors(form)
-    const activeFields: Step2Field[] = sub === 1 ? ['channelId', 'channelSecret']
-      : sub === 2 ? ['providerId'] : ['loginChannelId', 'loginChannelSecret']
-    const activeErrors = activeFields.filter(field => errors[field])
-    const fieldError = errors[key]
-    if (advance === true && activeErrors.length) {
-      setFieldErrors(current => ({ ...current, ...Object.fromEntries(activeErrors.map(field => [field, errors[field]])) }))
-      setFocusErrorRequest(value => value + 1)
-      return
-    }
+    const fieldError = channelErrors(form)[key]
     setFieldErrors((current) => {
       const next = { ...current }
       if (fieldError) next[key] = fieldError
       else delete next[key]
       return next
     })
-    if (!fieldError && advance !== false && (advance || !channelLengthWarning(key, form[key]))) advanceConnectionCard(acks)
   }
 
   const toggleAck = (key: string, next: boolean) => {
@@ -450,7 +441,6 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
       delete errors[key]
       return errors
     })
-    if (next) advanceConnectionCard(checked)
     setError('')
   }
 
@@ -766,6 +756,7 @@ function AccountRegistrationForm({ draftKey, resumeKey, initialAccountId }: {
             onUpdate={update}
             onBackTo={openConnectionInput}
             onValidateField={validateChannelField}
+            onNext={goNextConnectionCard}
             onToggleAck={toggleAck}
             result={currentStep === 3 ? <ConnectionResult rows={checkRows} connection={connection} checking={checkRunning}
               passed={rowsOk} onReview={openConnectionInput} /> : null}
