@@ -38,7 +38,9 @@ class BehaviorGuardPolicy(unittest.TestCase):
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
     def test_all_original_checks_are_assigned_without_weakening(self):
-        behavior = self.jobs['v8-behavior-guard']['steps']
+        # This frozen inventory is checked against the executable shard steps by
+        # test-v8-behavior-sharding.py (commands, conditions, environment and coverage).
+        behavior = json.loads((ROOT / '.github/scripts/v8-behavior-before-shards.json').read_text())
         visual = [dict(step) for step in self.jobs['v8-screen-guard']['steps']]
         for step in visual:
             if 'if' in step:
@@ -71,7 +73,7 @@ class BehaviorGuardPolicy(unittest.TestCase):
         changes = self.jobs['changes']
         policy = next(x for x in changes['steps'] if x.get('name') == 'Verify V8 guard policy for every PR')
         self.assertNotIn('if', policy)
-        for filename in ('test-v8-report-only.py', 'test-v8-backlog-report.py', 'test-v8-behavior-guard.py'):
+        for filename in ('test-v8-report-only.py', 'test-v8-backlog-report.py', 'test-v8-behavior-guard.py', 'test-guard-execution-counts.py'):
             self.assertIn('python3 .github/scripts/' + filename, policy['run'])
         scope = next(x for x in changes['steps'] if x.get('id') == 'scope')
         with tempfile.TemporaryDirectory() as tmp:
@@ -164,7 +166,8 @@ class BehaviorGuardPolicy(unittest.TestCase):
             env['SCREEN_GUARD_RUN'] = outputs['screen_guard_run']
             jobs = {}
             for job in ('v8-behavior-guard', 'v8-screen-guard'):
-                step = next(s for s in self.jobs[job]['steps'] if s.get('id') == 'scope')
+                scope_job = 'v8-behavior-prepare' if job == 'v8-behavior-guard' else job
+                step = next(s for s in self.jobs[scope_job]['steps'] if s.get('id') == 'scope')
                 jobs[job] = execute(step['run'], job + '-output')
             return outputs, jobs
 

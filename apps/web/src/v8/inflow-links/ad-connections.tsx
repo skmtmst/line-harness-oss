@@ -45,7 +45,7 @@ export default function AdConnectionsV8() {
   usePageTitle('広告とのつなぎ')
   usePageCrumbs([
     { label: 'ホーム', href: '/' },
-    { label: '流入と計測', href: '/inflow-links' },
+    { label: '友だち追加URL', href: '/inflow-links' },
   ])
   const role = useStaffRole()
   /* 結びつけ（PUT）は owner・admin。役割が読めるまでは出さない（押すと 403 になるため）。 */

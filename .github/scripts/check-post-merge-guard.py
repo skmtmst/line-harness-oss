@@ -273,7 +273,10 @@ def _job_sort_key(job: dict) -> tuple[int, float, int]:
     )
 
 
-def job_ran_and_passed_full_behavior(job: dict) -> bool:
+FULL_SHARD_STEP = "Full V8 behavior shard coverage"
+
+
+def job_ran_and_passed_full_behavior(job: dict, jobs=None, run_id=None, expected_attempt=None) -> bool:
     if job.get("status") != "completed" or job.get("conclusion") != "success":
         return False
     steps = job.get("steps")
@@ -284,6 +287,34 @@ def job_ran_and_passed_full_behavior(job: dict) -> bool:
         for step in steps
         if isinstance(step, dict) and step.get("name")
     }
+    if FULL_SHARD_STEP in by_name:
+        required = (FULL_SHARD_STEP, "Require all behavior shards")
+        if not all(by_name.get(name, {}).get("status") == "completed"
+                   and by_name[name].get("conclusion") == "success" for name in required):
+            return False
+        prefix = "V8 behavior shard post-merge" if job.get("name") == POST_MERGE_BEHAVIOR_JOB else "V8 behavior shard"
+        if not jobs or not run_id or not expected_attempt:
+            return False
+        for number in range(1, 9):
+            name = f"{prefix} ({number}/8) / Run behavior checks"
+            matches = [candidate for candidate in _filter_run_jobs_by_name(jobs, job_name=name, run_id=run_id)
+                       if _parse_positive_int(candidate.get("run_attempt")) == expected_attempt]
+            if len(matches) != 1:
+                return False
+            shard = matches[0]
+            plan = json.loads(Path(__file__).with_name("v8-behavior-shard-plan.json").read_text())
+            required_names = [entry["name"] for entry in plan["assignments"]
+                              if entry["shard"] == number and entry["original"] != "Targeted V8 behavior checks for affected screens"]
+            for name in required_names:
+                proofs = [step for step in shard.get("steps", []) if step.get("name") == name]
+                if len(proofs) != 1 or proofs[0].get("status") != "completed" or proofs[0].get("conclusion") != "success":
+                    return False
+            if shard.get("status") != "completed" or shard.get("conclusion") != "success":
+                return False
+            markers = [step for step in shard.get("steps", []) if step.get("name") == FULL_SHARD_STEP]
+            if len(markers) != 1 or markers[0].get("status") != "completed" or markers[0].get("conclusion") != "success":
+                return False
+        return True
     for required_step in REQUIRED_FULL_BEHAVIOR_STEPS:
         step = by_name.get(required_step)
         if not step:
@@ -387,7 +418,7 @@ def inspect_post_merge_behavior_job(
     if conclusion == "skipped":
         return ("skipped", detail)
 
-    if job_ran_and_passed_full_behavior(latest_job):
+    if job_ran_and_passed_full_behavior(latest_job, jobs, latest_run_id, expected_attempt):
         return ("passed", detail)
 
     label = conclusion or "incomplete"
@@ -539,7 +570,7 @@ def inspect_pr_behavior_guard_for_commit(
     latest_behavior_job = max(matching_behavior_jobs, key=_job_sort_key)
     detail = f"{pr_label} ({pr_head_sha[:10]}) / {_attempt_detail(latest_run, latest_behavior_job)}"
 
-    if job_ran_and_passed_full_behavior(latest_behavior_job):
+    if job_ran_and_passed_full_behavior(latest_behavior_job, jobs, latest_run_id, expected_attempt):
         return ("pr_full_passed", detail)
 
     status = latest_behavior_job.get("status")

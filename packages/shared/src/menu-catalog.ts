@@ -51,6 +51,8 @@ export const MENU_SECTION_CATALOG: readonly MenuSectionCatalogEntry[] = [
       { id: 'reminders', featureKey: 'reminders' },
       { id: 'auto-replies', featureKey: 'auto_replies' },
       { id: 'friend-add-settings', featureKey: 'friend_add_routing' },
+      // 友だち追加URL。全店でいつも出す消せない項目（「友だち追加時」のすぐ下）。
+      { id: 'inflow', required: true },
       { id: 'webinars', featureKey: 'webinars' },
     ],
   },
@@ -88,7 +90,6 @@ export const MENU_SECTION_CATALOG: readonly MenuSectionCatalogEntry[] = [
     items: [
       { id: 'affiliates', featureKey: 'affiliates' },
       { id: 'mileage', featureKey: 'mileage' },
-      { id: 'inflow', featureKey: 'inflow_tracking' },
       { id: 'conversions', featureKey: 'affiliates' },
       { id: 'analytics', featureKey: 'analytics' },
     ],

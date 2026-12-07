@@ -10,6 +10,7 @@ import { MENU_SECTION_BY_ID, type MenuItem } from '@/lib/menu'
 import { styleMenuItemVisible } from './style-menu'
 import { SIDEBAR_FEATURE_BY_HREF } from '@/lib/feature-settings'
 import { FEATURE_SETTINGS_UPDATED_EVENT } from '@/lib/feature-settings-event'
+import { OPS_STATUS_PATH, useOpsStatusVisible } from '@/lib/ops-status-access'
 import { Activity, Layers, Palette, Rocket, Share2, ShoppingCart, SlidersHorizontal, Store, Truck, Users, type LucideIcon } from 'lucide-react'
 import { useSettingsNavInline } from '@/components/shell/page-chrome'
 import styles from './settings-inner-nav.module.css'
@@ -100,6 +101,7 @@ export default function SettingsInnerNav({ inline = false }: { inline?: boolean 
   const restaurantSettingsVisible = accountStyle.status === 'ready' && !accountStyle.stale && accountStyle.data?.style === 'restaurant'
   const staffIdentity = useStaffIdentity()
   const staffRole = effectiveStaffRole(staffIdentity)
+  const opsStatusShown = useOpsStatusVisible()
   const [staffPermissions, setStaffPermissions] = useState<string[]>([])
   const [staffViewPermissions, setStaffViewPermissions] = useState<string[]>([])
   const [visibility, setVisibility] = useState<Record<string, boolean> | null>(null)
@@ -151,6 +153,8 @@ export default function SettingsInnerNav({ inline = false }: { inline?: boolean 
    * 設定の中のメニュー）。出し分けの決まりは左のメニューと同じ。
    */
   const itemVisible = (item: MenuItem): boolean => {
+    // 運用状態は、運営が代理で入っている時だけ出す。
+    if (item.href === OPS_STATUS_PATH && !opsStatusShown) return false
     if (item.href === '/ec-commerce' && !styleMenuItemVisible(item, accountStyle.data?.style ?? null, null, accountStyle.data?.styleSelected === true)) return false
     if (item.href === '/staff' && !canAdministerRole(staffRole)) return false
     if (item.href === '/settings/customer-look' && !canManageRole(staffRole)) return false

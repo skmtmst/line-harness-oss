@@ -69,6 +69,19 @@ describe('クーポンの追加情報', () => {
   });
 
   it.each([
+    [{ discount: { mode: 'amount', amountYen: NaN } }, '—', ''],
+    [{ discount: { mode: 'percent', percent: NaN } }, '—', ''],
+    [{ discount: { mode: 'price', beforeYen: NaN, afterYen: NaN } }, '—', ''],
+    [{ discount: { mode: 'price', beforeYen: 1000, afterYen: NaN } }, '—', '1,000 円'],
+    [{ couponType: 'cashback', discount: { mode: 'none' }, cashback: { mode: 'amount', amountYen: NaN } }, '—', ''],
+    [{ couponType: 'cashback', discount: { mode: 'none' }, cashback: { mode: 'percent', percent: undefined } }, '—', ''],
+  ])('作成中の見本は、数が未入力の時に NaN ではなく「—」を出す: %j', (patch, benefit, beforePrice) => {
+    const view = couponPresentation({ ...extended, ...patch }, '名前');
+    expect(view).toMatchObject({ benefit, beforePrice });
+    expect(JSON.stringify(view)).not.toContain('NaN');
+  });
+
+  it.each([
     [{ mode: 'percent', percent: 20 }, '20%引き', ''],
     [{ mode: 'price', beforeYen: 1000, afterYen: 0 }, '0 円', '1,000 円'],
     [{ mode: 'none' }, '', ''],

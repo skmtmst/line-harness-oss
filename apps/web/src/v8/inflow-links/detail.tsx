@@ -53,7 +53,7 @@ import ReadOnlyNotice from '@/components/shared/read-only-notice'
 import { TextField as SharedTextField } from '@/components/shared/text-field'
 
 /*
- * ★V8 流入と計測の詳細（Pencil ）。
+ * ★V8 友だち追加URLの詳細（Pencil ）。
  *
  * 型は詳細（DetailPage）：頭（戻る・題・説明・右に3つの操作）→ 数の帯（4つ）→ その後（この経路から来た人）→
  * 友だちになったときの帯 → この経路から来た友だちの表（道具の段・表・ページ送り）→ 下の2つの箱。
@@ -94,7 +94,7 @@ const PERIOD_OPTIONS: Array<{ value: FriendPeriod; label: string }> = [
 
 const DELETE_CHOICES: ReadonlyArray<readonly [DeleteChoice, string, string]> = [
   ['stop', '新しい人を受けるのをやめる（おすすめ）', 'URLは残し、「受付を終了しました」と表示します。'],
-  ['redirect', '別の流入リンクへ送るようにする', '印刷ずみのQRコードを別の経路へつなぎます。'],
+  ['redirect', '別の友だち追加URLへ送るようにする', '印刷ずみのQRコードを別の経路へつなぎます。'],
   ['delete', 'このまま削除する', '利用履歴がない経路だけ完全に削除できます。元には戻せません。'],
 ]
 
@@ -148,7 +148,7 @@ function InflowDetailContent() {
   const [deleteConfirmationName, setDeleteConfirmationName] = useState('')
   const [deleteChoice, setDeleteChoice] = useState<DeleteChoice>('stop')
   const canPermanentlyDelete = canManageRole(useStaffRole())
-  // 「別の流入リンクへ送る」の転送先。誤操作を防ぐため先頭候補を自動選択しない。
+  // 「別の友だち追加URLへ送る」の転送先。誤操作を防ぐため先頭候補を自動選択しない。
   const [redirectTargetId, setRedirectTargetId] = useState('')
   const [qrOpen, setQrOpen] = useState(false)
   const [showOrders, setShowOrders] = useState(false)
@@ -161,8 +161,8 @@ function InflowDetailContent() {
   const [friendPageSize, setFriendPageSize] = useListUrlValue('friendPageSize', 20)
   const { accounts = [] } = useAccount()
 
-  usePageTitle(route?.name ?? '流入と計測')
-  usePageCrumbs([{ label: 'ホーム', href: '/' }, { label: '流入と計測', href: '/inflow-links' }])
+  usePageTitle(route?.name ?? '友だち追加URL')
+  usePageCrumbs([{ label: 'ホーム', href: '/' }, { label: '友だち追加URL', href: '/inflow-links' }])
 
   const selectedId = id || routes.find((entryRoute) => entryRoute.refCode === requestedRefCode)?.id || ''
 

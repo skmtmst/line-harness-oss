@@ -277,7 +277,7 @@ describe('時期の入力の保全',()=>{
   ['reservation_24h','予約の何日前','3',-3],
   ['reservation_2h','予約までの時間','2',-120],
   ['post_visit','きっかけから待つ時間','3',180],
-  ['anniversary_before','記念日の何日前','7',-7],
+  ['anniversary_before','誕生日の何日前','7',-7],
  ] as const)('%sの負の入力を残して欄に理由を出し、直すまで保存しない',async(trigger,label,valid,_expected)=>{
   await ready();await edit(trigger)
   const input=screen.getByRole('spinbutton',{name:label}) as HTMLInputElement
