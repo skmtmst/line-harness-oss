@@ -326,7 +326,7 @@ describe('種類と数の書き方', () => {
     expect(unknown.textContent).not.toMatch(/通/)
   })
 
-  it('絞り込みの札は「複数通」「差し込みあり」の運用の言葉で、押すとその中身だけに絞る', async () => {
+  it('絞り込みは「複数通」とよく使う絞り込みの「差し込みあり」で、押すとその中身だけに絞る', async () => {
     fixture.templatesList.mockResolvedValue({
       success: true,
       data: [
@@ -336,13 +336,15 @@ describe('種類と数の書き方', () => {
       ],
     })
     await renderList()
-    const chips = within(screen.getByRole('group', { name: '中身で絞り込む' }))
-    await act(async () => { fireEvent.click(chips.getByRole('button', { name: '複数通', exact: true })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: '複数通' })) })
     await settle()
-    expect(chips.getByRole('button', { name: '複数通', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'よく使う絞り込み：複数通' })).toBeTruthy()
     expect(rowNames()).toEqual(['tpl-multi'])
-    await act(async () => { fireEvent.click(within(chips.getByRole('group', { name: 'メッセージの数' })).getByRole('button', { name: 'すべて', exact: true })) })
-    await act(async () => { fireEvent.click(chips.getByRole('button', { name: '差し込みあり', exact: true })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'すべて' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: '差し込みあり' })) })
     await settle()
     expect(rowNames()).toEqual(['tpl-var'])
   })

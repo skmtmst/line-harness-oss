@@ -677,6 +677,10 @@
 }
 
 .heading [data-page-heading-actions] { display: inline-flex; align-items: center; gap: var(--polish-space-row); }
+:global(:root) .narrowHeadingCreate { display: none; }
+@container v8-page (max-width: 1099px) {
+  :global(:root) .narrowHeadingCreate { display: inline-flex; align-items: center; order: 1; }
+}
 
 /* The create flow owns spacing between its notice, preview launcher and columns. */
 :global(:root) .createFlow {
