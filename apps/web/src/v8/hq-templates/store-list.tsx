@@ -7,7 +7,6 @@ import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import { OverlayDepthContext } from '@/components/shared/overlay-utils'
-import SegmentedControl from '@/components/shared/segmented'
 import { FOLDER_SELECT_COLORS } from '@/components/shared/folder-select'
 
 import { KIND_LABEL,KIND_TABS,STARTER_SET_TAB,TAG_QUICK_FILTERS,WORDS,type TagQuickFilter } from './store-list-options'
@@ -297,12 +296,13 @@ export default function HqStoreList(props: HqStoreListProps) {
   /* タグの名前の札。フォルダの色は札の中の丸。 */
 
   const tplQuickLabels = [
+    ...(tplCount === 'single' ? ['1通のみ'] : tplCount === 'multiple' ? ['複数通'] : []),
     ...(tplVars ? ['差し込みあり'] : []),
     ...(undistributedOnly ? ['未配布'] : []),
   ]
   const tplQuickCount = tplQuickLabels.length
   const tplQuickText = tplQuickCount === 0
-    ? (narrow ? '絞り込み' : 'よく使う絞り込み')
+    ? 'よく使う絞り込み'
     : tplQuickCount === 1
       ? tplQuickLabels[0]
       : `絞り込み（${formatNumber(tplQuickCount)}件）`
@@ -328,11 +328,7 @@ export default function HqStoreList(props: HqStoreListProps) {
             </>
           ) : null}
           <div role="group" aria-label="配ったかで絞り込む" className={storeStyles.chipGroup}>
-            {type === 'template' ? (
-              <SegmentedControl aria-label="メッセージの数" fit="content" equalWidth={false} value={tplCount ?? 'all'} onClear={() => { setTplCount(null); setPage(1) }} onChange={(value) => { setTplCount(value === 'all' ? null : value); setPage(1) }} options={[
-                { value: 'all', label: 'すべて' }, { value: 'single', label: '1通のみ', title: '1通だけのテンプレート' }, { value: 'multiple', label: '複数通', title: '複数通に分かれるテンプレート' },
-              ]} />
-            ) : (
+            {type === 'template' ? null : (
               <FilterChip selected={undistributedOnly} onChange={() => { setUndistributedOnly((value) => !value); setPage(1) }} title="まだどのアカウントへも配っていないひな形" icon={<Unlink size={16} aria-hidden="true" />}>
                 未配布
               </FilterChip>
@@ -384,10 +380,13 @@ export default function HqStoreList(props: HqStoreListProps) {
                 <Bookmark size={16} aria-hidden="true" />
                 <span>{tplQuickText}</span>
               </Button>
-              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} matchAnchorWidth ariaLabel="よく使う絞り込み" items={[
-                { id: 'quick-vars', label: '差し込みあり', icon: tplVars ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplVars((value) => !value); setPage(1) } },
+              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} matchAnchorWidth ariaLabel="よく使う絞り込み" choiceHeading="メッセージの数" items={[
+                { id: 'count-all', label: 'すべて', icon: tplCount === null ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplCount(null); setPage(1) } },
+                { id: 'count-single', label: '1通のみ', icon: tplCount === 'single' ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplCount('single'); setPage(1) } },
+                { id: 'count-multiple', label: '複数通', icon: tplCount === 'multiple' ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplCount('multiple'); setPage(1) } },
+                { id: 'quick-vars', dividerBefore: true, sectionBefore: 'よく使う絞り込み', label: '差し込みあり', icon: tplVars ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplVars((value) => !value); setPage(1) } },
                 { id: 'quick-undistributed', label: '未配布', icon: undistributedOnly ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setUndistributedOnly((value) => !value); setPage(1) } },
-                ...(tplQuickCount > 0 ? [{ id: 'quick-clear', label: 'すべて外す', dividerBefore: true, onSelect: () => { setUndistributedOnly(false); setTplVars(false); setPage(1) } }] : []),
+                ...(tplQuickCount > 0 ? [{ id: 'quick-clear', label: 'すべて外す', dividerBefore: true, onSelect: () => { setUndistributedOnly(false); setTplVars(false); setTplCount(null); setPage(1) } }] : []),
               ]} />
             </span>
           ) : null}

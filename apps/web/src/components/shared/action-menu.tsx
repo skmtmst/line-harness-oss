@@ -235,7 +235,7 @@ export default function ActionMenu({ open, items, showGroupHeadings = true, note
 
   const orderedItems = choiceHeading === undefined
     ? orderActionMenuItems(items).map((item) => showGroupHeadings ? item : { ...item, sectionBefore: undefined })
-    : items.map((item, index) => ({ ...item, sectionBefore: index === 0 ? choiceHeading : undefined }))
+    : items.map((item, index) => ({ ...item, sectionBefore: index === 0 ? choiceHeading : item.sectionBefore }))
   const menu = (
     <div
       ref={menuRef}

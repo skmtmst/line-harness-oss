@@ -312,7 +312,8 @@ describe('統括のひな形の一覧（店と同じ形）', () => {
     expect(host.textContent).not.toContain('未配布・差し込みなし')
 
     // メッセージの数（複数通）とも組み合わせて効く。
-    const multi = buttons().find((b) => b.textContent?.trim() === '複数通')
+    await openQuick()
+    const multi = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.trim() === '複数通')
     await act(async () => { multi!.click() })
     expect(host.textContent).toContain('未配布・差し込みあり')
   })
@@ -484,11 +485,10 @@ it('一覧の取得失敗で403は統括の管理者への案内を出し、通�
   expect(onRetry).toHaveBeenCalledTimes(1)
 })
 
-it('テンプレート一覧の操作行は均等幅を強制せず、差し込みあり・未配布をよく使う絞り込みの中へ収める', async () => {
+it('テンプレート一覧の操作行は1行で、通数・差し込みあり・未配布をよく使う絞り込みの中へ収める', async () => {
   await render({ type: 'template' })
-  const segmented = host.querySelector('[aria-label="メッセージの数"]')
-  expect(segmented).not.toBeNull()
-  expect(segmented!.hasAttribute('data-equal-width')).toBe(false)
+  expect(host.querySelector('[aria-label="メッセージの数"]')).toBeNull()
+  expect(buttons().some((b) => b.textContent?.trim() === '1通のみ')).toBe(false)
   expect(host.querySelector('[data-toolbar-single-row]')).not.toBeNull()
   expect(host.querySelector('[data-toolbar-overflow-group]')).toBeNull()
   expect(buttons().some((b) => b.textContent?.trim() === '差し込みあり')).toBe(false)
@@ -498,5 +498,6 @@ it('テンプレート一覧の操作行は均等幅を強制せず、差し込�
   await act(async () => { trigger!.click() })
   const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim())
   expect(items).toContain('差し込みあり')
+  expect(items.slice(0, 3)).toEqual(['すべて', '1通のみ', '複数通'])
   expect(items).toContain('未配布')
 })

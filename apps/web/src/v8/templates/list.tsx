@@ -23,7 +23,6 @@ import { OverlayDepthContext } from '@/components/shared/overlay-utils'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import { emptyValue } from '@/components/shared/empty-value'
-import SegmentedControl from '@/components/shared/segmented'
 import { type FolderDotFolder } from '@/components/shared/folder-dot'
 import FolderPanel,{ FOLDER_RAIL_WIDTH,FolderPanelNote,type FolderPanelRow } from '@/components/shared/folder-panel'
 import KpiBand from '@/components/shared/kpi-band'
@@ -916,25 +915,23 @@ export default function TemplatesListV8() {
     setTemplateQuery(clampSearchQuery(value))
     setPage(1)
   }
-  const hasMultiple = tabItems.some(hasMultipleMessages)
-  const filterChips = (
-    <div role="group" aria-label="中身で絞り込む" className={styles.chipGroup}>
-      <SegmentedControl aria-label="メッセージの数" equalWidth={false} value={chips.single ? 'single' : chips.multiple ? 'multiple' : 'all'}
-        onChange={value => setChips(current => ({ ...current, single: value === 'single', multiple: value === 'multiple' }))}
-        options={[{ value: 'all', label: 'すべて' }, { value: 'single', label: '1通のみ' }, ...(hasMultiple ? [{ value: 'multiple', label: '複数通' }] : [])]} />
-    </div>
-  )
+  /* メッセージの数（すべて・1通のみ・複数通）も「よく使う絞り込み」の中で選ぶ（12-07 オーナー：店と統括で3つにそろえる）。 */
+  const countLabel = chips.single ? '1通のみ' : chips.multiple ? '複数通' : undefined
+  const setCount = (value: 'all' | 'single' | 'multiple') => {
+    setSavedMenuOpen(false)
+    setChips(current => ({ ...current, single: value === 'single', multiple: value === 'multiple' }))
+  }
   /* よく使う絞り込み（栞の印＋文字のボタン。差し込みあり・使っていないもこの中で組み合わせて選べる）。 */
   const savedLabel = SAVED_FILTER_OPTIONS.find((o) => o.value === savedFilter && o.value !== '')?.label
   const savedActiveLabels = [
+    ...(countLabel ? [countLabel] : []),
     ...(savedLabel ? [savedLabel] : []),
     ...(chips.variables ? ['差し込みあり'] : []),
     ...(chips.unused ? ['使っていない'] : []),
   ]
   const savedActiveCount = savedActiveLabels.length
-  const savedCompact = narrow && hasMultiple
   const savedButtonText = savedActiveCount === 0
-    ? (savedCompact ? '絞り込み' : 'よく使う絞り込み')
+    ? 'よく使う絞り込み'
     : savedActiveCount === 1
       ? savedActiveLabels[0]
       : `絞り込み（${formatNumber(savedActiveCount)}件）`
@@ -943,7 +940,7 @@ export default function TemplatesListV8() {
       type="button"
       variant="secondary"
       filterActive={savedActiveCount > 0}
-      aria-label={savedActiveCount > 0 ? `よく使う絞り込み：${savedActiveLabels.join('・')}` : savedCompact ? 'よく使う絞り込み' : undefined}
+      aria-label={savedActiveCount > 0 ? `よく使う絞り込み：${savedActiveLabels.join('・')}` : undefined}
       title={savedActiveCount > 0 ? savedActiveLabels.join('・') : 'よく使う絞り込み'}
       aria-haspopup="menu"
       aria-expanded={savedMenuOpen}
@@ -967,8 +964,13 @@ export default function TemplatesListV8() {
       anchorRef={savedAnchorRef}
       matchAnchorWidth
       ariaLabel="よく使う絞り込み"
+      choiceHeading="メッセージの数"
       items={[
-        ...SAVED_FILTER_OPTIONS.filter((o) => o.value !== '').map((o) => ({
+        { id: 'count-all', label: 'すべて', icon: checkMark(!countLabel), onSelect: () => setCount('all') },
+        { id: 'count-single', label: '1通のみ', icon: checkMark(chips.single), onSelect: () => setCount('single') },
+        { id: 'count-multiple', label: '複数通', icon: checkMark(chips.multiple), onSelect: () => setCount('multiple') },
+        ...SAVED_FILTER_OPTIONS.filter((o) => o.value !== '').map((o, index) => ({
+          ...(index === 0 ? { dividerBefore: true, sectionBefore: 'よく使う絞り込み' } : {}),
           id: o.value,
           label: o.label,
           icon: checkMark(savedFilter === o.value),
@@ -1003,8 +1005,7 @@ export default function TemplatesListV8() {
           dividerBefore: true,
           onSelect: () => {
             setSavedMenuOpen(false)
-            const kept = [chips.single ? 'single' : '', chips.multiple ? 'multiple' : ''].filter(Boolean).join(',')
-            setUrlView({ view: '', chips: kept, page: '1' })
+            setUrlView({ view: '', chips: '', page: '1' })
           },
         }] : []),
       ]}
@@ -1037,7 +1038,6 @@ export default function TemplatesListV8() {
         value: templateQuery,
         onChange: onSearch,
       }}
-      filters={filterChips}
       trailing={<>{savedBox}{perPageBox}</>}
     />
   )
