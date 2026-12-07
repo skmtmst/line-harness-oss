@@ -442,26 +442,60 @@ it('U2：題の共通説明を開いて閉じ、一覧の操作を保つ', async
 
 afterEach(() => { verifiedStaffRole(null) })
 
-it('通数は排他的な切り替えで、差し込みと未使用は併用し、矢印でも条件を保つ', async () => {
-  listTemplates.mockResolvedValue({ success: true, data: [used, unused, { ...used, id: 'multi', name: '複数', hasDraft: false, messageBubbles: [{ id: '1', type: 'text', text: 'a' }, { id: '2', type: 'text', text: 'b' }] }] })
+it('通数・差し込み・未使用はよく使う絞り込みの中で、保存済み絞り込みと組み合わせて使える', async () => {
+  const usedWithVars = { ...used, id: 'used-vars', name: '使用中・差し込みあり', messageContent: '{{name}}様へご案内', usageCount: 2, hasDraft: false, publishedAt: '2026-09-01T00:00:00Z' }
+  const unusedWithVars = { ...unused, id: 'unused-vars', name: '未使用・差し込みあり・下書き', messageContent: '{{name}}様向け下書き', usageCount: 0, hasDraft: false, publishedAt: null }
+  const unusedNoVars = { ...unused, id: 'unused-plain', name: '未使用・差し込みなし・下書き', messageContent: '差し込みのない本文', usageCount: 0, hasDraft: false, publishedAt: null }
+  const multi = { ...used, id: 'multi', name: '複数', messageContent: '{{name}}様へ複数通', usageCount: 0, hasDraft: false, publishedAt: '2026-09-01T00:00:00Z', messageBubbles: [{ id: '1', type: 'text', text: '{{name}}a' }, { id: '2', type: 'text', text: 'b' }] }
+  listTemplates.mockResolvedValue({ success: true, data: [usedWithVars, unusedWithVars, unusedNoVars, multi] })
   await renderList()
-  const group = screen.getByRole('group', { name: 'メッセージの数' })
-  const single = within(group).getByRole('button', { name: '1通のみ' })
-  const multiple = within(group).getByRole('button', { name: '複数通' })
-  fireEvent.click(single)
-  fireEvent.click(screen.getByRole('button', { name: '差し込みあり' }))
-  fireEvent.click(screen.getByRole('button', { name: '使っていない' }))
-  expect(single.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.keyDown(single, { key: 'ArrowRight' })
-  expect(multiple.getAttribute('aria-pressed')).toBe('true')
-  expect(single.getAttribute('aria-pressed')).toBe('false')
-  expect(document.activeElement).toBe(multiple)
-  expect(screen.getByRole('button', { name: '差し込みあり' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('button', { name: '使っていない' }).getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(within(group).getByRole('button', { name: 'すべて', exact: true }))
-  expect(single.getAttribute('aria-pressed')).toBe('false')
-  expect(multiple.getAttribute('aria-pressed')).toBe('false')
-  expect(screen.getByRole('button', { name: '使っていない' }).getAttribute('aria-pressed')).toBe('true')
+
+  // 通数・差し込みあり・使っていないは操作の行に直接置かず、よく使う絞り込みの中に収める（12-07 オーナー）。
+  expect(screen.queryByRole('group', { name: 'メッセージの数' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '差し込みあり' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '使っていない' })).toBeNull()
+
+  const quickTrigger = () => screen.getByRole('button', { name: /よく使う絞り込み|1通のみ|複数通|絞り込み（/ })
+  const pick = (name: string) => { fireEvent.click(quickTrigger()); fireEvent.click(screen.getByRole('menuitem', { name })) }
+  // 店と統括で同じ3つ（すべて・1通のみ・複数通）を出す。
+  fireEvent.click(quickTrigger())
+  expect(screen.getAllByRole('menuitem').map((el) => el.textContent?.trim()).slice(0, 3)).toEqual(['すべて', '1通のみ', '複数通'])
+  fireEvent.click(quickTrigger())
+
+  pick('1通のみ')
+  expect(quickTrigger().textContent).toContain('1通のみ')
+  pick('差し込みあり')
+  pick('使っていない')
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.queryByText('使用中・差し込みあり')).toBeNull()
+  expect(screen.queryByText('未使用・差し込みなし・下書き')).toBeNull()
+  expect(screen.queryByText('複数')).toBeNull()
+
+  // 保存した絞り込み（下書きだけ）と組み合わせても効く。
+  pick('下書きだけ')
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.queryByText('複数')).toBeNull()
+
+  // 通数を変えても、よく使う絞り込みの条件を保つ。
+  pick('複数通')
+  expect(quickTrigger().getAttribute('aria-label')).toMatch(/^よく使う絞り込み：/)
+  expect(screen.queryByText('未使用・差し込みあり・下書き')).toBeNull()
+
+  // 「下書きだけ」を外して「すべて」に戻すと、差し込みあり＋使っていないの複数通も一致する。
+  pick('下書きだけ')
+  pick('すべて')
+  expect(screen.getByText('未使用・差し込みあり・下書き')).toBeTruthy()
+  expect(screen.getByText('複数')).toBeTruthy()
+  expect(screen.queryByText('使用中・差し込みあり')).toBeNull()
+
+  // 「すべて外す」でよく使う絞り込みをまとめて解除できる（通数も「すべて」に戻る）。
+  pick('1通のみ')
+  pick('すべて外す')
+  expect(quickTrigger().textContent).toContain('よく使う絞り込み')
+  expect(quickTrigger().getAttribute('aria-label')).toBeNull()
+  expect(screen.getByText('使用中・差し込みあり')).toBeTruthy()
+  expect(screen.getByText('未使用・差し込みなし・下書き')).toBeTruthy()
+  expect(screen.getByText('複数')).toBeTruthy()
 })
 
 
@@ -469,7 +503,10 @@ it('C-10: 単一メッセージの改行やカルーセルを複数通と誤認�
   window.history.replaceState(null, '', '/templates')
   listTemplates.mockResolvedValue({ success: true, data: [{ ...used, messageContent: '一行目\n\n二行目' }, { ...unused, messageType: 'carousel' }] })
   await renderList()
-  expect(within(screen.getByRole('group', { name: 'メッセージの数' })).queryByRole('button', { name: '複数通' })).toBeNull()
+  // 通数の項目は店と統括でそろえて常に3つ出す。1通の改行・カルーセルは複数通に入らない。
+  fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '複数通' }))
+  expect(screen.queryByText('予約前日のご案内')).toBeNull()
   fireEvent.click(screen.getAllByRole('button', { name: '種類を選んで作る' })[0])
   expect(screen.queryByText('テキスト・カード型・画像。差し込みも使える')).toBeNull()
   expect(screen.getByText('テキスト。差し込みも使える')).toBeTruthy()
@@ -479,7 +516,8 @@ it('C-10: 保存された複数通だけを絞り込み、複数通の下書き�
   window.history.replaceState(null, '', '/templates')
   listTemplates.mockResolvedValue({ success: true, data: [used, { ...used, id: 'multi', name: '複数通の下書き', draftMessageBubbles: [{ id: '1', type: 'text', text: 'a' }, { id: '2', type: 'text', text: 'b' }] }] })
   await renderList()
-  fireEvent.click(within(screen.getByRole('group', { name: 'メッセージの数' })).getByRole('button', { name: '複数通' }))
+  fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '複数通' }))
   expect(screen.getByText('複数通の下書き')).toBeTruthy()
   expect(screen.queryByText('予約前日のご案内')).toBeNull()
 })
@@ -521,8 +559,8 @@ it('E-20: 質問タブのURLから開き、タブ切替もURLに残す', async (
 it('C-10: 下書きが1通でも公開中の複数通を見失わない', async () => {
   listTemplates.mockResolvedValue({ success: true, data: [{ ...used, id: 'published-multi', name: '公開中は複数通', messageBubbles: [{ id:'1',type:'text',content:{text:'a'} },{ id:'2',type:'text',content:{text:'b'} }], draftMessageBubbles: null }] })
   await renderList()
-  const multiple = within(screen.getByRole('group', { name: 'メッセージの数' })).getByRole('button', { name: '複数通' })
-  fireEvent.click(multiple)
+  fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '複数通' }))
   expect(screen.getByText('公開中は複数通')).toBeTruthy()
 })
 

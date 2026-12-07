@@ -43,6 +43,11 @@
   flex-shrink: 0;
 }
 
+.checkSpace {
+  display: inline-block;
+  width: var(--tpl-tag-grip);
+}
+
 /* 1152 の板：1段目と2段目。 */
 .narrowTools {
   display: flex;

@@ -4,6 +4,8 @@ import { knownValue } from '@/lib/known-value'
 import { asArray } from './friend-detail-shape'
 
 import { STATUS_WORD } from './friend-info-status'
+import StatusBadge from '@/components/shared/status-badge'
+import { SUPPORT_STATUS_TONES } from '@/components/shared/status-pill'
 
 import { type ChatStatusInfo,type Props } from './friend-info-types'
 
@@ -466,7 +468,7 @@ export default function FriendInfoSidebar({ friendId, chatStatus, operatorName, 
                           {/* 絵 eovoG：次回予約・次の自動配信も 状況・担当 と同じ行の形（見出し＋値）で続ける。 */}
                           <CustomerInfoRows
                             rows={[
-                              { label: '状況', value: effectiveStatus ? knownValue(STATUS_WORD, effectiveStatus, '状態を確認できません') : '未設定', empty: !effectiveStatus },
+                              { label: '状況', value: effectiveStatus ? knownValue(STATUS_WORD, effectiveStatus, '状態を確認できません') === '状態を確認できません' ? '状態を確認できません' : <StatusBadge tone={SUPPORT_STATUS_TONES[effectiveStatus]}>{knownValue(STATUS_WORD, effectiveStatus, '状態を確認できません')}</StatusBadge> : '未設定', empty: !effectiveStatus },
                               { label: '担当', value: operators?.find(item => item.id === effectiveOperatorId)?.name ?? operatorName ?? '未割り当て', empty: !(operators?.find(item => item.id === effectiveOperatorId)?.name ?? operatorName) },
                               { label: '最後の連絡', value: lastContactAt ? formatDateTime(lastContactAt) : '—', empty: !lastContactAt },
                               { label: '次回予約', value: upcomingRowValue('booking') },
