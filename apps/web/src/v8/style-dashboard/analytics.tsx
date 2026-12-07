@@ -32,7 +32,7 @@ export function StyleAnalyticsView({ data, error, onTab, onRetry, onRowOpen }: {
   if (!data) return <ListState kind="loading" />
   const { chart, table } = data
   return (
-    <DetailColumns variant="style-dashboard" asideLabel="内訳" expanded showToggle={false} onExpandedChange={() => {}} aside={<>
+    <DetailColumns variant="style-dashboard" asideLabel="内訳" expanded={data.tab!=='checkout'} showToggle={false} onExpandedChange={() => {}} aside={<>
         {data.side.map((card) => (
           <SideCard key={card.id} card={{ ...card, rows: card.bars || card.split ? [] : card.rows }} canWrite={false}>
             {card.split ? <span className={styles.split}><i style={{ inlineSize: `${Math.round(card.split.ratio * 100)}%` }} /></span> : null}
@@ -49,8 +49,8 @@ export function StyleAnalyticsView({ data, error, onTab, onRetry, onRowOpen }: {
           {data.cards.map((c) => (
             <KpiCard key={c.id} presentation="band" aria-label={c.title} title={c.title} icon={null}
               value={null} valueText={c.valueText} valueTextWithUnit unit={c.unit ?? ''}
-              help={c.help} helpDisplay="question" detail={c.detail??''}
-              delta={c.delta && c.valueText !== '—' ? <DeltaChip tone={c.delta.tone}>{c.delta.text}</DeltaChip> : undefined} />
+              help={c.help} helpDisplay="question" detail={data.tab==='checkout'&&c.delta?<DeltaChip tone={c.delta.tone}>{c.delta.text}</DeltaChip>:c.detail??''}
+              delta={data.tab!=='checkout' && c.delta && c.valueText !== '—' ? <DeltaChip tone={c.delta.tone}>{c.delta.text}</DeltaChip> : undefined} />
           ))}
         </KpiBand>}
         {!data.availability && (chart ? <Card className={styles.chartCard} contentPadding="var(--polish-space-card)" gap="var(--polish-space-field)" aria-label={chart.title}>

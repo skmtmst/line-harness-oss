@@ -121,6 +121,7 @@ export default function ReservationDetailDialog({ reservation, accountId, tables
       if (current() && result && typeof result === 'object' && 'error' in result) setFailure({ scope, error: result.error })
       if (current() && result && typeof result === 'object' && 'savedButUnread' in result && result.savedButUnread === true) setUnread({ scope, version: reservation?.customer_version ?? 1 })
       if (current() && result && typeof result === 'object' && 'stampNotice' in result && typeof result.stampNotice === 'string') setStampNotice({ scope, message: result.stampNotice })
+      if(current()&&action==='depart'&&result&&typeof result==='object'&&!('error' in result))setCheckoutOpen(null)
       return result
     } catch (error) {
       if (current()) setFailure({ scope, error })

@@ -33,3 +33,13 @@ it('権限が無くなったら退店を保存しない',async()=>{
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'退店にする'})))
  expect(save).not.toHaveBeenCalled()
 })
+it('閉じた窓の保存応答で次の窓を閉じない',async()=>{
+ let resolve!:(value:unknown)=>void
+ const save=vi.fn(()=>new Promise(done=>{resolve=done})),close=vi.fn()
+ const view=render(<CheckoutDialog description="見本さま" canWrite onClose={close} onSave={save}/> )
+ fireEvent.change(screen.getByRole('textbox'),{target:{value:'8600'}})
+ fireEvent.click(screen.getByRole('button',{name:'退店にする'}))
+ view.unmount()
+ await act(async()=>resolve(undefined))
+ expect(close).not.toHaveBeenCalled()
+})
