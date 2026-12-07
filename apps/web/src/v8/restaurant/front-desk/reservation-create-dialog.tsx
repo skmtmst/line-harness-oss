@@ -16,6 +16,7 @@ import SegmentedControl from '@/components/shared/segmented'
 import Select, { type SelectOption } from '@/components/shared/select'
 import { TextField } from '@/components/shared/text-field'
 import Toggle from '@/components/shared/toggle'
+import { getApiErrorCode } from '@/lib/api'
 import { compareRestaurantTables } from '@/lib/restaurant-table-order'
 import { restaurantTestApi, type RestaurantReservation, type RestaurantTable } from '@/lib/restaurant-test-api'
 import { useFormErrors } from '@/lib/use-form-errors'
@@ -24,7 +25,7 @@ import { phoneReservationFailure } from '../booking-kit/phone-error'
 import { phoneReservationInputReason } from '../booking-kit/phone-required'
 import { tableCapacityReason, type RestaurantTableDefinition } from '../booking-kit/table-definition'
 import styles from './front-desk.module.css'
-import { STAY_MINUTES, freeTables, openTimes, startOf, tableNote, toYmd } from './slots'
+import { STAY_MINUTES, freeTables, openTimes, startOf, tableBusy, toYmd } from './slots'
 import { WALK_IN_NOTE } from './walk-in'
 
 /*
@@ -84,6 +85,26 @@ function defaultGuestsForTable(tables: RestaurantTable[], selectedTableId?: stri
   const min = Number.isFinite(found.min_capacity) && found.min_capacity > 0 ? Math.trunc(found.min_capacity) : 1
   const max = Number.isFinite(found.max_capacity) && found.max_capacity >= min ? Math.trunc(found.max_capacity) : MAX_GUESTS
   return String(Math.min(Math.max(2, min), max))
+}
+
+/** 卓の表示名（「コード・人数」の形。例：T2・2人卓）。 */
+export function tableOptionLabel(table: Pick<RestaurantTable, 'code' | 'label' | 'max_capacity'>): string {
+  const capacity = Number.isFinite(table.max_capacity) && table.max_capacity > 0 ? Math.trunc(table.max_capacity) : null
+  if (capacity !== null) return `${table.code}・${capacity}人卓`
+  const label = typeof table.label === 'string' ? table.label.trim() : ''
+  return label && label !== table.code ? `${table.code}・${label}` : table.code
+}
+
+function tableFitsGuests(table: RestaurantTable, guests: number | null): boolean {
+  if (guests === null) return true
+  return Number.isFinite(table.min_capacity)
+    && Number.isFinite(table.max_capacity)
+    && table.min_capacity <= guests
+    && table.max_capacity >= guests
+}
+
+function isTableOverlapError(caught: unknown): boolean {
+  return getApiErrorCode(caught) === 'table_conflict'
 }
 
 export default function ReservationCreateDialog({
@@ -150,6 +171,7 @@ export default function ReservationCreateDialog({
   const [notifyTarget, setNotifyTarget] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [serverConflict, setServerConflict] = useState<{ scopeKey: string; time: string; tableId: string } | null>(null)
   const busy = externalBusy || submitting
 
   const initialRef = useRef({
@@ -215,6 +237,7 @@ export default function ReservationCreateDialog({
     setFriend(null)
     setNotifyTarget(null)
     setError('')
+    setServerConflict(null)
     initialRef.current = {
       route: nextRoute,
       date: nextDate,
@@ -292,15 +315,35 @@ export default function ReservationCreateDialog({
     }
   }, [open, timeTouched, hours, dayReady, availableSlots, parsedGuests, tables, date, dayRows, time])
 
+  const slotStart = useMemo(() => (date && time ? startOf(date, time) : Number.NaN), [date, time])
+  const occupiedTableIds = useMemo(() => {
+    const occupied = new Set<string>()
+    if (dayReady && Number.isFinite(slotStart)) {
+      const slotEnd = slotStart + STAY_MINUTES * 60_000
+      for (const item of tables) {
+        if (tableBusy(item.id, slotStart, slotEnd, dayRows, now.getTime())) {
+          occupied.add(item.id)
+        }
+      }
+    }
+    if (serverConflict && serverConflict.scopeKey === scopeKey && serverConflict.time === time) {
+      occupied.add(serverConflict.tableId)
+    }
+    return occupied
+  }, [dayReady, slotStart, tables, dayRows, now, serverConflict, scopeKey, time])
+
   const candidates = useMemo(
-    () => (time && date && parsedGuests ? freeTables(tables, parsedGuests, startOf(date, time), dayRows) : []),
-    [tables, parsedGuests, time, date, dayRows],
+    () => (time && date && parsedGuests
+      ? freeTables(tables, parsedGuests, startOf(date, time), dayRows, now.getTime()).filter((t) => !occupiedTableIds.has(t.id))
+      : []),
+    [tables, parsedGuests, time, date, dayRows, now, occupiedTableIds],
   )
 
   const sortedCandidates = useMemo(() => [...candidates].sort(compareRestaurantTables), [candidates])
   const activeSortedTables = useMemo(() => tables.filter((t) => t.is_active).sort(compareRestaurantTables), [tables])
   const explicitTable = tableId !== 'auto' ? tables.find((t) => t.id === tableId) ?? null : null
-  const explicitTableValid = Boolean(explicitTable && candidates.some((t) => t.id === explicitTable.id))
+  const explicitTableOccupied = Boolean(explicitTable && occupiedTableIds.has(explicitTable.id))
+  const explicitTableValid = Boolean(explicitTable && !explicitTableOccupied && candidates.some((t) => t.id === explicitTable.id))
   const chosenTable = tableId === 'auto'
     ? candidates[0] ?? null
     : explicitTableValid
@@ -309,23 +352,39 @@ export default function ReservationCreateDialog({
 
   const tableOptions = useMemo<SelectOption[]>(() => {
     const base: SelectOption[] = [{ value: 'auto', label: '自動で入れる（空いている卓）' }]
-    const list = time && date && dayReady && parsedGuests ? sortedCandidates : activeSortedTables
     const seen = new Set<string>(['auto'])
+    const list = [...activeSortedTables]
+    if (tableId !== 'auto' && !list.some((t) => t.id === tableId)) {
+      const extra = tables.find((t) => t.id === tableId)
+      if (extra) list.push(extra)
+    }
     for (const item of list) {
+      if (seen.has(item.id)) continue
       seen.add(item.id)
-      base.push({ value: item.id, label: `${item.code}（${tableNote(item)}）` })
+      const label = tableOptionLabel(item)
+      if (!item.is_active) {
+        base.push({ value: item.id, label, disabled: true, trailing: '停止中' })
+      } else if (occupiedTableIds.has(item.id)) {
+        base.push({ value: item.id, label, disabled: true, trailing: 'この時間は別の予約があります' })
+      } else if (dayReady && time && !tableFitsGuests(item, parsedGuests)) {
+        const capNote = item.min_capacity === item.max_capacity
+          ? `${item.max_capacity}名用`
+          : `${item.min_capacity}〜${item.max_capacity}名用`
+        base.push({ value: item.id, label, disabled: true, trailing: capNote })
+      } else {
+        base.push({ value: item.id, label })
+      }
     }
     if (tableId !== 'auto' && !seen.has(tableId)) {
-      const missing = tables.find((t) => t.id === tableId)
-      base.push({
-        value: tableId,
-        label: missing ? `${missing.code}（${tableNote(missing)}・この時間は選べません）` : `${tableId}（この時間は選べません）`,
-      })
+      base.push({ value: tableId, label: tableId, disabled: true })
     }
     return base
-  }, [time, date, dayReady, parsedGuests, sortedCandidates, activeSortedTables, tableId, tables])
+  }, [activeSortedTables, tableId, tables, occupiedTableIds, dayReady, time, parsedGuests])
 
   const validTime = Boolean(date && time && hours && openTimes(date, hours, now).includes(time))
+  const tableConflictMessage = explicitTableOccupied
+    ? `${explicitTable?.code ?? '選択した卓'} はこの時間に別の予約があります`
+    : null
 
   fields.define('date', '日にち', () => (date ? null : '日にちを選んでください。'), { required: true })
   fields.define('time', '時間', () => {
@@ -343,8 +402,9 @@ export default function ReservationCreateDialog({
     return null
   }, { required: true })
   fields.define('table', '卓', () => {
-    if (tableId === 'auto' || !dayReady || !time || !parsedGuests) return null
-    if (!explicitTableValid) return '選んだ卓はこの時間・人数では使えません。別の卓か「自動で入れる」を選んでください。'
+    if (tableId === 'auto' || !dayReady || !time) return null
+    if (tableConflictMessage) return tableConflictMessage
+    if (parsedGuests && !explicitTableValid) return '選んだ卓はこの時間・人数では使えません。別の卓か「自動で入れる」を選んでください。'
     return null
   })
   fields.define('name', 'お名前', () => (name.trim() ? null : 'お名前を入れてください。'), { required: true })
@@ -375,9 +435,13 @@ export default function ReservationCreateDialog({
     || phone !== ''
     || notify
 
+  const liveSlotRef = useRef({ scopeKey, time, guestsInput, tableId })
+  liveSlotRef.current = { scopeKey, time, guestsInput, tableId }
+
   const save = async () => {
     setError('')
     saveErrors.reset()
+    setServerConflict(null)
     if (!canWrite || busy) return
     if (fields.submit().length > 0) return
     const currentNow = new Date()
@@ -388,6 +452,8 @@ export default function ReservationCreateDialog({
     }
     if (!dayReady || !hours || !date || !time || !parsedGuests || !openTimes(date, hours, currentNow).includes(time) || !chosenTable) return
 
+    const submittedSlot = { scopeKey, time, guestsInput, tableId }
+    const submittedTableId = chosenTable.id
     const startsAt = new Date(startOf(date, time))
     const payload: ReservationCreateSubmitInput = {
       storeId,
@@ -398,7 +464,7 @@ export default function ReservationCreateDialog({
       guestCount: parsedGuests,
       startsAt: startsAt.toISOString(),
       endsAt: new Date(startsAt.getTime() + STAY_MINUTES * 60_000).toISOString(),
-      tableId: chosenTable.id,
+      tableId: submittedTableId,
       note: route === 'walk_in' ? WALK_IN_NOTE : null,
       notifyLine: canOfferLineNotice && notify,
     }
@@ -415,9 +481,29 @@ export default function ReservationCreateDialog({
       onSaved?.(result)
     } catch (caught) {
       if (session !== submitSessionRef.current) return
-      const fieldFailure = saveErrors.capture(caught)
-      if (!fieldFailure) {
-        setError(phoneReservationFailure(caught, staffRole) || describeApiFailure(caught, '保存'))
+      const current = liveSlotRef.current
+      const sameSlot = current.scopeKey === submittedSlot.scopeKey
+        && current.time === submittedSlot.time
+        && current.guestsInput === submittedSlot.guestsInput
+        && current.tableId === submittedSlot.tableId
+      if (sameSlot && isTableOverlapError(caught)) {
+        if (submittedSlot.tableId === 'auto') setTableId(submittedTableId)
+        setServerConflict({ scopeKey: submittedSlot.scopeKey, time: submittedSlot.time, tableId: submittedTableId })
+        void restaurantTestApi.reservationsDay(accountId, storeId, date)
+          .then((res) => {
+            if (session !== submitSessionRef.current || liveSlotRef.current.scopeKey !== submittedSlot.scopeKey) return
+            if (Array.isArray(res.data?.reservations)) {
+              setDayData({ key: submittedSlot.scopeKey, rows: res.data.reservations })
+            }
+          })
+          .catch(() => { /* 最新一覧の再取得に失敗しても重複表示は保つ */ })
+        return
+      }
+      if (!isTableOverlapError(caught)) {
+        const fieldFailure = saveErrors.capture(caught)
+        if (!fieldFailure) {
+          setError(phoneReservationFailure(caught, staffRole) || describeApiFailure(caught, '保存'))
+        }
       }
     } finally {
       if (session === submitSessionRef.current) setSubmitting(false)
@@ -430,11 +516,13 @@ export default function ReservationCreateDialog({
   }
 
   const timeReason = time && hours && !validTime ? '営業時間内の時間を選んでください。' : undefined
-  const tableReason = tableId !== 'auto' && dayReady && time && parsedGuests && !explicitTableValid
-    ? '選んだ卓はこの時間・人数では使えません。'
-    : !chosenTable
-      ? 'この時間に人数が入る空いた卓がありません。'
-      : undefined
+  const tableReason = tableConflictMessage
+    ? `${tableConflictMessage}。`
+    : tableId !== 'auto' && dayReady && time && parsedGuests && !explicitTableValid
+      ? '選んだ卓はこの時間・人数では使えません。'
+      : !chosenTable
+        ? 'この時間に人数が入る空いた卓がありません。'
+        : undefined
 
   const disabledReason = hoursFailure === scopeKey || (hoursReady && hours === null)
     ? '営業時間を確認してください。'
@@ -505,6 +593,7 @@ export default function ReservationCreateDialog({
                       aria-describedby={describedBy('date')}
                       onChange={(next) => {
                         if (!next) return
+                        setServerConflict(null)
                         setDate(next)
                         if (!timeTouched) {
                           setTime('')
@@ -531,6 +620,7 @@ export default function ReservationCreateDialog({
                       invalid={fields.invalid('time')}
                       aria-describedby={describedBy('time')}
                       onChange={(next) => {
+                        setServerConflict(null)
                         setTimeTouched(true)
                         setTime(next)
                       }}
@@ -555,7 +645,10 @@ export default function ReservationCreateDialog({
                     value={guestsInput}
                     invalid={fields.invalid('guests')}
                     aria-describedby={describedBy('guests')}
-                    onChange={(event) => setGuestsInput(event.target.value)}
+                    onChange={(event) => {
+                      setServerConflict(null)
+                      setGuestsInput(event.target.value)
+                    }}
                   />
                 </SaveErrorField>
                 <FieldError id="rc-guests-error">{fields.error('guests')}</FieldError>
@@ -602,13 +695,39 @@ export default function ReservationCreateDialog({
                     aria-label="卓"
                     size="full"
                     value={tableId}
-                    invalid={fields.invalid('table')}
+                    invalid={Boolean(tableConflictMessage) || fields.invalid('table')}
                     options={tableOptions}
-                    onChange={setTableId}
+                    onChange={(next) => {
+                      setServerConflict(null)
+                      setTableId(next)
+                    }}
                   />
                 </SaveErrorField>
               </span>
-              <FieldError id="rc-table-error">{fields.error('table')}</FieldError>
+              <FieldError id="rc-table-error">{tableConflictMessage ?? fields.error('table')}</FieldError>
+              {tableConflictMessage && dayReady ? (
+                <Field label="空いている卓" optional={false}>
+                  {sortedCandidates.length > 0 ? (
+                    <span className={styles.freeTableButtons}>
+                      {sortedCandidates.map((candidate) => (
+                        <Button
+                          key={candidate.id}
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setServerConflict(null)
+                            setTableId(candidate.id)
+                          }}
+                        >
+                          {tableOptionLabel(candidate)}
+                        </Button>
+                      ))}
+                    </span>
+                  ) : (
+                    'この時間に空いている卓はありません'
+                  )}
+                </Field>
+              ) : null}
             </Field>
           </div>
 

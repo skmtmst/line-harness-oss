@@ -62,7 +62,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('18 : 30'))
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toContain('T3')
+    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toBe('T3・4人卓')
 
     fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '山田 太郎' } })
     fireEvent.change(within(dialog).getByLabelText('電話番号'), { target: { value: '090-1234-5678' } })
@@ -179,12 +179,6 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
   it('必須欄の未入力や選んだ卓の定員超過では保存せず、欄に理由を表示する', async () => {
     const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {})
-    fixture.reservationsDay.mockResolvedValue({
-      data: {
-        date: '2026-10-10',
-        reservations: [reservation('r-busy', { table_id: 't1', starts_at: at(0, 18), ends_at: at(0, 20) })],
-      },
-    })
 
     render(
       <ReservationCreateDialog
@@ -201,6 +195,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+    fireEvent.change(within(dialog).getByLabelText('人数'), { target: { value: '4' } })
     const nameInput = within(dialog).getByLabelText('お名前')
     fireEvent.submit(nameInput.closest('form')!)
 
@@ -288,7 +283,199 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect((within(dialog).getByLabelText('人数') as HTMLInputElement).value).toBe('1'))
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toContain('C1（カウンター 1席')
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).not.toContain('この時間は選べません')
+    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toBe('C1・1人卓')
+  })
+
+  it('卓の一覧に空いていない卓も灰色・選択不可で理由付きで出し、空いている卓はコード・人数で選べる', async () => {
+    fixture.reservationsDay.mockResolvedValue({
+      data: {
+        date: '2026-10-10',
+        reservations: [reservation('r-t1', { table_id: 't1', starts_at: at(0, 18), ends_at: at(0, 20) })],
+      },
+    })
+
+    render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="owner"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '18:00' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+
+    const trigger = within(dialog).getByRole('button', { name: '卓' })
+    fireEvent.click(trigger)
+
+    const listbox = await screen.findByRole('listbox', { name: '卓' })
+    const options = within(listbox).getAllByRole('option')
+    const t1Option = options.find((el) => el.textContent?.includes('T1・2人卓'))!
+    expect(t1Option).toBeTruthy()
+    expect(t1Option.textContent).toContain('この時間は別の予約があります')
+    const t1Button = t1Option.querySelector('button')!
+    expect(t1Button.disabled).toBe(true)
+    fireEvent.click(t1Button)
+    expect(trigger.textContent).toBe('自動で入れる（空いている卓）')
+
+    const t2Option = options.find((el) => el.textContent?.includes('T2・2人卓'))!
+    expect(t2Option).toBeTruthy()
+    const t2Button = t2Option.querySelector('button')!
+    expect(t2Button.disabled).toBe(false)
+    fireEvent.click(t2Button)
+    expect(trigger.textContent).toBe('T2・2人卓')
+  })
+
+  it('選んだ卓が予約と重なる時は欄の下に理由と空いている卓の札を出し、日にち・時間・人数を変えると可否を読み直す', async () => {
+    fixture.reservationsDay.mockImplementation(async (_accountId: string, _storeId: string, reqDate: string) => ({
+      data: {
+        date: reqDate,
+        reservations: reqDate === '2026-10-10'
+          ? [reservation('r-day1-t1', { table_id: 't1', starts_at: '2026-10-10T09:00:00.000Z', ends_at: '2026-10-10T11:00:00.000Z' })]
+          : [reservation('r-day2-t2', { table_id: 't2', starts_at: '2026-10-11T11:30:00.000Z', ends_at: '2026-10-11T13:30:00.000Z' })],
+      },
+    }))
+
+    render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="owner"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '18:00', tableId: 't1' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect(within(dialog).getByText('T1 はこの時間に別の予約があります')).toBeTruthy())
+
+    const trigger = within(dialog).getByRole('button', { name: '卓' })
+    expect(trigger.getAttribute('aria-invalid')).toBe('true')
+    const heading = within(dialog).getByText('空いている卓')
+    const peer = within(dialog).getByText('お名前')
+    expect(heading.tagName).toBe(peer.tagName)
+    expect(heading.className).toBe(peer.className)
+    expect(heading.parentElement?.textContent).not.toContain('任意')
+    expect(within(dialog).getByRole('button', { name: 'T2・2人卓' })).toBeTruthy()
+
+    // 人数を4名に変えると、2人卓は候補から外れ、個室A・8人卓と4人卓が候補に出る
+    fireEvent.change(within(dialog).getByLabelText('人数'), { target: { value: '4' } })
+    await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'T2・2人卓' })).toBeNull())
+    expect(within(dialog).getByRole('button', { name: 'T3・4人卓' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: '個室A・8人卓' })).toBeTruthy()
+
+    // 人数を2名に戻し、時間を20:30に変えるとT1が空くため重複案内が消える
+    fireEvent.change(within(dialog).getByLabelText('人数'), { target: { value: '2' } })
+    const timeInput = within(dialog).getByLabelText('時間')
+    fireEvent.focus(timeInput)
+    fireEvent.change(timeInput, { target: { value: '20:30' } })
+    fireEvent.blur(timeInput)
+    await waitFor(() => expect(within(dialog).queryByText('T1 はこの時間に別の予約があります')).toBeNull())
+    expect(within(dialog).queryByText('空いている卓')).toBeNull()
+
+    // T2・2人卓を選んで日にちを翌日に変えると、翌日の予約を読み直してT2の重複と空き卓T1・2人卓を示す
+    fireEvent.click(trigger)
+    const listbox = await screen.findByRole('listbox', { name: '卓' })
+    fireEvent.click(within(listbox).getAllByRole('option').find((el) => el.textContent?.includes('T2・2人卓'))!.querySelector('button')!)
+    expect(trigger.textContent).toBe('T2・2人卓')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /日にち/ }))
+    const dateDialog = await screen.findByRole('dialog', { name: '日付を選ぶ' })
+    fireEvent.click(within(dateDialog).getByRole('button', { name: /10月11日/ }))
+    fireEvent.click(within(dateDialog).getByRole('button', { name: '確定' }))
+
+    await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalledWith('account-1', 'store-1', '2026-10-11'))
+    await waitFor(() => expect(within(dialog).getByText('T2 はこの時間に別の予約があります')).toBeTruthy())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'T1・2人卓' }))
+    expect(trigger.textContent).toBe('T1・2人卓')
+    expect(within(dialog).queryByText('T2 はこの時間に別の予約があります')).toBeNull()
+  })
+
+  it('保存時にサーバーが卓の重複を返した時も欄の下に理由と空いている卓の札を出し、札から選び直して保存できる', async () => {
+    const onSaved = vi.fn()
+    fixture.createReservation
+      .mockRejectedValueOnce(new ApiError(409, '重複', 'table_conflict'))
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'created-2', tableId: 't2', lineNotice: { sent: false, reason: null } },
+      })
+
+    render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="owner"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '18:00', tableId: 't1' }}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+    const nameInput = within(dialog).getByLabelText('お名前') as HTMLInputElement
+    fireEvent.change(nameInput, { target: { value: '佐藤 次郎' } })
+
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+
+    expect(await within(dialog).findByText('T1 はこの時間に別の予約があります')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: '卓' }).getAttribute('aria-invalid')).toBe('true')
+    expect(nameInput.value).toBe('佐藤 次郎')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'T2・2人卓' }))
+    await waitFor(() => expect(within(dialog).queryByText('T1 はこの時間に別の予約があります')).toBeNull())
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+
+    await waitFor(() => {
+      expect(fixture.createReservation).toHaveBeenLastCalledWith(
+        'account-1',
+        expect.objectContaining({
+          customerName: '佐藤 次郎',
+          tableId: 't2',
+        }),
+      )
+    })
+    expect(onSaved).toHaveBeenCalledWith({ lineFailed: false })
+  })
+
+  it('選んだ卓が重なり他に空いている卓が1つもない時は空き卓なしの文言を出す', async () => {
+    fixture.reservationsDay.mockResolvedValue({
+      data: {
+        date: '2026-10-10',
+        reservations: tables
+          .filter((t) => t.is_active)
+          .map((t, idx) => reservation(`r-full-${idx}`, { table_id: t.id, starts_at: at(0, 18), ends_at: at(0, 20) })),
+      },
+    })
+
+    render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="owner"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '18:00', tableId: 't1' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    expect(await within(dialog).findByText('T1 はこの時間に別の予約があります')).toBeTruthy()
+    expect(dialog.textContent).toContain('この時間に空いている卓はありません')
   })
 })

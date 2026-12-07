@@ -196,7 +196,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--tpl-rt-col-110);
 }
 
-.statusRow {
+.statusRow,
+.freeTableButtons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
