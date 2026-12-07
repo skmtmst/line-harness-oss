@@ -19,40 +19,51 @@ const fromApi = (featureSet: 'done' | 'todo') => buildStepsFromApi([
 ])
 
 describe('飲食の初期設定（承認済み Pen v09）', () => {
-  it('初期セットが済みなら使う機能を外して8項目にする', () => {
+  it('初期セットが済みなら使う機能を外して9項目にする（②は事前確認）', () => {
     const result = stepsForStyle(fromApi('done'), 'restaurant', { style: 'restaurant', steps: {} })
-    expect(result.map(step => step.key)).toEqual(['accounts', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.key)).toEqual(['accounts', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
     expect(result.map(step => step.title)).toEqual([
-      'LINEアカウントをつなぐ', 'リッチメニューを選ぶ', '卓と席を登録する', '営業時間を設定する',
+      'LINEアカウントをつなぐ', '事前確認', 'リッチメニューを選ぶ', '卓と席を登録する', '営業時間を設定する',
       'コースとメニューを登録する', '予約枠と在庫を設定する', 'LINE来店フォローを確認する', '最初の1通を受け取る',
     ])
-    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
+    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
   })
 
-  it('初期セットがまだなら一覧に残して9項目にする', () => {
+  it('初期セットがまだなら一覧に残して10項目にする', () => {
     const result = stepsForStyle(fromApi('todo'), 'restaurant', { style: 'restaurant', steps: {} })
-    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
-    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
   })
 
-  it('③にリッチメニューを選ぶを置き、まだ選んでいないときの並びを保つ', () => {
+  it('事前確認の次にリッチメニューを選ぶを置き、まだ選んでいないときの並びを保つ', () => {
     const result = restaurant()
-    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
-    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
-    const step = result[2]
+    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+    const step = result[3]
     expect(step.title).toBe('リッチメニューを選ぶ')
     expect(step.action).toEqual({ label: 'リッチメニューを選ぶ', href: '/?guide=richMenu' })
     expect(step.condition).toContain('下書き')
   })
 
   it('下書きが1つでもあれば済み、無ければまだ、読めなければ未確認にする', () => {
-    expect(restaurant({ richMenu: { complete: true } })[2].state).toBe('done')
-    const todo = restaurant({ richMenu: { complete: false, reason: '最初のリッチメニューを選び、下書きを作ってください' } })[2]
+    expect(restaurant({ richMenu: { complete: true } })[3].state).toBe('done')
+    const todo = restaurant({ richMenu: { complete: false, reason: '最初のリッチメニューを選び、下書きを作ってください' } })[3]
     expect(todo.state).toBe('todo')
     expect(todo.next).toContain('下書き')
-    const unknown = restaurant({ richMenu: { complete: null, reason: 'リッチメニューの状態を確認できませんでした' } })[2]
+    const unknown = restaurant({ richMenu: { complete: null, reason: 'リッチメニューの状態を確認できませんでした' } })[3]
     expect(unknown.state).toBe('unknown')
     expect(unknown.next).toBe('リッチメニューの状態を確認できませんでした')
+  })
+
+  it('事前確認は4つ答えていれば済み、まだなら「答える」へ、読めなければ未確認にする', () => {
+    const at = (steps: Parameters<typeof restaurant>[0]) => restaurant(steps).find(item => item.key === 'precheck')!
+    expect(at({}).title).toBe('事前確認')
+    expect(at({}).action).toEqual({ label: '事前確認に答える', href: '/?guide=precheck' })
+    expect(at({ precheck: { complete: true } }).state).toBe('done')
+    const todo = at({ precheck: { complete: false, reason: '使うものを4つ答えてください' } })
+    expect(todo.state).toBe('todo')
+    expect(todo.next).toBe('使うものを4つ答えてください')
+    expect(at({ precheck: { complete: null, reason: '事前確認の答えを確認できませんでした' } }).state).toBe('unknown')
   })
 
   it('権限が無い人には操作させず、済みにもしない', () => {

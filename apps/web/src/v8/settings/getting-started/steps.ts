@@ -48,7 +48,7 @@ export const STEP_STATE_LABEL: Record<StepState, string> = {
   unknown: '確かめられません',
 }
 
-export type StepKey = GettingStartedStep['key'] | 'hours' | 'followup' | 'richMenu'
+export type StepKey = GettingStartedStep['key'] | 'hours' | 'followup' | 'richMenu' | 'precheck'
 
 export interface StepResult {
   key: StepKey
@@ -94,14 +94,14 @@ export type StyleSetupProgress = {
   richMenuPublished?: boolean
   notices?:Array<{message:string;href:string}>
   style: AccountStyle
-  steps: Partial<Record<'attributes' | 'friendAdd' | 'scenario' | 'hours' | 'followup' | 'richMenu', { complete: boolean | null; reason?: string }>>
+  steps: Partial<Record<'attributes' | 'friendAdd' | 'scenario' | 'hours' | 'followup' | 'richMenu' | 'precheck', { complete: boolean | null; reason?: string }>>
 }
 
 /** 業種の3〜5段は、その設定の実測だけで済みを決める。標準の配信判定は流用しない。 */
 export function stepsForStyle(steps: ReadonlyArray<StepResult>, style: AccountStyle | null, progress?: StyleSetupProgress): StepResult[] {
   if (!style || steps.length === 0) return [...steps]
   if (style === 'standard') return [...steps].map((step, index) => ({ ...step, ordinal: String(index + 1) }))
-  const copy = steps.filter(step => style !== 'restaurant' || !['hours', 'followup', 'richMenu'].includes(step.key)).map((step): StepResult => ['attributes', 'friendAdd', 'scenario'].includes(step.key) && step.state !== 'forbidden'
+  const copy = steps.filter(step => style !== 'restaurant' || !['hours', 'followup', 'richMenu', 'precheck'].includes(step.key)).map((step): StepResult => ['attributes', 'friendAdd', 'scenario'].includes(step.key) && step.state !== 'forbidden'
     ? { ...step, state: 'unknown', blockedReason: null, next: '業種の設定状況を確認できませんでした。' }
     : { ...step })
   const replace = (key: keyof StyleSetupProgress['steps'], title: string, sub: string, label: string, href: string, condition: string, instruction: string) => {
@@ -126,7 +126,7 @@ export function stepsForStyle(steps: ReadonlyArray<StepResult>, style: AccountSt
       replace('friendAdd', 'コースとメニューを登録する', '予約で受け付ける内容を決める', 'メニュー管理を開く', '/restaurant-test/menu', '予約で受け付けるコースとメニューが登録されている', '予約で受け付けるコースとメニューを登録します。')
       replace('scenario', '予約枠と在庫を設定する', '予約枠と在庫を用意する', '予約枠を開く', '/restaurant-test/inventory', '予約枠と在庫が用意され、受付を確認している', '予約枠と在庫を用意し、予約の受付を確認します。')
       if (copy.length > 0) {
-        const add = (key: 'hours' | 'followup' | 'richMenu', title: string, href: string, condition: string, label = '設定を開く') => {
+        const add = (key: 'hours' | 'followup' | 'richMenu' | 'precheck', title: string, href: string, condition: string, label = '設定を開く') => {
           const result = progress?.style === style ? progress.steps[key] : undefined
           const forbidden = copy.find(step => step.key === 'attributes')?.state === 'forbidden'
           const state: StepState = forbidden ? 'forbidden' : result?.complete === true ? 'done' : result?.complete === false ? 'todo' : 'unknown'
@@ -134,10 +134,12 @@ export function stepsForStyle(steps: ReadonlyArray<StepResult>, style: AccountSt
             next: state === 'done' ? '終わっています。設定を見直せます。' : result?.reason?.trim() || `${title}ための設定状況を確認できませんでした。`,
             action: forbidden ? null : { label, href }, blockedReason: forbidden ? '管理者に頼んでください' : null }
           const before = key === 'hours' ? copy.findIndex(item => item.key === 'friendAdd')
-            : key === 'richMenu' ? copy.findIndex(item => item.key === 'attributes')
+            : key === 'richMenu' || key === 'precheck' ? copy.findIndex(item => item.key === 'attributes')
             : copy.findIndex(item => item.key === 'firstMessage')
           copy.splice(before < 0 ? copy.length : before, 0, step)
         }
+        /* ②事前確認は LINEアカウントをつなぐ のすぐ後。使うものを4つ答えると済み（A01）。 */
+        add('precheck', '事前確認', '/?guide=precheck', '使うものを4つ答えている', '事前確認に答える')
         /* ③は卓と席の前。実在する「最初のリッチメニューを選ぶ」画面へ案内し、下書きが1つでもあれば済みにする。 */
         add('richMenu', 'リッチメニューを選ぶ', '/?guide=richMenu', 'リッチメニューの下書きが1つ以上ある', 'リッチメニューを選ぶ')
         add('hours', '営業時間を設定する', '/restaurant-test/google?tab=hours', 'Googleビジネスの店舗と営業時間が設定されている')
