@@ -4,7 +4,7 @@ import { reservationBoardApi } from '@/lib/api/helpers/reservation-board'
 
 type FloorSnapshot = {
   key: string
-  floor: RestaurantFloor | undefined
+  floors: RestaurantFloor[]
   error: unknown
 }
 
@@ -22,14 +22,14 @@ export function useLedgerFloor(accountId: string | null | undefined, storeId: st
         .then(result => {
           const failed = !result || (result as { success?: boolean }).success === false
           if (failed || !Array.isArray(result.data)) throw new Error('座席表を読み込めませんでした')
-          if (current) setSnapshot({ key: requestKey, floor: result.data[0], error: null })
+          if (current) setSnapshot({ key: requestKey, floors: result.data, error: null })
         })
         .catch(caught => {
-          if (current) setSnapshot({ key: requestKey, floor: undefined, error: caught })
+          if (current) setSnapshot({ key: requestKey, floors: [], error: caught })
         })
     }
     return () => { current = false }
   }, [accountId, storeId, retry])
   const matched = key && snapshot?.key === key ? snapshot : null
-  return { floor: matched?.floor, error: matched?.error ?? null, reload: () => setRetry(value => value + 1) }
+  return { floor: matched?.floors[0], floors: matched?.floors ?? [], error: matched?.error ?? null, reload: () => setRetry(value => value + 1) }
 }

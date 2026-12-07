@@ -77,4 +77,6 @@
 }
 
 .board[data-kind='seats'] { --tpl-board-resource-w: 120px; }
+.floorArea { min-width: 0; }
+.floorTabs { display: flex; align-items: center; padding: var(--polish-space-field) var(--tpl-floor-map-inset) 0; }
 .floorSelected { margin: 0; padding: 0 var(--tpl-floor-map-inset) var(--polish-space-row); color: var(--color-ink-secondary); font-size: var(--text-caption); line-height: var(--text-caption--line-height); }
