@@ -688,7 +688,8 @@ function resolveFeatureAvailability(
     ).effectiveEnabled,
   );
   const contractAvailable = contracts[featureId];
-  const companyEnabled = companySettings[featureId] ?? entry.defaultEnabled;
+  // 消せない機能は、以前オフで保存した店でも止めない（保存値は書き換えない）。
+  const companyEnabled = entry.required || (companySettings[featureId] ?? entry.defaultEnabled);
   const dependenciesEnabled = disabledDependencies.length === 0;
   const reason: FeatureUnavailableReason | null = !contractAvailable
     ? 'contract_unavailable'

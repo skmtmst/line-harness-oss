@@ -153,6 +153,12 @@
   white-space: nowrap;
 }
 
+/* 準備中の行：名前・札・説明を薄くして「まだ使えない」ことを示す（スイッチは共通の押せない灰色）。 */
+.row[data-preparing] .rowText {
+  opacity: var(--polish-disabled-opacity);
+}
+
+
 .usage {
   display: inline-flex;
   align-items: center;

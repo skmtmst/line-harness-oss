@@ -65,6 +65,7 @@ import Dialog, { DialogActions } from '@/components/shared/dialog'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import type { CouponStats } from '@/lib/api'
+import { PhonePreviewFitHeight } from '@/components/shared/phone-preview-fit-height'
 import styles from './edit.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import NumberInput from '@/components/shared/number-field'
@@ -219,7 +220,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
   }), [tapExtras, name, folder, folderTouched, countTouched, description, couponTitle, imageUrl, pickedMedia, couponOnce, couponVisibility, lottery, lotteryRate, winnerLimit, couponDraft, couponStartsAt, couponEndsAt, couponUseActions, researchStartsAt, researchEndsAt, targetTagId, questions, answerActions])
   const [clean, setClean] = useState(() => snapshot)
   const dirty = snapshot !== clean && !saved
-  const { leaveTarget, confirmLeave, cancelLeave, disarm } = useUnsavedGuard({ dirty, busy: saving || publishing })
+  const { leaveTarget, confirmLeave, cancelLeave, disarm, guarded } = useUnsavedGuard({ dirty, busy: saving || publishing })
 
   const [pickedChoice, setPickedChoice] = useState<Record<string, number>>({})
   const activeChoice = (question: ResearchQuestion) => {
@@ -486,14 +487,14 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
     ] }],
     options: { submitLabel: '答えを送る' },
   }
-  const phone = kind === 'research' ? (
+  const phone = (inDialog: boolean) => kind === 'research' ? (
     <FormPhone layout={researchLayout} pageIndex={0} accountName={sendName} bookingMenus={[]} caption={null} title={name || 'リサーチ'} fixedNext progressHead />
   ) : (
     <CouponPreview payload={{ ...initialPayload, ...couponExtras, title: couponTitle || name, description, imageUrl,
       startsAt: couponStartsAt, endsAt: couponEndsAt,
       oncePerFriend: couponOnce === 'limited' ? initialPayload?.oncePerFriend !== false : couponOnce === 'once',
       ...(countTouched ? { maxUsesPerFriend: couponOnce === 'unlimited' ? null : couponOnce === 'limited' ? initialPayload?.maxUsesPerFriend : 1 } : {}),
-    }} name={name} accountName={sendName} />
+    }} name={name} accountName={sendName} wrapPhone={inDialog ? undefined : node => <PhonePreviewFitHeight>{node}</PhonePreviewFitHeight>} />
   )
 
   if (!canMutate && kind !== 'coupon') {
@@ -551,13 +552,13 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
           <>
             {sideCard}
             <h2 className={styles.previewHead} title="この形式は、いまの画面から自分へのテスト送信ができません。保存して一斉配信に組み込むと、配信の画面からテスト送信できます。">{kind === 'coupon' ? '受け取った人の画面' : '届き方'}</h2>
-            <div className={inDialog ? styles.previewDialog : styles.phone}>{phone}</div>
+            <div className={inDialog ? styles.previewDialog : styles.phone}>{phone(inDialog)}</div>
           </>
         )}
         footerInfo={host ? undefined : <TemplatePublishNote />}
         footerActions={(
           <>
-            {host ? <Button type="button" onClick={host.onCancel}>キャンセル</Button> : <Button href={home}>キャンセル</Button>}
+            {host ? <Button type="button" onClick={() => guarded(host.onCancel)}>キャンセル</Button> : <Button href={home}>キャンセル</Button>}
             <Button type="button" onClick={() => void onSaveDraft()} disabled={busy || Boolean(blocked) || !canMutate && !permissionReason} lockedReason={permissionReason} title={blocked ?? undefined} busy={saving && !publishing} busyLabel="保存中…">
               下書きを保存
             </Button>
@@ -641,7 +642,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
 
             <Card variant="form" gap="normal">
               <CardHeader size="stacked" titleId="coupon-use-actions" title="クーポンを使ったときに行うこと" />
-              <Field label="タグ・スコア"><div {...fields.bind("tapExtras")}><TapExtrasField actionLabel="タグ・スコア" addButtonVariant="secondary" error={fields.error("tapExtras")} name="クーポンのボタン" value={tapExtras} onChange={extra => { fields.clear("tapExtras"); setTapExtras(extra) }} accountId={host ? null : selectedAccountId} /></div></Field>
+              <Field label="タグ"><div {...fields.bind("tapExtras")}><TapExtrasField actionLabel="タグ" addButtonVariant="secondary" error={fields.error("tapExtras")} name="クーポンのボタン" value={tapExtras} onChange={extra => { fields.clear("tapExtras"); setTapExtras(extra) }} accountId={host ? null : selectedAccountId} /></div></Field>
               {host ? null : <Field label="そのほかの処理"><InlineActionRowsV8 actions={couponUseActions} onChange={setCouponUseActions} {...actionOptions} /></Field>}
             </Card></fieldset>
           </>

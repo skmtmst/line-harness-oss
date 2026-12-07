@@ -55,8 +55,8 @@ import { Archive,ArchiveRestore,Copy,Hourglass,LoaderCircle,Pencil,Send,Sparkles
 import { useSearchParams } from 'next/navigation'
 import { Suspense,useCallback,useContext,useEffect,useId,useMemo,useRef,useState } from 'react'
 import { useDistributionFolders } from '@/v8/hq-templates/public/distribution-accounts/index'
-import { SavedDistributionDialog } from '@/v8/hq-templates/public/saved-distribution-dialog/index'
 import { BANNER_UPLOAD_ACCEPT,BannerConfirmDialogV8,CreateProjectDialogV8,uploadRefusal } from './dialogs'
+import { BannerDistributionV8 } from './distribution'
 import { BannerImageDetailV8 } from './image-detail'
 import { bannerLimitKind } from './limit-notice'
 import { PendingTile,Thumb } from './project-tiles'
@@ -110,13 +110,7 @@ function ProjectInner() {
   const [filter, setFilter] = useListUrlValue<Filter>('filter', 'all')
   const [selectedImages, setSelectedImages] = useState<string[]>([])
   const [distributionOpen, setDistributionOpen] = useState(false)
-  const [distributionAccounts, setDistributionAccounts] = useState<string[]>([])
   const [distributionFilter, setDistributionFilter] = useListUrlValue('distributionFilter', 'all')
-  const [distributionSearch, setDistributionSearch] = useState('')
-  const [distributionBusy, setDistributionBusy] = useState(false)
-  const [distributionError, setDistributionError] = useState('')
-  const [distributionProgress, setDistributionProgress] = useState('')
-  const distributionLock = useRef(false)
   const distributionFolders = useDistributionFolders(distributionOpen)
   const distributionTargets = useMemo(() => accounts.filter((account) => !account.archivedAt).map((account) => ({ id: account.id, name: account.displayName ?? account.name })), [accounts])
   const [actionError, setActionError] = useState('')
@@ -151,7 +145,8 @@ function ProjectInner() {
   const revealPanel = () => { setPanelExpanded(true); setPanelRequest(n => n + 1) }
   const fileRef = useRef<HTMLInputElement>(null)
 
-  usePageTitle(project?.name ?? null)
+  const distributionImages = useMemo(() => images.filter((image) => selectedImages.includes(image.id)), [images, selectedImages])
+  usePageTitle(project ? (distributionOpen ? `アカウントへ配る：${project.name}（${formatNumber(distributionImages.length)}枚）` : project.name) : null)
   // ★V8 パンくずは「ホーム › バナー生成 › プロジェクト名」。
   usePageCrumbs([{ label: 'バナー生成', href: '/hq/banners' }])
 
@@ -456,45 +451,26 @@ function ProjectInner() {
     }
   }
 
-  // 成功した画像は選択から外し、失敗した画像だけを同じ配り先へ送り直せる。
-  const distributeSelected = async () => {
-    if (distributionLock.current || !canManage || selectedImages.length === 0 || distributionAccounts.length === 0) return
-    const batch = images.filter((image) => selectedImages.includes(image.id))
-    const ids = [...distributionAccounts]
-    distributionLock.current = true
-    setDistributionBusy(true)
-    setDistributionError('')
-    const succeeded: string[] = []
-    const failures: string[] = []
-    try {
-      for (const [index, image] of batch.entries()) {
-        setDistributionProgress(`${formatNumber(batch.length)} 枚中 ${index + 1} 枚目を配っています（${ids.length}アカウント）`)
-        try {
-          const response = await api.hqBanners.images.deliver(image.id, ids)
-          if (!response.success) throw new Error(response.error)
-          replaceImage(response.data.image)
-          succeeded.push(image.id)
-        } catch (caught) {
-          saveErrors.capture(caught)
-          failures.push(`選んだ画像 ${index + 1}：${bannerFailureMessage(caught, 'アカウントへの配布')}`)
-        }
-      }
-      setSelectedImages((current) => current.filter((id) => !succeeded.includes(id)))
-      setDistributionProgress(`${formatNumber(batch.length)} 枚中 ${formatNumber(succeeded.length)} 枚を${ids.length}アカウントへ配りました。${failures.length > 0 ? `失敗 ${formatNumber(failures.length)} 枚。失敗した画像を選んだままにしています。` : ''}`)
-      if (failures.length > 0) setDistributionError(failures.join(' ／ '))
-    } finally {
-      distributionLock.current = false
-      setDistributionBusy(false)
-    }
+  const openDistribution = () => {
+    setDistributionFilter('all')
+    setDistributionOpen(true)
   }
 
-  const openDistribution = () => {
-    setDistributionAccounts([])
-    setDistributionFilter('all')
-    setDistributionSearch('')
-    setDistributionError('')
-    setDistributionProgress('')
-    setDistributionOpen(true)
+  // 配り終えた画像は選択から外し、失敗した画像は選んだままにする。
+  const closeDistribution = (deliveredImageIds: string[]) => {
+    setSelectedImages((current) => current.filter((id) => !deliveredImageIds.includes(id)))
+    setDistributionOpen(false)
+  }
+
+  const deliverForDistribution = async (image: BannerImage, ids: string[]) => {
+    try {
+      const response = await api.hqBanners.images.deliver(image.id, ids)
+      if (!response.success) throw new Error(response.error)
+      replaceImage(response.data.image)
+    } catch (caught) {
+      saveErrors.capture(caught)
+      throw caught
+    }
   }
 
   const removeImage = async (image: BannerImage): Promise<boolean> => {
@@ -620,7 +596,7 @@ function ProjectInner() {
     return <SaveErrorScope errors={saveErrors}><TargetMissing kind="error" title="プロジェクトを読み込めませんでした" description="通信が切れたか、サーバが応えませんでした。しばらくしてから、もう一度読み込んでください。" onRetry={() => void load()} /></SaveErrorScope>
   }
 
-  const busy = busyAction !== null || distributionBusy
+  const busy = busyAction !== null
   const archived = Boolean(project.archivedAt)
   const limited = bannerLimitKind(usage) !== null
   const boardId = running ? 'p03ImY' : limited ? 'zOpMG' : 'iMnph'
@@ -628,6 +604,12 @@ function ProjectInner() {
   const favoriteCount = images.filter((i) => i.isFavorite).length
   const deliveredCount = images.filter((i) => i.deliveredAccountIds.length > 0).length
   const doneSoFar = running ? running.doneCount + running.failedCount : 0
+
+  if (distributionOpen && canManage) {
+    return <SaveErrorScope errors={saveErrors}><BannerDistributionV8 projectName={project.name} images={distributionImages} accounts={distributionTargets} accountsFailed={accountsFailed}
+      folders={distributionFolders} filter={distributionFilter} onFilter={setDistributionFilter}
+      deliverImage={deliverForDistribution} failureMessage={(caught) => bannerFailureMessage(caught, 'アカウントへの配布')} onClose={closeDistribution} /></SaveErrorScope>
+  }
 
   /*
    * 頭の操作は承認済み ★BG-B `qIp42` の `e3LG3u`「操作ボタン群」どおり、5つを横並びで出す
@@ -711,7 +693,7 @@ function ProjectInner() {
               {canManage ? <div className={styles.selectionTools}>
                 <SaveErrorField names={["length","visible.length","selectedImages","selected_images"]}><Checkbox checked={visible.length > 0 && visible.every((image) => selectedImages.includes(image.id))}
                   indeterminate={visible.some((image) => selectedImages.includes(image.id)) && !visible.every((image) => selectedImages.includes(image.id))}
-                  disabled={distributionBusy || visible.length === 0}
+                  disabled={visible.length === 0}
                   onCheckedChange={(checked) => setSelectedImages((current) => checked ? [...new Set([...current, ...visible.map((image) => image.id)])] : current.filter((id) => !visible.some((image) => image.id === id)))}>すべて選ぶ</Checkbox></SaveErrorField>
                 <span className={styles.hint}>選ぶと右下からまとめて配れます</span>
               </div> : null}
@@ -745,7 +727,7 @@ function ProjectInner() {
                   <PendingTile key={`pending-${item}`} running={item === 0} label={tileLabel(presets.find((p) => p.key === running?.presetKey), { generation: running, source: 'generated' })} />
                 ) : (() => { const image = item; return (
                   <article key={image.id} className={styles.tile} data-selected={selectedImages.includes(image.id) || undefined}>
-                    {canManage ? <div className={styles.tileSelect}><SaveErrorField names={["id","image.id","selectedImages","imageId","selected_images"]}><Checkbox aria-label={`画像 ${index + 1} を選ぶ`} checked={selectedImages.includes(image.id)} disabled={distributionBusy}
+                    {canManage ? <div className={styles.tileSelect}><SaveErrorField names={["id","image.id","selectedImages","imageId","selected_images"]}><Checkbox aria-label={`画像 ${index + 1} を選ぶ`} checked={selectedImages.includes(image.id)}
                       onCheckedChange={(checked) => setSelectedImages((current) => checked ? [...new Set([...current, image.id])] : current.filter((id) => id !== image.id))} /></SaveErrorField></div> : null}
                     <button type="button" className={styles.tileImage} onClick={() => { setModalError(''); setOpenImage(image) }} aria-label={`画像 ${index + 1} を開く`}>
                       <Thumb image={image} />
@@ -779,7 +761,7 @@ function ProjectInner() {
                 /* 1つの帯：左に選んだ画像の操作か残りの枚数、右に書き出しの大きさと生成の操作。上限の枚数は右の欄の知らせと title にあるので、帯では1行に収まる短い形。入らない幅では文の切れ目で2行に折る。 */
                 destructive={selectedImages.length > 0 ? <>
                   <span className={styles.selectionCount} aria-live="polite">{`${formatNumber(selectedImages.length)} 枚を選んでいます`}</span>
-                  <Button variant="text" disabled={distributionBusy} onClick={() => setSelectedImages([])}><X aria-hidden="true" className={styles.icon} />選択するのをやめる</Button>
+                  <Button variant="text" onClick={() => setSelectedImages([])}><X aria-hidden="true" className={styles.icon} />選択するのをやめる</Button>
                   <Button variant="primary" disabled={busy || archived} onClick={openDistribution}><Send aria-hidden="true" className={styles.icon} />{`${formatNumber(selectedImages.length)} 枚をアカウントへ配る`}</Button>
                 </> : undefined}
                 status={selectedImages.length > 0 ? undefined : running ? `${formatNumber(running.requestedCount)}枚中${doneSoFar}枚できました・今月の残り${usage?.month.remaining ?? emptyValue('unknown')}枚` : usage && input.count > usage.month.remaining
@@ -812,24 +794,6 @@ function ProjectInner() {
             </StickyBarRegion>
 
       </div>
-
-      {distributionOpen ? <SavedDistributionDialog
-        title={`${selectedImages.length > 0 ? `${formatNumber(selectedImages.length)} 枚の画像を` : '画像を'}アカウントへ配る`}
-        help="選んだ画像は、アカウントの登録メディア（フォルダ「02_バナー」）に入ります。配布済みの画像は増えません。"
-        accounts={distributionTargets} folders={distributionFolders}
-        selected={distributionAccounts} onChange={setDistributionAccounts}
-        filter={distributionFilter} onFilter={setDistributionFilter} search={distributionSearch} onSearch={setDistributionSearch}
-        received={null} receivedFailed={false} busy={distributionBusy} error={accountsFailed ? 'アカウントを読み込めませんでした。ページを再読み込みしてください。' : distributionError}
-        accountState={(id) => {
-          const selected = images.filter((image) => selectedImages.includes(image.id))
-          const count = selected.filter((image) => image.deliveredAccountIds.includes(id)).length
-          return <span className={styles.hint}>{selected.length > 0 ? `${formatNumber(selected.length)}枚中 ${formatNumber(count)}枚を配布済み` : emptyValue('unknown')}</span>
-        }}
-        notice={distributionProgress ? <p className={styles.distributionProgress} role="status" aria-live="polite">{distributionProgress}</p> : null}
-        canDistribute={selectedImages.length > 0}
-        onLater={() => { if (!distributionBusy) setDistributionOpen(false) }}
-        onDistribute={() => void distributeSelected()}
-      /> : null}
 
       <CreateProjectDialogV8
         open={formOpen}

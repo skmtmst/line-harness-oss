@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -203,6 +204,30 @@ class SelectorTest(unittest.TestCase):
             res = selector.decide([shared_file], "affected", ROOT)
             self.assertEqual(res["behavior_guard_run"], "full", shared_file)
             self.assertEqual(res["screen_guard_run"], "full", shared_file)
+
+
+class AffectedShardRegistrationTest(unittest.TestCase):
+    def test_registered_candidates_preserve_the_pre_shard_inventory(self):
+        baseline = set(json.loads((ROOT / '.github/scripts/v8-affected-before-shards.json').read_text())['tests'])
+        current = set(selector.load_registered_guard_tests(ROOT))
+        self.assertTrue(baseline <= current, f'Lost pre-shard candidates: {sorted(baseline - current)}')
+        shared = (ROOT / '.github/workflows/v8-behavior-shard.yml').read_text()
+        required = set(re.findall(r'apps/web/scripts/v8-guard/[\w.-]+\.test\.mjs', shared)) - selector.EXCLUDED_TARGETED_TESTS
+        self.assertTrue(required <= current, f'Lost reusable-workflow candidates: {sorted(required - current)}')
+        # Simulate losing the call target. The old scanner would silently do this
+        # after moving the checks: it must no longer match the frozen inventory.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.github/workflows').mkdir(parents=True)
+            (root / 'apps/web/scripts').mkdir(parents=True)
+            (root / 'apps/web/scripts/v8-guard').symlink_to(ROOT / 'apps/web/scripts/v8-guard', target_is_directory=True)
+            for name in ['required-pr-gate.yml','v8-nightly-guard.yml']:
+                (root / '.github/workflows' / name).write_text((ROOT / '.github/workflows' / name).read_text())
+            missing = set(selector.load_registered_guard_tests(root))
+            self.assertNotEqual(missing, baseline)
+            self.assertIn('apps/web/scripts/v8-guard/close-plain.test.mjs', baseline - missing)
+            (root / '.github/workflows/v8-behavior-shard.yml').write_text((ROOT / '.github/workflows/v8-behavior-shard.yml').read_text())
+            self.assertTrue(baseline <= set(selector.load_registered_guard_tests(root)))
 
 
 class StagingBehaviorGuardGateTest(unittest.TestCase):
@@ -1825,14 +1850,16 @@ class WorkflowWiringTest(unittest.TestCase):
             post_merge["jobs"]["v8-behavior-guard"]["name"],
             post_merge_gate.POST_MERGE_BEHAVIOR_JOB,
         )
-        # Every required full behavior step name exists in both workflows.
-        for wf_name, job in (
-            ("required-pr-gate.yml", pr_gate["jobs"]["v8-behavior-guard"]),
-            ("v8-post-merge-guard.yml", post_merge["jobs"]["v8-behavior-guard"]),
-        ):
+        # The stable checks now aggregate eight individually observable shard jobs.
+        # Legacy run proof still checks REQUIRED_FULL_BEHAVIOR_STEPS; new runs must
+        # carry full coverage markers and all eight matching-attempt worker jobs.
+        for wf_name, workflow in (("required-pr-gate.yml", pr_gate), ("v8-post-merge-guard.yml", post_merge)):
+            job = workflow["jobs"]["v8-behavior-guard"]
             step_names = {s.get("name") for s in job["steps"]}
-            for required_step in post_merge_gate.REQUIRED_FULL_BEHAVIOR_STEPS:
-                self.assertIn(required_step, step_names, f"{wf_name} missing {required_step}")
+            self.assertIn(post_merge_gate.FULL_SHARD_STEP, step_names)
+            self.assertIn("Require all behavior shards", step_names)
+            for number in range(1, 9):
+                self.assertIn(f"v8-behavior-shard-{number}", job["needs"])
 
         # Backlog reporter subscribes to V8 post-merge guard so screen guard stays report-only & recorded.
         self.assertIn("V8 post-merge guard", backlog[True]["workflow_run"]["workflows"])

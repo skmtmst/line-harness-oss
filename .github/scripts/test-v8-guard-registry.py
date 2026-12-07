@@ -212,9 +212,27 @@ def extract_executed_tests_from_workflow_text(text: str) -> set[str]:
 
 def collect_registered_tests(workflows: tuple[Path, ...] = GUARD_WORKFLOWS) -> set[str]:
     found: set[str] = set()
-    for workflow in workflows:
+    pending = list(workflows)
+    visited: set[Path] = set()
+    while pending:
+        workflow = pending.pop()
+        if workflow in visited:
+            continue
+        visited.add(workflow)
         text = workflow.read_text(encoding="utf-8")
         found.update(extract_executed_tests_from_workflow_text(text))
+        # Follow executable local reusable-workflow calls, never a filename in a
+        # comment or a disabled caller. The callee is part of this same revision.
+        jobs = (yaml.safe_load(text) or {}).get("jobs", {})
+        for job in jobs.values():
+            if not isinstance(job, dict) or _is_explicitly_disabled(job.get("if")):
+                continue
+            callee = job.get("uses", "")
+            if isinstance(callee, str) and callee.startswith("./.github/workflows/"):
+                base = workflow.parent.parent.parent.resolve()
+                target = (base / callee[2:]).resolve()
+                if target.is_relative_to(base / ".github/workflows") and target.is_file():
+                    pending.append(target)
     return found
 
 
@@ -285,6 +303,21 @@ def validate_registry(
 
 
 class V8GuardRegistryTest(unittest.TestCase):
+    def test_only_reachable_enabled_reusable_workflows_register_tests(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = root / '.github/workflows'
+            folder.mkdir(parents=True)
+            callee = folder / 'callee.yml'
+            callee.write_text("jobs:\n  check:\n    steps:\n      - run: node --test apps/web/scripts/v8-guard/example.test.mjs\n")
+            caller = folder / 'caller.yml'
+            for condition, expected in [('', {'apps/web/scripts/v8-guard/example.test.mjs'}), ('    if: false\n', set())]:
+                caller.write_text("jobs:\n  call:\n"+condition+"    uses: ./.github/workflows/callee.yml\n")
+                self.assertEqual(collect_registered_tests((caller,)), expected)
+            caller.write_text("jobs:\n  unused:\n    steps:\n      - run: echo 'callee.yml'\n")
+            self.assertEqual(collect_registered_tests((caller,)), set())
+
     def test_all_v8_guard_tests_are_accounted_for_in_ci_or_reasoned_manifest(self):
         disk_tests = discover_guard_tests(ROOT)
         registered = collect_registered_tests(GUARD_WORKFLOWS)

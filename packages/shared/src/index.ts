@@ -155,5 +155,6 @@ export type { HoursWeekday, OpeningPeriod, OpeningWeek, OpeningDate, HolidayHour
 export { RESTAURANT_COURSE_PHOTO_LIMIT, parseRestaurantCoursePhotos, readRestaurantCoursePhotos, type RestaurantCoursePhoto } from './restaurant-course-photos.js';
 export { validateRestaurantReservationAllergies, restaurantReservationAllergyLabels } from './restaurant-reservation-allergies.js';
 export type { RestaurantReservationAllergy } from './restaurant-reservation-allergies.js';
+export { CHAT_SUPPORT_STATUS, CHAT_SUPPORT_STATUS_ORDER, type ChatSupportStatus } from './chat-support-status.js';
 
 export * from './line-message-parts.js';
