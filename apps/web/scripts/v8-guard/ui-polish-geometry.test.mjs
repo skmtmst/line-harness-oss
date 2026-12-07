@@ -91,3 +91,74 @@ test('上段の印がある選択カードは印の行の上に余計な上余�
     assert.ok(Math.abs(metrics.iconTopOffset - metrics.radioTopOffset) <= 2, `印が右上の丸より下の段に落ちている: ${JSON.stringify(metrics)}`)
   } finally { await browser.close() }
 })
+
+test('絞り込み札（FilterChip）はアイコンと文字が上下左右とも中央にそろう', async () => {
+  const browser = await connectGuardBrowser()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    const chipCss = web('src/components/shared/filter-chip.css')
+    await page.setContent(`
+      <html>
+        <style>${globals}\n${chipCss}\n*{box-sizing:border-box}</style>
+        <body style="padding:24px;display:flex;gap:12px;align-items:center">
+          <button id="with-icon" type="button" class="v6-filter-chip" aria-pressed="false" style="min-width:160px">
+            <span class="v6-filter-chip__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><rect x="2" y="2" width="20" height="20"/></svg></span>
+            差し込みあり
+          </button>
+          <button id="selected-chip" type="button" class="v6-filter-chip" aria-pressed="true" style="min-width:160px">
+            <svg class="v6-filter-chip__icon" viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6"/></svg>
+            差し込みあり
+          </button>
+          <button id="text-only" type="button" class="v6-filter-chip" aria-pressed="false" style="min-width:140px">
+            使っていない
+          </button>
+        </body>
+      </html>
+    `)
+    const metrics = await page.evaluate(() => {
+      const measure = (id) => {
+        const el = document.getElementById(id)
+        const box = el.getBoundingClientRect()
+        const svg = el.querySelector('svg')
+        const svgRect = svg ? svg.getBoundingClientRect() : null
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let textRect = null
+        while (walker.nextNode()) {
+          const node = walker.currentNode
+          if (!node.textContent || !node.textContent.trim()) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          textRect = range.getBoundingClientRect()
+          break
+        }
+        const left = svgRect ? Math.min(svgRect.left, textRect.left) : textRect.left
+        const right = svgRect ? Math.max(svgRect.right, textRect.right) : textRect.right
+        const top = svgRect ? Math.min(svgRect.top, textRect.top) : textRect.top
+        const bottom = svgRect ? Math.max(svgRect.bottom, textRect.bottom) : textRect.bottom
+        const boxCenterX = box.left + box.width / 2
+        const boxCenterY = box.top + box.height / 2
+        const contentCenterX = (left + right) / 2
+        const contentCenterY = (top + bottom) / 2
+        const svgCenterY = svgRect ? svgRect.top + svgRect.height / 2 : null
+        const textCenterY = textRect.top + textRect.height / 2
+        return {
+          dx: Math.round((contentCenterX - boxCenterX) * 100) / 100,
+          dy: Math.round((contentCenterY - boxCenterY) * 100) / 100,
+          iconTextDy: svgCenterY == null ? 0 : Math.round((svgCenterY - textCenterY) * 100) / 100,
+          textDy: Math.round((textCenterY - boxCenterY) * 100) / 100,
+          svgDy: svgCenterY == null ? 0 : Math.round((svgCenterY - boxCenterY) * 100) / 100,
+        }
+      }
+      return {
+        withIcon: measure('with-icon'),
+        selected: measure('selected-chip'),
+        textOnly: measure('text-only'),
+      }
+    })
+    for (const [key, m] of Object.entries(metrics)) {
+      assert.ok(Math.abs(m.dx) <= 1, `${key} の左右中央がずれている: ${JSON.stringify(m)}`)
+      assert.ok(Math.abs(m.dy) <= 1.5, `${key} の上下中央がずれている: ${JSON.stringify(m)}`)
+      assert.ok(Math.abs(m.iconTextDy) <= 1, `${key} のアイコンと文字の上下中心がずれている: ${JSON.stringify(m)}`)
+    }
+  } finally { await browser.close() }
+})
