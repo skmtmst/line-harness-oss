@@ -1617,6 +1617,7 @@
 - [画面の自動検査を操作ベースへ置き換えた反映履歴（列車4）](release-log/unreleased/344-kenta-train-1203d.md) — 反映履歴、確認 2026-12-03。
 - [四角のテーブルでの椅子配置選択の反映履歴](release-log/unreleased/349-kenta-table-chairs.md) — 反映履歴、確認 2026-12-04。
 - [画面試験を実際の表示と操作の確かめに置き換えた反映履歴（列車3）](release-log/unreleased/343-kenta-train-1203c.md) — 反映履歴、確認 2026-12-03。
+- [来店スタンプの押せる店に入っていない店での押印の修正の反映履歴](release-log/unreleased/366-claude-visit-stamp-grant-scope.md) — 反映履歴、確認 2026-12-07。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/349-kenta-edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [設定画面の題の文字の大きさと位置をそろえる反映履歴](release-log/unreleased/349-kenta-sns-title.md) — 反映履歴、確認 2026-12-04。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
