@@ -43,6 +43,7 @@ import { useAccount } from '@/contexts/account-context';
 import { ApiError, api, describeSaveFailure, fetchApi, type AccessRoleBundle, type AccessRoleItem, type AccessUserItem, type AccessUserSummary, type AuditEventItem } from '@/lib/api';
 import type { StaffMember } from '@line-crm/shared';
 import { SCOPE_ITEMS, BUNDLE_PRESETS, BROADCAST_EDIT_OPERATION_KEYS, type FeatureAccessLevel, type ScopeLevels } from '@line-crm/shared';
+import { useOpsStatusVisible } from '@/lib/ops-status-access';
 import { csvCell } from '@/lib/presentation';
 import { qrToDataURL } from '@/lib/qr-image';
 import { isActiveAdministrator, matchStaffMember, staffActionPolicy } from './staff-actions';
@@ -280,6 +281,9 @@ const SCOPE_ROWS: Record<string, readonly [string, string, string, string, strin
  * （`/automations` など）は保存で落とさないことを画面でも約束し、
  * あるときは右欄に「そのまま残す」対象として出す。
  */
+/** 権限の表の「運用状態」の行（SCOPE_ITEMS の id）。 */
+const OPS_STATUS_SCOPE_ITEM_ID = 'operations'
+
 const SCOPE_COVERED_KEYS: ReadonlySet<string> = new Set([
   ...SCOPE_ITEMS.flatMap((item) => item.keys),
   ...BROADCAST_EDIT_OPERATION_KEYS,
@@ -299,6 +303,8 @@ function PermissionScopeView({ user, memberId, canSave, copyCandidates, roleCoun
   onSaved: () => Promise<void>
   onConflict: () => Promise<void>
 }) {
+  /* 「運用状態」の行は、運営が代理で入っている時だけ出す。 */
+  const opsStatusShown = useOpsStatusVisible()
   const saveErrors = useSaveFormErrors()
 
   const isCustom = user.roleBundle === 'custom'
@@ -511,7 +517,9 @@ function PermissionScopeView({ user, memberId, canSave, copyCandidates, roleCoun
    * 「4項目」のような固定文は、実際の設定とずれるので置かない。
    * 個別設定の人の保存済み内訳はAPIが返さないため、差分は「未確認」と出す。
    */
-  const featureItems = SCOPE_ITEMS.filter((item) => item.kind === 'feature')
+  /* 出さない時も、保存済みの「運用状態」の内容はそのまま残す（行を触らないだけ）。 */
+  const scopeItemShown = (itemId: string) => itemId !== OPS_STATUS_SCOPE_ITEM_ID || opsStatusShown
+  const featureItems = SCOPE_ITEMS.filter((item) => item.kind === 'feature' && scopeItemShown(item.id))
   /*
    * R497b: 一部だけ許可の行は「出る・出さない」のどちらにも数えない。
    * そのまま数えると、出さない側に寄って保存内容と違う見え方になる。
@@ -533,7 +541,7 @@ function PermissionScopeView({ user, memberId, canSave, copyCandidates, roleCoun
   const compareBase: ScopeLevels | null =
     savedBase ?? (user.roleBundle === 'custom' ? null : BUNDLE_PRESETS[user.roleBundle].levels)
   const changedItems = compareBase
-    ? SCOPE_ITEMS.filter((item) => (levels[item.id] ?? 'none') !== (compareBase[item.id] ?? 'none'))
+    ? SCOPE_ITEMS.filter((item) => scopeItemShown(item.id) && (levels[item.id] ?? 'none') !== (compareBase[item.id] ?? 'none'))
     : null
   /*
    * 表にない保存済みキー（`/automations` など）。保存しても落とさない
@@ -570,9 +578,9 @@ function PermissionScopeView({ user, memberId, canSave, copyCandidates, roleCoun
           以前の3列140px固定の表形式は狭い幅で潰れていた。
           各選択肢は触れる高さ（min-h-11）を確保する。
         */}
-        <section className="overflow-hidden rounded-card border content-card bg-canvas"><div className="px-4 py-4"><h2 className="text-base font-bold text-ink">項目ごとに決める</h2><p className="mt-1 text-xs text-ink-faint">「変えられる」「見えるだけ」「出さない」の3つから選びます。「変えられる」は閲覧・編集に加えて配信や返信などの実行も許し、「見えるだけ」は読み取り専用、「出さない」はメニューにも出しません。ただし「個人情報」は機能ではなくメールなどの見せ方を選ぶので、「そのまま見せる」「伏せて見せる」「見せない」の3つになります。行を選び直すとその行だけ置き換わり、触っていない行の一部だけ許可はそのまま残ります。</p></div><div className="divide-y divide-hairline border-t border-hairline">{SCOPE_ITEMS.map(item => { const [label, note, full, partial, none] = SCOPE_ROWS[item.id]; const partialHere = isPartialUntouched(item.id); const level = partialHere ? undefined : (levels[item.id] ?? 'none'); const optionLabels = item.kind === 'email_mask' ? SCOPE_MASK_LEVEL_LABELS : SCOPE_LEVEL_LABELS; return <div key={label} className="px-4 py-3"><div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><div className="min-w-0"><p className="text-xs font-bold text-ink">{label}{partialHere ? '（一部だけ許可）' : ''}</p><p className="mt-0.5 text-xs text-ink-faint">{note}</p></div>{item.hint ? <p className="text-xs font-semibold text-warning">{item.hint}</p> : null}</div><SegmentedControl aria-label={`${label}の見せ方`} disabled={!writable} value={level ?? 'custom'} onChange={next=>setLevel(item.id,next as FeatureAccessLevel)} options={([full,partial,none] as const).map((text,option)=>({value:option===0?'edit':option===1?'view':'none',label:<><span>{optionLabels[option]}</span><span>（{text}）</span></>,ariaLabel:`${label}：${optionLabels[option]}（${text}）`}))} />{partialHere ? <p className="mt-2 text-xs font-medium text-ink-secondary">一部だけ許可されています（3つの選択肢では表せません）。許可中のもの：{partialLabelOf(item.id)}。このまま保存すれば残ります。この行を選び直すと、その行は選んだ内容に置き換わります。</p> : null}</div> })}</div></section>
+        <section className="overflow-hidden rounded-card border content-card bg-canvas"><div className="px-4 py-4"><h2 className="text-base font-bold text-ink">項目ごとに決める</h2><p className="mt-1 text-xs text-ink-faint">「変えられる」「見えるだけ」「出さない」の3つから選びます。「変えられる」は閲覧・編集に加えて配信や返信などの実行も許し、「見えるだけ」は読み取り専用、「出さない」はメニューにも出しません。ただし「個人情報」は機能ではなくメールなどの見せ方を選ぶので、「そのまま見せる」「伏せて見せる」「見せない」の3つになります。行を選び直すとその行だけ置き換わり、触っていない行の一部だけ許可はそのまま残ります。</p></div><div className="divide-y divide-hairline border-t border-hairline">{SCOPE_ITEMS.map(item => { if (!scopeItemShown(item.id)) return null; const [label, note, full, partial, none] = SCOPE_ROWS[item.id]; const partialHere = isPartialUntouched(item.id); const level = partialHere ? undefined : (levels[item.id] ?? 'none'); const optionLabels = item.kind === 'email_mask' ? SCOPE_MASK_LEVEL_LABELS : SCOPE_LEVEL_LABELS; return <div key={label} className="px-4 py-3"><div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><div className="min-w-0"><p className="text-xs font-bold text-ink">{label}{partialHere ? '（一部だけ許可）' : ''}</p><p className="mt-0.5 text-xs text-ink-faint">{note}</p></div>{item.hint ? <p className="text-xs font-semibold text-warning">{item.hint}</p> : null}</div><SegmentedControl aria-label={`${label}の見せ方`} disabled={!writable} value={level ?? 'custom'} onChange={next=>setLevel(item.id,next as FeatureAccessLevel)} options={([full,partial,none] as const).map((text,option)=>({value:option===0?'edit':option===1?'view':'none',label:<><span>{optionLabels[option]}</span><span>（{text}）</span></>,ariaLabel:`${label}：${optionLabels[option]}（${text}）`}))} />{partialHere ? <p className="mt-2 text-xs font-medium text-ink-secondary">一部だけ許可されています（3つの選択肢では表せません）。許可中のもの：{partialLabelOf(item.id)}。このまま保存すれば残ります。この行を選び直すと、その行は選んだ内容に置き換わります。</p> : null}</div> })}</div></section>
       </div>
-      <aside className="flex flex-col gap-4"><section className="rounded-card border content-card bg-canvas p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold text-ink">この決め方で、この人にはこう見えます</h2>{dirty ? <span className="rounded-pill bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-deep">変更後の予定</span> : null}</div><div className="mt-3 space-y-3 text-xs text-ink-secondary"><p><b className="text-ink">◉　メニューに出るのは{visibleItems.length}項目</b><br />　　{visibleItems.length > 0 ? visibleItems.map((item) => item.label).join('・') : '出る項目はありません'}</p><p><b className="text-ink">◉　出さないのは{hiddenItems.length}項目</b><br />　　{hiddenItems.length > 0 ? `${hiddenItems.map((item) => item.label).join('・')}。URLを直に打っても「見る権限がありません」と出ます` : '出さない項目はありません'}</p><p><b className="text-ink">◉　{piiNote}</b></p>{changedItems === null ? <p><b className="text-ink">◉　いまの設定は個別に決められているため、ここから変わる項目の内訳は未確認です</b></p> : changedItems.length > 0 ? <p><b className="text-ink">◉　いまの設定から変わるのは{changedItems.length}項目</b><br />　　{changedItems.map((item) => item.label).join('・')}</p> : <p><b className="text-ink">◉　いまの設定と同じ内容です</b></p>}{partialUntouchedRows.length > 0 ? <p><b className="text-ink">◉　一部だけ許可が{formatNumber(partialUntouchedRows.length)} 行あります</b><br />　　{partialUntouchedRows.map((row) => `${SCOPE_ITEMS.find((item) => item.id === row.itemId)?.label ?? row.itemId}（許可中のもの：${row.allowedKeys.map((key) => permissionLabel(key) || key).join('・')}）`).join('、')}。行を触らず保存すれば残ります。かたまり・コピーを選ぶと置き換わります</p> : null}{extraLabels.length > 0 ? <p><b className="text-ink">◉　この表にない権限{formatNumber(extraLabels.length)} 件（{extraLabels.join('・')}）は保存してもそのまま残します</b></p> : null}</div></section><section className="rounded-card border content-card bg-canvas p-4"><h2 className="text-sm font-bold text-ink">つながる先</h2>{/* 移動前の確認で止められたときは、権限の下書きを閉じない。 */}<div className="mt-3 flex flex-col items-start gap-3 text-xs"><TextLink inline href="/settings" onClick={closeLinkedView}>→ 機能設定</TextLink><TextLink inline href="/staff?tab=audit" onClick={closeLinkedView}>→ 入った記録</TextLink><TextLink inline href="/emergency" onClick={closeLinkedView}>→ 運用状態</TextLink><TextLink inline href="/booking/menus" onClick={closeLinkedView}>→ 予約設定</TextLink></div></section><Notice tone="warn" heading={<> <h2>気をつけること</h2> </>}><p className="mt-2 text-xs font-bold">配信を出さないと、受信箱からの返信もできません</p><p className="mt-2 text-xs">保存すると、対象者はもう一度ログインする必要があります。</p></Notice></aside>
+      <aside className="flex flex-col gap-4"><section className="rounded-card border content-card bg-canvas p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold text-ink">この決め方で、この人にはこう見えます</h2>{dirty ? <span className="rounded-pill bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-deep">変更後の予定</span> : null}</div><div className="mt-3 space-y-3 text-xs text-ink-secondary"><p><b className="text-ink">◉　メニューに出るのは{visibleItems.length}項目</b><br />　　{visibleItems.length > 0 ? visibleItems.map((item) => item.label).join('・') : '出る項目はありません'}</p><p><b className="text-ink">◉　出さないのは{hiddenItems.length}項目</b><br />　　{hiddenItems.length > 0 ? `${hiddenItems.map((item) => item.label).join('・')}。URLを直に打っても「見る権限がありません」と出ます` : '出さない項目はありません'}</p><p><b className="text-ink">◉　{piiNote}</b></p>{changedItems === null ? <p><b className="text-ink">◉　いまの設定は個別に決められているため、ここから変わる項目の内訳は未確認です</b></p> : changedItems.length > 0 ? <p><b className="text-ink">◉　いまの設定から変わるのは{changedItems.length}項目</b><br />　　{changedItems.map((item) => item.label).join('・')}</p> : <p><b className="text-ink">◉　いまの設定と同じ内容です</b></p>}{partialUntouchedRows.length > 0 ? <p><b className="text-ink">◉　一部だけ許可が{formatNumber(partialUntouchedRows.length)} 行あります</b><br />　　{partialUntouchedRows.map((row) => `${SCOPE_ITEMS.find((item) => item.id === row.itemId)?.label ?? row.itemId}（許可中のもの：${row.allowedKeys.map((key) => permissionLabel(key) || key).join('・')}）`).join('、')}。行を触らず保存すれば残ります。かたまり・コピーを選ぶと置き換わります</p> : null}{extraLabels.length > 0 ? <p><b className="text-ink">◉　この表にない権限{formatNumber(extraLabels.length)} 件（{extraLabels.join('・')}）は保存してもそのまま残します</b></p> : null}</div></section><section className="rounded-card border content-card bg-canvas p-4"><h2 className="text-sm font-bold text-ink">つながる先</h2>{/* 移動前の確認で止められたときは、権限の下書きを閉じない。 */}<div className="mt-3 flex flex-col items-start gap-3 text-xs"><TextLink inline href="/settings" onClick={closeLinkedView}>→ 機能設定</TextLink><TextLink inline href="/staff?tab=audit" onClick={closeLinkedView}>→ 入った記録</TextLink>{opsStatusShown ? <TextLink inline href="/emergency" onClick={closeLinkedView}>→ 運用状態</TextLink> : null}<TextLink inline href="/booking/menus" onClick={closeLinkedView}>→ 予約設定</TextLink></div></section><Notice tone="warn" heading={<> <h2>気をつけること</h2> </>}><p className="mt-2 text-xs font-bold">配信を出さないと、受信箱からの返信もできません</p><p className="mt-2 text-xs">保存すると、対象者はもう一度ログインする必要があります。</p></Notice></aside>
     </div>
     {/*
       LAY-08: バーはビュー幅に追従する。メニューが無い幅では全幅、

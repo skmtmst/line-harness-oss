@@ -172,7 +172,8 @@ describe('★V8 機能設定の閲覧のみ', () => {
         success: true,
         data: {
           features: { ...CATALOG_DEFAULT_FEATURES, scenarios: !CATALOG_DEFAULT_FEATURES.scenarios },
-          sidebarItemOrder: { delivery: ['broadcasts', 'scenarios'] }, specializedFeatureKeys: [], version: 3,
+          // 保存される並びは区分の全項目（サーバーが完全な顔ぶれだけを受け付ける）。先頭2つを入れ替えた形。
+          sidebarItemOrder: { delivery: ['broadcasts', 'scenarios', 'reminders', 'auto-replies', 'friend-add-settings', 'inflow', 'webinars'] }, specializedFeatureKeys: [], version: 3,
         },
       })
       return originalFetch(input, init)

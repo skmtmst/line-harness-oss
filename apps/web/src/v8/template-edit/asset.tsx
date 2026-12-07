@@ -65,6 +65,7 @@ import Dialog, { DialogActions } from '@/components/shared/dialog'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import type { CouponStats } from '@/lib/api'
+import { PhonePreviewFitHeight } from '@/components/shared/phone-preview-fit-height'
 import styles from './edit.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import NumberInput from '@/components/shared/number-field'
@@ -486,14 +487,14 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
     ] }],
     options: { submitLabel: '答えを送る' },
   }
-  const phone = kind === 'research' ? (
+  const phone = (inDialog: boolean) => kind === 'research' ? (
     <FormPhone layout={researchLayout} pageIndex={0} accountName={sendName} bookingMenus={[]} caption={null} title={name || 'リサーチ'} fixedNext progressHead />
   ) : (
     <CouponPreview payload={{ ...initialPayload, ...couponExtras, title: couponTitle || name, description, imageUrl,
       startsAt: couponStartsAt, endsAt: couponEndsAt,
       oncePerFriend: couponOnce === 'limited' ? initialPayload?.oncePerFriend !== false : couponOnce === 'once',
       ...(countTouched ? { maxUsesPerFriend: couponOnce === 'unlimited' ? null : couponOnce === 'limited' ? initialPayload?.maxUsesPerFriend : 1 } : {}),
-    }} name={name} accountName={sendName} />
+    }} name={name} accountName={sendName} wrapPhone={inDialog ? undefined : node => <PhonePreviewFitHeight>{node}</PhonePreviewFitHeight>} />
   )
 
   if (!canMutate && kind !== 'coupon') {
@@ -551,7 +552,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
           <>
             {sideCard}
             <h2 className={styles.previewHead} title="この形式は、いまの画面から自分へのテスト送信ができません。保存して一斉配信に組み込むと、配信の画面からテスト送信できます。">{kind === 'coupon' ? '受け取った人の画面' : '届き方'}</h2>
-            <div className={inDialog ? styles.previewDialog : styles.phone}>{phone}</div>
+            <div className={inDialog ? styles.previewDialog : styles.phone}>{phone(inDialog)}</div>
           </>
         )}
         footerInfo={host ? undefined : <TemplatePublishNote />}

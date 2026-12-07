@@ -58,7 +58,7 @@ export default function AdHistoryV8() {
   usePageTitle('広告への送信履歴')
   usePageCrumbs([
     { label: 'ホーム', href: '/' },
-    { label: '流入と計測', href: '/inflow-links' },
+    { label: '友だち追加URL', href: '/inflow-links' },
     { label: '広告とのつなぎ', href: '/inflow-links?tab=connections' },
   ])
   const role = useStaffRole()

@@ -47,6 +47,7 @@ vi.mock('@/lib/api', () => ({
 
 import SettingsInnerNav, { isSettingsAreaPath } from './settings-inner-nav'
 import { clearFeatureVisibilityCache } from '@/lib/feature-visibility-cache'
+import { forgetSessionSnapshot, rememberSessionSnapshot } from '@/lib/session-snapshot'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -54,6 +55,7 @@ describe('★V8 設定の中のメニュー', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_RESTAURANT_TEST_ENABLED', 'false')
     forgetStaffIdentity()
+    forgetSessionSnapshot()
     clearFeatureVisibilityCache()
     fixture.visibility.mockReset()
     fixture.pathname = '/settings'
@@ -122,7 +124,7 @@ describe('★V8 設定の中のメニュー', () => {
       'プール管理',
       'ユーザー管理',
       '機能設定',
-      '運用状態',
+      // 運用状態は、運営が代理で入っている時だけ出す（下の専用の試験）。
       'EC連携',
       // 提案 E-6：今ある絵の並びを動かさないよう末尾に足した
       'メール・SNS連携',
@@ -238,9 +240,24 @@ describe('★V8 設定の中のメニュー', () => {
     const labels = view.getAllByRole('link').map((link) => link.textContent)
     expect(labels).not.toContain('ユーザー管理')
     expect(labels).not.toContain('LINEアカウント')
-    // 必須項目（はじめの設定・機能設定・運用状態）は残る
+    // 必須項目（はじめの設定・機能設定）は残る。運用状態は権限があっても店の人には出さない。
+    expect(labels).not.toContain('運用状態')
     expect(labels).toContain('はじめの設定')
     expect(labels).toContain('機能設定')
+  })
+
+  it('運用状態は、運営が代理で入っている時だけ出す', async () => {
+    fixture.visibility.mockResolvedValue({ success: true, data: { features: {} } })
+    const store = render(<SettingsInnerNav />)
+    await waitFor(() => expect(fixture.visibility).toHaveBeenCalled())
+    expect(store.queryByRole('link', { name: '運用状態' })).toBeNull()
+    store.unmount()
+
+    rememberSessionSnapshot({ impersonation: { id: 'imp-1', tenantId: 't-1', mode: 'read' } as never, unfamiliarAt: null, stepUpMethod: 'none' })
+    const ops = render(<SettingsInnerNav />)
+    await waitFor(() => expect(ops.queryByRole('link', { name: '運用状態' })).toBeTruthy())
+    const labels = ops.getAllByRole('link').map((link) => link.textContent)
+    expect(labels.indexOf('運用状態')).toBe(labels.indexOf('機能設定') + 1)
   })
 
   it('隠れる項目でも、いま開いている画面なら選ばれた形で出す（閲覧のみのログインユーザー A35Gh）', async () => {
