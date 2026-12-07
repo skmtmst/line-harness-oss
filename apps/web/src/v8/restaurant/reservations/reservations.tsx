@@ -43,7 +43,7 @@ function canWriteRole(role: string | null | undefined): boolean {
 }
 
 /* 頭の右：見方の切り替え（数はその月を取り直して今日・今週・今月で数える。遅い応答は捨てる）と主ボタン。 */
-function HeadControls({ storePicker, view, day, storeId, busy, canWrite, onView, onPhone }: {
+function HeadControls({ storePicker, day, storeId, busy, canWrite, onPhone }: {
   storePicker: ReactNode
   view: LedgerView
   day: Date
@@ -111,6 +111,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
   const menuItems = useMemo(() => data.menuItems.filter((m) => !store || m.store_id === store.id), [data.menuItems, store])
   const [dayError, setDayError] = useState<unknown>(null)
   const [dayRetry, setDayRetry] = useState(0)
+  const [monthRevision, setMonthRevision] = useState(0)
   const [todayRows, setTodayRows] = useState<RestaurantReservation[] | null>(null)
   /* その日（今日の見方は選んだ日・ほかの見方は今日）の臨時休業・貸切。日の読み出しの口に入っている。 */
   const [dayClosures, setDayClosures] = useState<{ day: string; closures: RestaurantClosure[] } | null>(null)
@@ -186,6 +187,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
 
   const save = useCallback(async (action: () => Promise<unknown>, success: string, onCommitted?: () => boolean) => {
     const ok = await mutate(action, success, onCommitted ? { onCommitted } : undefined)
+    if (ok) setMonthRevision(revision => revision + 1)
     /* 失敗時は取り直す（競合 409 の古い表示で残さない）。 */
     if (!ok) void reload()
     return ok
@@ -312,7 +314,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
           onDetail={id=>{const r=rows.find(r=>r.id===id);if(r?.hold_expires_at)setOpenId(id);else setDetailId(id)}}
         />
       ) : (
-        <ListView accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailId==='closed'?undefined:(detailed??rows[0])?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name} detail={<ReservationDetailDialog operationScope={scope} onReload={() => { setDayRetry(n => n + 1); void reload() }} onAttendance={attendance} inline reservation={detailId==='closed'?null:detailed??rows[0]??null} accountId={accountId} tables={tables} courses={menuItems} busy={busy} canWrite={canWrite} onClose={()=>setDetailId('closed')} onEdit={setOpenId} onCancel={setCancelId} onRestore={id=>{void save(()=>restoreReservation(id),'予約を有効に戻しました。')}}/>}
+        <ListView monthRevision={monthRevision} accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailId==='closed'?undefined:(detailed??rows[0])?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name} detail={<ReservationDetailDialog operationScope={scope} onReload={() => { setDayRetry(n => n + 1); void reload() }} onAttendance={attendance} inline reservation={detailId==='closed'?null:detailed??rows[0]??null} accountId={accountId} tables={tables} courses={menuItems} busy={busy} canWrite={canWrite} onClose={()=>setDetailId('closed')} onEdit={setOpenId} onCancel={setCancelId} onRestore={id=>{void save(()=>restoreReservation(id),'予約を有効に戻しました。')}}/>}
           view={view}
           rows={rows}
           total={total}
@@ -405,11 +407,6 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
       />
     </>
   )
-}
-
-const DESCRIPTION: Record<'today' | 'list', string> = {
-  today: '予約サイト・LINE・電話の予約を、時間と卓で確認します。',
-  list: '予約サイト・LINE・電話の予約を、一つの時間軸で確認します。',
 }
 
 /*

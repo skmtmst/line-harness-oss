@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 
 import React from 'react'
+import { seatBoardEntry } from '@line-crm/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({
   snapshot: vi.fn(), reservationsDay: vi.fn(), updateReservation: vi.fn(), createReservation: vi.fn(), holdReservation: vi.fn(),
-  floors: vi.fn(), importReservation: vi.fn(), openingHours: vi.fn(), customerSearch: vi.fn(), customerHistory: vi.fn(),
+  monthPages: vi.fn(), floors: vi.fn(), importReservation: vi.fn(), openingHours: vi.fn(), customerSearch: vi.fn(), customerHistory: vi.fn(),
   attendance: vi.fn(),
 }))
 const role = vi.hoisted(() => ({ value: 'owner' as string | null }))
@@ -14,7 +15,7 @@ const detailAttendance = vi.hoisted(() => ({ current: null as null | ((id: strin
 const mutationEntry = vi.hoisted(() => ({ enabled: false, called: vi.fn() }))
 const notifications = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/api/helpers/reservation-board',async importOriginal=>{const original=await importOriginal<typeof import('@/lib/api/helpers/reservation-board')>();return {...original,reservationBoardApi:{...original.reservationBoardApi,floors:fixture.floors}}})
+vi.mock('@/lib/api/helpers/reservation-board',async importOriginal=>{const original=await importOriginal<typeof import('@/lib/api/helpers/reservation-board')>();return {...original,allBoardPages:fixture.monthPages,reservationBoardApi:{...original.reservationBoardApi,floors:fixture.floors}}})
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, replace() {}, prefetch() {} }), usePathname: () => '/restaurant-test/reservations', useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'account-1', accounts: [] }) }))
 vi.mock('@/hooks/use-account-style', () => ({ useAccountStyle: () => ({ data: { style: 'restaurant' }, stale: false }) }))
@@ -69,6 +70,7 @@ beforeEach(() => {
   role.value = verifiedStaffRole('owner')
   fixture.floors.mockResolvedValue({success:true,data:[]})
   fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: today, reservationTotal: 3 }) })
+  fixture.monthPages.mockImplementation(async () => { const result = await fixture.snapshot.mock.results.at(-1)?.value; return (result?.data.reservations ?? []).map((row: Record<string, unknown>) => seatBoardEntry(row)) })
   fixture.reservationsDay.mockResolvedValue({ data: { date: '', reservations: today } })
   fixture.openingHours.mockResolvedValue({ data: { storeId: 'store-1', hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, periods: [{ opensAt: '17:00', closesAt: '23:00' }] })), version: 1, updatedBy: null, updatedAt: null } })
   for (const fn of [fixture.updateReservation, fixture.importReservation]) fn.mockResolvedValue({ success: true })
@@ -411,7 +413,8 @@ describe('予約台帳の初期状態', () => {
     render(<ReservationsPage />)
     fireEvent.click(await screen.findByRole('button', { name: '月', exact: true }))
     expect(await screen.findByText('2026年10月')).toBeTruthy()
-    for (const weekday of ['日', '月', '火', '水', '木', '金', '土']) expect(within(screen.getByLabelText('曜日')).getByText(weekday, { exact: true })).toBeTruthy()
+    const weekdays = await screen.findByLabelText('曜日')
+    for (const weekday of ['日', '月', '火', '水', '木', '金', '土']) expect(within(weekdays).getByText(weekday, { exact: true })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '前の月' }))
     expect(await screen.findByText('2026年9月')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '次の月' }))

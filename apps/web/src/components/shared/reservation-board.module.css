@@ -78,3 +78,10 @@
 
 .board[data-kind='seats'] { --tpl-board-resource-w: 120px; }
 .floorSelected { margin: 0; padding: 0 var(--tpl-floor-map-inset) var(--polish-space-row); color: var(--color-ink-secondary); font-size: var(--text-caption); line-height: var(--text-caption--line-height); }
+
+/* 月の件数を押して日ごとの内訳を開く台帳。 */
+.month .monthDay { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-8); min-inline-size: 0; inline-size: 100%; border-radius: var(--polish-radius-small); }
+.month .monthDay:focus-visible { outline: var(--polish-focus-width) solid var(--polish-focus); outline-offset: var(--space-2); }
+.month .monthDay:hover { background: var(--color-canvas-sunken); }
+
+.month[data-counts] { grid-auto-rows: var(--tpl-sd-month-cell); }
