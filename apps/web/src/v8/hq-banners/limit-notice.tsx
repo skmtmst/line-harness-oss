@@ -15,6 +15,13 @@ export function bannerLimitKind(usage: BannerUsage | null): BannerLimitKind | nu
   return null
 }
 
+/** 月の上限を増やす方法。上限の決め方ごとに違い、増やす方法が無い統括には何も足さない。 */
+function monthLimitRaiseHint(usage: BannerUsage): string {
+  if (usage.month.basis === 'accounts') return 'LINEアカウントを増やすと、上限も増えます。'
+  if (usage.month.basis === 'trial') return 'プランを申し込むと、上限が増えます。'
+  return ''
+}
+
 /** 題と本文（管理画面 と同じ文）。数が取れないときは「—」。 */
 export function bannerLimitWords(usage: BannerUsage | null): { kind: BannerLimitKind; title: string; body: string } | null {
   const kind = bannerLimitKind(usage)
@@ -28,7 +35,7 @@ export function bannerLimitWords(usage: BannerUsage | null): { kind: BannerLimit
       ? usage.blockedReason ?? '課金プランからプランを選ぶと再開します。'
       : kind === 'paused'
         ? usage.pausedReason ?? '15分ほど待ってから、もう一度お試しください。何度も続く場合はお問い合わせから知らせてください。'
-        : `来月1日（${nextMonthResetLabel()}）に戻ります。急ぐときはプランを変えると、すぐに続けられます。`
+        : `来月1日（${nextMonthResetLabel()}）に戻ります。${monthLimitRaiseHint(usage)}`
   return { kind, title, body }
 }
 
