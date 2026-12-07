@@ -1105,6 +1105,7 @@ export const BASELINE_DOCUMENTED = new Set<string>([
   'DELETE /api/liff/booking/seat-waitlist/{id}',
   'POST /api/liff/booking/seat-waitlist/{id}/accept',
   'GET /api/booking/payments/by-booking',
+  'GET /api/booking/payment-refund-reviews',
   'POST /api/analytics/exports',
   'GET /api/booking/admin/staff/me',
   'GET /api/hq/billing/preview',
