@@ -9,6 +9,9 @@ import styles from './preview-visibility.module.css'
 const STORAGE_KEY = 'musubo:create-preview-hidden'
 const CHANGE_EVENT = 'musubo:create-preview-hidden-change'
 /** これより小さくは縮めない。足りない分は欄の中を送る。 */
+/** 縮める相手：スマホの枠（題の行は含めない）。 */
+const PHONE_FRAME = '[data-line-preview-part="device-frame"]'
+
 export const PREVIEW_MIN_SCALE = 0.5
 
 function readHidden(): boolean {
@@ -49,8 +52,8 @@ export function PreviewAside({ children, contentClassName, ...props }: HTMLAttri
     if (!aside || !content || hidden) return
     let frame = 0
     const fit = () => {
-      // 縮めるのはスマホの見本だけ。まわりの説明の文字は小さくしない。画面が自分で縮めている見本には手を出さない。
-      const phone = content.querySelector<HTMLElement>('[data-line-preview-part="phone"]')
+      // 縮めるのはスマホの枠だけ。題と「？」・まわりの説明は小さくしない（押せる大きさを保つ）。画面が自分で縮めている見本には手を出さない。
+      const phone = content.querySelector<HTMLElement>(PHONE_FRAME)
       if (!phone || phone.closest('[data-fit-preview]')) return
       phone.style.removeProperty('zoom')
       delete aside.dataset.previewScale
@@ -73,7 +76,7 @@ export function PreviewAside({ children, contentClassName, ...props }: HTMLAttri
     observer?.observe(content)
     window.addEventListener('resize', queue)
     queue()
-    return () => { cancelAnimationFrame(frame); observer?.disconnect(); window.removeEventListener('resize', queue); content.querySelector<HTMLElement>('[data-line-preview-part="phone"]')?.style.removeProperty('zoom') }
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); window.removeEventListener('resize', queue); content.querySelector<HTMLElement>(PHONE_FRAME)?.style.removeProperty('zoom') }
   }, [hidden])
 
   return <aside {...props} ref={asideRef} hidden={hidden || undefined} data-preview-collapsed={hidden || undefined}>
