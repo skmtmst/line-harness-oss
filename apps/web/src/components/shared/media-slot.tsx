@@ -157,15 +157,13 @@ export interface MediaSlotProps {
   onRemove?: () => void
   /** false で［消す］を出さない（登録済みで外せないものなど。差し替えはできる）。 */
   removable?: boolean
-  /** 渡すと「URL で入れる」を出す（押したときの動きは呼ぶ側）。 */
-  onUrl?: () => void
   /**
-   * 渡すと「URL で入れる」を出し、押すと枠の下に URL の欄を開く（部品が持つ）。
-   * `open` を渡すと最初から開く（URL だけが入っているときなど）。
+   * 渡すと［登録メディアから選択する］を出す。ふだんの大きさの枠は、枠の中にボタンを置き、枠を押すと選ぶ窓を開く
+   * （ファイルは選ぶ窓の中で足す。枠へのドロップは受ける）。小さい枠（controlsBelow）は枠の下に置く。
    */
-  urlEntry?: { id?: string; value: string; onChange: (url: string) => void; label: string; placeholder?: string; open?: boolean }
-  /** 渡すと「登録メディアから選ぶ」を出す。 */
   onMediaPick?: () => void
+  /** ドロップしたファイルの送り先（`upload`）が登録メディアのとき true。枠の中の説明に出す。 */
+  dropsToLibrary?: boolean
   /** 呼ぶ側が持つ取り込み中（`onFile` のとき）。 */
   busy?: boolean
   /** 呼ぶ側が持つ進み（0〜100）。 */
