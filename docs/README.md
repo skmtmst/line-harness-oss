@@ -1639,3 +1639,4 @@
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
 - [分析の機能を使っていないのに設定画面に「利用状況を読めませんでした」と出ていたのの反映履歴](release-log/unreleased/359-kenta-analytics-chip.md) — 反映履歴、確認 2026-12-06。
 - [画面の動作確認を8つに分けて並行する変更の反映履歴](release-log/unreleased/361-kenta-guard-shard.md) — 反映履歴、確認 2026-12-06。
+- [画面の動作確認の件数を守る変更の反映履歴](release-log/unreleased/365-kenta-guard-execution-counts.md) — 反映履歴、確認 2026-12-06。

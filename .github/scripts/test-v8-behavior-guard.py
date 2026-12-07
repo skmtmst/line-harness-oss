@@ -73,7 +73,7 @@ class BehaviorGuardPolicy(unittest.TestCase):
         changes = self.jobs['changes']
         policy = next(x for x in changes['steps'] if x.get('name') == 'Verify V8 guard policy for every PR')
         self.assertNotIn('if', policy)
-        for filename in ('test-v8-report-only.py', 'test-v8-backlog-report.py', 'test-v8-behavior-guard.py'):
+        for filename in ('test-v8-report-only.py', 'test-v8-backlog-report.py', 'test-v8-behavior-guard.py', 'test-guard-execution-counts.py'):
             self.assertIn('python3 .github/scripts/' + filename, policy['run'])
         scope = next(x for x in changes['steps'] if x.get('id') == 'scope')
         with tempfile.TemporaryDirectory() as tmp:
