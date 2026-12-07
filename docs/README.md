@@ -345,6 +345,7 @@
 - [メニュー管理の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/menu/BEHAVIOR.md)
 - [組織・権限（V8）の動き](../apps/web/src/v8/restaurant/organization/BEHAVIOR.md)
 - [予約台帳の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/reservations/BEHAVIOR.md)
+- [席のキャンセル待ちの動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/seat-waitlist/BEHAVIOR.md)
 - [店舗を追加（V8）の動き](../apps/web/src/v8/restaurant/store-new/BEHAVIOR.md)
 - [座席・卓管理の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/tables/BEHAVIOR.md)
 - [利用規約（V8）の動き](../apps/web/src/v8/restaurant/terms/BEHAVIOR.md)

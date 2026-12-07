@@ -40,6 +40,9 @@
 - 今すぐのLINE確認は既定オフ。LINE連携済みの本人だけに操作と見本を出し、明示的にオンにした本人・店・アカウントだけに送る。相手・探し方・予約種別を選び直すとオフへ戻す。LINE未連携・押さえはnotifyLine=false。前日・当日のLINE来店フォローは別の設定のまま。
 - 保存：押さえは `holdReservation`、予約は `createReservation`（notifyLine）。LINE が送れなかったら台帳の上に帯。入力したら離れる前に確かめる（`useUnsavedGuard`）。
 
+## キャンセル待ち
+- 頭の右の「…」の［キャンセル待ちを見る］は、同じ店のキャンセル待ちの一覧（`/restaurant-test/reservations/waitlist?store=`）へ移る。一覧・取り消し・数の帯は `../seat-waitlist/BEHAVIOR.md`。前の窓は一覧へ移した。
+
 ## 閲覧のみ
 - 予約の口は owner・admin・staff に開いている（今と同じ）。閲覧のみには 卓を変える・枠を押さえる・電話の予約を入れる・＋ 予約を入れる・詳細の取り消す／変更する を置かない。受信データを試すだけ管理者に限る。
 
