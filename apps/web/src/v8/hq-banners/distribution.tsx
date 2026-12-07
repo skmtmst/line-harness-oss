@@ -10,6 +10,7 @@ import { RotateCw, Send } from 'lucide-react'
 import Button from '@/components/shared/button'
 import Checkbox from '@/components/shared/checkbox'
 import Dialog from '@/components/shared/dialog'
+import { EmptyCell } from '@/components/shared/empty-value'
 import { DistributionAccountName, DistributionToolbar } from '@/components/shared/distribution-table'
 import FolderSelect from '@/components/shared/folder-select'
 import KpiBand from '@/components/shared/kpi-band'
@@ -166,7 +167,7 @@ export function BannerDistributionV8({ projectName, images, accounts, accountsFa
                 onCheckedChange={(checked) => setSelected((current) => checked ? [...new Set([...current, account.id])] : current.filter((id) => id !== account.id))} /></Td>
               <Td grow><DistributionAccountName name={account.name} note={on ? '配る' : '配らない'} htmlFor={`hq-banner-dist-${account.id}`} folder={folders.membership?.get(account.id)?.folder} /></Td>
               <Td><StatusBadge size="compact" tone={total - pending > 0 ? 'info' : 'neutral'}>{`${formatNumber(total)}枚中 ${formatNumber(total - pending)}枚を配布済み`}</StatusBadge></Td>
-              <Td>{on ? (pending > 0 ? `${formatNumber(pending)}枚` : '配り済み') : <span className={styles.distributionEmpty}>—</span>}</Td>
+              <Td>{on ? (pending > 0 ? `${formatNumber(pending)}枚` : '配り済み') : <EmptyCell />}</Td>
             </Tr>
           })}
         </tbody>
