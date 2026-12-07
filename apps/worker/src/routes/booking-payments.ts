@@ -1,4 +1,4 @@
-import { customerRefundReviews } from '../features/booking/booking-refund-review.js';
+import { customerRefundReviews } from '../features/booking/booking-refund-review/index.js';
 import { readBodyWithinLimit } from '../services/stripe-signature.js';
 import { externalBookingStripeObject } from '../features/booking/booking-stripe-webhooks/index.js';
 import { liffBookingJson, liffBookingInputError } from './liff-booking-response.js';
