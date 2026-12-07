@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Folder, MediaItem } from '@line-crm/shared'
 import { FileText, ImageOff, Music, Plus, Video } from 'lucide-react'
 import { api } from '@/lib/api'
+import { describeApiFailure } from '@/components/shared/api-error-message'
 import Button from '@/components/shared/button'
 import Checkbox from '@/components/shared/checkbox'
 import FolderPanel, { type FolderPanelRow } from '@/components/shared/folder-panel'
@@ -258,7 +259,7 @@ export default function MediaPickerDialog({
         const result = await uploadToMediaLibrary(file, accountId, expected, undefined, canSelectNow, folderId)
         added.push(result.item)
       } catch (error) {
-        failure = error instanceof Error && error.message ? error.message : 'ファイルを追加できませんでした。もう一度お試しください。'
+        failure = describeApiFailure(error, 'ファイルの追加')
       }
     }
     if (!active.current) return
