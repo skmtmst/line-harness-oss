@@ -984,7 +984,6 @@ export default function TemplatesListV8() {
           id: 'chip-variables',
           label: '差し込みあり',
           icon: checkMark(chips.variables),
-          dividerBefore: true,
           onSelect: () => {
             setSavedMenuOpen(false)
             toggleChip('variables')
