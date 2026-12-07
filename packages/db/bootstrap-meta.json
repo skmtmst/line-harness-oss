@@ -684,6 +684,7 @@
     "773_sns_multi_connections_drop_compat.sql",
     "786_restaurant_course_gallery.sql",
     "787_workflow_customer_redaction.sql",
+    "788_booking_payment_privacy_redaction.sql",
     "789_limit_legacy_folder_update_triggers.sql",
     "791_restaurant_reservation_anonymized.sql",
     "797_scope_friend_line_user_ids.sql",
@@ -691,5 +692,5 @@
     "802_photo_safety_rechecks.sql",
     "803_coupon_receipts.sql"
   ],
-  "migrationCount": 690
+  "migrationCount": 691
 }
