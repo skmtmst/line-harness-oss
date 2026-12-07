@@ -15,10 +15,11 @@ export function bannerLimitKind(usage: BannerUsage | null): BannerLimitKind | nu
   return null
 }
 
-/** 月の上限を増やす方法。上限の決め方ごとに違い、増やす方法が無い統括には何も足さない。 */
-function monthLimitRaiseHint(usage: BannerUsage): string {
-  if (usage.month.basis === 'accounts') return 'LINEアカウントを増やすと、上限も増えます。'
-  if (usage.month.basis === 'trial') return 'プランを申し込むと、上限が増えます。'
+/** 月の上限の決まり。上限の決め方ごとに違い、運営用の統括には何も足さない。 */
+function monthLimitRule(usage: BannerUsage): string {
+  const { basis, accountCount, limit } = usage.month
+  if (basis === 'accounts' && accountCount) return `1アカウントの月の上限は${Math.round(limit / accountCount)}枚です。`
+  if (basis === 'trial') return `トライアル中の月の上限は${limit}枚です。`
   return ''
 }
 
@@ -35,7 +36,7 @@ export function bannerLimitWords(usage: BannerUsage | null): { kind: BannerLimit
       ? usage.blockedReason ?? '課金プランからプランを選ぶと再開します。'
       : kind === 'paused'
         ? usage.pausedReason ?? '15分ほど待ってから、もう一度お試しください。何度も続く場合はお問い合わせから知らせてください。'
-        : `来月1日（${nextMonthResetLabel()}）に戻ります。${monthLimitRaiseHint(usage)}`
+        : `来月1日（${nextMonthResetLabel()}）に戻ります。${monthLimitRule(usage)}`
   return { kind, title, body }
 }
 
