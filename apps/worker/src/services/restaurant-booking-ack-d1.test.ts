@@ -7,7 +7,7 @@ it('実D1のbatchで同じ一括操作は後着分を巻き込まず、取消も
  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:['DB']});
  try{
   const native=await mf.getD1Database('DB');const db=native as unknown as D1Database;
-  const setup=["CREATE TABLE line_accounts(id TEXT PRIMARY KEY)","CREATE TABLE rt_stores(id TEXT PRIMARY KEY,line_account_id TEXT,timezone TEXT)","CREATE TABLE rt_reservations(id TEXT PRIMARY KEY,store_id TEXT,status TEXT,created_at TEXT)","INSERT INTO line_accounts VALUES('a')","INSERT INTO rt_stores VALUES('s','a','Asia/Tokyo')","INSERT INTO rt_reservations VALUES('r','s','confirmed','2026-11-01 00:00:00')"];
+  const setup=["CREATE TABLE line_accounts(id TEXT PRIMARY KEY)","CREATE TABLE rt_stores(id TEXT PRIMARY KEY,line_account_id TEXT,timezone TEXT,status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')))","CREATE TABLE rt_reservations(id TEXT PRIMARY KEY,store_id TEXT,status TEXT,created_at TEXT)","INSERT INTO line_accounts VALUES('a')","INSERT INTO rt_stores(id,line_account_id,timezone) VALUES('s','a','Asia/Tokyo')","INSERT INTO rt_reservations VALUES('r','s','confirmed','2026-11-01 00:00:00')"];
   await native.batch(setup.map(sql=>native.prepare(sql)));
   const migration=readFileSync(resolve(import.meta.dirname,'../../../../packages/db/migrations/794_restaurant_new_booking_ack.sql'),'utf8').split(/;\s*(?:\r?\n|$)/).map(s=>s.trim()).filter(Boolean);
   await native.batch(migration.map(sql=>native.prepare(sql)));
