@@ -4,7 +4,7 @@ import {
   recordPlatformAudit, switchExistingTenantToMusubo,
   type MusuboExistingTenantSwitchPlan, type MusuboExistingTenantSwitchRefusal, type MusuboPricingConditionRecord,
 } from '@line-crm/db';
-import { applyMusuboConditionAtApproval, type AppliedMusuboCondition } from '@line-crm/shared';
+import { applyMusuboConditionAtApproval, jstDate, type AppliedMusuboCondition } from '@line-crm/shared';
 import type { Env } from '../worker-env.js';
 import { requirePlatformAdmin, requirePlatformAdminWrite } from '../middleware/platform-admin.js';
 import { inputJsonBoundary } from '../lib/input-errors.js';
@@ -29,10 +29,6 @@ const REFUSALS: Record<MusuboExistingTenantSwitchRefusal, { status: 404 | 409; e
   changed: { status: 409, error: '稼働中のLINEアカウントが変わりました。下見からやり直してください' },
 };
 
-function jstToday(): string {
-  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 /** 省略時は通常の条件。申込の承認と同じ決まりで、その日の条件をこの統括の契約内容として写す。 */
 async function snapshotFor(db: D1Database, conditionId: string | null, tenantId: string): Promise<AppliedMusuboCondition | null> {
   const tenant = await db.prepare(`SELECT name FROM tenants WHERE id=?`).bind(tenantId).first<{ name: string }>();
@@ -41,7 +37,7 @@ async function snapshotFor(db: D1Database, conditionId: string | null, tenantId:
     ? await db.prepare(`SELECT * FROM musubo_pricing_conditions WHERE condition_key='normal' AND status='active'`)
       .first<MusuboPricingConditionRecord>()
     : await getMusuboPricingCondition(db, conditionId);
-  const today = jstToday();
+  const today = jstDate();
   if (!row || row.status !== 'active' || (row.valid_from && today < row.valid_from)
     || (row.valid_until && today > row.valid_until)) return null;
   try {
