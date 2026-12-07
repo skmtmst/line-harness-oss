@@ -243,17 +243,18 @@ describe('途中からの再開', () => {
     expect(nav.push).toHaveBeenCalledWith('/attributes')
   })
 
-  it('ガイド実行中の帯の見出しは標準で「はじめの設定ガイド」、ECでは「開店準備ガイド」を出す', async () => {
+  it('ガイド実行中の案内の名前は標準で「はじめの設定ガイド」、ECでは「開店準備ガイド」（黒い帯は出さず読み上げ用の名前で持つ）', async () => {
     nav.path = '/attributes'
     writeGuideEngineState('acc-1', { phase: 'active', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
     net.guideGet.mockResolvedValue({ success: true, data: { phase: 'active', stepKey: 'attributes', procedureIndex: 1 } })
     render(<Shell />)
-    expect(await screen.findByText('はじめの設定ガイド')).toBeTruthy()
-    expect(screen.queryByText('開店準備ガイド')).toBeNull()
+    expect(await screen.findByRole('region', { name: 'はじめの設定ガイド' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: '開店準備ガイド' })).toBeNull()
+    expect(document.querySelector('[data-guide-bar]')).toBeNull()
 
     net.styleGet.mockResolvedValue({ success: true, data: { style: 'ec', styleSelected: true, version: 1 } })
     reopen('/ec-commerce')
-    expect(await screen.findByText('開店準備ガイド')).toBeTruthy()
+    expect(await screen.findByRole('region', { name: '開店準備ガイド' })).toBeTruthy()
   })
 })
 
