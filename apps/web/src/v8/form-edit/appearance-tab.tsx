@@ -291,7 +291,7 @@ export function AppearanceTab(props: Props) {
               upload={props.accountId ? async (file, progress) => (await uploadToMediaLibrary(file, props.accountId as string, 'image', progress)).url : undefined}
               onChange={(url) => props.onChangeOgImageUrl(url ?? '')}
               onMediaPick={() => setPickerFor('ogImage')}
-              urlEntry={{ id: 'fe-og-image', value: props.ogImageUrl, onChange: props.onChangeOgImageUrl, label: 'カードの画像URL', placeholder: 'https://', open: Boolean(ogImageError) }}
+              dropsToLibrary={Boolean(props.accountId)}
             /></SaveErrorField>
           </div>
         </div>

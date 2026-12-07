@@ -1,6 +1,6 @@
 'use client'
 import { describeApiFailure } from '@/components/shared/api-error-message'
-import { FileAudio,File as FileIcon,FileUp,Loader,Link2,Images } from 'lucide-react'
+import { FileAudio,File as FileIcon,FileUp,ImagePlus,Loader,Images } from 'lucide-react'
 import {
 useCallback,
 useEffect,
@@ -19,7 +19,6 @@ import HelpTip from './help-tip'
 import Button from './button'
 import { usePermissionLockTip } from './permission-lock-tip'
 import styles from './media-slot.module.css'
-import { TextField } from './text-field'
 export { MediaLimitNote } from './media-slot-limit'
 
 
@@ -28,7 +27,9 @@ export { MediaLimitNote } from './media-slot-limit'
  *
  * - 薄い灰の地＋薄い線 1px・角丸 12。真ん中に灰色のファイルの印（上向き矢印）→太字の題
  *   「〇〇を追加」→小さい説明「ドラッグ＆ドロップ／またはクリックしてファイルをアップロード」
- *   →制限（1ファイル〇メガバイト以内・形式）→（あるときだけ）文字リンク「URL で入れる」「登録メディアから選ぶ」
+ *   →制限（1ファイル〇メガバイト以内・形式）
+ * - 登録メディアから選べる所（`onMediaPick`）は、枠の中に［登録メディアから選択する］を置き、枠を押すと選ぶ窓を開く。
+ *   小さい画像の枠（`controlsBelow`）は、枠の下に文字リンクで置く
  * - 枠全体が押せる（［ファイルを選ぶ］ボタンは置かない）。キーボードは題のボタンで開く
  * - 状態：空・ドラッグ中（線と印が青・地が薄い青）・アップロード中（％）・入った（枠いっぱいに出し、
  *   右上に［差し替える］［消す］）・失敗（赤い線と理由1行）
@@ -218,9 +219,8 @@ export default function MediaSlot({
   onFile,
   onRemove,
   removable = true,
-  onUrl,
-  urlEntry,
   onMediaPick,
+  dropsToLibrary = false,
   busy: busyProp,
   progress: progressProp,
   error: errorProp,
@@ -268,7 +268,6 @@ export default function MediaSlot({
   const [ownBusy, setOwnBusy] = useState(false)
   const [ownProgress, setOwnProgress] = useState<number | null>(null)
   const [ownError, setOwnError] = useState('')
-  const [urlOpen, setUrlOpen] = useState(Boolean(urlEntry?.open))
   /** ファイルを受け取る口があるか。無ければ URL・登録メディアだけの形。 */
   const canFile = Boolean(upload || onFile || onFiles)
 
@@ -455,24 +454,15 @@ export default function MediaSlot({
     if (event.key === ' ') event.stopPropagation()
   }
 
+  /** ふだんの大きさの枠で登録メディアから選べるとき：枠の中にボタンを置き、枠を押すと選ぶ窓を開く。 */
+  const mediaFirst = Boolean(onMediaPick) && !controlsBelow && !readOnly
+  const pickMedia = (event: MouseEvent) => { stop(event); if (canChange()) onMediaPick?.() }
   const links =
-    !readOnly && !busy && (onUrl || urlEntry || onMediaPick) ? (
+    !readOnly && !busy && onMediaPick && !mediaFirst ? (
       <span className={styles.links}>
-        {onUrl || urlEntry ? (
-          <Button lockedReason={lockedReason} variant="text" size={controlsBelow ? "compact" : "inline"} textTone="accent"
-            type="button"
-            disabled={disabled || permissionBlocked}
-            aria-expanded={urlEntry ? urlOpen : undefined}
-            onClick={(event) => { stop(event); if (!canChange()) return; if (onUrl) onUrl(); else setUrlOpen((open) => !open) }}
-          >
-            <Link2 size={14} aria-hidden="true" />URL で入れる
-          </Button>
-        ) : null}
-        {onMediaPick ? (
-          <Button lockedReason={lockedReason} variant="text" size={controlsBelow ? "compact" : "inline"} textTone="accent" type="button" disabled={disabled || permissionBlocked} onClick={(event) => { stop(event); if (canChange()) onMediaPick() }}>
-            <Images size={14} aria-hidden="true" />登録メディアから選択する
-          </Button>
-        ) : null}
+        <Button lockedReason={lockedReason} variant="text" size={controlsBelow ? "compact" : "inline"} textTone="accent" type="button" disabled={disabled || permissionBlocked} onClick={pickMedia}>
+          <Images size={14} aria-hidden="true" />登録メディアから選択する
+        </Button>
       </span>
     ) : null
 
@@ -545,7 +535,23 @@ export default function MediaSlot({
         )}
       </>
     )
-    body = (
+    body = mediaFirst ? (
+      <span className={styles.center}>
+        <ImagePlus aria-hidden="true" className={styles.icon} />
+        {drag === 'reject' ? (
+          <span className={styles.reason}>{formats ? `${formats} の${noun}を選んでください` : `この${noun}は入れられません`}</span>
+        ) : error ? (
+          <span className={styles.reason} role="alert">{error}</span>
+        ) : null}
+        <Button lockedReason={lockedReason} type="button" disabled={disabled || permissionBlocked} onClick={pickMedia}>登録メディアから選択する</Button>
+        {canFile ? <span className={`${styles.desc} ${styles.dropHint}`}>
+          ファイルをドロップしても
+          <br />
+          {dropsToLibrary ? '登録メディアに入れてから使います' : '入れられます'}
+        </span> : null}
+        {limit ? <span className={`${styles.desc} ${styles.limit}`} title={limit}>{compact ? limit : `（${limit}）`}</span> : null}
+      </span>
+    ) : (
       <span className={styles.center}>
         {readOnly || !canFile ? (
           inner
@@ -605,7 +611,9 @@ export default function MediaSlot({
         style={aspectRatio ? { aspectRatio } : undefined}
         tabIndex={acceptPaste && interactive ? -1 : undefined}
         onClick={() => {
-          if (!filled) openPicker()
+          if (filled) return
+          if (mediaFirst) { if (canChange() && !busy && !disabled) onMediaPick?.() }
+          else openPicker()
         }}
         data-file={canFile || undefined}
         onDragEnter={checkDrag}
@@ -619,19 +627,8 @@ export default function MediaSlot({
       </div>
       {previewActionsBelow && filled && !busy && drag === 'idle' ? filledActions : null}
       {controlsBelow && !readOnly && (error || drag === 'reject') ? <span className={styles.reason} role="alert">{error ?? (formats ? `${formats} の${noun}を選んでください` : `この${noun}は入れられません`)}</span> : null}
-      {/* 説明と上限は枠の中（絵 J60utH・e875x・D6fh3）。枠の下は「URL で入れる」「登録メディアから選ぶ」だけを左にそろえて縦に並べる。 */}
+      {/* 説明と上限は枠の中（絵 J60utH・e875x・D6fh3）。枠の下は「登録メディアから選択する」だけを左にそろえて置く。 */}
       {controlsBelow && drag === 'idle' ? links : null}
-      {urlEntry && urlOpen && !readOnly ? (
-        <TextField
-          id={urlEntry.id}
-          type="url"
-          aria-label={urlEntry.label}
-          value={urlEntry.value}
-          disabled={disabled || permissionBlocked}
-          placeholder={urlEntry.placeholder ?? 'https://…'}
-          onChange={(event) => { if (canChange()) urlEntry.onChange(event.target.value) }}
-        />
-      ) : null}
       {children}
     </div>
   )

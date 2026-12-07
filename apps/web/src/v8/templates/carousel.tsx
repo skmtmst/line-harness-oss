@@ -201,7 +201,6 @@ function Carousel({ host }: { host?: TemplateEditHost }) {
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null)
   const [snapshotTaken, setSnapshotTaken] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [urlOpen, setUrlOpen] = useState(false)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [publishCheck, setPublishCheck] = useState<{ id: string; usageCount: number; accountId: string; generation: number; publishedVersion: number; draftRevision: number } | null>(null)
   const publishTicket = useRef<object | null>(null)
@@ -620,7 +619,7 @@ function Carousel({ host }: { host?: TemplateEditHost }) {
                     }}
                     onUploaded={(url) => update(selectedIndex, { thumbnailImageUrl: url })}
                     onMediaPick={hqHost ? undefined : () => setPickerOpen(true)}
-                    onUrl={() => setUrlOpen((open) => !open)}
+                    dropsToLibrary={!hqHost}
                   />
                   <FieldError id="cr-image-error">{fields.error(`card-${selectedIndex}-image`)}</FieldError>
                   </div>
@@ -634,10 +633,6 @@ function Carousel({ host }: { host?: TemplateEditHost }) {
                     ) : null}
                   </div>
                 </div>
-                {urlOpen ? (
-                  <Field label="画像の URL"><SaveErrorField names={["thumbnailImageUrl","panel.thumbnailImageUrl","thumbnail_image_url","panel.thumbnail_image_url"]}><TextField type="url" value={panel.thumbnailImageUrl} placeholder="https://example.com/a.png" onChange={(event) => update(selectedIndex, { thumbnailImageUrl: event.target.value })} /></SaveErrorField></Field>
-                ) : null}
-
                 <span className={styles.pickLabel}>{`ボタン（最大 ${MAX_ACTIONS} つ）`}</span>
                 <CarouselButtons key={selectedIndex} actions={panel.actions} selectedIndex={selectedIndex} fields={fields}
                   hqHost={hqHost} host={Boolean(host)} folderAccountId={folderAccountId} liffId={liffId}
