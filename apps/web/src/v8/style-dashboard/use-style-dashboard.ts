@@ -79,7 +79,9 @@ export function useStyleDashboard(style: IndustryStyle) {
   useEffect(() => { setViewOpen(false) }, [accountId, style])
   const [closureOpen, setClosureOpen] = useState(false)
   const [phoneOpen, setPhoneOpen] = useState(false)
+  const [reservationPreset, setReservationPreset] = useState<{ date?: string; time?: string; tableId?: string } | null>(null)
   const [walkInOpen, setWalkInOpen] = useState(false)
+  useEffect(() => { setPhoneOpen(false); setReservationPreset(null); setWalkInOpen(false) }, [accountId, style])
   const [busy, setBusy] = useState('')
   const [rosterId, setRosterId] = useState<string | null | undefined>(undefined)
   const [asideOpen, setAsideOpen] = useState(false)
@@ -380,9 +382,16 @@ export function useStyleDashboard(style: IndustryStyle) {
     } finally { setBusy('') }
   }
 
-  const addNew = (slot?: { date?: string; time?: string; staffId?: string }) => {
+  const addNew = (slot?: { date?: string; time?: string; staffId?: string; tableId?: string }) => {
     if (!canWrite) return
-    if (style === 'restaurant' && store.store) setPhoneOpen(true)
+    if (style === 'restaurant' && store.store) {
+      setReservationPreset({
+        date: slot?.date ?? date,
+        time: slot?.time,
+        tableId: slot?.tableId ?? (slot?.staffId && tables.some((t) => t.id === slot.staffId) ? slot.staffId : undefined),
+      })
+      setPhoneOpen(true)
+    }
     else if (style === 'lesson') router.push('/events')
     else if (style === 'salon' || style === 'consult') {
       const query = new URLSearchParams({ date: slot?.date ?? date })
@@ -395,7 +404,7 @@ export function useStyleDashboard(style: IndustryStyle) {
   }
 
 
- return { cfg, router, pathname, params, tab, view, range, subTab, days, selectedAccountId, accountId, role, canWrite, date, setDate, staff, setStaff, compare, setCompare, search, setSearch, data, setData, failed, setFailed, analytics, setAnalytics, analyticsFailed, setAnalyticsFailed, layout, setLayout, applyPresentation, metricSelectionFallback, reloadPresentation, defaultMetrics: data?.kpis ?? fallback?.kpis ?? [], viewOpen, setViewOpen, closureOpen, setClosureOpen, phoneOpen, setPhoneOpen, walkInOpen, setWalkInOpen, busy, setBusy, rosterId, setRosterId, asideOpen, setAsideOpen, floor, setFloor, loadedAt, setLoadedAt, store, tables, setParam, staffId, compareParam, load, loadAnalytics, cardDefaults, setCardDefaults, roster, setRoster, rosterRow, fallback, restaurantBand, today, preparing, openPayment, reload, asOf, hours, subtitle, openRow, version, run, bookingId, markVisit, markNoShow, approve, undoVisit, cancelRow, setCancelRow, refundRow, setRefundRow, resultRow, setResultRow, classRow, setClassRow, menuFor, confirmCancel, saveResult, testMode, setTestMode, alertAction, attend, reloadRoster: () => { setRosterRevision(value => value + 1); void load() }, KIND, saveClosure, addNew }
+  return { cfg, router, pathname, params, tab, view, range, subTab, days, selectedAccountId, accountId, role, canWrite, date, setDate, staff, setStaff, compare, setCompare, search, setSearch, data, setData, failed, setFailed, analytics, setAnalytics, analyticsFailed, setAnalyticsFailed, layout, setLayout, applyPresentation, metricSelectionFallback, reloadPresentation, defaultMetrics: data?.kpis ?? fallback?.kpis ?? [], viewOpen, setViewOpen, closureOpen, setClosureOpen, phoneOpen, setPhoneOpen, reservationPreset, setReservationPreset, walkInOpen, setWalkInOpen, busy, setBusy, rosterId, setRosterId, asideOpen, setAsideOpen, floor, setFloor, loadedAt, setLoadedAt, store, tables, setParam, staffId, compareParam, load, loadAnalytics, cardDefaults, setCardDefaults, roster, setRoster, rosterRow, fallback, restaurantBand, today, preparing, openPayment, reload, asOf, hours, subtitle, openRow, version, run, bookingId, markVisit, markNoShow, approve, undoVisit, cancelRow, setCancelRow, refundRow, setRefundRow, resultRow, setResultRow, classRow, setClassRow, menuFor, confirmCancel, saveResult, testMode, setTestMode, alertAction, attend, reloadRoster: () => { setRosterRevision(value => value + 1); void load() }, KIND, saveClosure, addNew }
 }
 
 import { COMPARE } from './dashboard-options'

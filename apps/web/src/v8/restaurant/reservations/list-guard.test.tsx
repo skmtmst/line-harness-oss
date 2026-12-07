@@ -98,11 +98,7 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     fireEvent.click(importBtn)
     expect(onImport).not.toHaveBeenCalled()
 
-    const createBtn = screen.getByRole('button', { name: '手動で予約を作る' }) as HTMLButtonElement
-    expect(createBtn.disabled).toBe(true)
-    createBtn.removeAttribute('disabled')
-    fireEvent.click(createBtn)
-    expect(onCreate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '手動で予約を作る' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '田中太郎のその他操作' }))
     const editItem = screen.getByRole('menuitem', { name: '変更' }) as HTMLButtonElement
@@ -230,7 +226,7 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '受信データを試す' }))
-    fireEvent.click(screen.getByRole('button', { name: '手動で予約を作る' }))
+    expect(screen.queryByRole('button', { name: '手動で予約を作る' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '田中太郎のその他操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '変更' }))
@@ -245,7 +241,7 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '詳細を見る' }))
 
     expect(onImport).toHaveBeenCalledTimes(1)
-    expect(onCreate).toHaveBeenCalledTimes(1)
+    expect(onCreate).not.toHaveBeenCalled()
     expect(onEdit).toHaveBeenCalledWith('r-live')
     expect(onCancel).toHaveBeenCalledWith('r-live')
     expect(onRestore).toHaveBeenCalledWith('r-cancelled')
