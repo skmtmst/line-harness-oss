@@ -965,6 +965,7 @@ export default function TemplatesListV8() {
       open={savedMenuOpen}
       onClose={() => setSavedMenuOpen(false)}
       anchorRef={savedAnchorRef}
+      matchAnchorWidth
       ariaLabel="よく使う絞り込み"
       items={[
         ...SAVED_FILTER_OPTIONS.filter((o) => o.value !== '').map((o) => ({

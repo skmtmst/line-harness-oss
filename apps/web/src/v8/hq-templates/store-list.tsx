@@ -357,7 +357,7 @@ export default function HqStoreList(props: HqStoreListProps) {
                 <Bookmark size={16} aria-hidden="true" />
                 {narrow ? null : <span>よく使う絞り込み</span>}
               </Button>
-              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} ariaLabel="よく使う絞り込み" items={[
+              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} matchAnchorWidth ariaLabel="よく使う絞り込み" items={[
                 ...TAG_QUICK_FILTERS.map(([value, label]) => ({
                   id: `quick-${value}`,
                   label,
@@ -384,7 +384,7 @@ export default function HqStoreList(props: HqStoreListProps) {
                 <Bookmark size={16} aria-hidden="true" />
                 <span>{tplQuickText}</span>
               </Button>
-              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} ariaLabel="よく使う絞り込み" items={[
+              <ActionMenu open={tagQuickOpen} onClose={() => setTagQuickOpen(false)} matchAnchorWidth ariaLabel="よく使う絞り込み" items={[
                 { id: 'quick-vars', label: '差し込みあり', icon: tplVars ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setTplVars((value) => !value); setPage(1) } },
                 { id: 'quick-undistributed', label: '未配布', icon: undistributedOnly ? <Check size={16} aria-hidden="true" /> : <span className={hqStyles.checkSpace} aria-hidden="true" />, onSelect: () => { setUndistributedOnly((value) => !value); setPage(1) } },
                 ...(tplQuickCount > 0 ? [{ id: 'quick-clear', label: 'すべて外す', dividerBefore: true, onSelect: () => { setUndistributedOnly(false); setTplVars(false); setPage(1) } }] : []),
