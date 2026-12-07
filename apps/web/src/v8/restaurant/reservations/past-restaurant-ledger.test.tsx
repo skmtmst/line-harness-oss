@@ -72,7 +72,8 @@ it('飲食店→標準の店：一覧の手動予約は押せず、既存の予�
   await screen.findByText('見本 114')
   fireEvent.click(screen.getByRole('button', { name: '一覧' }))
   const row = (await screen.findByRole('button', { name: '見本 114' })).closest('tr')!
-  expect(locked(screen.getByRole('button', { name: '手動で予約を作る' }))).toBe(true)
+  expect(screen.queryByRole('button', { name: '手動で予約を作る' })).toBeNull()
+  expect(locked(screen.getByRole('button', { name: /電話の予約を入れる/ }))).toBe(true)
   fireEvent.click(within(row).getByRole('button', { name: '見本 114のその他操作' }))
   const change = screen.getByRole('menuitem', { name: '変更', exact: true })
   expect(change.getAttribute('aria-disabled')).not.toBe('true')

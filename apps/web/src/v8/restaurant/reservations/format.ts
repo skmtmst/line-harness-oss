@@ -1,5 +1,6 @@
 import { knownValue } from '@/lib/known-value'
 import { jstCalendar as japanCalendar } from '@/lib/jst-datetime'
+import { normalizePhone, seatBoardEntry } from '@line-crm/shared'
 /*
  * 予約台帳（l9NlC0・Z3FoM・・xzCK6）の表示の形。今の画面
  * （app/restaurant-test/v8/reservations.tsx・reservation-phone.tsx）から写し、絵の書き方に合わせた。
@@ -144,4 +145,64 @@ export function slotLabel(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes < 0) return '—'
   const total = Math.floor(minutes)
   return `${Math.floor(total / 60)}:${pad2(total % 60)}`
+}
+
+export type LedgerStatusInfo = {
+  tone: 'info' | 'warning' | 'success' | 'neutral' | 'danger'
+  label: string
+}
+
+/** 一覧の経路表示。ウォークイン印のメモを持つ手動予約はウォークインと示す。 */
+export function reservationSourceLabel(item: Pick<RestaurantReservation, 'source' | 'note'>): string {
+  if (item.source === 'manual' && item.note?.trim().startsWith('ウォークイン')) return 'ウォークイン'
+  const label = sourceName(item.source).trim()
+  return label || '—'
+}
+
+/** 予約に割り当てられた卓の表示名（結合卓は「＋」連結）。未配席は「—」。 */
+export function reservationTableSummary(
+  item: RestaurantReservation,
+  tableById: ReadonlyMap<string, RestaurantTable>,
+): { label: string; assigned: boolean } {
+  const entry = seatBoardEntry(item as unknown as Record<string, unknown>)
+  const ids = entry.resourceIds
+  if (ids.length === 0) return { label: '—', assigned: false }
+  const names = ids
+    .map((id) => {
+      const table = tableById.get(id)
+      if (table) return table.label?.trim() || table.code
+      return ids.length === 1 ? item.table_label?.trim() || '' : ''
+    })
+    .filter(Boolean)
+  if (names.length > 0) return { label: names.join('＋'), assigned: true }
+  if (item.table_label?.trim()) return { label: item.table_label.trim(), assigned: true }
+  return { label: ids.join('＋'), assigned: true }
+}
+
+/** 一覧・詳細ドロワーで共通に使う予約の状態バッジ。確定でも卓が未割当なら「未配席」で注意を示す。 */
+export function ledgerReservationStatus(item: RestaurantReservation, hasAssignedTable: boolean): LedgerStatusInfo {
+  if (item.status === 'cancelled') return { tone: 'neutral', label: 'キャンセル' }
+  if (item.status === 'no_show') return { tone: 'danger', label: '無断キャンセル' }
+  if (item.departed_at || item.status === 'completed') return { tone: 'neutral', label: '退店済み' }
+  if (isHold(item)) return { tone: 'neutral', label: '仮押さえ' }
+  if (item.status === 'pending') return { tone: 'warning', label: '承認待ち' }
+  if (item.arrived_at || item.status === 'visited' || item.status === 'seated') return { tone: 'success', label: '来店中' }
+  if (item.status === 'confirmed' && !hasAssignedTable) return { tone: 'warning', label: '未配席' }
+  if (item.status === 'confirmed') return { tone: 'info', label: '確定' }
+  return { tone: 'neutral', label: '状態を確認できません' }
+}
+
+/** 名前（空白有無・大文字小文字を吸収）または正規化済み電話番号の部分一致。 */
+export function matchesReservationSearch(item: Pick<RestaurantReservation, 'customer_name' | 'customer_phone'>, query: string): boolean {
+  const trimmed = query.trim()
+  if (!trimmed) return true
+  const lower = trimmed.toLowerCase()
+  const compact = lower.replace(/[\s\u3000]+/g, '')
+  const nameLower = (item.customer_name ?? '').toLowerCase()
+  const nameCompact = nameLower.replace(/[\s\u3000]+/g, '')
+  if (nameLower.includes(lower) || (compact.length > 0 && nameCompact.includes(compact))) return true
+  const phoneDigits = normalizePhone(trimmed)
+  if (!phoneDigits) return false
+  const itemPhone = item.customer_phone ? normalizePhone(item.customer_phone) : ''
+  return itemPhone.includes(phoneDigits)
 }
