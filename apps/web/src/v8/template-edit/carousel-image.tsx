@@ -87,7 +87,7 @@ export default function CarouselImage({ url, disabled, maxMB = 10, upload, onUpl
         }
         /* 登録メディアから選べる店の画面は、枠の中に［登録メディアから選択する］を置く。統括は今までの小さい枠。 */
         return onMediaPick
-          ? <MediaSlot {...slot} kind="image" size="compact" onMediaPick={onMediaPick} dropsToLibrary={dropsToLibrary} />
+          ? <MediaSlot {...slot} kind="image" size="compact" framePart="image-frame" onMediaPick={onMediaPick} dropsToLibrary={dropsToLibrary} />
           : <ImageFrame {...slot} />
       })()}</SaveErrorField>
       {file && <span className={styles.filename} ><TruncatedText value={String(file.name ?? '')} /></span>}
