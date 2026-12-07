@@ -49,7 +49,7 @@ import HqBillingV8 from './billing'
 
 const plan = (key: BillingPlanView['key'], name: string, current = false): BillingPlanView => ({
   key, name, description: `${name}の説明`, cta: 'checkout', monthlyYen: 9800, yearlyYen: 99000,
-  priceFromStripe: true, yearlyPriceFromStripe: true, monthlyImages: 50, maxStaff: 3, features: ['LINE公式アカウント 1'],
+  priceFromStripe: true, yearlyPriceFromStripe: true, maxStaff: 3, features: ['LINE公式アカウント 1'],
   recommended: key === 'standard', available: true, yearlyAvailable: true, current,
 })
 
