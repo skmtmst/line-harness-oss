@@ -56,3 +56,10 @@ it('同時退店では一方だけ保存し、負けた金額がスタンプの�
  expect(f.raw.prepare('SELECT amount FROM visit_stamp_checkouts').get()).toEqual({amount:saved.checkout_amount});
  expect(await styleRows(f.db,'other','restaurant',['restaurant'])).toEqual([]);
 });
+
+it('退店済みの予約は退店を戻すまで取り消せず、会計記録を保つ',async()=>{
+ await attend('visited',1,'visit');await attend('depart',2,'depart',8600);
+ expect(()=>f.raw.exec("UPDATE rt_reservations SET status='cancelled' WHERE id='r'")).toThrow('undo_departure_first');
+ const rows=await styleRows(f.db,'a','restaurant',['restaurant']),now=Date.now();
+ expect(restaurantCheckoutAnalytics(rows,now-100000,now+100000,0,1,'Asia/Tokyo').current).toMatchObject({total:8600,groups:1,enteredGroups:1});
+});
