@@ -1,4 +1,6 @@
 import { StampError } from './visit-stamps.js';
+const CHECKOUT_STAMP_CONFLICT = `SELECT 1 FROM visit_stamp_checkouts x WHERE x.kind='restaurant' AND x.visit_id=? AND x.amount<>?
+   AND EXISTS(SELECT 1 FROM visit_stamp_entries e JOIN visit_stamp_cards c ON c.id=e.card_id WHERE e.visit_key='restaurant:'||x.visit_id AND json_extract(c.settings_json,'$.mode')='amount' GROUP BY e.card_id HAVING SUM(e.delta)>0)`;
 export type AttendanceAction = 'visited'|'late'|'no_show'|'undo_visit'|'depart'|'undo_departure';
 export interface AttendanceInput { action:AttendanceAction; expectedVersion:number; requestId:string; lateMinutes?:number; checkoutAmount?:number; }
 /** 実来店・退店の唯一の保存口。CAS・監査・占有変更をD1 batchで確定する。 */
@@ -35,11 +37,11 @@ export async function setRestaurantAttendance(db:D1Database,id:string,storeId:st
  } else if(input.action==='depart') {
   if(current.departed_at)throw new StampError('退店は記録済みです',409);
   // 付与済みの金額連動スタンプを、会計だけの上書きで不整合にしない。
-  if(input.checkoutAmount!==undefined&&await db.prepare(`SELECT 1 FROM visit_stamp_checkouts x WHERE x.kind='restaurant' AND x.visit_id=? AND x.amount<>?
-   AND EXISTS(SELECT 1 FROM visit_stamp_entries e JOIN visit_stamp_cards c ON c.id=e.card_id WHERE e.visit_key='restaurant:'||x.visit_id AND json_extract(c.settings_json,'$.mode')='amount' GROUP BY e.card_id HAVING SUM(e.delta)>0)`)
+  if(input.checkoutAmount!==undefined&&await db.prepare(CHECKOUT_STAMP_CONFLICT)
    .bind(id,input.checkoutAmount).first())throw new StampError('会計額で付与したスタンプがあります。先に管理者へスタンプの訂正を依頼してください',409,['checkoutAmount']);
   sql.push(db.prepare(`INSERT INTO rt_reservation_departures(id,reservation_id,store_id,request_id,occurred_at,actor_id,result_version,checkout_amount)
-  SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM rt_reservations WHERE id=? AND customer_version=? AND status IN ('visited','seated'))`).bind(op,id,storeId,input.requestId,at,actorId,input.expectedVersion+1,input.checkoutAmount??null,id,input.expectedVersion));
+  SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM rt_reservations WHERE id=? AND customer_version=? AND status IN ('visited','seated'))
+  AND NOT EXISTS(${CHECKOUT_STAMP_CONFLICT})`).bind(op,id,storeId,input.requestId,at,actorId,input.expectedVersion+1,input.checkoutAmount??null,id,input.expectedVersion,id,input.checkoutAmount??null));
  } else if(input.action==='undo_departure') {
   if(!current.departed_at)throw new StampError('退店の記録がありません',409);
   sql.push(db.prepare(`UPDATE rt_reservation_departures SET undone_at=?,undone_by=?,undone_request_id=?,result_version=? WHERE reservation_id=? AND undone_at IS NULL
