@@ -944,7 +944,6 @@ export default function TemplatesListV8() {
       title={savedActiveCount > 0 ? savedActiveLabels.join('・') : 'よく使う絞り込み'}
       aria-haspopup="menu"
       aria-expanded={savedMenuOpen}
-      aria-pressed={savedActiveCount > 0}
       onClick={(event) => {
         savedAnchorRef.current = event.currentTarget
         setSavedMenuOpen((current) => !current)

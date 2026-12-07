@@ -339,7 +339,7 @@ describe('種類と数の書き方', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ })) })
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: '複数通' })) })
     await settle()
-    expect(screen.getByRole('button', { name: /よく使う絞り込み：複数通/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'よく使う絞り込み：複数通' })).toBeTruthy()
     expect(rowNames()).toEqual(['tpl-multi'])
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /よく使う絞り込み/ })) })
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'すべて' })) })

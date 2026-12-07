@@ -478,7 +478,7 @@ it('通数・差し込み・未使用はよく使う絞り込みの中で、保�
 
   // 通数を変えても、よく使う絞り込みの条件を保つ。
   pick('複数通')
-  expect(quickTrigger().getAttribute('aria-pressed')).toBe('true')
+  expect(quickTrigger().getAttribute('aria-label')).toMatch(/^よく使う絞り込み：/)
   expect(screen.queryByText('未使用・差し込みあり・下書き')).toBeNull()
 
   // 「下書きだけ」を外して「すべて」に戻すと、差し込みあり＋使っていないの複数通も一致する。
@@ -491,7 +491,8 @@ it('通数・差し込み・未使用はよく使う絞り込みの中で、保�
   // 「すべて外す」でよく使う絞り込みをまとめて解除できる（通数も「すべて」に戻る）。
   pick('1通のみ')
   pick('すべて外す')
-  expect(quickTrigger().getAttribute('aria-pressed')).toBe('false')
+  expect(quickTrigger().textContent).toContain('よく使う絞り込み')
+  expect(quickTrigger().getAttribute('aria-label')).toBeNull()
   expect(screen.getByText('使用中・差し込みあり')).toBeTruthy()
   expect(screen.getByText('未使用・差し込みなし・下書き')).toBeTruthy()
   expect(screen.getByText('複数')).toBeTruthy()

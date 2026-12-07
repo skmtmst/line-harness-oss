@@ -372,7 +372,6 @@ export default function HqStoreList(props: HqStoreListProps) {
                 filterActive={tplQuickCount > 0}
                 aria-haspopup="menu"
                 aria-expanded={tagQuickOpen}
-                aria-pressed={tplQuickCount > 0}
                 aria-label={tplQuickCount > 0 ? `よく使う絞り込み：${tplQuickLabels.join('・')}` : 'よく使う絞り込み'}
                 title={tplQuickCount > 0 ? tplQuickLabels.join('・') : 'よく使う絞り込み'}
                 onClick={() => setTagQuickOpen((open) => !open)}
