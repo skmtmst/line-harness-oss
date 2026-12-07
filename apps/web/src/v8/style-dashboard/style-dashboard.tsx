@@ -52,6 +52,8 @@ import { jstToday,shiftDate } from './date-range'
 import { LessonRoster } from './lesson-roster'
 import type { IndustryStyle,StyleAlertAction,StyleKpi,StyleRow } from './model'
 import { TodayCheck } from './today-check'
+import { useSeatWaitlistToday } from '@/v8/restaurant/seat-waitlist/public/today/index'
+import { withSeatWaitlist } from './seat-waitlist-card'
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { ClosureDialog,ViewDrawer } from './settings-panels'
 import { StaffBoard } from './staff-board'
@@ -170,9 +172,11 @@ export default function StyleDashboard({ style }: { style: IndustryStyle }) {
   ) : null
 
   /* 右の列は「今日の確認」1枚。項目ごとに開け閉めし、開き方は本人・アカウント・スタイルごとに覚える。書く操作は書ける人だけ（今までの右の列と同じ）。 */
-  const sideCards = today?.side ?? []
-  const side = sideCards.length ? <TodayCheck cards={sideCards} accountId={accountId || null} style={style} canWrite={canWrite} extra={{ pay: testMode ? <TestModeNote /> : null }}
-    onAction={(card) => (card.id === 'pay' ? openPayment() : ['care', 'waitlist', 'rebook'].includes(card.id) ? preparing.open(card.title) : router.push('/broadcasts'))} /> : null
+  /* 席のキャンセル待ちは、書ける人（口と同じオーナー・管理者・スタッフ）だけ店のキャンセル待ちを読み、人数の札と待っている人の行を出す。 */
+  const seatWaitlist = useSeatWaitlistToday({ accountId: accountId || '', storeId: store.store?.id ?? '', storeName: store.store?.name, enabled: style === 'restaurant' && canWrite && restaurantStoreReady, onPreparing: preparing.open })
+  const sideCards = withSeatWaitlist(today?.side ?? [], seatWaitlist)
+  const side = sideCards.length ? <TodayCheck cards={sideCards} accountId={accountId || null} style={style} canWrite={canWrite} extra={{ pay: testMode ? <TestModeNote /> : null }} bodies={seatWaitlist.active ? { waitlist: seatWaitlist.body } : undefined}
+    onAction={(card) => (card.id === 'pay' ? openPayment() : ['care', 'rebook'].includes(card.id) ? preparing.open(card.title) : router.push('/broadcasts'))} /> : null
 
   const shownRoster = style === 'lesson' && (rosterId === undefined ? view !== 'calendar' : rosterId !== null && roster?.rowId === rosterId) ? roster : null
   let body: ReactNode
@@ -323,6 +327,7 @@ export default function StyleDashboard({ style }: { style: IndustryStyle }) {
       ) : null}
       {start.arrived && style !== 'restaurant' && accountId && canManageRole(role) ? <FirstRunDoneDialog accountId={accountId} style={style} minutes={start.firstRun?.minutes ?? null} steps={start.steps} progress={start.progress} onClose={start.dismissArrived} /> : null}
       {preparing.dialog}
+      {seatWaitlist.overlays}
       {cancelRow ? (
         <CancelReservationDialog cancellationOnly targetSummary={<OperationTargetSummary accounts={[{ id: accountId }]} store={style === 'restaurant' ? (restaurantStoreReady && store.store && cancelStoreId === store.store.id ? { id: store.store.id, name: store.store.name } : { id: '' }) : undefined} />} open title={`${withHonorific(cancelRow.name, 'さま')}の予約を取り消しますか？`} subtitle={[cancelRow.time, cancelRow.people ? `${formatNumber(cancelRow.people)}名` : null, cancelRow.seat ?? cancelRow.staff, cancelRow.course].filter(Boolean).join('・')}
           facts={[{ label: 'お支払い', value: cancelRow.booking?.price ? `${formatYen(cancelRow.booking.price * (style === 'restaurant' ? cancelRow.booking.partySize : 1))}（支払いの記録は決済の口から）` : 'お支払いなし' }]}
