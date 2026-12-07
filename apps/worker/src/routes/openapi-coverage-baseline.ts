@@ -1,3 +1,4 @@
+import { STYLE_BASELINE } from './openapi-coverage-style-baseline.js';
 import { ONBOARDING_BASELINE } from './openapi-coverage-onboarding-baseline.js';
 import { COUPONS_BASELINE } from './openapi-coverage-coupons-baseline.js';
 
@@ -10,6 +11,7 @@ import { COUPONS_BASELINE } from './openapi-coverage-coupons-baseline.js';
  * 後続票で記載を増やしたら、同じ PR でここへ追加する。
  */
 export const BASELINE_DOCUMENTED = new Set<string>([
+  ...STYLE_BASELINE,
   ...ONBOARDING_BASELINE,
   ...COUPONS_BASELINE,
   'GET /api/hq/onboarding/pricing',
@@ -1103,6 +1105,7 @@ export const BASELINE_DOCUMENTED = new Set<string>([
   'DELETE /api/liff/booking/seat-waitlist/{id}',
   'POST /api/liff/booking/seat-waitlist/{id}/accept',
   'GET /api/booking/payments/by-booking',
+  'GET /api/booking/payment-refund-reviews',
   'POST /api/analytics/exports',
   'GET /api/booking/admin/staff/me',
   'GET /api/hq/billing/preview',

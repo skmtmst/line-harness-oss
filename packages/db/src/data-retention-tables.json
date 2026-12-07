@@ -857,6 +857,7 @@
   },
   "booking_payments": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "lineAccount",
       "column": "line_account_id"
@@ -3011,6 +3012,18 @@
       "parentColumn": "id"
     }
   },
+  "restaurant_booking_ack_operations": {
+    "category": "purge",
+    "scope": { "by": "lineAccount", "column": "line_account_id" }
+  },
+  "restaurant_booking_ack_operation_items": {
+    "category": "purge",
+    "scope": { "by": "parent", "column": "operation_id", "parent": "restaurant_booking_ack_operations", "parentColumn": "id" }
+  },
+  "restaurant_booking_acknowledgements": {
+    "category": "purge",
+    "scope": { "by": "lineAccount", "column": "line_account_id" }
+  },
   "rt_approval_requests": {
     "category": "retain",
     "scope": {
@@ -3604,6 +3617,7 @@
   },
   "stripe_events": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "parent",
       "column": "friend_id",
@@ -4664,6 +4678,7 @@
   },
   "booking_payment_events": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "lineAccount",
       "column": "line_account_id"
@@ -4671,6 +4686,7 @@
   },
   "booking_payment_event_replays": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "parent",
       "column": "event_id",
@@ -4853,6 +4869,7 @@
   },
   "booking_charges": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "lineAccount",
       "column": "line_account_id"
@@ -4860,6 +4877,7 @@
   },
   "booking_cancellation_events": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "parent",
       "column": "charge_id",
@@ -4986,6 +5004,7 @@
   },
   "booking_payment_refunds": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "lineAccount",
       "column": "line_account_id"
@@ -4993,6 +5012,7 @@
   },
   "booking_payment_booking_links": {
     "category": "retain",
+    "financialRetention": "申告期限を遅い側に見積もり、その翌日から10年。保持停止を尊重する。",
     "scope": {
       "by": "lineAccount",
       "column": "line_account_id"

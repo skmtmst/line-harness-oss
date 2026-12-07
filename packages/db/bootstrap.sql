@@ -1524,7 +1524,7 @@ CREATE TABLE "booking_audit_logs" (
   occurred_at     TEXT NOT NULL,   -- UTC ISO8601。Worker が書く
   request_id      TEXT,
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-);
+, customer_redacted_at TEXT);
 
 CREATE TABLE booking_availability_exceptions (
   id TEXT PRIMARY KEY,
@@ -2035,7 +2035,7 @@ CREATE TABLE "booking_payments" (
   paid_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL, refunded_at TEXT, receipt_url TEXT, refunded_amount INTEGER NOT NULL DEFAULT 0
-  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1,
+  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1, customer_redacted_at TEXT,
   UNIQUE (line_account_id, idempotency_key)
 );
 
@@ -7158,6 +7158,37 @@ CREATE TABLE "reminders" (
   CHECK (lifecycle_status IN ('draft', 'published', 'stopped')), current_draft_version_id TEXT, current_published_version_id TEXT, created_from_recipe_id TEXT REFERENCES recipes(id), recipe_clone_run_id TEXT REFERENCES recipe_clone_runs(id), trigger_event_id TEXT, leap_year_policy TEXT NOT NULL DEFAULT 'mar1'
   CHECK (leap_year_policy IN ('feb28', 'mar1', 'skip')));
 
+CREATE TABLE restaurant_booking_ack_operation_items (
+  operation_id TEXT NOT NULL REFERENCES restaurant_booking_ack_operations(id) ON DELETE CASCADE,
+  booking_kind TEXT NOT NULL CHECK(booking_kind='restaurant'),
+  booking_id TEXT NOT NULL REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  PRIMARY KEY(operation_id,booking_kind,booking_id)
+);
+
+CREATE TABLE restaurant_booking_ack_operations (
+  id TEXT PRIMARY KEY NOT NULL,
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL,
+  operation_kind TEXT NOT NULL CHECK(operation_kind IN ('single','all')),
+  requested_booking_id TEXT REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK(state IN ('active','undone')),
+  acknowledged_count INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged_count>=0),
+  created_at TEXT NOT NULL,
+  CHECK((operation_kind='single' AND requested_booking_id IS NOT NULL) OR (operation_kind='all' AND requested_booking_id IS NULL))
+);
+
+CREATE TABLE restaurant_booking_acknowledgements (
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  booking_kind TEXT NOT NULL CHECK(booking_kind='restaurant'),
+  booking_id TEXT NOT NULL REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  acknowledged_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL REFERENCES restaurant_booking_ack_operations(id) ON DELETE CASCADE,
+  PRIMARY KEY(line_account_id,store_id,booking_kind,booking_id)
+);
+
 CREATE TABLE restaurant_course_payment_settings (
   menu_id TEXT PRIMARY KEY REFERENCES rt_menu_items(id) ON DELETE CASCADE,
   line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
@@ -8234,7 +8265,8 @@ CREATE TABLE "rt_reservations" (
   source_updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id), confirmation_revision INTEGER NOT NULL DEFAULT 1, allergies_json TEXT CHECK(allergies_json IS NULL OR json_valid(allergies_json)));
+, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id), confirmation_revision INTEGER NOT NULL DEFAULT 1, customer_anonymized INTEGER NOT NULL DEFAULT 0
+  CHECK (customer_anonymized IN (0, 1)), allergies_json TEXT CHECK(allergies_json IS NULL OR json_valid(allergies_json)));
 
 CREATE TABLE rt_resource_locks (
   resource_key TEXT PRIMARY KEY,
@@ -9873,7 +9905,7 @@ CREATE TABLE workflow_steps (
   error_code TEXT,
   first_attempt_at INTEGER,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, customer_redaction_requested_at INTEGER,
   PRIMARY KEY (scope_id, process_kind, subject_id, step_key),
   CHECK ((status = 'running' AND NOT (lease_owner IS NULL) AND NOT (lease_expires_at IS NULL))
       OR (status <> 'running' AND lease_owner IS NULL AND lease_expires_at IS NULL))
@@ -11682,6 +11714,10 @@ CREATE INDEX idx_reminders_visible_order
   ON reminders (line_account_id, display_order, created_at)
   WHERE deleted_at IS NULL;
 
+CREATE INDEX idx_restaurant_booking_ack_operation ON restaurant_booking_acknowledgements(operation_id);
+
+CREATE INDEX idx_restaurant_booking_ack_operations_account ON restaurant_booking_ack_operations(line_account_id);
+
 CREATE INDEX idx_rich_menu_area_taps_area  ON rich_menu_area_taps(area_id, tapped_at);
 
 CREATE INDEX idx_rich_menu_area_taps_group ON rich_menu_area_taps(group_id, tapped_at);
@@ -12364,6 +12400,12 @@ CREATE INDEX visit_stamp_qr_account ON visit_stamp_qr_codes(line_account_id);
 
 CREATE UNIQUE INDEX visit_stamp_qr_one_active
   ON visit_stamp_qr_codes(card_id,line_account_id,kind,session_id) WHERE status='active';
+
+CREATE INDEX workflow_customer_deletion_digest ON operation_audit(target_kind, json_extract(CASE WHEN json_valid(detail_json) THEN detail_json ELSE '{}' END,'$.recipientDigest'));
+
+CREATE INDEX workflow_customer_deletion_friend ON operation_audit(target_kind,friend_id,action);
+
+CREATE INDEX workflow_steps_customer_redaction_due ON workflow_steps(customer_redaction_requested_at) WHERE customer_redaction_requested_at IS NOT NULL;
 
 CREATE INDEX workflow_steps_due ON workflow_steps(process_kind, status, next_attempt_at, lease_expires_at);
 
@@ -14171,6 +14213,96 @@ CREATE TRIGGER visit_stamp_entry_balance AFTER INSERT ON visit_stamp_entries BEG
 CREATE TRIGGER visit_stamp_rt_insert AFTER INSERT ON rt_reservations WHEN NEW.status IN ('visited','seated') BEGIN INSERT INTO visit_stamp_visit_queue(kind,visit_id) VALUES('restaurant',NEW.id) ON CONFLICT(kind,visit_id) DO UPDATE SET generation=generation+1; END;
 
 CREATE TRIGGER visit_stamp_rt_update AFTER UPDATE OF status ON rt_reservations WHEN NEW.status<>OLD.status AND (NEW.status IN ('visited','seated') OR OLD.status IN ('visited','seated')) BEGIN INSERT INTO visit_stamp_visit_queue(kind,visit_id) VALUES('restaurant',NEW.id) ON CONFLICT(kind,visit_id) DO UPDATE SET generation=generation+1; END;
+
+CREATE TRIGGER workflow_steps_keep_redaction_request
+BEFORE UPDATE ON workflow_steps
+WHEN OLD.customer_redaction_requested_at IS NOT NULL AND NEW.customer_redaction_requested_at IS NULL
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
+
+CREATE TRIGGER workflow_steps_no_deleted_customer_claim
+BEFORE UPDATE ON workflow_steps
+WHEN NEW.status='running' AND NEW.customer_redaction_requested_at IS NULL
+  AND (OLD.status<>'running' OR NEW.lease_owner IS NOT OLD.lease_owner)
+  AND OLD.error_code IS NOT 'delivery_started' AND NEW.process_kind='tracked_click'
+  AND EXISTS (SELECT 1 FROM workflow_steps root JOIN operation_audit audit
+    ON audit.target_kind='customer_deletion' AND audit.action<>'deleted'
+      AND audit.id='customer-delete:friend_data:' || audit.friend_id
+      AND json_extract(CASE WHEN json_valid(root.input_json) THEN root.input_json ELSE '{}' END,'$.friendId')=audit.friend_id
+    WHERE root.scope_id=NEW.scope_id AND root.process_kind=NEW.process_kind AND root.subject_id=NEW.subject_id AND root.step_key='__run'
+      AND NEW.scope_id='line:' || json_extract(audit.detail_json,'$.accountId'))
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
+
+CREATE TRIGGER workflow_steps_no_deleted_customer_insert
+BEFORE INSERT ON workflow_steps
+WHEN EXISTS (
+  SELECT 1 FROM operation_audit audit WHERE audit.target_kind='customer_deletion'
+    AND audit.id='customer-delete:friend_data:' || audit.friend_id
+    AND (audit.friend_id IN (
+      SELECT CASE WHEN NEW.scope_id LIKE 'friend:%' THEN substr(NEW.scope_id,8) END
+      UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.friendId')
+      UNION SELECT json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.friendId')
+    ) OR EXISTS (SELECT 1 FROM friends f WHERE f.id=audit.friend_id
+        AND NEW.scope_id='line:' || f.line_account_id AND f.line_user_id IS NOT NULL AND f.line_user_id<>''
+        AND NULLIF(CASE
+          WHEN substr(f.line_user_id,1,length('musubo-scope:' || f.id || ':'))='musubo-scope:' || f.id || ':'
+            THEN substr(f.line_user_id,length('musubo-scope:' || f.id || ':')+1)
+          ELSE f.line_user_id END,'') IN (
+          json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.to'),
+          json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.to'),
+          json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.toLineUserId'))
+    ))
+    AND (
+      NEW.scope_id='friend:' || audit.friend_id OR
+      (NEW.scope_id='line:' || json_extract(audit.detail_json,'$.accountId') AND (
+        json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.friendId')=audit.friend_id OR
+        json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.friendId')=audit.friend_id OR
+        EXISTS (SELECT 1 FROM friends f WHERE f.id=audit.friend_id AND f.line_account_id=json_extract(audit.detail_json,'$.accountId')
+          AND f.line_user_id IS NOT NULL AND f.line_user_id<>'' AND NULLIF(CASE
+          WHEN substr(f.line_user_id,1,length('musubo-scope:' || f.id || ':'))='musubo-scope:' || f.id || ':'
+            THEN substr(f.line_user_id,length('musubo-scope:' || f.id || ':')+1)
+          ELSE f.line_user_id END,'') IN (
+            json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.to'),
+            json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.snapshot.to'),
+            json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.toLineUserId')
+          ))
+      ))
+    )
+)
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
+
+CREATE TRIGGER workflow_steps_no_deleted_stripe_receipt
+BEFORE INSERT ON workflow_steps
+WHEN NEW.process_kind='booking_stripe_webhook' AND EXISTS (
+  SELECT 1 FROM workflow_steps binding WHERE binding.scope_id=NEW.scope_id
+    AND binding.process_kind='booking_stripe_object' AND binding.step_key='binding'
+    AND binding.subject_id=json_extract(CASE WHEN json_valid(NEW.input_json) THEN NEW.input_json ELSE '{}' END,'$.event.object.id')
+    AND (binding.customer_redaction_requested_at IS NOT NULL OR EXISTS (
+      SELECT 1 FROM operation_audit audit WHERE audit.target_kind='customer_deletion' AND audit.action<>'deleted'
+        AND audit.id='customer-delete:friend_data:' || audit.friend_id
+        AND audit.friend_id=json_extract(CASE WHEN json_valid(binding.input_json) THEN binding.input_json ELSE '{}' END,'$.friendId')
+        AND json_extract(audit.detail_json,'$.accountId')=json_extract(CASE WHEN json_valid(binding.input_json) THEN binding.input_json ELSE '{}' END,'$.accountId')
+    ))
+)
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
+
+CREATE TRIGGER workflow_steps_no_redacted_child
+BEFORE INSERT ON workflow_steps
+WHEN NEW.step_key <> '__run' AND EXISTS (
+  SELECT 1 FROM workflow_steps root WHERE root.scope_id = NEW.scope_id
+    AND root.process_kind = NEW.process_kind AND root.subject_id = NEW.subject_id
+    AND root.customer_redaction_requested_at IS NOT NULL
+)
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
+
+CREATE TRIGGER workflow_steps_no_redacted_start
+BEFORE UPDATE ON workflow_steps
+WHEN OLD.customer_redaction_requested_at IS NOT NULL AND (
+  (NEW.status = 'running' AND (OLD.status <> 'running' OR NEW.lease_owner IS NOT OLD.lease_owner)) OR
+  (NEW.status = 'running' AND NEW.error_code = 'delivery_started' AND OLD.error_code IS NOT 'delivery_started') OR
+  (OLD.status <> 'unknown' AND NEW.status = 'unknown' AND
+    CASE WHEN json_valid(NEW.result_json) THEN json_extract(NEW.result_json, '$.callState.phase') ELSE NULL END = 'started')
+)
+BEGIN SELECT RAISE(ABORT, 'workflow_customer_redaction_pending'); END;
 
 CREATE VIEW booking_monthly_available_rights AS
  SELECT r.entitlement_id,c.id contract_id,c.account_id,c.friend_id,c.class_kind,c.class_id,y.period_start,y.service_start,y.service_end,c.stop_effective_at
