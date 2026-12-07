@@ -243,7 +243,7 @@ describe('途中からの再開', () => {
     expect(nav.push).toHaveBeenCalledWith('/attributes')
   })
 
-  it('ガイド実行中の案内の名前は標準で「はじめの設定ガイド」、ECでは「開店準備ガイド」（黒い帯は出さず読み上げ用の名前で持つ）', async () => {
+  it('ガイド実行中の案内を標準では「はじめの設定ガイド」、ECでは「開店準備ガイド」と読み上げる（黒い帯は出さない）', async () => {
     nav.path = '/attributes'
     writeGuideEngineState('acc-1', { phase: 'active', stepKey: 'attributes', procedureIndex: 1 }, 'staff-1')
     net.guideGet.mockResolvedValue({ success: true, data: { phase: 'active', stepKey: 'attributes', procedureIndex: 1 } })

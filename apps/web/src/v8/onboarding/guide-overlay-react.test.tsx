@@ -199,7 +199,7 @@ describe('手順別ガイドの重ね表示', () => {
       guideTitle: 'はじめの設定ガイド',
       segments: [true, true, false, false, false],
     })
-    /* ガイドの名前は読み上げ用の名前として持つ（画面には帯を出さない）。 */
+    /* ガイド名を読み上げ用に持つ（画面には帯を出さない）。 */
     const note = within(screen.getByRole('region', { name: 'はじめの設定ガイド' })).getByText('② 友だちの分け方を決める').closest('[data-guide-note]') as HTMLElement
     expect(within(note).getByText('② 友だちの分け方を決める')).toBeTruthy()
     expect(within(note).getByRole('button', { name: '一時停止' })).toBeTruthy()
