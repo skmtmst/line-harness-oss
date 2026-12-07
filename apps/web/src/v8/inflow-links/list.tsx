@@ -63,10 +63,10 @@ import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
 
 /*
- * ★V8-B 流入と計測の一覧（Pencil「★V8-B 画面の地図」：
+ * ★V8-B 友だち追加URLの一覧（Pencil「★V8-B 画面の地図」：
  * 一覧 、1152 、閲覧のみ 、QR コードの小窓 ）。
  *
- * 型（ListPage）に、数の帯・左のフォルダの列（上に「流入リンクを作る」）・
+ * 型（ListPage）に、数の帯・左のフォルダの列（上に「友だち追加URLを作る」）・
  * 案内の帯・道具の段・表を置く。行は「コピー」「…」「編集」。
  * データの口と判断は今の一覧（app/inflow-links/page.tsx の InflowLinksPageInner）と同じ。
  * 動きの一覧は同じ場所の BEHAVIOR.md。
@@ -101,7 +101,7 @@ export default function InflowListV8({
   onRouteCountChange?: (count: number | null) => void
 }) {
   const saveErrors = useSaveFormErrors()
-  usePageTitle('流入と計測')
+  usePageTitle('友だち追加URL')
   usePageCrumbs([{ label: 'ホーム', href: '/' }])
   const router = useRouter()
   const { selectedAccountId } = useAccount()
@@ -538,7 +538,7 @@ export default function InflowListV8({
       ]}
     /></SaveErrorField>
   )
-  const createButton = <PermissionGatedButton allowed={!readonly} variant="primary" href="/inflow-links/new"><Plus size={16} aria-hidden="true" />流入リンクを作る</PermissionGatedButton>
+  const createButton = <PermissionGatedButton allowed={!readonly} variant="primary" href="/inflow-links/new"><Plus size={16} aria-hidden="true" />URLを作る</PermissionGatedButton>
 
   /* ===== 道具の段 ===== */
   const filterChips = (
@@ -619,8 +619,8 @@ export default function InflowListV8({
     listBody = (
       <ListState
         kind="error"
-        /* ：分からない失敗のときだけ「流入リンクを読み込めませんでした」と言う（権限・混雑は言い分けたまま）。 */
-        title={loadFailure && loadFailure.title !== '表示できませんでした' ? loadFailure.title : '流入リンクを読み込めませんでした'}
+        /* ：分からない失敗のときだけ「友だち追加URLを読み込めませんでした」と言う（権限・混雑は言い分けたまま）。 */
+        title={loadFailure && loadFailure.title !== '表示できませんでした' ? loadFailure.title : '友だち追加URLを読み込めませんでした'}
         description={loadFailure?.description}
         error={loadError ?? undefined}
         onRetry={loadFailure === null || loadFailure.retryable ? () => void load() : undefined}
@@ -631,9 +631,9 @@ export default function InflowListV8({
     listBody = (
       <EmptyList
         icon={<Link2 aria-hidden="true" />}
-        title={selectedGenre && accountRows.length === 0 ? `「${selectedGenreLabel}」にはまだ流入リンクがありません` : 'まだ流入リンクがありません'}
+        title={selectedGenre && accountRows.length === 0 ? `「${selectedGenreLabel}」にはまだ友だち追加URLがありません` : 'まだ友だち追加URLがありません'}
         description="QR コードや URL ごとに、どこから友だちになったかを数えます。"
-        create={{ label: '最初の流入リンクを作る', href: '/inflow-links/new' }}
+        create={{ label: '最初のURLを作る', href: '/inflow-links/new' }}
         canCreate={!readonly}
         filtered={accountRows.length > 0 && (normalizedSearch !== '' || filter !== 'all' || selectedGenre !== '')}
         onClearFilters={() => { setSearch(''); setFilter('all'); setSelectedGenre(''); setPage(1) }}
@@ -831,7 +831,7 @@ export default function InflowListV8({
             : '行の「…」から QRコードを表示・URLをコピー・リンクを編集・止める。左のチェックで、まとめて操作できます。'}
       boardId="xbHxg"
       headingSize="regular"
-      title="流入と計測"
+      title="友だち追加URL"
 
       actions={<div className={styles.headActions}>
         <Button href="/inflow-links?tab=connections"><Megaphone size={16} aria-hidden="true" />広告とのつなぎ</Button>
@@ -858,7 +858,7 @@ export default function InflowListV8({
             presentation="band"
             title="友だち追加"
             icon={<Users size={16} aria-hidden="true" />}
-            help="集計は累計です（月ごとの内訳は出せません）。経路が分かる人は、流入リンクから友だちになった人です。"
+            help="集計は累計です（月ごとの内訳は出せません）。経路が分かる人は、友だち追加URLから友だちになった人です。"
             value={summaryAvailable && summary ? summary.totalFriends : null}
             unit={summaryAvailable && summary ? '人' : ''}
             loading={loading}

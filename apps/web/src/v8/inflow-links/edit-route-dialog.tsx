@@ -271,7 +271,7 @@ export default function EditRouteModal({
         </div>
       }
     >
-      {conflict.conflict ? <SaveConflictBand title="ほかの人が先にこの流入リンクを保存しました" onCompare={conflict.compare} compareBusy={conflict.compareBusy} onReload={conflict.reloadLatest} /> : null}
+      {conflict.conflict ? <SaveConflictBand title="ほかの人が先にこの友だち追加URLを保存しました" onCompare={conflict.compare} compareBusy={conflict.compareBusy} onReload={conflict.reloadLatest} /> : null}
       <SaveConflictCompareDialog open={conflict.compareOpen} error={conflict.compareError} lines={comparisonLines} onReload={conflict.reloadLatest} onCancel={conflict.closeCompare} />
       <div className="space-y-3">
         <Field note={<>

@@ -285,12 +285,37 @@ describe('統括のひな形の一覧（店と同じ形）', () => {
     expect(h.onKindChange).toHaveBeenCalledWith('carousel')
   })
 
-  it('「未配布」の札で配っていない行だけにする', async () => {
-    await render()
-    const chip = buttons().find((b) => b.textContent?.includes('未配布'))
-    await act(async () => { chip!.click() })
-    expect(host.textContent).not.toContain('秋の新商品')
-    expect(host.textContent).toContain('定休日')
+  it('よく使う絞り込みから「未配布」と「差し込みあり」を組み合わせて絞り込める', async () => {
+    await render({
+      rows: [
+        { ...ROWS[0], id: 'dist-vars', name: '配布済み・差し込みあり', message_count: 1, has_interpolations: true, distributed_account_count: 2 },
+        { ...ROWS[2], id: 'undist-vars', name: '未配布・差し込みあり', message_count: 2, has_interpolations: true, distributed_account_count: 0 },
+        { ...ROWS[2], id: 'undist-plain', name: '未配布・差し込みなし', message_count: 1, has_interpolations: false, distributed_account_count: 0 },
+      ],
+    })
+    const openQuick = async () => {
+      const trigger = buttons().find((b) => b.getAttribute('aria-label')?.startsWith('よく使う絞り込み'))
+      expect(trigger).toBeTruthy()
+      await act(async () => { trigger!.click() })
+    }
+    await openQuick()
+    const undistItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes('未配布'))
+    await act(async () => { undistItem!.click() })
+    expect(host.textContent).not.toContain('配布済み・差し込みあり')
+    expect(host.textContent).toContain('未配布・差し込みあり')
+    expect(host.textContent).toContain('未配布・差し込みなし')
+
+    await openQuick()
+    const varsItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes('差し込みあり'))
+    await act(async () => { varsItem!.click() })
+    expect(host.textContent).toContain('未配布・差し込みあり')
+    expect(host.textContent).not.toContain('未配布・差し込みなし')
+
+    // メッセージの数（複数通）とも組み合わせて効く。
+    await openQuick()
+    const multi = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.trim() === '複数通')
+    await act(async () => { multi!.click() })
+    expect(host.textContent).toContain('未配布・差し込みあり')
   })
 
   for (const type of ['template', 'tag', 'rich_menu', 'form'] as const) {
@@ -460,13 +485,19 @@ it('一覧の取得失敗で403は統括の管理者への案内を出し、通�
   expect(onRetry).toHaveBeenCalledTimes(1)
 })
 
-it('テンプレート一覧の操作行は均等幅を強制せず、補助チップを折り返し防止の組に収める', async () => {
+it('テンプレート一覧の操作行は1行で、通数・差し込みあり・未配布をよく使う絞り込みの中へ収める', async () => {
   await render({ type: 'template' })
-  const segmented = host.querySelector('[aria-label="メッセージの数"]')
-  expect(segmented).not.toBeNull()
-  expect(segmented!.hasAttribute('data-equal-width')).toBe(false)
-  const overflow = host.querySelector('[data-toolbar-overflow-group]')
-  expect(overflow).not.toBeNull()
-  expect(overflow!.textContent).toContain('差し込みあり')
-  expect(overflow!.textContent).toContain('未配布')
+  expect(host.querySelector('[aria-label="メッセージの数"]')).toBeNull()
+  expect(buttons().some((b) => b.textContent?.trim() === '1通のみ')).toBe(false)
+  expect(host.querySelector('[data-toolbar-single-row]')).not.toBeNull()
+  expect(host.querySelector('[data-toolbar-overflow-group]')).toBeNull()
+  expect(buttons().some((b) => b.textContent?.trim() === '差し込みあり')).toBe(false)
+  expect(buttons().some((b) => b.textContent?.trim() === '未配布')).toBe(false)
+  const trigger = buttons().find((b) => b.getAttribute('aria-label') === 'よく使う絞り込み')
+  expect(trigger).toBeTruthy()
+  await act(async () => { trigger!.click() })
+  const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim())
+  expect(items).toContain('差し込みあり')
+  expect(items.slice(0, 3)).toEqual(['すべて', '1通のみ', '複数通'])
+  expect(items).toContain('未配布')
 })
