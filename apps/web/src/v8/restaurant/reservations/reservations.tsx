@@ -28,7 +28,7 @@ import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from 're
 import { ReservationDetailDialog } from '@/v8/restaurant-reservations/index'
 import { QuietError, RestaurantShell, type RestaurantV8Context } from '@/v8/restaurant/booking-kit/public/shell/index'
 import { KIND_LABEL, dayTitle, scopeText } from '@/v8/restaurant/closures/public/format/index'
-import { CancelReservationDialog,EditReservationDialog,InboundTrialDialog,type ReservationPatch } from './dialogs'
+import { CancelReservationDialog,EditReservationDialog,InboundTrialDialog,StopTableDialog,type ReservationPatch } from './dialogs'
 import { dayRange,monthRange,sameDay,toYmd,weekRange,type LedgerView } from './format'
 import ListView,{ PAGE_SIZE } from './list'
 import PhoneReservation from './phone'
@@ -96,7 +96,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
   onPhone: (preset: PhonePreset | null) => void
 }) {
   const { data, store, busy, mutate, reload } = ctx
-  const { selectedAccountId } = useAccount()
+  const { selectedAccountId, accounts = [] } = useAccount()
   const role = useStaffRole()
   /* 予約の口は owner・admin・staff に開いている（閲覧のみは 403）。受信データの試し（媒体の受信口）は owner・admin だけ。 */
   const canWrite = canWriteRole(role)
@@ -141,7 +141,14 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
   }
   const cancelId = cancelTarget?.generation === cancelScope.current.generation ? cancelTarget.id : ''
   const [showImport, setShowImport] = useState(false)
+  const [stopTarget, setStopTarget] = useState<{ id: string; accountId: string; storeId: string; generation: number } | null>(null)
+  const setStopTableId = (id: string) => {
+    if (cancelGeneration !== cancelScope.current.generation) return
+    setStopTarget(id ? { id, ...cancelScope.current } : null)
+  }
+  const stopTableId = stopTarget?.generation === cancelScope.current.generation ? stopTarget.id : ''
   const [lineWarning, setLineWarning] = useState('')
+  const snapshotReady = Boolean(!ctx.tableDefinition || (ctx.tableDefinition.accountId === accountId && ctx.tableDefinition.snapshot === data))
 
   useEffect(() => {
     let current = true
@@ -259,6 +266,16 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
     } finally { attendanceWorking.current = false }
   }
 
+  const stopDialogReservations = useMemo(() => {
+    const byId = new Map<string, RestaurantReservation>()
+    for (const item of store ? data.reservations.filter(r => r.store_id === store.id) : data.reservations) byId.set(item.id, item)
+    for (const item of todayRows ?? []) {
+      const prev = byId.get(item.id)
+      if (!prev || (item.confirmation_revision ?? 0) >= (prev.confirmation_revision ?? 0)) byId.set(item.id, item)
+    }
+    return [...byId.values()]
+  }, [data.reservations, store, todayRows])
+
   if (phone) {
     return (
       <PhoneReservation accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} staffRole={role} canUseAlternateBooking={canUseAlternateBooking}
@@ -304,12 +321,15 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
           isToday={sameDay(day, new Date())}
           busy={busy}
           canWrite={canWrite}
+          canManage={canImport}
+          snapshotReady={snapshotReady}
           source={source}
           onSource={onSource}
           onDay={onDay}
           onAdd={(preset) => onPhone(preset)}
           onOpen={setOpenId}
           onDetail={id=>{const r=rows.find(r=>r.id===id);if(r?.hold_expires_at)setOpenId(id);else setDetailId(id)}}
+          onStopTable={setStopTableId}
         />
       ) : (
         <ListView accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailId==='closed'?undefined:(detailed??rows[0])?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name} detail={<ReservationDetailDialog operationScope={scope} onReload={() => { setDayRetry(n => n + 1); void reload() }} onAttendance={attendance} inline reservation={detailId==='closed'?null:detailed??rows[0]??null} accountId={accountId} tables={tables} courses={menuItems} busy={busy} canWrite={canWrite} onClose={()=>setDetailId('closed')} onEdit={setOpenId} onCancel={setCancelId} onRestore={id=>{void save(()=>restoreReservation(id),'予約を有効に戻しました。')}}/>}
@@ -402,6 +422,21 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
             },
           }), '受信専用のデータとして取り込みました。').then((ok) => { if (ok) setShowImport(false) })
         }}
+      />
+      <StopTableDialog
+        table={stopTableId ? tables.find(t => t.id === stopTableId && t.is_active) ?? null : null}
+        accountId={accountId}
+        accountName={accounts.find(a => a.id === accountId)?.name}
+        store={store ?? null}
+        tables={tables}
+        reservations={stopDialogReservations}
+        busy={busy}
+        canManage={canImport}
+        snapshotReady={snapshotReady}
+        mutate={mutate}
+        onReload={() => { setDayRetry(n => n + 1); void reload() }}
+        onClose={() => setStopTableId('')}
+        onStopped={() => { setDayRetry(n => n + 1) }}
       />
     </>
   )
