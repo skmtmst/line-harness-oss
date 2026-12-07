@@ -12,6 +12,7 @@ it('税込の会計だけを売上にし、未入力の組数と客単価の分�
  expect(within(screen.getByLabelText('客単価')).getByText('¥4,300')).toBeTruthy()
  expect(screen.getByText('来店 3組のうち 2組で計算')).toBeTruthy();expect(screen.getByText('入れていない来店 1組')).toBeTruthy()
  expect(screen.getByRole('img',{name:'日ごとの売上のグラフ'})).toBeTruthy()
+ expect(screen.queryByRole('complementary',{name:'内訳'})).toBeNull()
  expect(screen.queryByText(/期間内の支払い明細/)).toBeNull()
 })
 it('入力済みの0円と未入力を区別する',()=>{

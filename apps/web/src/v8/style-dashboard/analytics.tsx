@@ -32,7 +32,7 @@ export function StyleAnalyticsView({ data, error, onTab, onRetry, onRowOpen }: {
   if (!data) return <ListState kind="loading" />
   const { chart, table } = data
   return (
-    <DetailColumns variant="style-dashboard" asideLabel="内訳" expanded={data.tab!=='checkout'} showToggle={false} onExpandedChange={() => {}} aside={<>
+    <DetailColumns variant="style-dashboard" asideLabel="内訳" expanded={data.tab!=='checkout'} showToggle={false} onExpandedChange={() => {}} aside={data.tab==='checkout'?null:<>
         {data.side.map((card) => (
           <SideCard key={card.id} card={{ ...card, rows: card.bars || card.split ? [] : card.rows }} canWrite={false}>
             {card.split ? <span className={styles.split}><i style={{ inlineSize: `${Math.round(card.split.ratio * 100)}%` }} /></span> : null}
