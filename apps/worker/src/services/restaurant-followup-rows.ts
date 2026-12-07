@@ -8,7 +8,7 @@ const initialRows: Record<RestaurantFollowupTrigger, { offset: number; message: 
   post_visit: { offset: 180, message: '本日はご来店ありがとうございました。またのお越しをお待ちしています。' },
   review_request: { offset: 1440, message: 'よろしければ口コミの投稿をお願いします。' },
   waitlist_invited: { offset: 0, message: 'お席のご用意ができました。ご案内します。\nこの時間で予約する：{{var.waitlist_book_url}}\n今回は見送る：{{var.waitlist_decline_url}}' },
-  anniversary_before: { offset: -10080, message: 'もうすぐ記念日ですね。お祝いのご用意はいかがですか。' },
+  anniversary_before: { offset: -10080, message: 'もうすぐお誕生日ですね。お祝いのご用意はいかがですか。' },
 };
 export function restaurantFollowupInitialValues(trigger:RestaurantFollowupTrigger){return {...initialRows[trigger]};}
 export function isRestaurantFollowupTrigger(value: unknown): value is RestaurantFollowupTrigger {
@@ -64,6 +64,7 @@ export async function setRestaurantFollowupRow(db: D1Database, storeId: string, 
       batch.push(
         db.prepare(`INSERT INTO scenario_steps(id,scenario_id,step_order,message_type,message_content,is_draft)
           SELECT ?,?,COALESCE(MAX(step_order)+1,0),?,?,0 FROM scenario_steps WHERE scenario_id=?`).bind(stepId,scenarioId,message.type,message.content,scenarioId),
+        db.prepare('UPDATE scenarios SET content_revision=content_revision+1 WHERE id=? AND changes()>0').bind(scenarioId),
       );
     }
     batch.push(db.prepare(`INSERT INTO rt_store_followup_step_bindings(store_id,trigger,step_id,offset_minutes,enabled)

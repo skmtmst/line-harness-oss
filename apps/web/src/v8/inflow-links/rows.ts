@@ -1,7 +1,7 @@
 /*
- * ★V8 流入と計測の一覧の行づくり（データの形と並べ方だけ。見た目は持たない）。
+ * ★V8 友だち追加URLの一覧の行づくり（データの形と並べ方だけ。見た目は持たない）。
  * 今の一覧（app/inflow-links/page.tsx の InflowLinksPageInner）と同じ判断を写した。
- * src/v8 からは @/app を import できないので、元を直したらここも直す。
+ * src/v8 からは @/app を import できないため、元を変えるときはここも揃える。
  */
 import type { EntryRoute, Scenario, Tag } from '@line-crm/shared'
 import { formatDate as polishFormatDate } from '@/lib/format'
@@ -39,10 +39,16 @@ export interface RefSummaryData {
 export function isRefSummaryData(value: unknown): value is RefSummaryData {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<RefSummaryData>
+  const isCount = (count: unknown): count is number => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
   return Array.isArray(candidate.routes)
-    && Number.isFinite(candidate.totalFriends)
-    && Number.isFinite(candidate.friendsWithRef)
-    && Number.isFinite(candidate.friendsWithoutRef)
+    && candidate.routes.every((row) => row != null && typeof row === 'object'
+      && typeof row.refCode === 'string'
+      && (row.name == null || typeof row.name === 'string')
+      && isCount(row.friendCount) && isCount(row.clickCount)
+      && (row.latestAt == null || typeof row.latestAt === 'string'))
+    && isCount(candidate.totalFriends)
+    && isCount(candidate.friendsWithRef)
+    && isCount(candidate.friendsWithoutRef)
 }
 
 export interface TrackedLinkRow {
@@ -169,9 +175,9 @@ export function isUnconfigured(row: RouteRow): boolean {
 export type RouteFilter = 'all' | 'has-friends' | 'no-friends' | 'unconfigured'
 export type RouteSort = 'friends-desc' | 'clicks-desc' | 'latest-desc' | 'name'
 
-export function matchesFilter(row: RouteRow, filter: RouteFilter): boolean {
-  if (filter === 'has-friends') return (row.stats?.friendCount ?? 0) > 0
-  if (filter === 'no-friends') return (row.stats?.friendCount ?? 0) === 0
+export function matchesFilter(row: RouteRow, filter: RouteFilter, summaryAvailable: boolean): boolean {
+  if (filter === 'has-friends') return summaryAvailable && (row.stats?.friendCount ?? 0) > 0
+  if (filter === 'no-friends') return summaryAvailable && (row.stats?.friendCount ?? 0) === 0
   if (filter === 'unconfigured') return isUnconfigured(row)
   return true
 }

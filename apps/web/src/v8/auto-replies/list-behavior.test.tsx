@@ -28,7 +28,7 @@ const net = vi.hoisted(() => ({
   create: vi.fn(),
 }))
 const accountState = vi.hoisted(() => ({
-  selectedAccountId: 'account-a',
+  selectedAccountId: 'account-a' as string | null,
   accounts: [{ id: 'account-a', name: '本店' }, { id: 'account-b', name: '二号店' }],
   loading: false,
 }))
@@ -75,7 +75,7 @@ import AutoRepliesListV8 from './list'
 
 const ruleA = {
   id: 'ar-1', name: '営業時間外の自動返信', keyword: '営業時間', matchType: 'contains', keywords: null, respondToAll: false,
-  isActive: true, lifecycleStatus: 'published', hits: { period: 5, total: 20 } as { period: number; total: number } | undefined,
+  isActive: true, confirmationRevision: 1, lifecycleStatus: 'published', hits: { period: 5, total: 20 } as { period: number; total: number } | undefined,
   responseContent: '営業時間外です', responseType: 'text', templateId: null as string | null, keywordMatchMode: 'any',
   activeFrom: null, activeUntil: null, responseWeekdays: null, responseHolidayRule: null, cooldownMinutes: null,
   skipWhenOperatorActive: false, oncePerFriend: false, messageKinds: null, friendConditions: null, folderId: null,
@@ -114,6 +114,14 @@ function openMenu(name: string, item: string) {
 function kpiNumbers() {
   return [...host.querySelectorAll('[data-kpi-number]')].map((node) => node.textContent)
 }
+
+it('全アカウントでは停止状態を推測せず、見えている有効なルールを案内する', async () => {
+  accountState.selectedAccountId = null
+  renderList(); await flush()
+  expect(host.textContent).toContain('確認できる自動応答に、有効なルールがあります。')
+  expect(host.textContent).not.toContain('自動応答全体の送信状態を確認できません。')
+  expect(net.summary).not.toHaveBeenCalled()
+})
 
 beforeEach(() => {
   verifiedStaffRole('owner'); forgetSessionSnapshot()
@@ -271,7 +279,7 @@ describe('止める・再開する', () => {
     await waitFor(() => expect(net.stop).toHaveBeenCalledTimes(1))
     const [id, body, key] = net.stop.mock.calls[0]
     expect(id).toBe('ar-1')
-    expect(body).toEqual({ reason: 'キャンペーンが終わったので' })
+    expect(body).toEqual({ reason: 'キャンペーンが終わったので', expectedVersion: 1 })
     expect(typeof key).toBe('string')
     expect(key.length).toBeGreaterThan(0)
   })
@@ -303,6 +311,17 @@ describe('数を 0 に見せない', () => {
     expect(row.textContent).toContain('累計 —回')
     expect(row.textContent).not.toMatch(/(^|[^0-9])0回/)
     expect(host.textContent).not.toContain('累計 0回')
+    // 狭い数の欄でも、今月と累計の全文を title で確かめられる。
+    expect(row.querySelector('td[title^="今月"]')?.getAttribute('title')).toBe('今月 —回 ／ 累計 —回')
+  })
+
+  it('行のヒット数の欄は、今月と累計の全文を title に持つ', async () => {
+    const restore = stubWideViewport()
+    onCleanup.push(restore)
+    net.list.mockImplementation(async () => ({ success: true, data: [ruleA] }))
+    renderList(); await flush()
+    const row = screen.getByText('営業時間外の自動返信').closest('tr') as HTMLElement
+    expect(row.querySelector('td[title^="今月"]')?.getAttribute('title')).toBe('今月 5回 ／ 累計 20回')
   })
 
   it('「今月0回」の絞り込みは、数えられた 0 回だけを残し未取得を混ぜない', async () => {
@@ -478,4 +497,19 @@ it('一括停止の途中でアカウントを行き来したら残りを送ら�
   await act(async () => finish({ success: true, data: null }))
   await flush()
   expect(net.stop).toHaveBeenCalledTimes(1)
+})
+
+it('行を押して開いた右の欄に実物のスマホ枠で返信内容を見本の差し込み付きで出す', async () => {
+  net.list.mockResolvedValue({
+    success: true,
+    data: [{ ...ruleA, responseContent: '{{name}}さま、営業時間は {{var.shop_hours}} です。' }],
+  })
+  renderList(); await flush()
+  const row = host.querySelector('tr[data-row-id="ar-1"]')!
+  fireEvent.click(row)
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.querySelector('[data-line-preview-part="device-frame"]')).toBeTruthy()
+  const talk = dialog.querySelector('[data-line-preview-part="talk"]')?.textContent ?? ''
+  expect(talk).toContain('見本 花子さま、営業時間は 11:00〜20:00 です。')
+  expect(talk).not.toContain('{{name}}')
 })

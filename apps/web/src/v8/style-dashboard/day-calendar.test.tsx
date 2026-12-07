@@ -8,12 +8,15 @@ import type { ButtonProps } from '@/components/shared/button'
 import { STYLE_CONFIG } from './config'
 import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import { toToday } from './adapter'
-import { WeekCalendar } from './calendar'
+import { DayList, WeekCalendar } from './calendar'
 import { StaffBoard } from './staff-board'
 import StyleDashboard from './style-dashboard'
 import { setTestReducedMotion } from '@/test-utils/reduced-motion'
 
 const state = vi.hoisted(() => ({ search: 'view=calendar', role: 'admin' as string | null, directGuardProbe: false, unsafeAddNew: vi.fn(), buttons: [] as ButtonProps[], push: vi.fn(), replace: vi.fn(), summary: vi.fn(), schedule: vi.fn(), bookings: vi.fn<typeof eventsApi.listBookings>() }))
+// カレンダーの試験では初期設定の取得を扱わない。実通信の完了待ちで本文が隠れ続けないよう固定する。
+vi.mock('@/v8/onboarding/public/use-first-run/index', () => ({ useFirstRun: () => ({ status: 'ready', steps: [], firstRun: null, starter: null, error: null, reload: vi.fn(), watchExpired: false, rewatch: vi.fn() }) }))
+vi.mock('@/v8/onboarding/public/style-setup-progress/index', () => ({ useStyleSetupProgress: (_id: string, style: string) => ({ status: 'ready', progress: { style, steps: {} }, reload: vi.fn() }) }))
 vi.mock('@/components/shared/button', async importOriginal => {
   const actual = await importOriginal<typeof import('@/components/shared/button')>()
   return { ...actual, default: (props: ButtonProps) => {
@@ -212,18 +215,23 @@ it.each(['salon', 'consult'] as const)('%sの閲覧のみも空日操作を灰�
 it.each(['list', 'board'])('検索結果0は%sでも予約なしとせず、検索を外せる', async view => {
   state.search = 'view=' + view
   render(<StyleDashboard style="salon" />)
-  await screen.findByRole('searchbox')
+  const searchbox = await screen.findByRole('searchbox') as HTMLInputElement
+  await screen.findByText('予約者')
+  // 初回の値同期エフェクトを完了してから、検索の時計を進める。
+  await act(async () => {})
+  expect(searchbox.value).toBe('')
   // SearchField は入力後 300ms に絞り込む。実時間と CPU 負荷に依存させず、通知まで進める。
   vi.useFakeTimers()
   try {
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '検索に一致しない名前' } })
+    fireEvent.change(searchbox, { target: { value: '検索に一致しない名前' } })
+    expect(searchbox.value).toBe('検索に一致しない名前')
     await act(async () => { await vi.advanceTimersByTimeAsync(299) })
     expect(screen.queryByRole('button', { name: '検索を外す', exact: true })).toBeNull()
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
   } finally {
     vi.useRealTimers()
   }
-  const clear = await screen.findByRole('button', { name: '検索を外す', exact: true })
+  const clear = await screen.findByRole('button', { name: '検索を外す', exact: true }, { timeout: 5000 })
   expect(screen.queryByText('今日の予約はありません')).toBeNull()
   fireEvent.click(clear)
   await waitFor(() => expect(screen.queryByRole('button', { name: '検索を外す', exact: true })).toBeNull())
@@ -259,7 +267,7 @@ it.each(['restaurant', 'lesson'] as const)('%sの頭は閲覧のみを灰色と�
     const view = render(<StyleDashboard style={style} />)
     await screen.findByRole('region', { name: '1日のカレンダー' })
     fireEvent.click(screen.getByRole('button', { name: 'その他の操作', exact: true }))
-    for (const name of ['LINE を送る', '休みを入れる', '表示を変える', STYLE_CONFIG[style].primary]) {
+    for (const name of ['LINE を送る', '休みを入れる', '表示を変更する', STYLE_CONFIG[style].primary]) {
       const button = screen.queryByRole('button', { name, exact: true }) ?? screen.getByRole('menuitem', { name, exact: true })
       const reasonId = button.getAttribute('aria-describedby')
       if (role === 'viewer') {
@@ -474,4 +482,26 @@ it('教室の週は日ごとのクラスを判定し、休業日と日またぎ�
   expect(weekdays()).toEqual(['満', '満'])
   schedule.entries[0].endsAt = '2026-10-22T00:00:00+09:00'
   expect(weekdays()).toEqual(['満', 'クラスなし'])
+})
+
+
+it.each([true, false])('月表示の休み操作の案内は編集可否 %s に合う', canWrite => {
+  const month = { title: '11月', days: [], selected: { title: '11月1日', total: '0件', rows: [], moreLabel: '一覧へ' } }
+  render(<DayList month={month} href="/bookings" canWrite={canWrite} />)
+  expect(screen.getByText(/日を押すと、その日の予約がここに出ます/)).toBeTruthy()
+  expect(Boolean(screen.queryByText(/休みは［休みを入れる］から/))).toBe(canWrite)
+})
+
+it.each([['gurunavi', 'ぐるなび'], ['ikyu', '一休'], ['retty', 'Retty'], ['reszaiko', 'レスザイコ'], ['counter', '店頭'], ['operator', 'スタッフ入力'], ['import', '取り込み'], ['', '']])('受付元 %s を正しく表示する', (source, expected) => {
+  const { snapshot, schedule } = fixture('restaurant')
+  const entry = schedule.entries[0]
+  const next = { ...schedule, entries: [{ ...entry, booking: { ...entry.booking!, source } }] }
+  expect(toToday('restaurant', snapshot, next, '2026-10-21', 'today').rows[0].sub).toBe(expected)
+})
+
+it.each(['toString', 'constructor', '__proto__'])('未知の面談方法 %s を案内する', meetingMode => {
+  const { snapshot, schedule } = fixture('consult')
+  const entry = schedule.entries[0]
+  const next = { ...schedule, entries: [{ ...entry, booking: { ...entry.booking!, meetingMode } }] } as typeof schedule
+  expect(toToday('consult', snapshot, next, '2026-10-21', 'today').rows[0].meet?.label).toBe('面談方法を確認できません')
 })

@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
   prepare: [] as Array<{ accountId: string; files: Array<{ filename: string }> }>,
   put: [] as string[],
   complete: [] as Array<[string, { accountId: string; etag: string }]>,
+  photoIds: new Map<string, string>(),
   /** 送信の返事を握る口。ファイル名ごと。 */
   putAnswer: new Map<string, (progress: (value: number) => void) => Promise<string>>(),
 }))
@@ -36,9 +37,10 @@ vi.mock('@/lib/api', async (importOriginal: () => Promise<typeof import('@/lib/a
         },
         completeUpload: async (sessionId: string, input: { accountId: string; etag: string }) => {
           calls.complete.push([sessionId, input])
-          return { success: true, data: { uploadSessionId: sessionId, status: 'completed', mediaId: null } }
+          return { success: true, data: { uploadSessionId: sessionId, status: 'completed', mediaId: calls.photoIds.get(sessionId) ?? null } }
         },
       },
+      fileScan: { ...actual.api.fileScan, forMedia: async () => ({ success: true, data: { scan: { status: 'clean' } } }) },
     },
   }
 })
@@ -62,9 +64,14 @@ let onComplete = vi.fn()
 let onClose = vi.fn()
 
 beforeEach(() => {
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn((file: File) => `blob:preview-${file.name}`)
+    static revokeObjectURL = vi.fn()
+  })
   calls.prepare.length = 0
   calls.put.length = 0
   calls.complete.length = 0
+  calls.photoIds.clear()
   calls.putAnswer.clear()
   onComplete = vi.fn()
   onClose = vi.fn()
@@ -76,14 +83,16 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.unstubAllGlobals()
 })
 
 const settle = async () => {
   for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
-const render = async () => {
+const render = async (photoUpload?: React.ComponentProps<typeof MediaUploadDialog>['photoUpload']) => {
   await act(async () => root.render(
-    <MediaUploadDialog open accountId="account-a" folders={[]} initialFolderId="" onClose={onClose} onComplete={onComplete} />,
+    <MediaUploadDialog open accountId="account-a" folders={[]} initialFolderId="" onClose={onClose} onComplete={onComplete}
+      photoUpload={photoUpload} />,
   ))
   await settle()
 }
@@ -100,24 +109,55 @@ const press = async (text: string) => {
   await act(async () => { target.click() })
   await settle()
 }
+
+it('コース写真では残り枚数の範囲で画像だけ登録し、登録済み写真の枠を再選択時にも残す', async () => {
+  const onRegistered = vi.fn()
+  calls.photoIds.set('session-first.png', 'media-1')
+  calls.photoIds.set('session-second.png', 'media-2')
+  await render({ maxFiles: 2, onRegistered })
+  expect(dialog().querySelector<HTMLInputElement>('input[type="file"]')?.accept).toBe('image/png,image/jpeg,image/gif,image/webp')
+  expect(dialog().textContent).toContain('2枚まで追加できます')
+  const photo = (name: string) => new File(['test'], name, { type: 'image/png' })
+  await pick(photo('first.png'), new File(['test'], 'movie.mp4', { type: 'video/mp4' }))
+  expect(dialog().textContent).toContain('写真の形式を確認してください')
+  await press('1件を登録する')
+  expect(onRegistered).toHaveBeenCalledWith([{ id: 'media-1', scanStatus: 'clean' }])
+  await pick(photo('second.png'), photo('over-limit.png'))
+  expect(dialog().textContent).toContain('選択したファイル（2 / 2件）')
+  expect(dialog().textContent).toContain('first.png')
+  expect(dialog().textContent).not.toContain('over-limit.png')
+  await press('1件を登録する')
+  expect(onRegistered).toHaveBeenLastCalledWith([{ id: 'media-2', scanStatus: 'clean' }])
+  expect(calls.put).toEqual(['session-first.png', 'session-second.png'])
+  expect(dialog().querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true)
+})
 const png = (name: string) => new File(['x'], name, { type: 'image/png' })
 
 describe('メディアを入れる窓', () => {
+  it('登録できるファイルが必要な理由を示し、選ぶと登録できる', async () => {
+    await render()
+    expect(dialog().textContent).toContain('登録できるファイルを選んでください。')
+    expect(dialog().querySelector<HTMLButtonElement>('button[disabled]')?.textContent).toContain('0件を登録する')
+    await pick(png('example.png'))
+    expect(dialog().textContent).not.toContain('登録できるファイルを選んでください。')
+    await press('1件を登録する')
+    expect(calls.prepare).toHaveLength(1)
+  })
   it('LINEで送れる大きさと、保存先へ直接送ることを先に書く', async () => {
     await render()
     const text = dialog().textContent ?? ''
-    expect(text).toContain('音声 MP3・M4A ／ 200MBまで')
-    expect(text).toContain('動画 MP4 ／ 200MBまで')
+    expect(text).toContain('音声 MP3・M4A：200MBまで')
+    expect(text).toContain('動画 MP4：200MBまで')
     expect(text).toContain('大きなファイルも管理画面を経由せず、保存先へ直接送ります。')
   })
 
-  it('選んだ分を1回の準備で予約し、1件ずつ保存先へ直接送ってから確認を頼む', async () => {
+  it('送信直前に1件ずつ予約し、保存先へ直接送ってから確認を頼む', async () => {
     await render()
     await pick(png('a.png'), png('b.png'))
     await press('2件を登録する')
-    expect(calls.prepare).toHaveLength(1)
+    expect(calls.prepare).toHaveLength(2)
     expect(calls.prepare[0].accountId).toBe('account-a')
-    expect(calls.prepare[0].files.map((file) => file.filename)).toEqual(['a.png', 'b.png'])
+    expect(calls.prepare.map((call) => call.files.map((file) => file.filename))).toEqual([['a.png'], ['b.png']])
     expect(calls.put).toEqual(['session-a.png', 'session-b.png'])
     expect(calls.complete).toEqual([
       ['session-a.png', { accountId: 'account-a', etag: 'etag-a.png' }],
@@ -125,6 +165,38 @@ describe('メディアを入れる窓', () => {
     ])
     expect(dialog().textContent).toContain('2 件を登録しました')
     expect(onComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('選んだ写真を送信前に実画像で確認でき、添付一覧を選択欄の直下に表示する', async () => {
+    await render()
+    await pick(png('photo.png'))
+    const image = dialog().querySelector<HTMLImageElement>('img[alt="photo.pngの登録前プレビュー"]')
+    expect(image?.src).toBe('blob:preview-photo.png')
+    expect(dialog().textContent).toContain('選択したファイル（1 / 10件）')
+    expect(calls.prepare).toHaveLength(0)
+    await press('写真を大きく見る')
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(2)
+    expect(document.body.querySelector<HTMLImageElement>('img[alt="photo.png"]')?.src).toBe('blob:preview-photo.png')
+  })
+
+  it('1回に10件まで表示し、11件目以降は選択に含めない', async () => {
+    await render()
+    await pick(...Array.from({ length: 11 }, (_, index) => png(`${index}.png`)))
+    expect(dialog().textContent).toContain('先頭の10件を表示しています')
+    expect(dialog().textContent).toContain('選択したファイル（10 / 10件）')
+    expect(dialog().textContent).not.toContain('10.png')
+  })
+
+  it('前の大きなファイルを送っている間は次の署名URLを発行しない', async () => {
+    let release: () => void = () => {}
+    calls.putAnswer.set('a.png', () => new Promise((resolve) => { release = () => resolve('etag-a') }))
+    await render()
+    await pick(png('a.png'), png('b.png'))
+    await press('2件を登録する')
+    expect(calls.prepare.map((call) => call.files[0].filename)).toEqual(['a.png'])
+    await act(async () => { release() })
+    await settle()
+    expect(calls.prepare.map((call) => call.files[0].filename)).toEqual(['a.png', 'b.png'])
   })
 
   it('送っている間は1件ごとの進みを読み上げ欄に出す', async () => {
@@ -145,7 +217,7 @@ describe('メディアを入れる窓', () => {
     expect(dialog().textContent).toContain('1 件を登録しました')
   })
 
-  it('送れなかった1件だけを「選び直す」で登録待ちへ戻し、その1件だけを送り直す', async () => {
+  it('送れなかった1件だけを「もう一度試す」で登録待ちへ戻し、その1件だけを送り直す', async () => {
     calls.putAnswer.set('b.png', () => Promise.reject(new Error('network')))
     await render()
     await pick(png('a.png'), png('b.png'))
@@ -155,7 +227,7 @@ describe('メディアを入れる窓', () => {
     expect(onComplete).toHaveBeenCalledTimes(1)
 
     calls.putAnswer.delete('b.png')
-    await act(async () => { dialog().querySelector<HTMLButtonElement>('button[aria-label="「b.png」を選び直す"]')!.click() })
+    await act(async () => { dialog().querySelector<HTMLButtonElement>('button[aria-label="「b.png」をもう一度試す"]')!.click() })
     await settle()
     await press('1件を登録する')
     expect(calls.prepare.at(-1)?.files.map((file) => file.filename)).toEqual(['b.png'])

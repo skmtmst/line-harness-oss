@@ -5,6 +5,7 @@
  */
 export { jstNow, toJstString, isTimeBefore, jstDateString, nextDateString, nextVersionToken, MAX_LIST_LIMIT } from './utils';
 export { DEFAULT_TENANT_ID } from '@line-crm/shared';
+export { encodeScopedFriendLineUserId, normalizeFriendLineUserId } from './friend-account-identity';
 export {
   CredentialEncryptionKeyError, decryptCredential, encryptCredential,
 } from './credential-crypto';
@@ -84,12 +85,12 @@ export {
   updateBroadcastStatus, updateInsightResult,
 } from './broadcasts/index';
 export type {
-  Broadcast, BroadcastMessageType, BroadcastRetryAttemptInput, BroadcastStatus, BroadcastStatusCounts, BroadcastStopInput,
+  Broadcast, BroadcastCommonVarPin, BroadcastMessageType, BroadcastRetryAttemptInput, BroadcastStatus, BroadcastStatusCounts, BroadcastStopInput,
   BroadcastTargetType, CreateBroadcastInput, UpdateBroadcastInput,
 } from './broadcasts/index';
 export {
-  buildBroadcastSettleStatements, closeClaimsForStop, countBroadcastLedger, getBlockedRecipientIds, getRetryableRecipientIds, markBroadcastRecipientsDispatched,
-  reopenFailedClaims, settleBroadcastRecipients,
+  RETRYABLE_UNSENT_CLAIM_SQL, buildBroadcastSettleStatements, closeClaimsForStop, countBroadcastLedger, countRetryableRecipients, getBlockedRecipientIds, getRetryableRecipientIds, markBroadcastRecipientsDispatched,
+  reopenFailedClaims, reopenUnsentClaims, settleBroadcastRecipients,
 } from './broadcast-send-claims';
 export type {
   BroadcastLedgerCounts, BroadcastSendClaimState, MarkDispatchedInput, SettleInput,
@@ -127,7 +128,7 @@ export {
   createLineAccount, deactivateLineAccount, decryptLineAccountCredentials, getLineAccountArchiveBlockers, getLineAccountByChannelId, getLineAccountById,
   getLineAccountConnectionChecksByIdempotencyKey, getLineAccountCredentialHealth, getLineAccountListStats, getLineAccountScopeEntries, getLineAccountLoginChannels, getLineAccountTenantStatus, getLineAccounts,
   getLineAccountsByIds, isLineAccountTenantActive, listAutoSwitchedOutPoolAccounts, listLineAccountsWithTenantStatus, listSkippedDeliveries, recordPoolSwitchEvent,
-  recordSkippedDelivery, resolveLineCredential, restoreLineAccount, saveLineAccountConnectionChecks, setDefaultLineAccount, updateLineAccount,
+  recordSkippedDelivery, resolveLineCredential, restoreLineAccount, saveLineAccountConnectionChecks, saveRenewedLineAccessToken, setDefaultLineAccount, updateLineAccount,
   updateLineAccountFields, updateLineAccountOrder,
 } from './line-accounts';
 export type {
@@ -723,7 +724,7 @@ export {
   getWebinarFormFunnelStats, getWebinarList, getWebinarMonitoringSummary, getWebinarOverview, getWebinarParticipantOperations, getWebinarParticipantStats,
   getWebinarPublicAccount, getWebinarRegistration, getWebinarRetention, getWebinarSession, getWebinarSessionStats, getWebinarUserComments,
   getWebinarVideoAsset, getWebinarViewSegmentCoverage, getWebinarWatchedSeconds, getWebinars, insertWebinarActionExecutionIgnore, insertWebinarUserComment,
-  isWebinarMissedInWindow, isWebinarVideoReady, markWebinarRegistrationNotified, mergeWebinarWatchedSeconds, parseWebinarHeartbeatPlayerState, publishWebinarEditorVersion,
+  isWebinarMissedInWindow, isWebinarVideoReady, markWebinarRegistrationNotified, mergeWebinarWatchedSeconds, parseWebinarHeartbeatPlayerState, publishWebinarAndActivate, publishWebinarEditorVersion,
   purgeWebinarVideoAsset, recordWebinarCtaClick, recordWebinarFunnelEvent, recordWebinarHeartbeat, recordWebinarPickerOpen, recordWebinarViewSegment,
   releaseWebinarSeat, replaceWebinarActions, replaceWebinarComments, replaceWebinarCtas, reserveWebinarSeat, saveWebinarEditorSettings,
   setWebinarSessionCapacity, updateWebinar, updateWebinarViewerPosition, upsertWebinarRegistration, upsertWebinarViewer, webinarListSort,
@@ -747,7 +748,7 @@ export function createDb(d1: D1Database): D1Database {
   return d1;
 }
 export {
-  FOLDER_ITEM_COUNT_TABLES, FOLDER_KINDS, FolderConflictError, countFoldersByKind, createFolder, deleteFolder,
+  FOLDER_ITEM_COUNT_TABLES, FOLDER_KINDS, FolderConflictError, FolderNameConflictError, countFoldersByKind, createFolder, deleteFolder,
   folderBatch, folderRevisionGuard, getFolderById, getFolderItemCounts, getFolders, isFolderKind,
   swapFolderOrder, updateFolder,
 } from './folders';
@@ -868,15 +869,15 @@ export type {
 export {
   COMMON_VARS_LIST_LIMIT, COMMON_VAR_TYPES, CommonVarFolderError, CommonVarKeyConflictError, CommonVarReasonRequiredError, CommonVarStatusTransitionError,
   CommonVarVersionConflictError, applyCommonVarReplacementPlan, applyDueCommonVarSchedules, countCommonVars, createCommonVar, createCommonVarSchedule,
-  deleteCommonVar, deleteCommonVarSchedule, getCommonVarById, getCommonVarByIdIncludingArchived, getCommonVarMap, getCommonVarReplacementCandidates,
-  getCommonVarReplacementPlan, getCommonVarSchedules, getCommonVarUsageCounts, getCommonVarUsageImpact, getCommonVarUsageSummaries, getCommonVarVersions,
-  getCommonVars, isCommonVarsEnabled, isSecretLikeValue, listCommonVarExpiryCandidates, markCommonVarExpiryNotice, normalizeCommonVarValidityAt,
-  normalizeCommonVarValue, resolveCommonVarValuesAt, setCommonVarStatus, updateCommonVar,
+  deleteCommonVar, deleteCommonVarSchedule, evaluateCommonVarRowAt, evaluatePinnedCommonVarEntryAt, getCommonVarById, getCommonVarByIdIncludingArchived,
+  getCommonVarMap, getCommonVarReplacementCandidates, getCommonVarReplacementPlan, getCommonVarSchedules, getCommonVarUsageCounts, getCommonVarUsageImpact,
+  getCommonVarUsageSummaries, getCommonVarVersions, getCommonVars, isCommonVarsEnabled, isSecretLikeValue, listCommonVarExpiryCandidates,
+  markCommonVarExpiryNotice, normalizeCommonVarValidityAt, normalizeCommonVarValue, resolveCommonVarValuesAt, setCommonVarStatus, updateCommonVar,
 } from './common-vars/index';
 export type {
   CommonVar, CommonVarExpiryBehavior, CommonVarExpiryCandidate, CommonVarReplacementPlan, CommonVarReplacementTarget, CommonVarResolution,
-  CommonVarResolutionEntry, CommonVarResolutionFailureReason, CommonVarSchedule, CommonVarStatus, CommonVarType, CommonVarUsageImpact,
-  CommonVarUsageItem, CommonVarUsageKind, CommonVarUsageSummary, CommonVarVersion,
+  CommonVarResolutionEntry, CommonVarResolutionFailureReason, CommonVarRowEvaluation, CommonVarRowForEvaluation, CommonVarSchedule, CommonVarStatus,
+  CommonVarType, CommonVarUsageImpact, CommonVarUsageItem, CommonVarUsageKind, CommonVarUsageSummary, CommonVarVersion,
 } from './common-vars/index';
 export {
   COMMON_VAR_EXPORT_MAX_BYTES, COMMON_VAR_EXPORT_PAGE_SIZE, COMMON_VAR_EXPORT_TTL_MS, completeCommonVarExport, createCommonVarExportJob, failCommonVarExport,
@@ -1026,6 +1027,12 @@ export type {
   DashboardDefaultPreferenceRow, DashboardPreferenceRow, DashboardPreferenceSaveResult,
 } from './dashboard-preferences';
 export {
+  acknowledgeOnboardingWelcome, deleteOnboardingGuideProgress, getOnboardingGuideProgress, saveOnboardingGuideProgress,
+} from './onboarding-guide-progress';
+export type {
+  OnboardingGuidePhase, OnboardingGuideProgressRow,
+} from './onboarding-guide-progress';
+export {
   UPCOMING_ITEM_LIMIT, getDashboardUpcoming,
 } from './dashboard-upcoming';
 export type {
@@ -1090,9 +1097,9 @@ export type {
 } from './friend-bulk-runs';
 export {
   BANNER_GENERATION_STATUSES, BANNER_IMAGE_SOURCES, BANNER_MAX_REFERENCE_IMAGES, BANNER_MODES, BANNER_PERSON_OPTIONS, BANNER_QUALITIES,
-  BANNER_REFERENCE_MODES, bannerReferencesFromRow, countBannerImages, countRecentFailedBannerGenerations, createBannerGeneration, createBannerImage,
+  BANNER_REFERENCE_MODES, bannerGenerationWorkflowRef, bannerReferencesFromRow, countBannerImages, countRecentFailedBannerGenerations, createBannerGeneration, createBannerImage,
   createBannerImageDelivery, createBannerProject, getBannerGeneration, getBannerImage, getBannerImageDelivery, getBannerImageWithDetail,
-  getBannerProject, getBannerStats, getBannerUsageThisMonth, getBannerUsageToday, isBannerReferenceMode, listBannerGenerations,
+  getBannerProject, getBannerStats, getBannerUsageThisMonth, getBannerUsageToday, countBannerLineAccounts, isBannerReferenceMode, listBannerGenerations,
   listBannerImages, listBannerProjects, recordBannerUsage, touchBannerProject, updateBannerGenerationProgress, updateBannerImage,
   updateBannerProject,
 } from './banner-generation';
@@ -1118,6 +1125,10 @@ export type {
   SupportChannel, SupportMessage, SupportPriority, SupportReplyDraft, SupportStage, SupportTicketListInput,
   SupportTicketRow,
 } from './ops-support';
+export {
+  DEFAULT_SUPPORT_TEMPLATE_FOLDERS, createSupportReplyTemplate, createSupportTemplateFolder, deleteSupportReplyTemplate, listSupportTemplateCatalog, updateSupportReplyTemplate,
+} from './ops-support-templates';
+export type { SupportReplyTemplate, SupportTemplateFolder, SupportTemplateMutation } from './ops-support-templates';
 export {
   canceledAtByTenant, countBillingEventsByType, dashboardAlerts, dashboardLineRegistration, dashboardTickets, dashboardUsage,
   listContractTenants,
@@ -1174,6 +1185,28 @@ export {
   markRegistrationApplicationContacted, markRegistrationApplicationInviteSent,
 } from './registration-applications.js';
 export type { RegistrationApplication, RegistrationApplicationStatus } from './registration-applications.js';
+export {
+  activateMusuboPricingCondition, approveRegistrationWithMusuboCondition,
+  createMusuboPricingCondition, disableMusuboPricingCondition,
+  getMusuboPricingCondition, listMusuboPricingConditions,
+  musuboPricingConditionDefinition, nextMusuboPricingConditionVersion, normalizeMusuboCompanyName,
+} from './musubo-pricing-conditions.js';
+export type { MusuboPricingConditionRecord } from './musubo-pricing-conditions.js';
+export {
+  acceptTenantMusuboIndividualQuote, claimMusuboIndividualQuoteSend,
+  createMusuboIndividualQuoteDraft, getMusuboIndividualQuote,
+  getLatestTenantMusuboIndividualQuote, getTenantMusuboIndividualQuote,
+  listMusuboIndividualQuotesForApplication,
+  markMusuboIndividualQuoteSent, musuboQuoteFromRecord,
+  resolveMusuboIndividualQuoteSend,
+  supersedeMusuboIndividualQuote, updateMusuboIndividualQuoteDraft,
+} from './musubo-individual-quotes.js';
+export type { MusuboIndividualQuoteRecord } from './musubo-individual-quotes.js';
+export {
+  activateFirstMusuboLine, attachAcceptedMusuboQuote, createMusuboPendingTenant,
+  getMusuboTenantBilling, musuboLineConnectionAllowed, recordMusuboPricingSelection,
+} from './musubo-tenant-billing.js';
+export type { MusuboTenantBillingRecord } from './musubo-tenant-billing.js';
 export type {
   AuthEmailToken, AuthEmailTokenPurpose, CreateAuthEmailTokenInput, CreateTrialTenantInput,
 } from './auth-email';
@@ -1216,14 +1249,6 @@ export type {
   NenLifetimeMilestone, NenMemberKpis, NenMemberListOptions, NenMemberListRow, NenMilestoneInput, NenRankInput,
   NenRankRules, NenRankSetting,
 } from './nen-member-ranks';
-export {
-  claimKnowledgeJob, editKnowledgeArticle, failKnowledgeJob, finishKnowledgeJob, getKnowledgeArticle, knowledgeFeedback,
-  knowledgeForTicket, knowledgeMetrics, listKnowledgeArticles, queueKnowledgeStatement, recordKnowledgeUsage, recordPlatformAiCall,
-  retryKnowledgeJob, reviewKnowledgeArticle, searchKnowledge,
-} from './platform-knowledge.js';
-export type {
-  KnowledgeArticle, KnowledgeArticleInput, KnowledgeArticleKind, KnowledgeEvidence, KnowledgeJob, KnowledgeReviewState,
-} from './platform-knowledge.js';
 export {
   INTEGRATION_API_SCOPES, INTEGRATION_API_TOKEN_PREFIX, createIntegrationApiToken, generateIntegrationApiToken, getIntegrationApiTokenById, hashIntegrationApiToken,
   listIntegrationApiTokens, reactivateIntegrationApiToken, resolveIntegrationApiToken, revokeIntegrationApiToken, rotateIntegrationApiToken, tokenHasScope,

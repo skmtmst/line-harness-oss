@@ -232,7 +232,7 @@ describe('分析の対象者種別・期間選択(#835)', () => {
     await render()
     await select('url-state', 'active')
     expect(host.querySelectorAll('[role="table"][aria-label="URLごとのクリック"] [role="row"][data-h]')).toHaveLength(10)
-    expect(host.textContent).toContain('13 件中')
+    expect(host.textContent).toContain('13件中 1〜10件')
     await click('CSVで書き出す')
     const body = await csv!.text()
     expect(body).toContain('"リンク24",')
@@ -282,7 +282,7 @@ describe('分析の対象者種別・期間選択(#835)', () => {
 
     for (const days of [7, 30, 90]) {
       await click(`過去${days}日`)
-      await click(`この${days}日を再集計`)
+      await click(`過去${days}日を再集計`)
       const request = net.calls.filter((call) => call.path.includes('/api/analytics/funnels/funnel-1/run?')).at(-1)
       const body = JSON.parse(String(request?.init?.body))
       expect(body).toEqual({
@@ -314,11 +314,11 @@ describe('分析の対象者種別・期間選択(#835)', () => {
     expect(host.textContent).toContain('まだ集計していません')
     await click('過去7日')
     expect(host.textContent, host.textContent ?? '').toContain('まだ集計していません')
-    await click('この7日を再集計')
+    await click('過去7日を再集計')
 
     fixture.accountId = 'account-b'
     await render()
-    const currentRunButton = Array.from(host.querySelectorAll('button')).find((item) => item.textContent === 'この7日を再集計') as HTMLButtonElement | undefined
+    const currentRunButton = Array.from(host.querySelectorAll('button')).find((item) => item.textContent === '過去7日を再集計') as HTMLButtonElement | undefined
     expect(currentRunButton?.disabled).toBe(false)
     late.resolve({ success: true, data: funnelRun('古い申込') })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
@@ -374,7 +374,7 @@ describe('分析の対象者種別・期間選択(#835)', () => {
 
 const FUNNEL_ACTIVE = {
   id: 'funnel-1', name: '申込導線', windowDays: 14, createdAt: '2026-01-01T00:00:00.000Z',
-  status: 'active',
+  status: 'active', confirmationRevision: 1,
   currentVersion: { id: 'version-1', versionNumber: 1, createdAt: '2026-01-01T00:00:00.000Z' },
   migrationState: 'ready',
 }
@@ -476,7 +476,7 @@ describe('ファネルの編集・停止・保管(#841)', () => {
     expect(request).toBeDefined()
     expect(request!.init?.method).toBe('PUT')
     expect(JSON.parse(String(request!.init?.body))).toEqual({
-      status: 'stopped', expectedStatus: 'active',
+      status: 'stopped', expectedStatus: 'active', expectedRevision: 1,
     })
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(host.textContent).toContain('停止中・保管したファネル')
@@ -503,7 +503,7 @@ describe('ファネルの編集・停止・保管(#841)', () => {
     await clickInDocument('再開する')
     const request = net.calls.find((call) => call.path.includes('/status?'))
     expect(JSON.parse(String(request!.init?.body))).toEqual({
-      status: 'active', expectedStatus: 'stopped',
+      status: 'active', expectedStatus: 'stopped', expectedRevision: 1,
     })
   })
 
@@ -518,7 +518,7 @@ describe('ファネルの編集・停止・保管(#841)', () => {
     await clickInDocument('削除する')
     const request = net.calls.find((call) => call.path.includes('/status?'))
     expect(JSON.parse(String(request!.init?.body))).toEqual({
-      status: 'archived', expectedStatus: 'active',
+      status: 'archived', expectedStatus: 'active', expectedRevision: 1,
     })
   })
 
@@ -602,7 +602,7 @@ describe('ファネルの編集・停止・保管(#841)', () => {
     expect(net.calls.some((call) => call.path.includes('/audiences?'))).toBe(false)
   })
 
-  it('staffには編集・停止・保管の操作を出さない', async () => {
+  it('staffには編集・停止・保管を理由付きで表示し、実行しない', async () => {
     fixture.tab = 'funnel'
     net.handler = async (path: string) => {
       if (path.startsWith('/api/staff/me')) return { success: true, data: { role: 'staff' } }
@@ -613,10 +613,29 @@ describe('ファネルの編集・停止・保管(#841)', () => {
     await render()
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 
-    expect(host.textContent).not.toContain('定義を編集')
-    expect(Array.from(host.querySelectorAll('button')).some(item => item.textContent === '削除する')).toBe(false)
-    expect(
-      Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '停止'),
-    ).toBe(false)
+    for (const label of ['定義を編集', '削除する', '停止']) {
+      const control = Array.from(host.querySelectorAll('button')).find(item => item.textContent === label)
+      expect(control).toBeDefined()
+      expect(control!.disabled || control!.getAttribute('aria-disabled') === 'true').toBe(true)
+      await act(async () => { control!.click() })
+    }
+    expect(net.calls.some(call => call.path.includes('/status?') || call.path.includes('/versions?'))).toBe(false)
   })
+})
+
+it('ファネルの案内は作成画面で選べる全種類を表示する', async () => {
+  const { FUNNEL_STEP_KINDS } = await import('@/v8/analytics/funnel-form')
+  fixture.tab = 'funnel'
+  net.handler = async path => {
+    if (path.startsWith('/api/staff/me')) return { success: true, data: { role: 'admin' } }
+    if (path.startsWith('/api/analytics/funnels?')) return { success: true, data: [{ id: 'funnel-1', name: '申込導線', windowDays: 14, createdAt: '2026-01-01T00:00:00.000Z', status: 'active', currentVersion: { id: 'version-1', versionNumber: 1, createdAt: '2026-01-01T00:00:00.000Z' }, migrationState: 'ready' }] }
+    if (path.includes('/runs/latest?')) return { success: true, data: funnelRun() }
+    return { success: true, data: [] }
+  }
+  await render()
+  await act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve() })
+  const disclosure = [...host.querySelectorAll('summary, button')].find(node => node.textContent?.includes('段の作り方')) as HTMLElement
+  expect(disclosure).toBeTruthy()
+  await act(async () => { disclosure.click() })
+  expect(host.textContent).toContain(`段には ${FUNNEL_STEP_KINDS.map(item => item.label).join('・')} を置けます`)
 })

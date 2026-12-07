@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Tag } from '@line-crm/shared'
 import { api, describeSaveFailure, type TagDependencies, type TagDeleteImpactReferences } from '@/lib/api'
 import Button from '@/components/shared/button'
@@ -37,6 +37,10 @@ function sumRefCounts(counts: TagDeleteImpactReferences, keys: Array<keyof TagDe
 export function DeleteDialog({ tag, accountId, dependencies, dependenciesStatus, onCancel, onDelete, deleting, initialConfirmation = '' }: { tag: Tag; accountId?: string | null; dependencies: TagDependencies | null; dependenciesStatus: 'loading' | 'ready' | 'error'; onCancel: () => void; onDelete: () => void; deleting: boolean; initialConfirmation?: string }) {
   const [confirmation, setConfirmation] = useState(initialConfirmation)
   const confirmationId = useId()
+  const active = useRef(true)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
+  const close = () => { if (active.current && !deleting) { active.current = false; onCancel() } }
+  const remove = () => { if (active.current) onDelete() }
   /*
    * 参照件数は `load` で取った実値を出す。取れていないときは `—`。
    * 0件と書くと「消しても大丈夫」と読み違える。**取れていないあいだは
@@ -65,12 +69,12 @@ export function DeleteDialog({ tag, accountId, dependencies, dependenciesStatus,
       title={`「${tag.name}」を削除しますか？`}
       description="削除すると、このタグを使っている設定と友だちへの付与状態に影響します。"
       busy={deleting}
-      onCancel={onCancel}
+      onCancel={close}
       footer={(<DialogActions leadingAction={blockedReason || undefined}>
-          <Button onClick={onCancel} disabled={deleting}>キャンセル</Button>
+          <Button onClick={close} disabled={deleting}>キャンセル</Button>
           <Button
             variant="danger"
-            onClick={onDelete}
+            onClick={remove}
             disabled={deleting || blocked || confirmation !== tag.name} busy={deleting} busyLabel="削除中…">タグを削除する
           </Button>
         </DialogActions>)}
@@ -117,6 +121,9 @@ export function ArchivedTagEditor({ tag, accountId, onCancel, onSaved }: {
   // M956: 応答消失後の再送用。同じ内容の再送は同じ要求キー、成功したら捨てる。
   const saveKeysRef = useRef(new IdempotencyKeyStore())
 
+  const [savedBaseline, setSavedBaseline] = useState(() => ({ name: tag.name, description: tag.description ?? '' }))
+  const dirty = name !== savedBaseline.name || description !== savedBaseline.description
+
   const save = async () => {
 
     setSaving(true)
@@ -126,9 +133,14 @@ export function ArchivedTagEditor({ tag, accountId, onCancel, onSaved }: {
       const sig = JSON.stringify(payload)
       const result = await api.tags.updateArchivedNameAndDescription(tag.id, accountId, tag.version ?? 1, payload, saveKeysRef.current.get(sig))
       if (!result.success) throw new Error(result.error)
+      const savedTag = result.data.tag
       saveKeysRef.current.clear(sig)
+      setSavedBaseline({
+        name: savedTag?.name ?? name,
+        description: savedTag ? (savedTag.description ?? '') : description,
+      })
       notifyToast(result.data.replayed ? '保存済みでした。' : '保存しました。')
-      onSaved(result.data.tag)
+      onSaved(savedTag ?? { ...tag, name, description: description || null })
     } catch (reason) {
       const fieldFailure = saveErrors.capture(reason)
 
@@ -140,13 +152,13 @@ export function ArchivedTagEditor({ tag, accountId, onCancel, onSaved }: {
   }
 
   return (
-    <SaveErrorScope errors={saveErrors}><CreatePage title="保管済みタグを直す" busy={saving} dirty={false}
+    <SaveErrorScope errors={saveErrors}><CreatePage title="保管済みタグを直す" busy={saving} dirty={dirty}
       footerActions={<>
         <Button onClick={onCancel} disabled={saving}>キャンセル</Button>
         <Button variant="primary" onClick={() => save()} disabled={saving || !name.trim()} busy={saving}>保存する</Button>
       </>}>
       <Notice tone="warn">
-        <p className="font-bold">このタグは保管済みです</p>
+        <p className="text-label font-bold">このタグは保管済みです</p>
         <p className="mt-1 text-xs leading-5">保管済みのタグは、あとから元に戻す機能がありません。誤字などの表示名の訂正だけできます。フォルダ・付与のしかた・マイル・連動アクションなどの設定は変更できません。</p>
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}

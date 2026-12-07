@@ -1,4 +1,4 @@
-import { pickEntities } from '@/components/shared/entity-picker-test-helpers'
+import { findPickerDialog, pickEntities } from '@/components/shared/entity-picker-test-helpers'
 // @vitest-environment happy-dom
 /*
  * 分析レポート作成の V8（板 ）と作成時の競合小窓。
@@ -7,7 +7,7 @@ import { pickEntities } from '@/components/shared/entity-picker-test-helpers'
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/link', () => ({
@@ -217,6 +217,36 @@ afterEach(async () => {
 })
 
 describe('V8 レポート作成（H5UoIu）', () => {
+  it('保存済みの担当者が取得済み候補にいなくても、外さずに案内する', async () => {
+    fixture.editId = 'report-1'
+    net.noStaff = true
+    await mount()
+    await settle()
+    expect(container.textContent).toContain('担当者は今は選べません')
+    expect(container.textContent).toContain('このまま保存すると宛先から外れます')
+    expect(net.puts).toHaveLength(0)
+  })
+  it('通知先の選択状態がチェックと行に反映され、再度開いても残る', async () => {
+    await mount()
+    await settle()
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /^レポートを受け取る人/ }))
+      return findPickerDialog()
+    }
+    let dialog = await open()
+    const checkbox = await within(dialog).findByRole('checkbox', { name: '担当1' }) as HTMLInputElement
+    expect(checkbox.checked).toBe(false)
+    const row = checkbox.closest('[class*="multiRow"]')!
+    expect(row.hasAttribute('data-selected')).toBe(false)
+    fireEvent.click(checkbox)
+    expect(checkbox.checked).toBe(true)
+    expect(row.getAttribute('data-selected')).toBe('true')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^(選ぶ|選択する)（1件）$/ }))
+    await waitFor(() => expect(screen.queryAllByRole('dialog')).not.toContain(dialog))
+    dialog = await open()
+    expect((await within(dialog).findByRole('checkbox', { name: '担当1' }) as HTMLInputElement).checked).toBe(true)
+  })
+
   it('宛先が未選択なら理由を伝えて送信せず、選んだ後に同じ操作が使える', async () => {
     await mount()
     await settle()
@@ -310,14 +340,19 @@ describe('V8 レポート作成（H5UoIu）', () => {
 
   it.each([
     { role: 'staff' as const }, { role: 'viewer' as const }, { role: 'admin' as const, readOnly: true }, { role: 'owner' as const, roleBundle: 'view_only' },
-  ])('閲覧のみ：作る・送る・宛先を足す・選ぶ・札の × を置かない: %j', async identity => {
+  ])('閲覧のみ：作る・送るは灰色で押せず、宛先を足す・選ぶ・札の × は置かない: %j', async identity => {
     Object.assign(net, identity)
     try {
       await mount()
       await settle()
       const text = container.textContent ?? ''
       expect(text).toContain('運用担当は内容を確認できます')
-      for (const label of ['つくって動かす', '今すぐ1回だけ送る', '＋ 宛先を足す', '＋ 保存した分析を選ぶ']) {
+      for (const label of ['つくって動かす', '今すぐ1回だけ送る']) {
+        for (const item of [...container.querySelectorAll<HTMLElement>('button, a')].filter((el) => el.textContent?.trim() === label)) {
+          expect(item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('disabled'), label).toBe(true)
+        }
+      }
+      for (const label of ['＋ 宛先を足す', '＋ 保存した分析を選ぶ']) {
         expect([...container.querySelectorAll('button, a')].some((item) => item.textContent?.trim() === label)).toBe(false)
       }
       expect(container.querySelector('.report-v8-chipRemove')).toBeNull()

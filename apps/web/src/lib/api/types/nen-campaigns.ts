@@ -54,6 +54,14 @@ export type NenColumn = {
   sourceColumnId: string | null
 }
 
+export type NenColumnDeliveryPreview = {
+  recipientCount: number
+  confirmationToken: string
+  column: Pick<NenColumn, 'id' | 'title' | 'excerpt' | 'introText' | 'articleUrl' | 'imageUrl' | 'targetMode' | 'targetTagId' | 'updatedAt'>
+  campaign: { updatedAt: string; buttonLabel: string | null }
+  messages: Array<{ type: 'text'; text: string } | { type: 'flex'; altText: string; contents: unknown }>
+}
+
 export type NenColumnCreateInput = {
   title: string
   category?: string
@@ -68,6 +76,16 @@ export type NenColumnCreateInput = {
   completionEventName?: string | null
   completionTagId?: string | null
   sourceColumnId?: string | null
+}
+
+export type NenColumnUpdateInput = {
+  title: string
+  category?: string
+  excerpt?: string
+  articleUrl: string
+  imageUrl?: string | null
+  publishedAt?: string | null
+  expectedUpdatedAt: string
 }
 
 export type NenPetProfile = {

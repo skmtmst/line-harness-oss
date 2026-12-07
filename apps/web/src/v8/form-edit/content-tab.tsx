@@ -8,7 +8,10 @@ import Card from '@/components/shared/card';
 import BlockEditor from '@/components/forms/block-editor';
 import { formJumpsInto } from '@/components/forms/form-definition-operations';
 import type { FormRefs } from '@/components/forms/form-refs';
+import type { FormReferenceDefinition, PublicFormReference } from '@line-crm/shared';
+import ReferencesPanel from './references-panel';
 import Button from '@/components/shared/button';
+import PermissionGatedButton from '@/components/shared/permission-gated-button';
 import Toggle from '@/components/shared/toggle';
 import Dialog from '@/components/shared/dialog';
 import { EntityKindField } from '@/components/shared/entity-picker-sources';
@@ -33,12 +36,14 @@ CalendarCheck,
 Plus,
 X
 } from 'lucide-react';
-import { useEffect,useMemo,useRef,useState,type DragEvent,type KeyboardEvent,type ReactNode } from 'react';
+import { useEffect,useMemo,useRef,useState,useSyncExternalStore,type DragEvent,type KeyboardEvent,type ReactNode } from 'react';
+import { readPermissionSessionSnapshot, SESSION_SNAPSHOT_CHANGED } from '@/lib/session-snapshot';
 import styles from './edit.module.css';
 import { useFormEditAttempted } from './field-issues';
 import { blockKindLine,blockTitleKind,blockTitleLine,inputTypeLabel,isChoiceType } from './model';
-import type { FormRouting } from './routing-model';
+import type { FormRouting, RoutingStoreScope } from './routing-model';
 import RoutingSection from './routing-section';
+import { formRoutingApi } from '@/lib/api/helpers/gap2';
 
 /*
  * 「中身」のタブ（・・・・ の左の列）。
@@ -52,9 +57,14 @@ type Props = {
   page: number
   blocks: FormBlock[]
   refs: FormRefs
+  bookingMenusStatus?: 'loading' | 'ready' | 'error'
+  onRetryBookingMenus?: () => void
+  bookingStaffErrors?: Record<string, boolean>
+  onRetryBookingStaff?: (menuId: string) => void
   selectedBlockId: string | null
   inputCount: number
   accountId: string | null
+  formId?: string
   /** 統括のひな形（host.ts）：配った先の ID に直せない画像（登録メディア・画像の URL）は足せない。 */
   portable?: boolean
   onSelectPage: (index: number) => void
@@ -71,11 +81,24 @@ type Props = {
   onRemoveBlock: (id: string) => void
   /** 答えで予約の行き先を分ける（B6）。決まりは回答フォームの版に含める。 */
   routing?: FormRouting
+  routingRefs?: Pick<FormRefs, 'routingMenus'|'routingMenuStaff'|'bookingGroups'|'bookingGroupsError'>
+  /** このフォームを使う店（行き先のメニューは店ごとに違うため、ほかの店でも使うフォームでは行き先を分けられない）。 */
+  routingStores?: RoutingStoreScope
   onChangeRouting?: (next: FormRouting) => void
+  /** 公開用の参照（F2）。保存は layout ごと送るため、一覧だけを編集画面へ返す。 */
+  references?: FormReferenceDefinition[]
+  referenceStates?: Map<string, PublicFormReference> | null
+  hasPublishedVersion?: boolean
+  onChangeReferences?: (next: FormReferenceDefinition[]) => void
 }
+
+const subscribeSession = (callback: () => void) => { window.addEventListener(SESSION_SNAPSHOT_CHANGED, callback); return () => window.removeEventListener(SESSION_SNAPSHOT_CHANGED, callback) }
+const serverSession = () => null
 
 export function ContentTab(props: Props) {
   const { layout, page, blocks } = props
+  const routingBlocks = useMemo(() => [...layout.header, ...layout.sections.flatMap((section) => section.blocks)], [layout.header, layout.sections])
+  const permissionSession = useSyncExternalStore(subscribeSession, readPermissionSessionSnapshot, serverSession)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const section = layout.sections[page]
@@ -97,7 +120,7 @@ export function ContentTab(props: Props) {
           {props.readOnly ? null : <RowActions
             subjectName={`ページ「${section?.name ?? ''}」`}
             menuItems={[
-              { id: 'rename', label: '名前を変える', onSelect: () => setRenaming(section?.name ?? '') },
+              { id: 'rename', label: '名前を変更する', onSelect: () => setRenaming(section?.name ?? '') },
               { id: 'duplicate', label: '複製する', onSelect: () => props.onDuplicatePage(page) },
             ]}
             destructiveItem={layout.sections.length > 1 ? {
@@ -120,14 +143,14 @@ export function ContentTab(props: Props) {
               {index + 1} {s.name}
             </button>
           ))}
-          {props.readOnly ? null : <Button variant="text" onClick={props.onAddPage}>
+          {<PermissionGatedButton allowed={!props.readOnly} variant="text" onClick={props.onAddPage}>
             <Plus size={16} aria-hidden="true" />
             ページを足す
-          </Button>}
+          </PermissionGatedButton>}
         </div>
       </Card>
 
-      {props.onChangeRouting ? <RoutingSection blocks={layout.sections.flatMap((s) => s.blocks)} refs={props.refs} routing={props.routing} readOnly={props.readOnly} onChange={props.onChangeRouting} /> : null}
+      {props.onChangeRouting ? <RoutingSection blocks={routingBlocks} refs={{...props.refs, ...props.routingRefs}} routing={props.routing} readOnly={props.readOnly || Boolean(permissionSession?.impersonation)} stores={props.routingStores} onChange={props.onChangeRouting} onPreview={props.accountId && props.formId ? async (answers) => (await formRoutingApi.preview(props.accountId!, props.formId!, answers, undefined, layout)).data : undefined} /> : null}
 
       <Card layout="vertical" contentPadding="var(--tpl-fe-card-pad)" gap="var(--tpl-fe-card-gap)" aria-labelledby="fe-blocks-title">
         <div className={styles.cardHeadText}>
@@ -155,6 +178,16 @@ export function ContentTab(props: Props) {
         {props.readOnly ? null : <AddGrid hide={props.portable ? PORTABLE_HIDDEN_CARDS : undefined} onAdd={(make) => props.onAddBlock(make(props.inputCount))} />}
       </Card>
 
+      <ReferencesPanel
+        readOnly={props.readOnly}
+        accountId={props.accountId}
+        layout={layout}
+        references={props.references ?? layout.references ?? []}
+        states={props.referenceStates ?? null}
+        hasPublishedVersion={props.hasPublishedVersion}
+        onChangeReferences={props.onChangeReferences}
+      />
+
       <RenameDialog
         value={props.readOnly ? null : renaming}
         onCancel={() => setRenaming(null)}
@@ -173,8 +206,8 @@ export function ContentTab(props: Props) {
         }}
         onCancel={() => setRemoving(false)}
       >
-        <p>集まった回答は消えません。</p>
-        <p>このページへの分岐{section ? formJumpsInto(layout, section.id) : 0}件は「次へ進む」に戻します。</p>
+        <p className="text-body">集まった回答は消えません。</p>
+        <p className="text-body">このページへの分岐{section ? formJumpsInto(layout, section.id) : 0}件は「次へ進む」に戻します。</p>
       </Dialog>
     </>
   )
@@ -291,7 +324,7 @@ function OpenBlock(props: RowProps) {
         ) : null}
         <RowActions className={styles.more} subjectName={`「${blockTitleLine(block)}」`} menuItems={menuItems} destructiveItem={menu.destructiveItem} />
       </div>
-      {input ? <InputFields block={input} refs={refs} patch={patch} accountId={props.accountId} portable={props.portable} /> : <DecoFields block={block} patch={patch} accountId={props.accountId} />}
+      {input ? <InputFields block={input} refs={refs} patch={patch} accountId={props.accountId} portable={props.portable} bookingMenusStatus={props.bookingMenusStatus} onRetryBookingMenus={props.onRetryBookingMenus} bookingStaffErrors={props.bookingStaffErrors} onRetryBookingStaff={props.onRetryBookingStaff} /> : <DecoFields block={block} patch={patch} accountId={props.accountId} />}
       {input ? (
         <InlineSettings open={detailOpen} title={`「${blockTitleLine(block)}」の詳しい設定`} onClose={() => setDetailOpen(false)}>
           <BlockEditor block={block} index={props.index} sections={props.layout.sections} refs={refs} selected onSelect={() => {}} onChange={patch} />
@@ -305,7 +338,7 @@ function Labeled({ label, htmlFor, required, children }: { label: string; htmlFo
   return <Field label={label} htmlFor={htmlFor} required={required}>{children}</Field>
 }
 
-function InputFields({ block, refs, patch, accountId, portable = false }: { block: FormInputBlock; refs: FormRefs; patch: (next: Partial<FormBlock>) => void; accountId: string | null; portable?: boolean }) {
+function InputFields({ block, refs, patch, accountId, portable = false, bookingMenusStatus, onRetryBookingMenus, bookingStaffErrors, onRetryBookingStaff }: { block: FormInputBlock; refs: FormRefs; patch: (next: Partial<FormBlock>) => void; accountId: string | null; portable?: boolean; bookingMenusStatus?: 'loading' | 'ready' | 'error'; onRetryBookingMenus?: () => void; bookingStaffErrors?: Record<string, boolean>; onRetryBookingStaff?: (menuId: string) => void }) {
   const set = (next: Partial<FormInputBlock>) => patch(next as Partial<FormBlock>)
   const labelId = `fe-q-${block.id}`
   /* 保存を押したあと、質問文が空なら欄を赤くして真下に理由を出す。 */
@@ -324,7 +357,7 @@ function InputFields({ block, refs, patch, accountId, portable = false }: { bloc
       {block.type === 'file' ? <FormFileSettings block={block} onChange={set} /> : null}
       {isChoiceType(block.type) ? <ChoiceFields block={block} set={set} /> : null}
       {block.fixedField === 'allergy' && accountId ? <AllergyOptionsSave accountId={accountId} block={block} set={set} /> : null}
-      {block.type === 'booking' ? <BookingFields block={block} refs={refs} set={set} portable={portable} /> : <SaveTo block={block} refs={refs} set={set} />}
+      {block.type === 'booking' ? <BookingFields block={block} refs={refs} set={set} portable={portable} bookingMenusStatus={bookingMenusStatus} onRetryBookingMenus={onRetryBookingMenus} bookingStaffErrors={bookingStaffErrors} onRetryBookingStaff={onRetryBookingStaff} /> : <SaveTo block={block} refs={refs} set={set} />}
     </>
   )
 }
@@ -467,12 +500,18 @@ function SaveTo({ block, refs, set }: { block: FormInputBlock; refs: FormRefs; s
 const DAYS_AHEAD = [7, 14, 30, 60]
 const noMeta = () => undefined
 
-function BookingFields({ block, refs, set, portable = false }: { block: FormInputBlock; refs: FormRefs; set: (next: Partial<FormInputBlock>) => void; portable?: boolean }) {
+function BookingFields({ block, refs, set, portable = false, bookingMenusStatus, onRetryBookingMenus, bookingStaffErrors, onRetryBookingStaff }: { block: FormInputBlock; refs: FormRefs; set: (next: Partial<FormInputBlock>) => void; portable?: boolean; bookingMenusStatus?: 'loading' | 'ready' | 'error'; onRetryBookingMenus?: () => void; bookingStaffErrors?: Record<string, boolean>; onRetryBookingStaff?: (menuId: string) => void }) {
   const booking = block.booking ?? null
+  const menuId = booking?.menuId
   const menus = refs.bookingMenus ?? []
   const staff = booking?.menuId ? (refs.bookingMenuStaff?.[booking.menuId] ?? []) : []
   const days = booking?.daysAhead ?? 14
   const menuOptions = useMemo(() => menus.map((menu) => ({ ...menu, name: `${menu.name}・${menu.durationMinutes}分` })), [menus])
+  const menuPlaceholder = bookingMenusStatus === 'loading'
+    ? '（メニューを読み込み中…）'
+    : bookingMenusStatus === 'error'
+      ? '（メニューを読み込めませんでした）'
+      : menus.length ? '（メニューを選ぶ）' : '（メニューがありません）'
   const setBooking = (next: Partial<NonNullable<FormInputBlock['booking']>>) =>
     set({ booking: { ...booking, menuId: booking?.menuId ?? '', staffId: booking?.staffId ?? null, daysAhead: days, ...next } })
   return (
@@ -484,11 +523,13 @@ function BookingFields({ block, refs, set, portable = false }: { block: FormInpu
           <SaveErrorField names={["menuId","booking?.menuId","booking"]}><EntityKindField
             kind="booking_menu"
             label="メニュー"
+            candidatesStatus={bookingMenusStatus}
+            onRetryCandidates={onRetryBookingMenus}
             /* 絵 ：欄は「名前・かかる時間」の1つの札（横の補足は出さず、狭い列でも名前を残す）。 */
             options={menuOptions}
             value={booking?.menuId ?? ''}
             onChange={(menuId) => setBooking({ menuId, staffId: null })}
-            placeholder={menus.length ? '（メニューを選ぶ）' : '（メニューがありません）'}
+            placeholder={menuPlaceholder}
             meta={noMeta}
             actionHidden="label"
           /></SaveErrorField>}
@@ -497,6 +538,8 @@ function BookingFields({ block, refs, set, portable = false }: { block: FormInpu
           <SaveErrorField names={["staffId","booking?.staffId","booking"]}><EntityKindField
             kind="staff"
             label="担当"
+            candidatesStatus={portable || !booking?.menuId ? undefined : refs.bookingMenuStaff?.[booking.menuId] !== undefined ? 'ready' : bookingStaffErrors?.[booking.menuId] ? 'error' : 'loading'}
+            onRetryCandidates={menuId && onRetryBookingStaff ? () => onRetryBookingStaff(menuId) : undefined}
             options={staff}
             value={booking?.staffId ?? ''}
             onChange={(staffId) => setBooking({ staffId: staffId || null })}
@@ -525,7 +568,7 @@ function BookingFields({ block, refs, set, portable = false }: { block: FormInpu
       </p>
       <div className={styles.bookingInfo}>
         <CalendarCheck size={16} aria-hidden="true" className={styles.bookingInfoIcon} />
-        <p className={styles.bookingInfoText}>空いている枠は「予約」の営業時間と担当の予定から出します。入った予約は予約の一覧に入り、リマインダも動きます。</p>
+        <p className={styles.bookingInfoText}>空いている枠はGoogleビジネスの営業時間と担当の予定から出します。入った予約は予約の一覧に入り、リマインダも動きます。</p>
         <TextLink external href="/booking/menus" className={styles.bookingLink}>
 
           予約メニューへ

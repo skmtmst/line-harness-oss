@@ -16,6 +16,8 @@
 | [styles.md](styles.md)・[styles-gaps.md](styles-gaps.md) | 6つのスタイルの登録・初期セット・ダッシュボード・メニュー・LIFFと文面・ボタンの行き先・受け入れ、不足と既存API/DBへの接続（B-391） |
 | [cleanup-stage2-contract.md](cleanup-stage2-contract.md) | B-353→B-361→B-366 の順序と入口、B-358 の店舗設定・署名、B-365 の再試行・結果不明・サガ・cache の共通契約 |
 | [form-file-attachments.md](form-file-attachments.md) | 回答フォームの書類の添付（写真・PDF・本人確認書類、B-176）の決まり・検査・保存期限・権限 |
+| [multi-sns-connections.md](multi-sns-connections.md) | Googleビジネス・Instagram の複数接続と複数宛先への同時投稿（追加連携枠の課金接続・3段階の実装・2026-11-16 決定） |
+| [multi-sns-connections-ports.md](multi-sns-connections-ports.md) | 上の第1段で残っている3つの口（契約枠・主連携・請求）の入出力と、前提になる DB 単一接続制約の実在箇所（2026-11-18） |
 
 ## 共通の決まり
 - 自動で送る LINE（知らせ・案内）には `X-Line-Harness-Source: manual` を付けない。担当者の1対1返信だけに付ける。検証環境の送信止めに従う。
@@ -23,6 +25,7 @@
 - 版のある設定の保存は、版の競合を 409 で返す。
 - migration は番号ごとにオーナー承認。検証 D1 への適用は司令塔、本番は対象外。
 - 権限で使えないボタンは隠さず、灰色の押せないボタン＋理由の吹き出しで出す（2026-10-26 オーナー。`docs/v8-design-rules.md` §2）。
+  - `behavior/` の受け入れ表・`gap-features/`・`styles.md` などに残る「閲覧のみ（権限の無い人）には操作を隠す・置かない・出さない」は、この決まりで**灰色＋理由**と読み替える（受け入れ表の「起きてはいけないこと」にある「押せない形のボタンが並ぶ」も同じく読み替え、代わりに「押せて処理が動く・押すと 403」を不合格とする）。電話番号などの**データ**を見せない記述と、API が 403 で断る記述はそのまま。（2026-11-14 A15 手動テストの手順表の食い違い 1）
 - 整理の段2の決定・契約は [共通契約](cleanup-stage2-contract.md) を参照する。B8（Google で予約）は入口も準備中の表示も出さない（B-353）。Google カレンダー・Meet・Google ビジネスは別機能として保つ。
 
 ## 報告から移した契約（2026-10-11）

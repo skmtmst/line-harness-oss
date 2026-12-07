@@ -8,11 +8,12 @@
  * 配った先ごとの版（版3（いまの版）／新しい版を未配布）・版の履歴（比べる・この版に戻す）・今月送った数は API-18。
  * 読み書き（読み込み・複製・配る・版を比べる・戻す）は呼ぶ側（console.tsx）。ここは見せ方と押した知らせだけ。
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, CircleAlert, Copy, GitCompare, LogIn, Pencil, RotateCcw, Send, Upload } from 'lucide-react'
 import type { HqTemplateReceivedVersion, HqTemplateVersionComparison, HqTemplateVersionDisplay, MessageTemplateDefinition } from '@line-crm/shared'
 import { templateKind } from '@line-crm/shared'
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import LinePreview, { LinePreviewMessage } from '@/components/shared/line-preview'
 import Card, { CardHeader } from '@/components/shared/card'
@@ -105,6 +106,7 @@ export default function HqTemplateDetail({
   onRemove?: () => void
 }) {
   const [compare, setCompare] = useState<{ from: number; to: number; result: HqTemplateVersionComparison | null; error: string } | null>(null)
+  const compareRequest = useRef(0)
   const [restoreTarget, setRestoreTarget] = useState<number | null>(null)
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState('')
@@ -124,18 +126,22 @@ export default function HqTemplateDetail({
   const text = kind === 'message' && content.trim() ? content : summary ? `［${kindLabel}］${summary}` : `［${kindLabel}］`
   const current = versions?.find((version) => version.is_current) ?? null
   const inUse = inUseVersionOf(versions)
-  /* 直したあと配っていない：いまの版がまだどこにも配られていない（配った先はある）か、古い版のままの先がある。 */
+  /* 更新後の未配布状態：現在の版がまだどこにも配られていない（配布先あり）か、古い版のままの配布先がある。 */
   const outdatedCount = row?.outdated_account_count ?? received?.filter((item) => item.targetVersion.status === 'older').length ?? 0
   const unsentChanges = distributedCount > 0 && (outdatedCount > 0 || Boolean(current?.is_draft))
   const receivedRows = (received ?? []).filter((item) => item.targetVersion.status !== 'undistributed')
 
   const openCompare = (from: number, to: number) => {
+    const request = ++compareRequest.current
     if (compare && compare.from === from && compare.to === to) { setCompare(null); return }
     setCompare({ from, to, result: null, error: '' })
-    void onCompare(from, to).then(
-      (result) => setCompare((now) => (now && now.from === from && now.to === to ? { ...now, result } : now)),
-      (caught) => setCompare((now) => (now && now.from === from && now.to === to ? { ...now, error: japaneseDetailOf(caught) || '版を比べられませんでした。もう一度お試しください。' } : now)),
-    )
+    void onCompare(from, to).then((result) => {
+      if (request !== compareRequest.current) return
+      if (typeof definitionText(result.from.definition) !== 'string' || typeof definitionText(result.to.definition) !== 'string') throw new Error('invalid comparison')
+      setCompare((now) => now ? { ...now, result } : now)
+    }).catch((caught) => {
+      if (request === compareRequest.current) setCompare((now) => now ? { ...now, error: japaneseDetailOf(caught) || '版を比べられませんでした。もう一度お試しください。' } : now)
+    })
   }
   const compareBox = compare ? (
     compare.error ? <Notice tone="danger" >{compare.error}</Notice>
@@ -151,19 +157,19 @@ export default function HqTemplateDetail({
 
   const side = (
     <div className={styles.side}>
-      {canEdit ? (
+      {(
         <div className={styles.sideActions}>
-          <Button variant="secondary" href="/hq/broadcasts/new">
+          <PermissionGatedButton allowed={canEdit} need="tenantWide" variant="secondary" href="/hq/broadcasts/new">
             <Send size={16} aria-hidden="true" />
             一括配信で使う
-          </Button>
-          <Button variant="secondary" onClick={onDuplicate} disabled={busy}>
+          </PermissionGatedButton>
+          <PermissionGatedButton allowed={canEdit} need="tenantWide" variant="secondary" onClick={onDuplicate} disabled={busy}>
             <Copy size={16} aria-hidden="true" />
             複製する
-          </Button>
-          {onRemove ? <RowMenu appearance="box" label="そのほかの操作" menuLabel={`ひな形「${detail.template.name}」の操作`} items={[{ id: 'delete', label: '削除する', tone: 'danger' as const, onSelect: onRemove }]} /> : null}
+          </PermissionGatedButton>
+          {onRemove && canEdit ? <RowMenu appearance="box" label="そのほかの操作" menuLabel={`ひな形「${detail.template.name}」の操作`} items={[{ id: 'delete', label: '削除する', tone: 'danger' as const, onSelect: onRemove }]} /> : null}
         </div>
-      ) : null}
+      )}
       <Card layout="vertical" contentPadding="var(--tpl-eds-about-pad)" gap="var(--tpl-eds-about-gap)" aria-label="このテンプレートについて">
         <CardHeader size="content" title="このテンプレートについて" />
         <dl className={styles.aboutList}>
@@ -275,11 +281,9 @@ export default function HqTemplateDetail({
               {more > 0 ? <div className={styles.moreRow}><ListEmptyMessage as="span">{`ほか ${more} アカウント`}</ListEmptyMessage></div> : null}
             </>
           ) : <ListEmptyMessage>まだ配っていません</ListEmptyMessage>}
-          {canEdit ? (
-            <div className={styles.moreRow}>
-              <Button variant="text" onClick={onDistribute} disabled={busy}><ChevronDown size={16} aria-hidden="true" />配る先を変える</Button>
-            </div>
-          ) : null}
+          <div className={styles.moreRow}>
+            <PermissionGatedButton allowed={canEdit} need="tenantWide" variant="text" onClick={onDistribute} disabled={busy}><ChevronDown size={16} aria-hidden="true" />配る先を変更する</PermissionGatedButton>
+          </div>
         </Card>
 
         <Card layout="vertical" contentPadding="var(--tpl-eds-card-pad)" gap="var(--tpl-eds-card-gap)" aria-label="版の履歴">
@@ -312,9 +316,7 @@ export default function HqTemplateDetail({
                     ) : !isInUse ? (
                       <div className={styles.versionActions}>
                         {current ? <Button variant="secondary" onClick={() => openCompare(version.version, current.version)}><GitCompare size={16} aria-hidden="true" />比べる</Button> : null}
-                        {canEdit ? (
-                          <Button variant="secondary" disabled={busy} onClick={() => { setRestoreError(''); setRestoreTarget(version.version) }}><RotateCcw size={16} aria-hidden="true" />この版に戻す</Button>
-                        ) : null}
+                        <PermissionGatedButton allowed={canEdit} need="tenantWide" variant="secondary" disabled={busy} onClick={() => { setRestoreError(''); setRestoreTarget(version.version) }}><RotateCcw size={16} aria-hidden="true" />この版に戻す</PermissionGatedButton>
                       </div>
                     ) : null}
                   </div>

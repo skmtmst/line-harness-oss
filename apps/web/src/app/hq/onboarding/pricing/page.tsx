@@ -1,0 +1,67 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import ListState from '@/components/shared/list-state'
+import { api } from '@/lib/api'
+import { readStaffIdentity } from '@/lib/staff-identity-state'
+import { notifySaved } from '@/components/shared/toast'
+import { registrationStorageKey } from '@/v8/account-new/registration-storage'
+import type { PricingSelection } from '@/v8/onboarding/pricing'
+import type { MusuboOnboardingPricingState } from '@/lib/api/features/musubo-onboarding-pricing'
+import PricingQuoteFlow from '@/v8/onboarding/pricing-quote-flow'
+
+const pricingDraftKey = 'musubo-onboarding-pricing-draft'
+
+function readSelection(key: string | null): PricingSelection | undefined {
+  if (!key) return undefined
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return undefined
+    const draft: Partial<PricingSelection> | null = JSON.parse(raw)
+    if (!draft || (draft.interval !== 'month' && draft.interval !== 'year')) return undefined
+    const { lineCount, googleBusinessCount, instagramCount, friendCountExcludingBlocked } = draft
+    const count = (number: unknown, min: number, max: number): number is number =>
+      typeof number === 'number' && Number.isInteger(number) && number >= min && number <= max
+    if (!count(lineCount, 1, 11) || !count(googleBusinessCount, 0, 11) || !count(instagramCount, 0, 11)
+      || (friendCountExcludingBlocked !== null && !count(friendCountExcludingBlocked, 0, 999999999))) return undefined
+    return { lineCount, googleBusinessCount, instagramCount, friendCountExcludingBlocked, interval: draft.interval }
+  } catch { return undefined }
+}
+
+export default function MusuboOnboardingPricingPage() {
+  const router = useRouter()
+  const [state, setState] = useState<MusuboOnboardingPricingState | null>(null)
+  const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let disposed = false
+    void api.musuboOnboardingPricing.get().then((result) => {
+      if (disposed) return
+      if (!result.success) { setError(true); return }
+      if (result.data.quoteId) {
+        router.replace(`/hq/onboarding/quotes?id=${encodeURIComponent(result.data.quoteId)}`)
+        return
+      }
+      setState(result.data)
+    }).catch(() => { if (!disposed) setError(true) })
+      .finally(() => { if (!disposed) setLoading(false) })
+    return () => { disposed = true }
+  }, [router])
+  if (loading) return <ListState kind="loading" title="利用料金を読み込んでいます" />
+  if (error || !state) return <ListState kind="error" title="利用料金を表示できませんでした" />
+  const key = registrationStorageKey(pricingDraftKey, readStaffIdentity())
+  return <PricingQuoteFlow key={key} condition={state.condition} initialSelection={readSelection(key) ?? state.selection ?? undefined}
+    onSaveAndClose={selection => {
+      if (!key) throw new Error('pricing draft identity unavailable')
+      localStorage.setItem(key, JSON.stringify(selection))
+      notifySaved()
+      router.push('/hq/onboarding/line?resume=pricing')
+    }}
+    onContinue={async (selection) => {
+      const result = await api.musuboOnboardingPricing.accept(selection)
+      if (!result.success) throw new Error(result.error)
+      try { if (key) localStorage.removeItem(key) } catch { /* 契約条件は保存済み。 */ }
+      router.push(result.data.next)
+    }} />
+}

@@ -41,6 +41,13 @@ import { hqBillingMethods } from './features/hq-billing'
 import { hqSupportMethods } from './features/hq-support'
 import { hqBannersMethods } from './features/hq-banners'
 import { onboardingMethods } from './features/onboarding'
+import { individualQuoteMethods } from './features/individual-quotes'
+import { pricingConditionMethods } from './features/pricing-conditions'
+import { musuboOnboardingPricingMethods } from './features/musubo-onboarding-pricing'
+import { musuboLineAdditionMethods } from './features/musubo-line-addition'
+import { musuboFinalLineEndMethods } from './features/musubo-final-line-end'
+import { musuboLineRemovalMethods } from './features/musubo-line-removal'
+import { musuboLineResumptionMethods } from './features/musubo-line-resumption'
 import { accountMigrationsMethods } from './features/account-migrations'
 import { accountsMethods } from './features/accounts'
 import { conversionsMethods } from './features/conversions'
@@ -67,6 +74,13 @@ import { entryRoutesMethods } from './features/entry-routes'
 import { identityMethods } from './features/identity'
 import { adsMethods } from './features/ads'
 export const api = {
+  individualQuotes: individualQuoteMethods.individualQuotes,
+  pricingConditions: pricingConditionMethods.pricingConditions,
+  musuboOnboardingPricing: musuboOnboardingPricingMethods.musuboOnboardingPricing,
+  musuboLineAddition: musuboLineAdditionMethods.musuboLineAddition,
+  musuboFinalLineEnd: musuboFinalLineEndMethods.musuboFinalLineEnd,
+  musuboLineRemoval: musuboLineRemovalMethods.musuboLineRemoval,
+  musuboLineResumption: musuboLineResumptionMethods.musuboLineResumption,
   system: authenticationMethods.system,
   auth: authenticationMethods.auth,
   searchConsole: analyticsMethods.searchConsole,
@@ -93,6 +107,7 @@ export const api = {
   scenarios: scenariosMethods.scenarios,
   broadcasts: broadcastsMethods.broadcasts,
   broadcastMessageAssets: broadcastsMethods.broadcastMessageAssets,
+  coupons: broadcastsMethods.coupons,
   segments: broadcastsMethods.segments,
   accountSettings: settingsMethods.accountSettings,
   users: accessMethods.users,
@@ -132,6 +147,7 @@ export const api = {
   nenCampaigns: nenCampaignsMethods.nenCampaigns,
   nenMembers: nenMembersMethods.nenMembers,
   instagram: settingsMethods.instagram,
+  snsConnections: settingsMethods.snsConnections,
   autoReplyUnmatched: autoRepliesMethods.autoReplyUnmatched,
   scenarioDrafts: scenariosMethods.scenarioDrafts,
   chats: chatsMethods.chats,
@@ -325,6 +341,8 @@ export type {
   BroadcastSavedView,
   BroadcastAssetKind,
   BroadcastMessageAsset,
+  CouponRedemption,
+  CouponStats,
   BroadcastInsight,
 } from './types/broadcasts'
 export type {
@@ -529,6 +547,8 @@ export type {
   NenCampaignAfterAction,
   NenColumn,
   NenColumnCreateInput,
+  NenColumnUpdateInput,
+  NenColumnDeliveryPreview,
   NenPetProfile,
   NenUnavailableMetric,
   NenMetricsRange,
@@ -559,6 +579,13 @@ export type {
   PhotoDerivatives,
   PhotoBulkDecision,
   PhotoBulkReviewResult,
+  PhotoSafetyStatus,
+  PhotoSafetyEvent,
+  PhotoSafetyHistory,
+  PhotoSafetyQueue,
+  PhotoSafetyQueueItem,
+  PhotoSafetyScanStatus,
+  PhotoSafetyResult,
 } from './types/nen-photos'
 export type { AdPlatform, AdConversionLog } from './types/ads'
 export type {
@@ -567,7 +594,7 @@ export type {
   SearchConsolePerformance,
   SearchConsoleSetup,
 } from './types/search-console'
-export type { GettingStartedFirstRun, GettingStartedStarter, GettingStartedStep, Recipe, ManualLink } from './types/onboarding'
+export type { GettingStartedFirstRun, GettingStartedGuidePhase, GettingStartedGuideState, GettingStartedStarter, GettingStartedStep, Recipe, ManualLink } from './types/onboarding'
 export type {
   FriendAddRuleKind,
   FriendAddRuleStatus,
@@ -611,12 +638,10 @@ export type {
   OpsSupportAttachment,
   OpsSupportTicket,
   OpsSupportMessage,
-  OpsKnowledgeArticleKind,
-  OpsKnowledgeReference,
   OpsSupportDraft,
-  OpsKnowledgeReviewState,
-  OpsKnowledgeInput,
-  OpsKnowledgeArticle,
+  OpsSupportTemplateFolder,
+  OpsSupportReplyTemplate,
+  OpsSupportTemplateCatalog,
   OpsSupportSummary,
   OpsDashboardPeriod,
   OpsDashboard,

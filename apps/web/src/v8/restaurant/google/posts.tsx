@@ -46,6 +46,7 @@ import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import {
   restaurantGoogleApi,
+  type GoogleConnectionData,
   type GooglePost,
   type GooglePostCtaType,
   type GooglePostDraftInput,
@@ -101,7 +102,7 @@ function postWhen(post: GooglePost): string {
 }
 
 /*
- * Instagram 同時投稿の札（★V8-B `HEEN9`／2026-10-07 承認）。
+ * Instagram 同時投稿の状態札。
  * 絵のことばは3つだけなので、送る前（出す設定だがまだ結果が無い）は札を出さない。
  * `post.instagram` が `null` のとき＝この口が同時投稿に未対応。札も操作も出さない。
  */
@@ -122,7 +123,7 @@ function instagramFact(ig: NonNullable<GooglePost['instagram']>): string {
   return ig.caption ? 'Google と同時に出します（Instagram 用の文章あり）' : 'Google と同時に出します（本文をそのまま使います）'
 }
 
-export function PostsBoard({ accountId, go, store, googleLocation }: { accountId: string; go: GoogleNav; store?: { id: string; name?: string | null }; googleLocation?: string | null }) {
+export function PostsBoard({ accountId, go, store, googleLocation, connection, onConnectionReloaded }: { accountId: string; go: GoogleNav; store?: { id: string; name?: string | null }; googleLocation?: string | null; connection?: { id?: string; confirmationRevision?: number }; onConnectionReloaded?: (data: GoogleConnectionData) => void }) {
   const scope = useRef({ id: accountId, generation: 0 })
   if (scope.current.id !== accountId) scope.current = { id: accountId, generation: scope.current.generation + 1 }
   const loadedScope = useRef(-1)
@@ -137,7 +138,10 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
   const [loadError, setLoadError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<GooglePost | null>(null)
-  const [removeScope, setRemoveScope] = useState<{ id: string; generation: number; store?: { id: string; name?: string | null }; googleLocation?: string | null } | null>(null)
+  const removeTicket = useRef<object | null>(null)
+  const renderedRemoveTicket = removeTicket.current
+  const [removeScope, setRemoveScope] = useState<{ id: string; generation: number; store?: { id: string; name?: string | null }; googleLocation?: string | null; connectionId?: string; connectionRevision?: number } | null>(null)
+
   const [actionError, setActionError] = useState('')
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const { allowed: canPublish, lockedReason: publishReason, canView } = useGooglePermission('manager', data?.permissions?.canPublish ?? false)
@@ -146,21 +150,23 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
 
   useEffect(() => { if (!canView) setMenuFor(null) }, [canView])
 
+  const loadRequestId = useRef(0)
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current
     const requestScope = scope.current.generation
     setLoading(true)
     setLoadError('')
     try {
       const result = await restaurantGoogleApi.posts(accountId, { filter, kind, page, perPage })
-      if (!alive.current || requestScope !== scope.current.generation) return
+      if (!alive.current || requestScope !== scope.current.generation || requestId !== loadRequestId.current) return
       setData(result)
       loadedScope.current = requestScope
     } catch (err) {
-      if (!alive.current || requestScope !== scope.current.generation) return
+      if (!alive.current || requestScope !== scope.current.generation || requestId !== loadRequestId.current) return
       setData(null)
       setLoadError(errorMessage(err, '投稿を読み込めませんでした。'))
     } finally {
-      if (alive.current && requestScope === scope.current.generation) setLoading(false)
+      if (alive.current && requestScope === scope.current.generation && requestId === loadRequestId.current) setLoading(false)
     }
   }, [accountId, filter, kind, page, perPage])
 
@@ -184,15 +190,39 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
 
   const removePost = async () => {
     if (!canPublish || busyId || !confirmRemove) return
+    const requestScope = scope.current
+    const requestTicket = removeTicket.current
     setBusyId(confirmRemove.id)
     setActionError('')
     try {
-      await restaurantGoogleApi.removePost(accountId, confirmRemove.id)
+      if (!Number.isSafeInteger(confirmRemove.confirmationRevision) || !Number.isSafeInteger(removeScope?.connectionRevision) || !removeScope?.connectionId) throw new Error('確認した版がありません')
+      await restaurantGoogleApi.removePost(accountId, confirmRemove.id, { expectedPostRevision: confirmRemove.confirmationRevision!, expectedConnectionRevision: removeScope.connectionRevision!, expectedConnectionId: removeScope.connectionId })
+      if (!alive.current || requestScope !== scope.current || requestTicket !== removeTicket.current) return false
+      removeTicket.current = null
+
       setConfirmRemove(null)
       await load()
       return true
     } catch (err) {
+      if (!alive.current || requestScope !== scope.current || requestTicket !== removeTicket.current) return false
       setActionError(errorMessage(err, '削除できませんでした。'))
+      if (err instanceof ApiError && err.status === 409) {
+        const generation = scope.current.generation
+        try {
+          const [latestPosts, latestConnection] = await Promise.all([
+            restaurantGoogleApi.posts(accountId, { filter, kind, page, perPage }),
+            restaurantGoogleApi.connection(accountId),
+          ])
+          if (!alive.current || generation !== scope.current.generation) return false
+          const latest = latestConnection.connection?.id && Number.isSafeInteger(latestConnection.connection.confirmationRevision)
+            ? latestPosts.posts.find(item => item.id === confirmRemove.id && item.status === 'published') : undefined
+          onConnectionReloaded?.(latestConnection)
+          setData(latestPosts)
+          setConfirmRemove(latest ?? null)
+          setRemoveScope(previous => previous && latest ? { ...previous, googleLocation: latestConnection.connection?.locationTitle,
+            connectionId: latestConnection.connection?.id, connectionRevision: latestConnection.connection?.confirmationRevision } : null)
+        } catch { if (alive.current && generation === scope.current.generation) setConfirmRemove(null) }
+      }
       return false
     } finally {
       setBusyId(null)
@@ -223,12 +253,16 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
     if (post.status === 'published' && post.searchUrl) items.push({ id: 'google', label: 'Googleで表示', group: 'view', external: true, href: post.searchUrl ?? '' })
     if (post.status === 'draft') items.push({ id: 'cancel', label: '取り消す', disabled: busyId === post.id, onSelect: () => void cancelDraft(post) })
     if (post.instagram?.status === 'failed') items.push({ id: 'ig-retry', label: 'Instagram へ再送', lockedReason: publishReason, disabled: !canPublish || busyId === post.id, onSelect: () => void retryInstagram(post) })
-    if (post.status === 'published') items.push({ id: 'remove', label: 'Google から削除', tone: 'danger', dividerBefore: true, lockedReason: publishReason, disabled: !canPublish || busyId === post.id, onSelect: () => { if (canPublishRef.current && loadedScope.current === scope.current.generation) { setActionError(''); setRemoveScope({ id: accountId, generation: scope.current.generation, store, googleLocation }); setConfirmRemove(post) } } })
+    if (post.status === 'published') items.push({ id: 'remove', label: 'Google から削除', tone: 'danger', dividerBefore: true, lockedReason: publishReason, disabled: !canPublish || busyId === post.id, onSelect: () => { if (canPublishRef.current && loadedScope.current === scope.current.generation) { removeTicket.current = {}; setActionError(''); setRemoveScope({ id: accountId, generation: scope.current.generation, store, googleLocation, connectionId: connection?.id, connectionRevision: connection?.confirmationRevision }); setConfirmRemove(post) } } })
+
     if (!canView) return items.map(item => ({ ...item, disabled: true, lockedReason: undefined }))
     return lockMenuItems(canSync, items, 'feature', item => item.id === 'open' || item.id === 'google')
   }
 
-  const pageCount = data ? Math.max(1, Math.ceil(data.total / data.perPage)) : 1
+  const validTotal = data && Number.isFinite(data.total) && data.total >= 0 ? Math.trunc(data.total) : null
+  const validPerPage = data && Number.isFinite(data.perPage) && data.perPage > 0 ? data.perPage : null
+  const pageCount = validTotal !== null && validPerPage !== null ? Math.max(1, Math.ceil(validTotal / validPerPage)) : 1
+  const safePage = Math.min(Math.max(1, Number.isFinite(page) ? Math.trunc(page) : 1), pageCount)
 
   return (
     <>
@@ -250,8 +284,8 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
       {loadError ? <div className={styles.stateBox}><ListState kind="error" title="投稿を表示できませんでした" description={loadError} onRetry={() => void load()} /></div> : null}
       {data ? (
         <Card appearance="outlined" layout="vertical" padding="default" gap="normal">
-          <SectionHeader size="small" title={<>{`投稿 ${formatNumber(data.total)} 件`}</>} />
-          {data.total === 0 && !loading ? (
+          <SectionHeader size="small" title={<>{validTotal !== null ? `投稿 ${formatNumber(validTotal)} 件` : '投稿 件数を確認できません'}</>} />
+          {validTotal === 0 && !loading ? (
             <ListState kind="empty" title={filter === 'all' ? 'まだ投稿がありません' : 'その状態の投稿はありません'} description="「投稿を作る」から最新情報・イベント・特典を作れます。" emptyPreset="readonly" />
           ) : (
             <div className={styles.postList}>
@@ -275,8 +309,8 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
               })}
             </div>
           )}
-          {data.total > 0 && pageCount > 1 ? (
-            <Pagination page={page} pageCount={pageCount} onPageChange={setPage} summary={`${formatNumber(data.total)} 件・時刻はすべて日本時間（Asia/Tokyo）`} />
+          {validTotal !== null && validTotal > 0 && pageCount > 1 ? (
+            <Pagination page={safePage} pageCount={pageCount} onPageChange={setPage} summary={`${formatNumber(validTotal)} 件・時刻はすべて日本時間（Asia/Tokyo）`} />
           ) : null}
         </Card>
       ) : null}
@@ -290,8 +324,8 @@ export function PostsBoard({ accountId, go, store, googleLocation }: { accountId
         confirmLabel="削除する"
         destructive
         busy={busyId === confirmRemove?.id}
-        error={actionError || undefined} onSuccess={() => setConfirmRemove(null)} onConfirm={() => { if (alive.current && canPublishRef.current && removeScope?.generation === scope.current.generation) return removePost() }}
-        onCancel={() => setConfirmRemove(null)}
+        error={actionError || undefined} onSuccess={() => { removeTicket.current = null; setConfirmRemove(null) }} onConfirm={() => { if (renderedRemoveTicket && renderedRemoveTicket === removeTicket.current && alive.current && canPublishRef.current && removeScope?.generation === scope.current.generation) return removePost() }}
+        onCancel={() => { removeTicket.current = null; setConfirmRemove(null) }}
       >{removeScope ? <OperationTargetSummary accounts={[{ id: removeScope.id }]} store={removeScope.store} externalTarget={{ label: 'Googleの店舗', name: removeScope.googleLocation }} /> : null}</ConfirmDialog>
     </>
   )
@@ -316,7 +350,7 @@ interface PostForm {
   igMediaFilename: string | null
   igMediaSourceUrl: string | null
   igOriginalId: string | null
-  /** Instagram にも出すか（★V8-B `U1X7T2`／2026-10-07 承認。新しい投稿は既定でオン）。 */
+  /** Instagram にも同時投稿するか（新しい投稿は既定でオン）。 */
   igEnabled: boolean
   /** Instagram 用の文章。空なら本文をそのまま使う。 */
   igCaption: string
@@ -389,7 +423,7 @@ function PostImagePanel({ target, filename, url, editable, busy, lockedReason, o
   return <div className={styles.platformImagePanel}>
     <div className={styles.platformImageHead}><strong>{isGoogle ? 'Google ビジネス用の画像' : 'Instagram 用の画像'}</strong><span className={isGoogle ? styles.optionalLabel : styles.requiredLabel}>{isGoogle ? '任意' : '必須'}</span><span className={styles.platformImageRatio}>{isGoogle ? '4:3' : '4:5'} の投稿画像</span></div>
     <div className={styles.platformImageContent}>
-      {url ? <><div className={`${styles.platformThumb} ${isGoogle ? styles.platformThumbGoogle : styles.platformThumbInstagram}`}><img src={url} alt={`${isGoogle ? 'Google' : 'Instagram'}用の投稿画像`} /></div><div className={styles.platformImageInfo}><strong>{filename}</strong><span>{isGoogle ? 'Google 表示範囲 4:3' : 'Instagram 表示範囲 4:5'}</span><b>切り取り位置を確認済み</b></div></> : <div className={styles.platformImageEmpty}><p>画像を選んで、投稿前に切り取り位置を確認</p>{editable ? <div className={styles.platformImageActions}><Button lockedReason={lockedReason} onClick={() => fileInput.current?.click()} disabled={busy}>画像を選ぶ</Button><Button lockedReason={lockedReason} onClick={onMediaPick} disabled={busy}>登録メディアから選ぶ</Button>{onUseGoogle ? <Button lockedReason={lockedReason} variant="text" onClick={onUseGoogle} disabled={busy}>Google画像を使う</Button> : null}</div> : null}</div>}
+      {url ? <><div className={`${styles.platformThumb} ${isGoogle ? styles.platformThumbGoogle : styles.platformThumbInstagram}`}><img src={url} alt={`${isGoogle ? 'Google' : 'Instagram'}用の投稿画像`} /></div><div className={styles.platformImageInfo}><strong>{filename}</strong><span>{isGoogle ? 'Google 表示範囲 4:3' : 'Instagram 表示範囲 4:5'}</span><b>切り取り位置を確認済み</b></div></> : <div className={styles.platformImageEmpty}><p>画像を選んで、投稿前に切り取り位置を確認</p>{editable ? <div className={styles.platformImageActions}><Button lockedReason={lockedReason} onClick={() => fileInput.current?.click()} disabled={busy}>画像を選択する</Button><Button lockedReason={lockedReason} onClick={onMediaPick} disabled={busy}>登録メディアから選択する</Button>{onUseGoogle ? <Button lockedReason={lockedReason} variant="text" onClick={onUseGoogle} disabled={busy}>Google画像を使う</Button> : null}</div> : null}</div>}
     </div>
     {url && editable ? <div className={styles.platformImageLinks}><Button variant="text" lockedReason={lockedReason} onClick={() => fileInput.current?.click()} disabled={busy}>画像を変更</Button><Button variant="text" lockedReason={lockedReason} onClick={onAdjust} disabled={busy}>切り取りを調整</Button>{onUseGoogle ? <Button variant="text" lockedReason={lockedReason} onClick={onUseGoogle} disabled={busy}>Google画像を使う</Button> : null}</div> : null}
     <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) onFile(file); event.target.value = '' }} />
@@ -429,7 +463,16 @@ export function PostEditor({ accountId, kind: kindFromUrl, postId, go, mediaUplo
   const igAvailable = igState === 'connected'
 
   useEffect(() => {
-    if (!postId) { setForm(emptyForm(kindFromUrl)); setInitial(emptyForm(kindFromUrl)); setLoading(false); return }
+    setLoadError('')
+    setActionError('')
+    setFieldErrors({})
+    if (!postId) {
+      setForm(emptyForm(kindFromUrl))
+      setInitial(emptyForm(kindFromUrl))
+      setEditable(true)
+      setLoading(false)
+      return
+    }
     let alive = true
     setLoading(true)
     restaurantGoogleApi.post(accountId, postId)
@@ -577,7 +620,7 @@ export function PostEditor({ accountId, kind: kindFromUrl, postId, go, mediaUplo
       field?.scrollIntoView({ block: 'center' })
       return false
     }
-    // Instagram にも投稿するときの決まり（★V8-B `U1X7T2`、2026-10-07 利用者承認）。
+    // Instagram にも投稿するときの入力検証。
     // 画像は欄ではなく「選ぶ」操作なので、欄の下ではなく帯で知らせる。
     if (igAvailable && form.igEnabled) {
       if (!form.igMediaId) {
@@ -777,45 +820,67 @@ export function PostConfirm({ accountId, id, go }: { accountId: string; id: stri
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [sent, setSent] = useState<{ alreadyPublished: boolean } | null>(null)
+  const loadRequestId = useRef(0)
+  const alive = useRef(true)
+  const scopeRef = useRef({ accountId, id })
+  if (scopeRef.current.accountId !== accountId || scopeRef.current.id !== id) scopeRef.current = { accountId, id }
+  const viewScope = scopeRef.current
+  const loadedScope = useRef<typeof viewScope | null>(null)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => {
+    setChecked(false)
+    setSent(null)
+    setActionError('')
+    setBusy(false)
+  }, [accountId, id])
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current
     setLoading(true)
     setLoadError('')
     try {
       const response = await restaurantGoogleApi.post(accountId, id)
-      setPost(response.post)
+      if (!alive.current || scopeRef.current !== viewScope || requestId !== loadRequestId.current) return
       const instagramMediaId = response.post.instagram?.mediaId
+      let nextIgPreview: { filename: string; url: string } | null = null
       if (instagramMediaId && instagramMediaId === response.post.media[0]?.mediaId) {
-        setIgPreview({ filename: response.post.media[0].filename, url: response.post.media[0].sourceUrl })
+        nextIgPreview = { filename: response.post.media[0].filename, url: response.post.media[0].sourceUrl }
       } else if (instagramMediaId) {
         const media = await api.media.detail(instagramMediaId, accountId)
-        setIgPreview(media.success ? media.data.item : null)
-      } else setIgPreview(null)
+        if (!alive.current || scopeRef.current !== viewScope || requestId !== loadRequestId.current) return
+        nextIgPreview = media.success ? media.data.item : null
+      }
+      setPost(response.post)
+      loadedScope.current = viewScope
+      setIgPreview(nextIgPreview)
       setStoreName(response.store.name)
       setStoreId(response.store.id)
       setWriteEnabled(response.writeEnabled)
       setCanPublish(response.canPublish)
     } catch (err) {
+      if (!alive.current || scopeRef.current !== viewScope || requestId !== loadRequestId.current) return
       const fieldFailure = saveErrors.capture(err)
 
       { if (!fieldFailure)
       setLoadError(errorMessage(err, '投稿を読み込めませんでした。')) }
     } finally {
-      setLoading(false)
+      if (alive.current && scopeRef.current === viewScope && requestId === loadRequestId.current) setLoading(false)
     }
-  }, [accountId, id, saveErrors])
+  }, [accountId, id, saveErrors, viewScope])
 
   useEffect(() => { void load() }, [load])
 
   const publish = async () => {
-    if (!canSend || !writeEnabled || !checked || busy || !post || ['published', 'accepted', 'rejected', 'cancelled'].includes(post.status)) return
+    if (scopeRef.current !== viewScope || loadedScope.current !== viewScope || !canSend || !writeEnabled || !checked || busy || !post || post.id !== id || ['published', 'accepted', 'rejected', 'cancelled'].includes(post.status)) return
     setBusy(true)
     setActionError('')
     try {
       const response = await restaurantGoogleApi.publishPost(accountId, id)
+      if (!alive.current || scopeRef.current !== viewScope) return
       setPost(response.post)
       setSent({ alreadyPublished: response.alreadyPublished })
     } catch (err) {
+      if (!alive.current || scopeRef.current !== viewScope) return
       const fieldFailure = saveErrors.capture(err);
 
       if (err instanceof ApiError && err.status === 502) {
@@ -827,7 +892,7 @@ export function PostConfirm({ accountId, id, go }: { accountId: string; id: stri
         setActionError(errorMessage(err, 'Googleへの投稿に失敗しました。')) }
       }
     } finally {
-      setBusy(false)
+      if (alive.current && scopeRef.current === viewScope) setBusy(false)
     }
   }
 
@@ -835,7 +900,7 @@ export function PostConfirm({ accountId, id, go }: { accountId: string; id: stri
   if (loadError || !post) return <SaveErrorScope errors={saveErrors}><ListState kind="error" title="投稿を表示できませんでした" description={loadError} onRetry={() => void load()} /></SaveErrorScope>
 
   const done = post.status === 'published' || post.status === 'accepted' || post.status === 'rejected'
-  const canPress = canSend && writeEnabled && checked && !busy && !done && post.status !== 'cancelled'
+  const canPress = loadedScope.current === viewScope && post.id === id && canSend && writeEnabled && checked && !busy && !done && post.status !== 'cancelled'
 
   return (
     <SaveErrorScope errors={saveErrors}><Card appearance="outlined" layout="vertical" padding="default" gap="normal" data-design-node="jqSak">
@@ -843,11 +908,11 @@ export function PostConfirm({ accountId, id, go }: { accountId: string; id: stri
       <p className={styles.muted}>Googleに公開される内容と日時を確認してください。</p>
       <OperationTargetSummary accounts={[{ id: accountId }]} store={{ id: storeId, name: storeName }} />
       {sent ? <Notice tone="success">{sent.alreadyPublished ? 'この内容はすでにGoogleに届いていました。送信はしていません。' : post.status === 'published' ? 'Googleに投稿を送信し、公開を確認しました。' : 'Googleに投稿を送信しました。反映を確認できるまで「審査中」と表示します。'}</Notice> : null}
-      {post.status === 'rejected' ? <Notice tone="danger">Googleの審査で公開されませんでした。内容を見直して作り直してください。</Notice> : null}
-      {post.status === 'pending_confirm' && !sent ? <Notice tone="warn">前回の送信結果を確認できていません。「この内容で予約する」を押すと、先にGoogle側の状態を照合してから送信します。</Notice> : null}
+      {post.status === 'rejected' ? <Notice tone="danger">Googleの審査で公開されませんでした。{canEdit ? '内容を見直して作り直してください。' : '管理者に内容の確認を依頼してください。'}</Notice> : null}
+      {post.status === 'pending_confirm' && !sent ? <Notice tone="warn">前回の送信結果を確認できていません。{canSend && writeEnabled ? '「この内容で予約する」を押すと、先にGoogle側の状態を照合してから送信します。' : 'Google側の状態を確認してください。'}</Notice> : null}
       {!writeEnabled ? <Notice tone="warn">この環境ではGoogleへの投稿が許可されていません。内容の確認まではできます。</Notice> : null}
       {writeEnabled && !canPublish ? <Notice tone="warn">Googleへの投稿は店舗管理者以上が行います。この下書きは保存されているので、管理者が確認して投稿できます。</Notice> : null}
-      {post.instagram?.status === 'failed' ? <Notice tone="warn">{`Instagram へは出せませんでした${post.instagram.error ? `（${post.instagram.error}）` : ''}。Google への公開はそのまま残っています。投稿一覧の「…」から「Instagram へ再送」でもう一度送れます。`}</Notice> : null}
+      {post.instagram?.status === 'failed' ? <Notice tone="warn">{`Instagram へは出せませんでした${post.instagram.error ? `（${post.instagram.error}）` : ''}。Google への公開はそのまま残っています。${canSend ? '投稿一覧の「…」から「Instagram へ再送」でもう一度送れます。' : '管理者に確認を依頼してください。'}`}</Notice> : null}
       {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
       <dl className={styles.facts}>
         <div className={styles.factRow}><dt className={styles.factKey}>投稿先</dt><dd className={styles.factValue}>{storeName}</dd></div>

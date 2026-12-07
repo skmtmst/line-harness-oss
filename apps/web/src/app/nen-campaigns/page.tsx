@@ -16,6 +16,7 @@ import {
   type NenCampaignSetting,
   type NenColumn,
   type NenColumnMetrics,
+  type NenColumnUpdateInput,
   type NenDeliveryDetail,
   type NenDeliveryList,
   type NenFlowMetrics,
@@ -263,8 +264,8 @@ export default function NenCampaignsPage() {
     const nextEnabled = !setting.isEnabled
     setSaving(setting.campaignKey); setNotice(null)
     try {
-      await api.nenCampaigns.setEnabled(selectedAccountId, setting.campaignKey, nextEnabled)
-      updateDraft(setting.campaignKey, { isEnabled: nextEnabled })
+      const result = await api.nenCampaigns.setEnabled(selectedAccountId, setting.campaignKey, nextEnabled, setting.updatedAt)
+      updateDraft(setting.campaignKey, { isEnabled: nextEnabled, ...(result.data?.updatedAt ? { updatedAt: result.data.updatedAt } : {}) })
       setNotice({ tone: 'success', text: `${setting.label}を${nextEnabled ? '動かしました' : '止めました'}。` })
       return true
     } catch (caught) {
@@ -289,11 +290,11 @@ export default function NenCampaignsPage() {
     try { await api.nenCampaigns.testSend({ campaignKey: setting.campaignKey, accountId: selectedAccountId, friendId: testFriendId }); setNotice({ tone: 'success', text: `${setting.label}をテスト送信しました。LINEを確認してください。` }) }
     catch (caught) { setNotice({ tone: 'error', text: testSendFailureText(caught, 'テスト送信できませんでした。') }) } finally { setTesting(null) }
   }
-  const deliverColumn = async (column: NenColumn, scheduledAt?: string) => {
+  const deliverColumn = async (column: NenColumn, scheduledAt: string | undefined, confirmation: { recipientCount: number; confirmationToken: string }) => {
     if (!selectedAccountId) return
     setNotice(null)
     try {
-      const result = await api.nenCampaigns.deliverColumn(column.id, { accountId: selectedAccountId, scheduledAt })
+      const result = await api.nenCampaigns.deliverColumn(column.id, { accountId: selectedAccountId, scheduledAt, ...confirmation })
       if (!result.success) throw new Error(result.error)
       // #935 N-303: 同じ相手へ二度は入らない。0人なら「入れた」と言わず実態を伝える。
       setNotice({ tone: 'success', text: result.data.queued === 0
@@ -302,9 +303,12 @@ export default function NenCampaignsPage() {
       void loadTab('columns')
       return true
     } catch (caught) {
+      const currentCount = caught instanceof ApiError && caught.data && typeof caught.data === 'object' && 'recipientCount' in caught.data ? (caught.data as { recipientCount?: unknown }).recipientCount : null
       setNotice({ tone: 'error', text: caught instanceof ApiError && caught.code === 'past_datetime'
         ? '予約日時が過去になっています。いまより先の日時を選び直してください。'
-        : 'コラムを配信予約できませんでした。コラムの配信が停止中でないか確認してください。' })
+        : caught instanceof ApiError && caught.status === 409
+          ? `配信内容または対象が変わりました。${typeof currentCount === 'number' && Number.isSafeInteger(currentCount) && currentCount >= 0 ? `現在の対象は${currentCount.toLocaleString('ja-JP')}人です。` : ''}画面を読み直して確認してください。`
+          : 'コラムを配信予約できませんでした。コラムの配信が停止中でないか確認してください。' })
       return false
     }
   }
@@ -361,7 +365,36 @@ export default function NenCampaignsPage() {
    * キーは複製元ごとに持ち回り、成功したら捨てる（次の複製は別の試行）。
    */
   const [duplicatingColumnId, setDuplicatingColumnId] = useState<string | null>(null)
+  const [updatingColumnId, setUpdatingColumnId] = useState<string | null>(null)
+  const [deletingColumnId, setDeletingColumnId] = useState<string | null>(null)
   const duplicateKeysRef = useRef<Record<string, string>>({})
+  const updateColumn = async (column: NenColumn, input: NenColumnUpdateInput) => {
+    if (!selectedAccountId) return
+    setUpdatingColumnId(column.id); setNotice(null)
+    try {
+      const result = await api.nenCampaigns.updateColumn(selectedAccountId, column.id, input)
+      if (!result.success) throw new Error('update_failed')
+      setColumns((current) => current.map((item) => item.id === column.id ? result.data : item))
+      if (selectedColumnId === column.id) setIntroDraft(result.data.introText)
+      setNotice({ tone: 'success', text: `「${result.data.title}」を保存しました。` })
+    } finally { setUpdatingColumnId(null) }
+  }
+  const deleteColumn = async (column: NenColumn) => {
+    if (!selectedAccountId || deletingColumnId) return false
+    setDeletingColumnId(column.id); setNotice(null)
+    try {
+      const result = await api.nenCampaigns.deleteColumn(selectedAccountId, column.id)
+      if (!result.success) throw new Error('delete_failed')
+      setColumns((current) => current.filter((item) => item.id !== column.id))
+      setColumnsTotal((current) => current == null ? null : Math.max(0, current - 1))
+      if (selectedColumnId === column.id) setSelectedColumnId(null)
+      setNotice({ tone: 'success', text: `「${column.title}」を削除しました。` })
+      return true
+    } catch (caught) {
+      setNotice({ tone: 'error', text: describeApiFailure(caught, 'コラムの削除', { forbidden: 'コラムを削除する権限がありません。権限を確認してください。' }) })
+      return false
+    } finally { setDeletingColumnId(null) }
+  }
   const duplicateColumn = async (column: NenColumn) => {
     if (!selectedAccountId || duplicatingColumnId) return
     setDuplicatingColumnId(column.id)
@@ -521,8 +554,12 @@ export default function NenCampaignsPage() {
         onLoadMoreColumns={loadMoreColumns}
         plan={plan} onPlanChange={setPlan}
         introDraft={introDraft} onIntroChange={setIntroDraft} onSaveIntro={(column) => void saveColumnMessage(column)} savingColumnId={savingColumnId}
-        onDeliverColumn={(column, scheduledAt) => deliverColumn(column, scheduledAt)}
-        onDuplicateColumn={(column) => void duplicateColumn(column)} duplicatingColumnId={duplicatingColumnId} onTestColumn={(column) => void testColumn(column)}
+        onPreviewColumn={(column) => api.nenCampaigns.previewColumnDelivery(selectedAccountId!, column.id).then(result => { if (!result.success) throw new Error(result.error); return result.data })}
+        onDeliverColumn={(column, scheduledAt, confirmation) => deliverColumn(column, scheduledAt, confirmation)}
+        onDuplicateColumn={(column) => void duplicateColumn(column)} duplicatingColumnId={duplicatingColumnId}
+        onUpdateColumn={updateColumn} updatingColumnId={updatingColumnId}
+        onDeleteColumn={deleteColumn} deletingColumnId={deletingColumnId}
+        onTestColumn={(column) => void testColumn(column)}
         onShowDelivery={(id) => void showDelivery(id)} onRetryDelivery={(id, version, reason) => void retryDelivery(id, version, reason)}
         onChangeDeliveryView={(status, cursor, q) => void changeDeliveryView(status, cursor, q)}
       />

@@ -6,7 +6,7 @@
 
 ## 数え方と限界
 
-WorkerのHono実登録にある管理認証の外の入口は **210経路**（メソッド＋パステンプレート、ALLを含む）。下の表に全件を載せた。10-16 19:23の続きで今回の取り直し2経路だけを追記（173＋2）。10-17のAPI列車の取り込みで、追加された7経路だけを追記（175＋7）。10-17の列車42で統合後の実登録と照合し、不足していた19経路を追記した（182＋19）。既存行の全入力組合せを再監査したという意味ではない。`route-guard-coverage.test.ts` が構文の一覧を実登録と照合し、`public-entrypoints.security.test.ts` がこの表との不足/余分を検出する。数は機能数や脆弱性数ではない。一般のstatic assetとSPA fallbackは末尾で別に数える。 10-19 P02で店の写真の公開取得1経路を追記（201＋1）。認証の許可範囲は変更しない。 10-19にチャネル別LINE Webhookを追加（202＋1）。10-21に本人確認済みのクリック遷移資格発行を追加（203＋1）。10-31にF1の公開フォーム画像1経路を追加（204＋1）。10-31に本人の月謝契約の閲覧1経路を追加（205＋1）。10-31にStripeのConnect試験の共通の受け口1経路を追加（206＋1）。同日の実登録との照合で、本線から掲載漏れだったパスキー確認2経路・イベント一覧1経路を追記（207＋3、認証範囲の変更なし）。
+WorkerのHono実登録にある管理認証の外の入口は **218経路**（メソッド＋パステンプレート、ALLを含む）。下の表に全件を載せた。10-16 19:23の続きで今回の取り直し2経路だけを追記（173＋2）。10-17のAPI列車の取り込みで、追加された7経路だけを追記（175＋7）。10-17の列車42で統合後の実登録と照合し、不足していた19経路を追記した（182＋19）。既存行の全入力組合せを再監査したという意味ではない。`route-guard-coverage.test.ts` が構文の一覧を実登録と照合し、`public-entrypoints.security.test.ts` がこの表との不足/余分を検出する。数は機能数や脆弱性数ではない。一般のstatic assetとSPA fallbackは末尾で別に数える。 10-19 P02で店の写真の公開取得1経路を追記（201＋1）。認証の許可範囲は変更しない。 10-19にチャネル別LINE Webhookを追加（202＋1）。10-21に本人確認済みのクリック遷移資格発行を追加（203＋1）。10-31にF1の公開フォーム画像1経路を追加（204＋1）。10-31に本人の月謝契約の閲覧1経路を追加（205＋1）。10-31にStripeのConnect試験の共通の受け口1経路を追加（206＋1）。同日の実登録との照合で、本線から掲載漏れだったパスキー確認2経路・イベント一覧1経路を追記（207＋3、認証範囲の変更なし）。11-28に料理メニューLIFFと写真の2経路を追記（211＋2）。
 
 「全経路を列挙」と「すべての入力で安全を確認」は別。表の本人確認・期限はコードの方式で、実配備の設定や全資源ID×本人の組合せはS07/S15の未完を維持する。URLの実値・query・顧客情報は記録しない。
 
@@ -23,13 +23,14 @@ WorkerのHono実登録にある管理認証の外の入口は **210経路**（�
 
 共通の回数制限：`middleware/rate-limit.ts`。認証・upload等には `sensitive-rate-limit.ts` の共有D1枠もある。下のIPの上限は単一実行環境の1分窓（特記を除く）。IPを分散した取得を止めるものではなく、本番WAFの確認はS43。
 
-## 全210経路
+## 全218経路
 
 | メソッド・経路 | IDの形・推測への耐性 | 回数の制限 | 返す個人情報/確認する人 | 期限 | 根拠のファイル |
 | --- | --- | --- | --- | --- | --- |
 | `GET /api/liff/files/:id/download` | ランダムUUID。UUIDだけで取得権限にしない | IP 100/分（単一実行環境） | LINE ID tokenで本人・店/統括・R2持ち主・保存期限を照合して、名前/種類/大きさと本人専用の署名URLだけを返す | 署名は最長15分、保存期限が先ならその期限まで。別人/別店/削除/保存期限切れは404 | `apps/worker/src/routes/customer-downloads.ts`、`services/customer-file-access.ts` |
 | `GET /liff/:kind/:id` | kindはfiles/statementsのみ。添付UUID/明細ID自体は認証ではない | IP 100/分（単一実行環境） | 本文/個人情報は返さず、保存物の店の登録済みLIFFへ303。外部の遷移先/元queryは使わない | 入口自体は期限なし。削除/停止/LIFF未設定は410で問い合わせ案内 | `apps/worker/src/routes/customer-downloads.ts` |
 | `GET /admin/manifest` | 固定パス、IDは秘密にしない | IP 3,000/分（単一実行環境） | 公開の版/稼働/ブランド/静的手引き・スクリプト/転送 | 期限なし。公開メタデータ | `apps/worker/src/routes/admin-version.ts` |
+| `ALL /internal/staging-counts/*` | 固定集計名、専用Bearer鍵 | 独自の回数制限なし | 検証環境のみ固定件数、本番は404 | 鍵を削除すれば停止 | `apps/worker/src/routes/readonly-count.ts` |
 | `ALL /admin/update/*` | 固定パス、IDは秘密にしない | IP 3,000/分（単一実行環境） | updateは404で廃止。internalは検証専用＋専用確認 | 本番では実行不可（既存試験で確認） | `apps/worker/src/routes/admin-update.ts` |
 | `GET /admin/version` | 固定パス、IDは秘密にしない | IP 3,000/分（単一実行環境） | 公開の版/稼働/ブランド/静的手引き・スクリプト/転送 | 期限なし。公開メタデータ | `apps/worker/src/routes/admin-version.ts` |
 | `POST /api/affiliates/click` | 利用者指定の紹介コード。推測可能で秘密ではない | IP 3,000/分（単一実行環境） | 稼働中の紹介元へクリックを記録し、201とdata:null。紹介者の個人情報は返さない | 入口自体の期限なし。認証/資源の期限は個別 | `apps/worker/src/routes/affiliates.ts` |
@@ -46,6 +47,7 @@ WorkerのHono実登録にある管理認証の外の入口は **210経路**（�
 | `GET /api/auth/register/check` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 有効な一回用確認票の保有者へ登録メールと試用日数。資格情報なしでは404/410 | 登録票は24時間。有効期限/使用済みを検査 | `apps/worker/src/routes/auth-email.ts` |
 | `POST /api/auth/register/complete` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 確認票/本人確認の結果で分岐。メール・名前を返す口、認証成功後にセッションを返す口がある。下の補足を参照 | 確認票/セッションの保存済み期限を照合（方法ごとに異なる） | `apps/worker/src/routes/auth-email.ts` |
 | `POST /api/auth/register/request` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 確認票/本人確認の結果で分岐。メール・名前を返す口、認証成功後にセッションを返す口がある。下の補足を参照 | 確認票/セッションの保存済み期限を照合（方法ごとに異なる） | `apps/worker/src/routes/auth-email.ts` |
+| `POST /api/auth/register/resend-expired` | 期限切れのランダムな一回用登録票を提示。票だけで送信先を変更できない | IP・申込ごとの日次上限と申込ごとの10分待機 | 承認済みで未登録の申込に限り、保存済みの申込メールアドレスへ新しい登録票を送信。応答のメールは一部だけ表示 | 元の票が期限切れのときだけ再送。新しい登録票は24時間 | `apps/worker/src/routes/auth-email.ts` |
 | `POST /api/auth/two-factor/setup` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 確認票/本人確認の結果で分岐。メール・名前を返す口、認証成功後にセッションを返す口がある。下の補足を参照 | 確認票/セッションの保存済み期限を照合（方法ごとに異なる） | `apps/worker/src/routes/admin-auth.ts` |
 | `POST /api/auth/two-factor/setup/confirm` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 確認票/本人確認の結果で分岐。メール・名前を返す口、認証成功後にセッションを返す口がある。下の補足を参照 | 確認票/セッションの保存済み期限を照合（方法ごとに異なる） | `apps/worker/src/routes/admin-auth.ts` |
 | `POST /api/auth/two-factor/verify` | 固定パス/ランダムな招待・確認票/OAuth state。メール・利用者IDは秘密ではない | IP 100/分（登録/パスワード）または3,000/分＋認証の共有D1制限（対象経路）。詳細はS42 | 確認票/本人確認の結果で分岐。メール・名前を返す口、認証成功後にセッションを返す口がある。下の補足を参照 | 確認票/セッションの保存済み期限を照合（方法ごとに異なる） | `apps/worker/src/routes/admin-auth.ts` |
@@ -104,9 +106,13 @@ WorkerのHono実登録にある管理認証の外の入口は **210経路**（�
 | `GET /api/liff/booking/waitlist/mine` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/booking.ts` |
 | `POST /api/liff/tracked-link-identity` | 公開のリンクID。資格ではない | IP 3,000/分（単一実行環境） | リンクの店のLINE ID token・店の稼働・本人の所属を照合し、本人用の遷移資格だけを返す。no-store | 5分。リンク・本人・店に署名で束縛 | `apps/worker/src/routes/tracked-links.ts` |
 | `GET /api/liff/config` | 公開LIFF ID。秘密ではない | IP 3,000/分 | 公開のbotBasicId・accountName・accountId・customerLook。LINE本人確認は不要。友だち/鍵は返さない | 有効な店/統括を確認。既定店へのfallbackあり、個別の入力差はS15 | `apps/worker/src/routes/liff.ts` |
+| `GET /api/liff/coupons` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff-coupons.ts` |
+| `GET /api/liff/coupons/count` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff-coupons.ts` |
+| `GET /api/liff/coupons/:id` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff-coupons.ts` |
 | `GET /api/liff/customer-look` | 公開LIFF ID。秘密ではない | IP 3,000/分 | 公開の見た目と表示設定だけ。LINE本人確認は不要 | 有効な店/統括を確認。期限なし、no-store | `apps/worker/src/routes/liff.ts` |
 | `POST /api/liff/entry-route-coupon` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff.ts` |
 | `POST /api/liff/entry-route-coupon/use` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff.ts` |
+| `POST /api/liff/coupons/:id/use` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/liff-coupons.ts` |
 | `GET /api/liff/events/:id` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/events.ts` |
 | `POST /api/liff/events/:id/bookings` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/events.ts` |
 | `GET /api/liff/events/:id/slots` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | LINE検証の有効性＋各予約/資源の状態。全組合せの証拠はS15の残件 | `apps/worker/src/routes/events.ts` |
@@ -140,6 +146,8 @@ WorkerのHono実登録にある管理認証の外の入口は **210経路**（�
 | `POST /api/liff/restaurant/form-booking` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |
 | `POST /api/liff/restaurant/holds` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |
 | `GET /api/liff/restaurant/link/:token` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |
+| `GET /api/liff/restaurant/menu` | 店舗IDか予約リンクの識別子を指定。保存済みLINEログインチャネルでIDトークンを検証し、同じLINEアカウントへの友だち追加と店舗の所属を照合 | IP 3,000/分（単一実行環境） | 稼働中の同じ店舗の公開料理・価格と写真の取得URL。受付設定があれば予約リンクを返す。顧客情報は返さない | 検証専用。LINE IDトークンの有効期限を照合。写真URLは発行から5分 | `apps/worker/src/routes/restaurant-customer-menu.ts` |
+| `GET /api/liff/restaurant/menu/photos/:storeId/:itemId/:mediaId` | 一覧で発行したHMAC署名を、LINEアカウント・店舗・料理・メディア・期限に結び付けて照合 | IP 3,000/分（単一実行環境） | 稼働中の店舗の公開料理に添付され、同じLINEアカウントに所属する検査済み画像を返す。URL所持者に配信し、キャッシュしない | 検証専用。発行から5分。非公開・取り外し・無効化後は拒否 | `apps/worker/src/routes/restaurant-customer-menu.ts` |
 | `GET /api/liff/restaurant/referrals` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |
 | `POST /api/liff/restaurant/referrals` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |
 | `GET /api/liff/restaurant/reservations` | 資源ID/公開slug/LIFF IDは秘密ではない。本人操作はLINEと所属、公開表示は店の状態を確認 | IP 3,000/分（単一実行環境） | 本人の予約/会員/ペット/回答/支払等を返す経路を含む。IDだけで認可しない | 検証専用。本番DEPLOY_ENVでは404。リンク/保留/確認は保存期限と本人を照合 | `apps/worker/src/routes/restaurant-customer-booking.ts` |

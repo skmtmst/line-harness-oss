@@ -29,8 +29,8 @@ const compiled = await build({
 
     function Fixture(){const [value,setValue]=useState('one');
       if(window.comparisonFixture)return <main id="comparison-fixture"><DataTable><colgroup><col className={compareStyles.colItem}/><col/><col/><col className={compareStyles.colUse}/></colgroup><thead><TableHeadRow presentation="embedded">{['項目','候補A','候補B','使う値'].map(label=><Th key={label}>{label}</Th>)}</TableHeadRow></thead><tbody>{[
-        ['LINE表示名','田中 はなこ','田中 花子','画面確認アカウント・田中 はなこ：田中 はなこ'],
-        ['メール','ta***@example.jp','ta***@example.jp','画面確認アカウント・田中 はなこ：ta***@example.jp'],
+        ['LINE表示名','見本 161','見本 171','画面確認アカウント・見本 161：見本 161'],
+        ['メール','ta***@example.com','ta***@example.com','画面確認アカウント・見本 161：ta***@example.com'],
         ['ステータスメッセージ','予約受付中','受付中','A：予約受付中'],
         ['last_purchase_date','2026-10-01','2026-10-02','A：2026-10-01'],
         ['a'.repeat(100),'登録済み','登録なし','A：登録済み'],
@@ -142,7 +142,7 @@ test('選択窓をキャンセルしても、別の入力欄に入れた内容�
       await page.setViewportSize({width,height:1128})
       await page.setContent(`<html data-theme="v8"><style>${css}*{box-sizing:border-box}body{margin:0}main{width:80vw;margin:1em auto}input{width:100%}</style><div id="root"></div></html>`)
       await page.addScriptTag({content:compiled.outputFiles[0].text})
-      await page.getByRole('button',{name:'使うテンプレート：変える'}).click()
+      await page.getByRole('button',{name:'使うテンプレート：変更する'}).click()
       const dialog=page.getByRole('dialog',{name:'テンプレートを選ぶ'})
       await dialog.waitFor();await dialog.getByRole('button',{name:'キャンセル',exact:true}).click()
       for(const input of await page.locator('#controls input').all())assert.equal(await input.inputValue(),'保存前の内容')
@@ -238,7 +238,7 @@ for (const width of [1440, 1152]) test(`共通の面と10画面の型は${width}
       const style = getComputedStyle(el)
       return { size: style.fontSize, weight: style.fontWeight }
     })
-    assert.deepEqual(heading, { size: '32px', weight: '600' })
+    assert.deepEqual(heading, { size: '24px', weight: '600' })
     const iconColor = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-ink-secondary').trim())
     // 色の表記（hex/rgb）を同じ実CSSの計算結果へそろえて比較する。
     const neutral = await page.evaluate(color => { const el = document.createElement('span'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result }, iconColor)

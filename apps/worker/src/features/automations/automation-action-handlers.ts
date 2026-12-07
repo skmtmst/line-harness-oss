@@ -109,7 +109,7 @@ function parseRecord(value: unknown, code: string, label: string): Record<string
 async function requireFriend(context: AutomationActionContext): Promise<ScopedFriend> {
   if (!context.friendId) throw invalid('friend_required', '対象の友だちが指定されていません');
   const friend = await context.db.prepare(
-    `SELECT id, line_user_id, metadata
+    `SELECT id, line_platform_user_id AS line_user_id, metadata
        FROM friends
       WHERE id = ? AND line_account_id = ?`,
   ).bind(context.friendId, context.lineAccountId).first<ScopedFriend>();
@@ -370,7 +370,7 @@ async function changeScenarioStatus(
   const from = operation === 'stop' ? "('active', 'delivering')" : "('paused')";
   const to = operation === 'stop' ? 'paused' : 'active';
   await context.db.prepare(
-    `UPDATE friend_scenarios SET status = ?, updated_at = ?
+    `UPDATE friend_scenarios SET confirmation_revision = confirmation_revision + 1, status = ?, updated_at = ?
       WHERE friend_id = ? AND scenario_id = ? AND status IN ${from}`,
   ).bind(to, jstNow(), friend.id, scenario.id).run();
 }

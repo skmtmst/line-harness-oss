@@ -7,7 +7,7 @@ import { validateAfterActionVersion } from './broadcast-after-action-validation.
 import { parseJsonArray, sameJsonMeaning } from './broadcast-json.js';
 import { inputError, validatedInputBody, readBoundedBytes } from '../lib/input-errors.js';
 import { fail } from '../lib/fail.js';
-import { getBroadcastById, updateBroadcast, requestBroadcastStop, resumeBroadcastSending, beginBroadcastRetryAttempt, closeClaimsForStop, reopenFailedClaims, getRetryableRecipientIds } from '@line-crm/db';
+import { getBroadcastById, updateBroadcast, requestBroadcastStop, resumeBroadcastSending, beginBroadcastRetryAttempt, closeClaimsForStop, reopenFailedClaims, reopenUnsentClaims, getRetryableRecipientIds } from '@line-crm/db';
 import type { BroadcastMessageType, BroadcastTargetType } from '@line-crm/db';
 import { MAX_BROADCAST_MESSAGES, parseBroadcastMessageParts } from '../features/broadcasts/broadcast-message-set/index.js';
 import type { SegmentCondition } from '@line-crm/shared';
@@ -16,6 +16,8 @@ import type { Env } from '../worker-env.js';
 import { BROADCAST_DEFINITION_EDIT_KEY } from '@line-crm/shared';
 import { canAccessBroadcast, BROADCAST_DRAFT_STEPS, validateMessageOptions, broadcastWriteBoundary, ACCOUNT_ACCESS_ERROR, unsupportedVariablesError, parseStoredSegmentConditions, rejectIfAudienceUnusable, recordLifecycle, serializeBroadcast, broadcastLedgerSummary, parseExpectedVersion, recordBroadcastControlAudit, queueMarkerFor, kickQueueProcessing } from './broadcasts-definition.js';
 import type { Context } from 'hono';
+import { isReservationPinnedSnapshot } from '../services/common-var-snapshot.js';
+import { BroadcastCommonVarResolutionError, isCommonVarGuardError, reservationCommonVarPin, reservationPinConflictErrorBody, reservationPinErrorBody } from '../features/broadcasts/index.js';
 
 export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/:id">) => {
   const id = c.req.param('id');
@@ -291,6 +293,41 @@ export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/
     }
   }
 
+  /*
+   * 共通情報の版は予約したときに固定する。新しく予約する・中身や宛先を変える・
+   * 日時を決め直すときは、保存後の中身で固定し直す。予約を外すときは固定を捨て、
+   * すぐ送るときは送り始めの値を使う。送り始めた試行の固定はそのまま残す。
+   */
+  const resultingStatus = statusUpdate ?? existing.status;
+  const reservationPinned = isReservationPinnedSnapshot(existing.common_var_snapshot);
+  const resultingScheduledAt = body.scheduledAt !== undefined ? body.scheduledAt : existing.scheduled_at;
+  const scheduleMoved = body.scheduledAt !== undefined
+    && Date.parse(body.scheduledAt ?? '') !== Date.parse(existing.scheduled_at ?? '');
+  const resetCommonVarSnapshot = unresolvedAttemptRestarted || snapshotSemanticsChanged
+    || (reservationPinned && (resultingStatus !== 'scheduled' || scheduleMoved));
+  const keepsStartedSnapshot = Boolean(existing.common_var_snapshot) && !resetCommonVarSnapshot;
+  let commonVarPin: Awaited<ReturnType<typeof reservationCommonVarPin>> = null;
+  if (resultingStatus === 'scheduled' && resultingScheduledAt && !keepsStartedSnapshot
+    && (makesNewReservation || resetCommonVarSnapshot || scheduleMoved)) {
+    try {
+      commonVarPin = await reservationCommonVarPin(c.env.DB, {
+        message_type: body.messageType ?? existing.message_type,
+        message_content: body.messageContent ?? existing.message_content,
+        message_bubbles_json: body.messageBubbles !== undefined
+          ? JSON.stringify(body.messageBubbles) : existing.message_bubbles_json ?? null,
+        message_options_json: limitedMessageOptions ?? (body.messageOptions === undefined
+          ? existing.message_options_json ?? null
+          : body.messageOptions === null ? null : JSON.stringify(body.messageOptions)),
+        alt_text: existing.alt_text ?? null,
+        line_account_id: existing.line_account_id ?? null,
+        account_ids: (existingRaw.account_ids as string | null | undefined) ?? null,
+      }, resultingScheduledAt);
+    } catch (pinError) {
+      if (pinError instanceof BroadcastCommonVarResolutionError) return c.json(reservationPinErrorBody(pinError), 409);
+      throw pinError;
+    }
+  }
+
   const updates: Parameters<typeof updateBroadcast>[2] = {
     title: body.title,
     message_type: body.messageType,
@@ -322,7 +359,8 @@ export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/
     // 解決失敗の再予約、またはsnapshotの意味を実際に変える編集だけを新しい試行にする。
     // 画面は未変更項目もPUTへ含めるため、presenceだけで判定するとprovider再試行で
     // 固定snapshotを誤って捨ててしまう。
-    resetCommonVarSnapshot: unresolvedAttemptRestarted || snapshotSemanticsChanged,
+    resetCommonVarSnapshot,
+    commonVarPin,
     resetApproval: snapshotSemanticsChanged,
     approvalConfirmedCount,
     resetDeliveryAttempt: true,
@@ -330,7 +368,10 @@ export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/
   let updated;
   try {
     updated = await updateBroadcast(c.env.DB, id, updates, body.expectedVersion);
-  } catch {
+  } catch (updateError) {
+    if (commonVarPin && isCommonVarGuardError(updateError)) {
+      return c.json(reservationPinConflictErrorBody(), 409);
+    }
     logger.error("broadcasts.update_approval_definition_failed");
     return c.json({ success: false, error: '本文と承認状態を保存できませんでした。画面を読み直し、内容を確かめてから保存し直してください。', code: 'BROADCAST_SAVE_FAILED' }, 503);
   }
@@ -361,6 +402,16 @@ export const put__api_broadcasts_id_1 = async (c: Context<Env, "/api/broadcasts/
   return c.json({ success: true, data: updated ? serializeBroadcast(updated) : null });
 };
 
+function containsCancelVersion(text: string): boolean {
+  // Decode individual escapes even if another part of the body is malformed.
+  let normalized = text;
+  for (let i = 0; i < 3; i++) {
+    normalized = normalized.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  }
+  return /expected\s*version/i.test(normalized);
+}
+
 export const post__api_broadcasts_id_cancel_2 = async (c: Context<Env, "/api/broadcasts/:id/cancel">) => {
   const id = c.req.param('id');
   const existing = await getBroadcastById(c.env.DB, id);
@@ -376,7 +427,13 @@ export const post__api_broadcasts_id_cancel_2 = async (c: Context<Env, "/api/bro
     if(bytes.length){
       const type=(c.req.header('content-type')??'').split(';')[0].trim().toLowerCase();
       if(type==='application/x-www-form-urlencoded') {
-        const values=new URLSearchParams(new TextDecoder().decode(bytes)).getAll('expectedVersion');
+        const text=new TextDecoder().decode(bytes);
+        const values=new URLSearchParams(text).getAll('expectedVersion');
+        if (containsCancelVersion(text)) {
+          if (values.length === 0) return inputError(c,{success:false,error:'版を確認してください'},400,['expectedVersion']);
+          try { new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes); decodeURIComponent(text.replace(/\+/g, ' ')); }
+          catch { return inputError(c,{success:false,error:'送信内容の形式を確認してください'},400,['expectedVersion']); }
+        }
         if(values.length>1)return inputError(c,{success:false,error:'版を確認してください'},400,['expectedVersion']);
         value=values[0];
       } else if(type==='multipart/form-data') {
@@ -387,13 +444,23 @@ export const post__api_broadcasts_id_cancel_2 = async (c: Context<Env, "/api/bro
           value=values[0];
         } catch { return inputError(c,{success:false,error:'送信内容の形式を確認してください'},400); }
       } else {
-        // 従来どおり本文だけの呼び出しは受けるが、版を含みそうなら無視しない。
+        // Content-Type が違っても JSON またはフォームとして読める版は照合する。
         const text=new TextDecoder().decode(bytes);
-        let decoded=text;
-        try { decoded=decodeURIComponent(text); } catch { /* 不正なエスケープはそのまま調べる。 */ }
-        let hasVersion=/expected\s*version/i.test(decoded);
-        try { const object=JSON.parse(text);hasVersion ||= !!object&&typeof object==='object'&&'expectedVersion' in object; } catch { /* JSON以外の従来本文。 */ }
-        if(hasVersion)return inputError(c,{success:false,error:'版はJSONまたはフォームで指定してください'},400,['expectedVersion']);
+        if (containsCancelVersion(text)) {
+          try {
+            new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+            if (text.trimStart().startsWith('{')) {
+              const parsed: unknown = JSON.parse(text);
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('expectedVersion' in parsed)) throw new Error('invalid version');
+              body.expectedVersion = (parsed as Record<string, unknown>).expectedVersion;
+            } else {
+              decodeURIComponent(text.replace(/\+/g, ' '));
+              const values = new URLSearchParams(text).getAll('expectedVersion');
+              if (values.length !== 1) throw new Error('invalid version');
+              value = values[0];
+            }
+          } catch { return inputError(c,{success:false,error:'送信内容の版を確認してください'},400,['expectedVersion']); }
+        }
       }
     }
     if(value!==undefined) {
@@ -653,7 +720,8 @@ export const post__api_broadcasts_id_retry_failed_5 = async (c: Context<Env, "/a
 
     // 失敗した相手だけを新しい試行番号で開け直す。送達済み・送達不明の行は
     // 触らない（`state = 'failed'` で絞る）。
-    const reopened = await reopenFailedClaims(c.env.DB, id, attempt.attemptNo);
+    const reopenedFailed = await reopenFailedClaims(c.env.DB, id, attempt.attemptNo);
+    const reopened = reopenedFailed + await reopenUnsentClaims(c.env.DB, id, attempt.attemptNo);
     const updated = await getBroadcastById(c.env.DB, id);
     const ledger = await broadcastLedgerSummary(c.env.DB, id);
     await recordBroadcastControlAudit(c, 'broadcast.retry_failed', existing, {

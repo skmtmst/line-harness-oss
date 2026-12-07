@@ -7,6 +7,7 @@ export const ACCOUNT_STYLES = [
   'lesson',
 ] as const;
 export type AccountStyle = (typeof ACCOUNT_STYLES)[number];
+export const AVAILABLE_ACCOUNT_STYLES: readonly AccountStyle[] = ['standard', 'restaurant'];
 export type IndustryStyle = Exclude<AccountStyle, 'standard' | 'ec'>;
 export type StyleRange = 'today' | 'week' | 'month';
 export type StyleDisplay = 'board' | 'list' | 'calendar';
@@ -50,6 +51,7 @@ export type StyleMetric = {
 export type StyleBooking = {
   id: string;
   version: number | null;
+  confirmationRevision?: number | null;
   updatedAt: string | null;
   kind: 'booking' | 'restaurant' | 'meet' | 'event';
   friendId: string | null;

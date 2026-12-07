@@ -8,7 +8,7 @@
     "review/PEN-ID-CHANGES-1011.tsv"
   ],
   "designDir": "/Users/kentakenta/lh-work/design/v8",
-  "boardCount": 612,
+  "boardCount": 610,
   "retired": [],
   "boards": {
     "jQRsr": {
@@ -1614,7 +1614,7 @@
           "fill:LoginチャネルID=2007654321",
           "fill:Loginチャネルシークレット=abcdefghabcdefgh",
           "次へ",
-          "fill:表示名=然 -NEN- 吉祥寺店",
+          "fill:表示名=見本 吉祥寺店",
           "LINEから取得",
           "タグ",
           "渋谷エリア",
@@ -1666,9 +1666,9 @@
                 },
                 "followerTotal": 1284
               },
-              "displayName": "然 NEN",
+              "displayName": "見本 吉祥寺店",
               "pictureUrl": null,
-              "basicId": "@nen-kichijoji",
+              "basicId": "@example-kichijoji",
               "followerImport": {
                 "capability": "available",
                 "phase": "not_started"
@@ -2845,7 +2845,7 @@
           "リッチビデオ",
           "テンプレートを作る",
           "fill:テンプレート名=新メニュー紹介の動画",
-          "fill:リンク先URL=https://nen-petfood.jp/new-menu"
+          "fill:リンク先URL=https://example.com/new-menu"
         ]
       }
     },
@@ -3143,7 +3143,7 @@
           "fill:本文={名前}さん、10月の営業日のお知らせです。10/12（月）は臨時休業いたします。",
           "日時を決める",
           "承認する人",
-          "承認する人：佐藤 美咲（管理者）",
+          "承認する人：見本 121（管理者）",
           "選ぶ"
         ],
         "viewportHeight": 900,
@@ -3172,7 +3172,7 @@
                 "representatives": [
                   {
                     "friendId": "friend-1",
-                    "displayName": "Kenta Kawano",
+                    "displayName": "Demo Person",
                     "pictureUrl": null,
                     "summary": "予約・未対応"
                   },
@@ -3184,7 +3184,7 @@
                   },
                   {
                     "friendId": "friend-3",
-                    "displayName": "菅野 亮",
+                    "displayName": "見本 15",
                     "pictureUrl": null,
                     "summary": "予約・未対応"
                   }
@@ -3537,22 +3537,6 @@
       "state": {
         "captureNotes": "作る題はこのURLで確認。中身は /booking/menus/new?menu=bm-1 と比較し、題の違いは状態差として扱う。"
       }
-    },
-    "R5ckwJ": {
-      "doc": "V8-B",
-      "name": "運営 ナレッジの記事 V8｜状態は型の見本 LS のとおり",
-      "kind": "画面",
-      "route": "/ops/knowledge",
-      "routes": [
-        "/ops"
-      ],
-      "width": 1440,
-      "shot": null,
-      "url": "/ops/knowledge",
-      "exportHtml": "html/R5ckwJ.html",
-      "exportTexts": "pencil-texts/R5ckwJ.tsv",
-      "exportSha256": "77edb2145dfb5e26eccdde53f8aa69cd48fdb74192d8508eadcd9e80dfe0a05c",
-      "textsSha256": "ab9eb042576493d03a33a4e46a91d68931967daedd15545d02022fbd6b6220fc"
     },
     "R6kIG": {
       "doc": "V8-B",
@@ -5157,7 +5141,7 @@
       "exportHtml": "html/Z0jHp.html",
       "exportTexts": "pencil-texts/Z0jHp.tsv",
       "exportSha256": "09d802691062c03650e1e109e7586f1405391161f1721030ad675a2430adc950",
-      "textsSha256": "ee994f7933f8223fd9c9b40bbd06c404ca011c79bfdeed2ade294e0330510587"
+      "textsSha256": "ee994f7933f8223fd9c9b40bbd06c404ca011c79bfdeed2ade294e0300000587"
     },
     "Z0uO6": {
       "doc": "V8",
@@ -6397,22 +6381,6 @@
       "exportSha256": "1c13876e4140523319580415ed04211df216f96469d4d313e7760fa06d78988b",
       "textsSha256": "612b815dc93febaff78b3442060e7fc12eaf004f108bcaece5016f8b4a832c5d"
     },
-    "h114s": {
-      "doc": "V8-B",
-      "name": "運営 ナレッジ V8｜状態は型の見本 LS のとおり",
-      "kind": "画面",
-      "route": "/ops/knowledge",
-      "routes": [
-        "/ops"
-      ],
-      "width": 1440,
-      "shot": null,
-      "url": "/ops/knowledge",
-      "exportHtml": "html/h114s.html",
-      "exportTexts": "pencil-texts/h114s.tsv",
-      "exportSha256": "58c9bb3b76f2c935bfd1c04c48236e58df86e81ee58e07c86e571656e2f6803f",
-      "textsSha256": "5db83505d168b52345dcb4af84be0d56a31e084c722d50f417dac9c8b6aa7936"
-    },
     "h1G4d": {
       "doc": "V8-B",
       "name": "分析 Search Console V8｜状態は型の見本 LS のとおり",
@@ -6528,10 +6496,10 @@
                   {
                     "id": "dash-0",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "佐藤 健二",
+                    "customer_name": "見本 115",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -6549,10 +6517,10 @@
                   {
                     "id": "dash-1",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "phone",
                     "external_id": null,
-                    "customer_name": "鈴木 美咲",
+                    "customer_name": "見本 183",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 4,
@@ -6570,10 +6538,10 @@
                   {
                     "id": "dash-2",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "高橋 さくら（初来店）",
+                    "customer_name": "見本 187（初来店）",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -6591,10 +6559,10 @@
                   {
                     "id": "dash-3",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "田中 大輔",
+                    "customer_name": "見本 166",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 4,
@@ -6612,10 +6580,10 @@
                   {
                     "id": "dash-4",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "phone",
                     "external_id": null,
-                    "customer_name": "伊藤 由紀",
+                    "customer_name": "見本 108",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 6,
@@ -6633,10 +6601,10 @@
                   {
                     "id": "dash-5",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "hotpepper",
                     "external_id": null,
-                    "customer_name": "渡辺 翔",
+                    "customer_name": "見本 160",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 3,
@@ -6654,10 +6622,10 @@
                   {
                     "id": "dash-6",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "山本 彩",
+                    "customer_name": "見本 140",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -7376,8 +7344,8 @@
       "state": {
         "click": [
           "秋の新商品のお知らせを配る",
-          "check:然 -NEN- 本店",
-          "check:然 -NEN- 渋谷店",
+          "check:見本 本店",
+          "check:見本 渋谷店",
           "check:2025年イベント",
           "選んだ3アカウントを確かめる",
           "一括の配布方法：選ぶ",
@@ -7397,7 +7365,7 @@
                 "stores": [
                   {
                     "accountId": "visual-qa-account-prod",
-                    "accountName": "然 -NEN- 本店",
+                    "accountName": "見本 本店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {
@@ -7409,7 +7377,7 @@
                   },
                   {
                     "accountId": "visual-qa-account-store",
-                    "accountName": "然 -NEN- 渋谷店",
+                    "accountName": "見本 渋谷店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {
@@ -7446,7 +7414,7 @@
                 "stores": [
                   {
                     "accountId": "visual-qa-account-prod",
-                    "accountName": "然 -NEN- 本店",
+                    "accountName": "見本 本店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {
@@ -7458,7 +7426,7 @@
                   },
                   {
                     "accountId": "visual-qa-account-store",
-                    "accountName": "然 -NEN- 渋谷店",
+                    "accountName": "見本 渋谷店",
                     "status": "succeeded",
                     "reason": null,
                     "counts": {
@@ -8513,8 +8481,8 @@
       "state": {
         "click": [
           "電話予約",
-          "fill:電話番号=090-1111-2222",
-          "山田 花子 LINE の友だち・090-1111-2222"
+          "fill:電話番号=090-0000-2222",
+          "見本 143 LINE の友だち・090-0000-2222"
         ],
         "api": [
           {
@@ -8527,10 +8495,10 @@
                   {
                     "id": "dash-0",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "佐藤 健二",
+                    "customer_name": "見本 115",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -8548,10 +8516,10 @@
                   {
                     "id": "dash-1",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "phone",
                     "external_id": null,
-                    "customer_name": "鈴木 美咲",
+                    "customer_name": "見本 183",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 4,
@@ -8569,10 +8537,10 @@
                   {
                     "id": "dash-2",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "高橋 さくら（初来店）",
+                    "customer_name": "見本 187（初来店）",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -8590,10 +8558,10 @@
                   {
                     "id": "dash-3",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "田中 大輔",
+                    "customer_name": "見本 166",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 4,
@@ -8611,10 +8579,10 @@
                   {
                     "id": "dash-4",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "phone",
                     "external_id": null,
-                    "customer_name": "伊藤 由紀",
+                    "customer_name": "見本 108",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 6,
@@ -8632,10 +8600,10 @@
                   {
                     "id": "dash-5",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "hotpepper",
                     "external_id": null,
-                    "customer_name": "渡辺 翔",
+                    "customer_name": "見本 160",
                     "customer_phone": null,
                     "line_uid": null,
                     "guest_count": 3,
@@ -8653,10 +8621,10 @@
                   {
                     "id": "dash-6",
                     "store_id": "store-sby",
-                    "store_name": "然 渋谷店",
+                    "store_name": "見本 渋谷店",
                     "source": "line",
                     "external_id": null,
-                    "customer_name": "山本 彩",
+                    "customer_name": "見本 140",
                     "customer_phone": null,
                     "line_uid": "U-demo",
                     "guest_count": 2,
@@ -10422,7 +10390,7 @@
       "exportHtml": "html/xOQKw.html",
       "exportTexts": "pencil-texts/xOQKw.tsv",
       "exportSha256": "e7b51ba4f8d3c38414d12a63d69a846180596a0a1f345dc6c80825eb97b6f2f7",
-      "textsSha256": "3987bbce52578e6422ccdd1188ba0652382972fd76057688d4638c2109ffc509"
+      "textsSha256": "3987bbce52578e6422ccdd1188ba0600002972fd76057688d4638c2109ffc509"
     },
     "Z3gJS": {
       "doc": "V8",
@@ -10974,6 +10942,7 @@
     "JXq9G",
     "K0gu1",
     "PbdMa",
+    "R5ckwJ",
     "UUQ7T",
     "V1RQfI",
     "Y8SjT2",
@@ -10984,6 +10953,7 @@
     "gQabc",
     "glL3g",
     "gobhu",
+    "h114s",
     "hKRRF",
     "hQQlt",
     "km8EG",

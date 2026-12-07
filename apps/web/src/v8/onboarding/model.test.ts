@@ -57,7 +57,7 @@ describe('はじめにやること（Bdfxm）', () => {
       [{ feature: 'stamps', areaId: 'E', groupId: 'g', href: '/visit-stamps', customerState: 'preparing' }],
       [{ target_id: 'a1', kind: 'automation', is_sample: 1, status: 'draft', draftRevision: 'd' }],
     )
-    expect(summary.rows.map((row) => row.title)).toEqual(['来店スタンプを設定する', 'Stripe をつなぐ', '入ったお知らせを動かす', 'お店の写真とロゴを入れる'])
+    expect(summary.rows.map((row) => row.title)).toEqual(['来店スタンプを設定する', 'オンライン決済を設定する', '入ったお知らせを動かす', 'お店の写真とロゴを入れる'])
     expect(summary.rows.find(row => row.key === 'payment')?.badge.label).toBe('未設定')
     expect(summary.rows.find(row => row.key === 'images')?.badge.label).toBe('見本')
     expect(summary.rows[0].action.href).toBe('/visit-stamps')
@@ -83,7 +83,7 @@ describe('はじめにやること（Bdfxm）', () => {
   })
 })
 
-describe('開き直したときの保存', () => {
+describe('再度開いたときの保存', () => {
   it('変えた答えだけを送り、予約設定が変わる答えは確かめの文を作る', async () => {
     const { changedAnswers, settingsChanges, isBookingConfirmSample } = await import('./model')
     const saved = { approval: { mode: 'configured' as const, value: 'automatic' }, reminders: { mode: 'configured' as const, value: true } }

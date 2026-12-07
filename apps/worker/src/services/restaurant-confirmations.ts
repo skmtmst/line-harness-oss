@@ -22,7 +22,7 @@ export async function respondToRestaurantConfirmation(db: D1Database, input: {
   s.name store_name FROM rt_reservation_confirmations c JOIN rt_reservations r ON r.id=c.reservation_id
   JOIN rt_stores s ON s.id=r.store_id JOIN friends f ON f.id=c.friend_id
   WHERE c.request_id=? AND c.friend_id=? AND s.line_account_id=? AND f.line_account_id=s.line_account_id
-  AND f.line_user_id=r.line_uid AND f.is_following=1 AND s.status='active'`)
+  AND f.line_platform_user_id=r.line_uid AND f.is_following=1 AND s.status='active'`)
         .bind(input.requestId, input.friendId, input.accountId).first<{
         reservation_id: string;
         reservation_version: number;
@@ -58,7 +58,7 @@ export async function respondToRestaurantConfirmation(db: D1Database, input: {
     }
     const writes: D1PreparedStatement[] = [];
     if (input.response === 'cancel')
-        writes.push(db.prepare(`UPDATE rt_reservations SET status='cancelled',
+        writes.push(db.prepare(`UPDATE rt_reservations SET confirmation_revision = confirmation_revision + 1, status='cancelled',
   customer_version=customer_version+1,hold_expires_at=NULL,updated_at=datetime('now')
   WHERE id=? AND customer_version=? AND status='confirmed'
   AND EXISTS(SELECT 1 FROM rt_reservation_confirmations WHERE request_id=? AND response IS NULL AND julianday(expires_at)>julianday(?))`)

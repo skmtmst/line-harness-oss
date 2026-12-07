@@ -40,7 +40,15 @@ export type LineAccountConnectVerification = {
   followerTotal: number | null
 }
 
+export type LineAccountConnectPending = {
+  success: false
+  error: string
+  code: 'MUSUBO_ADDITION_PENDING_RECONCILIATION'
+  data: { accountId: string }
+}
+
 export type LineAccountConnectData = {
+  additionState?: 'active' | 'pending_payment' | 'pending_reconciliation' | null
   steps: LineAccountConnectStep[]
   /** V8 登録④の5行に載る内訳。古い応答には無いことがある。 */
   verification?: LineAccountConnectVerification
@@ -60,6 +68,7 @@ export type HandoverMatchCounts = Record<HandoverMatchBucket, number>
 
 export interface AccountHandover {
   id: string
+  confirmationRevision?: number
   fromAccountId: string
   /** 受け取り先。コードが読まれるまでは null。 */
   toAccountId: string | null

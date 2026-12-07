@@ -27,14 +27,14 @@ webhooks.patch('/api/webhooks/incoming/:id/config', requireRole('owner', 'admin'
 
 webhooks.post('/api/webhooks/incoming', requireRole('owner', 'admin'), inputJsonBoundary({"name":["string"],"sourceType":["string"],"secret":["string"],"lineAccountId":["string"],"isActive":["boolean"]}), post__api_webhooks_incoming_4);
 
-webhooks.put('/api/webhooks/incoming/:id', requireRole('owner', 'admin'), requireWebhookSecretOwner, inputJsonBoundary({"name":["string"],"sourceType":["string"],"secret":["string"],"isActive":["boolean"]}), put__api_webhooks_incoming_id_5);
+webhooks.put('/api/webhooks/incoming/:id', requireRole('owner', 'admin'), requireWebhookSecretOwner, inputJsonBoundary({"name":["string"],"sourceType":["string"],"secret":["string"],"isActive":["boolean"],"expectedVersion":["number"]}), put__api_webhooks_incoming_id_5);
 
 webhooks.delete('/api/webhooks/incoming/:id', requireRole('owner'), delete__api_webhooks_incoming_id_6);
 
 /**
  * 受信 Webhook の削除を取り消しても、突然受信処理を再開しないよう停止状態を保つ。未削除・不存在・範囲外は404/403で拒む。
  */
-webhooks.post('/api/webhooks/incoming/:id/restore', requireRole('owner'), inputJsonBoundary(), post__api_webhooks_incoming_id_restore_7);
+webhooks.post('/api/webhooks/incoming/:id/restore', requireRole('owner'), inputJsonBoundary({}, { allowEmpty: true }), post__api_webhooks_incoming_id_restore_7);
 
 // ========== 人が見つからなかった届物 ==========
 
@@ -76,7 +76,7 @@ webhooks.delete('/api/webhooks/outgoing/:id', requireRole('owner'), delete__api_
 /**
  * 送信 Webhook の削除を取り消しても、突然送信を再開しないよう停止状態を保つ。未削除・不存在・範囲外は404/403で拒む。
  */
-webhooks.post('/api/webhooks/outgoing/:id/restore', requireRole('owner'), inputJsonBoundary(), post__api_webhooks_outgoing_id_restore_6);
+webhooks.post('/api/webhooks/outgoing/:id/restore', requireRole('owner'), inputJsonBoundary({}, { allowEmpty: true }), post__api_webhooks_outgoing_id_restore_6);
 
 // ========== 送った・受け取ったやり取りの記録 ==========
 

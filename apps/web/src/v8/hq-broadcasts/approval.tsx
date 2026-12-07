@@ -27,6 +27,8 @@ import OperationTargetSummary from '@/components/shared/operation-target-summary
 export type HqApproval = {
   state: BroadcastApprovalState | null
   candidates: Array<{ id: string; name: string }>
+  candidatesState: 'loading' | 'ready' | 'error'
+  retryCandidates: () => void
   loading: boolean
   failed: boolean
   reload: () => void
@@ -36,6 +38,8 @@ export type HqApproval = {
 export function useHqApproval(run: Pick<HqBroadcastRun, 'id' | 'version' | 'status'> | null): HqApproval {
   const [state, setState] = useState<BroadcastApprovalState | null>(null)
   const [candidates, setCandidates] = useState<Array<{ id: string; name: string }>>([])
+  const [candidatesState, setCandidatesState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [candidatesAttempt, setCandidatesAttempt] = useState(0)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const [tick, setTick] = useState(0)
@@ -45,18 +49,29 @@ export function useHqApproval(run: Pick<HqBroadcastRun, 'id' | 'version' | 'stat
     if (!id) { setState(null); return }
     let current = true
     setLoading(true); setFailed(false)
-    void Promise.all([hqBroadcastsApi.approval(id), hqBroadcastsApi.approvalCandidates().catch(() => null)])
-      .then(([approval, people]) => {
+    void hqBroadcastsApi.approval(id)
+      .then((approval) => {
         if (!current) return
         setState(approval.data)
-        if (people) setCandidates(people.data.map((person) => ({ id: person.id, name: person.name })))
       })
       .catch(() => { if (current) { setState(null); setFailed(true) } })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [id, version, tick])
+  useEffect(() => {
+    setCandidates([])
+    setCandidatesState('loading')
+    if (!id) return
+    let current = true
+    void hqBroadcastsApi.approvalCandidates().then((result) => {
+      if (!Array.isArray(result.data)) throw new Error('approval_candidates_unavailable')
+      if (current) { setCandidates(result.data.map((person) => ({ id: person.id, name: person.name }))); setCandidatesState('ready') }
+    }).catch(() => { if (current) setCandidatesState('error') })
+    return () => { current = false }
+  }, [id, version, tick, candidatesAttempt])
   const reload = useCallback(() => setTick((value) => value + 1), [])
-  return { state, candidates, loading, failed, reload }
+  const retryCandidates = useCallback(() => setCandidatesAttempt((value) => value + 1), [])
+  return { state, candidates, candidatesState, retryCandidates, loading, failed, reload }
 }
 
 /** 送る口の関門。required かつ 2人以上の運用は承認済み（人数が同じ）でないと送れない。 */
@@ -174,18 +189,20 @@ export function HqApprovalBlock({
         busy={busy}
         error={message || undefined}
         onCancel={() => { if (!busy) { setMessage(''); onRequestClose() } }}
-        onConfirm={approverId ? () => run1(() => hqBroadcastsApi.requestApproval(run.id, run.version, approverId, note.trim() || undefined), '承認を依頼しました').then((ok) => { if (ok) onRequestClose() }) : undefined}
+        onConfirm={approval.candidatesState === 'ready' && approval.candidates.some((person) => person.id === approverId) ? () => run1(() => hqBroadcastsApi.requestApproval(run.id, run.version, approverId, note.trim() || undefined), '承認を依頼しました').then((ok) => { if (ok) onRequestClose() }) : undefined}
       >
         <ApprovalRequestFields
           recipientCount={state.gate.recipientCount}
           threshold={state.gate.threshold}
           candidates={approval.candidates.map((person) => ({ ...person, role: 'admin', canApprove: true })) as never}
-          candidatesState={approval.loading ? 'loading' : 'ready'}
+          candidatesState={approval.candidatesState}
+          candidatesErrorMessage="承認できる人を読み込めませんでした。"
           approverId={approverId}
           onApproverChange={setApproverId}
           note={note}
           onNoteChange={setNote}
         />
+        {approval.candidatesState === 'error' ? <Button type="button" variant="secondary" onClick={approval.retryCandidates}>承認できる人を読み直す</Button> : null}
       </ConfirmDialog>
       {stepUp ? (
         <StepUpPrompt
@@ -218,10 +235,22 @@ export function HqTestSendDialog({
   const scope = useRef({ open, chosen, generation: 0 })
   if (scope.current.open !== open || scope.current.chosen !== chosen) scope.current = { open, chosen, generation: scope.current.generation + 1 }
   const renderedScope = scope.current
+  const [recipients, setRecipients] = useState<{ scope: typeof renderedScope; count: number; recipients: Array<{id:string;displayName:string|null}>; token: string } | null>(null)
+  const [recipientsError, setRecipientsError] = useState(false)
+  useEffect(() => {
+    let alive = true
+    setRecipients(null); setRecipientsError(false)
+    if (renderedScope.open && renderedScope.chosen) void hqBroadcastsApi.testRecipients(renderedScope.chosen).then(result => {
+      if (alive && result.success && Number.isSafeInteger(result.data.count) && result.data.count > 0 && result.data.count <= 5 && Array.isArray(result.data.recipients) && result.data.recipients.length === result.data.count && result.data.recipients.every(person => typeof person.id === 'string' && (person.displayName === null || typeof person.displayName === 'string')) && /^[a-f0-9]{64}$/.test(result.data.token)) setRecipients({ scope: renderedScope, ...result.data })
+      else if (alive) setRecipientsError(true)
+    }).catch(() => { if (alive) setRecipientsError(true) })
+    return () => { alive = false }
+  }, [renderedScope])
   const lock = useRef<object | null>(null)
   useEffect(() => { lock.current = null; setBusy(false); setError('') }, [renderedScope])
   const send = async () => {
-    if (!open || !chosen || busy || lock.current || renderedScope !== scope.current) return
+    if (!open || !chosen || busy || lock.current || renderedScope !== scope.current || !recipients || recipients.scope !== renderedScope) return
+    const confirmedRecipients = recipients
     const ticket = {}; lock.current = ticket
     const current = () => scope.current === renderedScope && lock.current === ticket
     setBusy(true); setError('')
@@ -229,12 +258,19 @@ export function HqTestSendDialog({
       const id = await prepare()
       if (!current()) return
       if (!id) { setError('先に入れていない所を直してください。'); return }
-      const result = (await hqBroadcastsApi.testSend(id, chosen)).data
+      const result = (await hqBroadcastsApi.testSend(id, chosen, confirmedRecipients.token)).data
       if (!current()) return
       notifyToast(result.failed ? `テストを ${formatNumber(result.sent)} 人に送りました（${formatNumber(result.failed)} 人は送れませんでした）` : `テストを ${formatNumber(result.sent)} 人に送りました`)
       onClose()
     } catch (caught) {
-      if (current()) setError(errorText(caught, 'テストを送れませんでした。アカウントのテスト送信の宛先を確かめてください。'))
+      if (current()) {
+        if (caught instanceof ApiError && caught.status === 409 && caught.code === 'HQ_TEST_RECIPIENT_CHANGED') {
+          const data = caught.data as {count?:unknown} | undefined
+          const count = typeof data?.count === 'number' && Number.isSafeInteger(data.count) ? `現在 ${formatNumber(data.count)} 人です。` : ''
+          setRecipients(null); setRecipientsError(true)
+          setError(`テスト宛先が変わりました。${count}閉じて確認し直してください。`)
+        } else setError(errorText(caught, 'テストを送れませんでした。アカウントのテスト送信の宛先を確かめてください。'))
+      }
     } finally {
       if (current()) { lock.current = null; setBusy(false) }
     }
@@ -249,9 +285,12 @@ export function HqTestSendDialog({
       busy={busy}
       error={error || undefined}
       onCancel={() => { if (!busy) { setError(''); onClose() } }}
-      onConfirm={chosen ? () => send() : undefined}
+      confirmDisabled={recipients?.scope !== renderedScope}
+      confirmDisabledReason="テスト送信の宛先を確認してください。"
+      onConfirm={() => send()}
     >
       {chosen && <OperationTargetSummary accounts={[{ id: chosen, name: accounts.find(account => account.id === chosen)?.name }]} />}
+      {recipients?.scope === renderedScope ? <p className="text-body">送信先 {formatNumber(recipients.count)} 人：{recipients.recipients.map(person => person.displayName || '名前未設定').join('、')}</p> : <p className="text-body">{recipientsError ? 'テスト送信の宛先を確認できません。' : 'テスト送信の宛先を確認しています。'}</p>}
       {accounts.length === 0 ? <p className="text-ink-faint text-xs">先に送るアカウントを選んでください。</p> : (
         <HqAccountSelectField label="テストを送るアカウント" accounts={accounts} value={chosen} onChange={setAccountId} disabled={busy} />
       )}

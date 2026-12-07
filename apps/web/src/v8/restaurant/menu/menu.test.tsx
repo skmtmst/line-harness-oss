@@ -11,11 +11,12 @@ vi.hoisted(() => {
   vi.setSystemTime(new Date('2026-10-10T12:00:00+09:00'))
 })
 
-const fixture = vi.hoisted(() => ({ snapshot: vi.fn(), createMenu: vi.fn(), updateMenu: vi.fn() }))
+const fixture = vi.hoisted(() => ({ snapshot: vi.fn(), storeContext: vi.fn(), createMenu: vi.fn(), updateMenu: vi.fn() }))
 const role = vi.hoisted(() => ({ value: 'owner' as string | null }))
 const fetchApi = vi.hoisted(() => vi.fn())
 
 const account = vi.hoisted(() => ({ id: 'account-1' }))
+vi.mock('@/components/shared/allergy-field', () => ({ default: () => null }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: account.id, accounts: [] }) }))
 vi.mock('@/lib/restaurant-test-api', () => ({ restaurantTestApi: fixture }))
 vi.mock('@/lib/staff-role', () => ({ useStaffRole: () => role.value, canManageRole: (r: string | null) => r === 'owner' || r === 'admin' }))
@@ -31,6 +32,8 @@ vi.mock('next/navigation', async (load) => ({
 }))
 
 import { ApiError } from '@/lib/api/transport/errors'
+import { GuideSharedProvider } from '@/v8/onboarding/public/guide-shared/index'
+import { useGuideSignal } from '@/v8/onboarding/public/guide-signal/index'
 import MenuPage from './menu'
 import MenuEditPage from './edit'
 import { snapshotOf } from '../booking-kit/test-data'
@@ -42,6 +45,7 @@ beforeEach(() => {
   role.value = verifiedStaffRole('owner')
   nav.params = new URLSearchParams()
   fixture.snapshot.mockResolvedValue({ data: snapshotOf() })
+  fixture.storeContext.mockResolvedValue({ data: { selectedStore: null } })
   fixture.createMenu.mockResolvedValue({ success: true })
   fixture.updateMenu.mockResolvedValue({ success: true })
   fetchApi.mockResolvedValue({ success: true })
@@ -52,6 +56,14 @@ const openMenu = (name: string) => fireEvent.click(screen.getByRole('button', { 
 
 /* ★V8 メニュー管理（板 ・停止 ・追加と変更 ）の動き。 */
 describe('MJoJR メニュー管理', () => {
+  it('閲覧のみでは操作できると案内せずメニューの確認を案内する', async () => {
+    role.value = verifiedStaffRole('viewer')
+    render(<MenuPage />)
+    await screen.findByText('メニュー一覧')
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー一覧の説明' }))
+    expect(await screen.findByText('メニューの内容と価格を確認できます。')).toBeTruthy()
+    expect(screen.queryByText(/「…」から変更・停止・再開・削除ができます/)).toBeNull()
+  })
   it('数5・一覧が出て、アーカイブだけ再開が出る（「…」の決まりは題の？へ）', async () => {
     render(<MenuPage />)
     await screen.findByText('メニュー一覧')
@@ -64,7 +76,7 @@ describe('MJoJR メニュー管理', () => {
     expect(screen.getAllByRole('button', { name: '再開' })).toHaveLength(1)
   })
 
-  it('「…」の変更と名前は、前の窓ではなく 1 枚の編集ページ（mauOC）へ進む', async () => {
+  it('「…」の「変更」はモーダルを開かず編集ページへ遷移する', async () => {
     render(<MenuPage />)
     await screen.findByText('メニュー一覧')
     openMenu('秋の鹿肉コース')
@@ -85,7 +97,39 @@ describe('MJoJR メニュー管理', () => {
     expect(dialog.textContent).toContain('渋谷店')
     expect(dialog.textContent).toContain('環境')
     fireEvent.click(within(dialog).getByRole('button', { name: '停止する' }))
-    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'archived' }))
+    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'archived', expectedVersion: 1 }))
+  })
+
+  it.each(['停止', '再開'] as const)('%s に失敗したら保存失敗を知らせる', async (operation) => {
+    fixture.updateMenu.mockRejectedValueOnce(new Error('network'))
+    render(<MenuPage />)
+    await screen.findByText('メニュー一覧')
+    if (operation === '停止') {
+      openMenu('秋の鹿肉コース')
+      fireEvent.click(screen.getByRole('menuitem', { name: '停止' }))
+      fireEvent.click(screen.getByRole('button', { name: '停止する' }))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: '再開', exact: true }))
+    }
+    expect((await screen.findAllByText('保存に失敗しました。時間をおいて、もう一度お試しください。')).length).toBeGreaterThan(0)
+    expect(fixture.updateMenu).toHaveBeenCalledTimes(1)
+  })
+
+  it('停止の競合後は最新の内容で確認窓を作り直す', async () => {
+    const latest = snapshotOf()
+    latest.menuItems = latest.menuItems.map(item => item.id === 'm1' ? {...item, name:'更新後のコース', confirmation_revision:2} : item)
+    fixture.snapshot.mockResolvedValueOnce({data:snapshotOf()}).mockResolvedValue({data:latest})
+    fixture.updateMenu.mockRejectedValueOnce(new ApiError(409, '変更されました', 'menu_confirmation_conflict')).mockResolvedValue({success:true})
+    render(<MenuPage />)
+    await screen.findByText('メニュー一覧')
+    openMenu('秋の鹿肉コース')
+    fireEvent.click(screen.getByRole('menuitem', {name:'停止'}))
+    fireEvent.click(screen.getByRole('button', {name:'停止する'}))
+    expect(await screen.findByText('内容が変わりました。最新の内容を確認してください。')).toBeTruthy()
+    const dialog = screen.getByRole('dialog', {name:'このメニューを停止しますか？'})
+    expect(dialog.textContent).toContain('更新後のコース')
+    fireEvent.click(within(dialog).getByRole('button', {name:'停止する'}))
+    await waitFor(() => expect(fixture.updateMenu).toHaveBeenLastCalledWith('account-1', 'm1', {status:'archived',expectedVersion:2}))
   })
 
   it('アカウント切替後の取得中は前の一覧から削除を開けない', async () => {
@@ -115,7 +159,24 @@ describe('MJoJR メニュー管理', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '削除' }))
     expect(screen.getByRole('dialog', { name: 'このメニューを削除しますか？' }).textContent).toContain('環境')
     fireEvent.click(screen.getByRole('button', { name: '削除する' }))
-    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith('/api/restaurant-test/menus/m4?account_id=account-1', { method: 'DELETE' }))
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith('/api/restaurant-test/menus/m4?account_id=account-1', { method: 'DELETE', body: JSON.stringify({ expectedVersion: 1 }) }))
+  })
+
+  it('削除の競合後は最新の名前と版で確認窓を開き直す', async () => {
+    const latest = snapshotOf()
+    latest.menuItems = latest.menuItems.map(item => item.id === 'm4' ? {...item, name:'変更後の下書き', confirmation_revision:2} : item)
+    fixture.snapshot.mockResolvedValueOnce({data:snapshotOf()}).mockResolvedValue({data:latest})
+    fetchApi.mockRejectedValueOnce(new ApiError(409, '変更されました', 'menu_confirmation_conflict')).mockResolvedValue({success:true})
+    render(<MenuPage />)
+    await screen.findByText('メニュー一覧')
+    openMenu('春の下書きコース')
+    fireEvent.click(screen.getByRole('menuitem', {name:'削除'}))
+    fireEvent.click(screen.getByRole('button', {name:'削除する'}))
+    expect(await screen.findByText('内容が変わりました。最新の内容を確認してください。')).toBeTruthy()
+    const dialog = screen.getByRole('dialog', {name:'このメニューを削除しますか？'})
+    expect(dialog.textContent).toContain('変更後の下書き')
+    fireEvent.click(within(dialog).getByRole('button', {name:'削除する'}))
+    await waitFor(() => expect(fetchApi).toHaveBeenLastCalledWith('/api/restaurant-test/menus/m4?account_id=account-1', {method:'DELETE',body:JSON.stringify({expectedVersion:2})}))
   })
 
   it('参照中のメニューは確認窓に理由を出して残す', async () => {
@@ -147,14 +208,27 @@ describe('MJoJR メニュー管理', () => {
     expect(nav.push).toHaveBeenCalledWith('/restaurant-test/approvals')
   })
 
-  it('閲覧のみ（staff）には追加・「…」・再開を置かない', async () => {
+  it('閲覧のみ（staff）にはメニューを作る・行の「…」・再開を灰色で出して押せない', async () => {
     role.value = verifiedStaffRole('staff')
     render(<MenuPage />)
     await screen.findByText('メニュー一覧')
     expect(screen.getByText(PERMISSION_LOCK_SUMMARY.feature)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /メニューを作る/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /の操作$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: '再開' })).toBeNull()
+    const create = screen.getByRole('button', { name: /メニューを作る/ })
+    expect(create.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(create)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const menus = screen.getAllByRole('button', { name: /の操作$/ })
+    expect(menus.length).toBeGreaterThan(0)
+    for (const menu of menus) {
+      expect(menu.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(menu)
+    }
+    expect(screen.queryByRole('menu')).toBeNull()
+    for (const resume of screen.queryAllByRole('button', { name: '再開' })) {
+      expect(resume.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(resume)
+    }
+    expect(fixture.updateMenu).not.toHaveBeenCalled()
   })
 })
 
@@ -236,6 +310,23 @@ describe('mauOC コースの編集ページ', () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/restaurant-test/menu'))
   })
 
+  it('版が変わっても入力を残し、操作で最新を読み直す', async () => {
+    nav.params = new URLSearchParams('id=m1')
+    const latest = snapshotOf()
+    latest.menuItems = latest.menuItems.map(item => item.id === 'm1' ? {...item, name:'別の担当が変更', confirmation_revision:2} : item)
+    fixture.snapshot.mockResolvedValueOnce({data:snapshotOf()}).mockResolvedValue({data:latest})
+    fixture.updateMenu.mockRejectedValueOnce(new ApiError(409, '変更されました', 'menu_confirmation_conflict'))
+    render(<MenuEditPage />)
+    fireEvent.change(await screen.findByLabelText('メニュー名'), {target:{value:'確認した変更'}})
+    fireEvent.click(screen.getByRole('button', {name:/保存する/}))
+    expect(await screen.findByText(/ほかの人が変更しました。最新を読み込むと入力は消えます/)).toBeTruthy()
+    expect((screen.getByLabelText('メニュー名') as HTMLInputElement).value).toBe('確認した変更')
+    fireEvent.click(screen.getByRole('button', {name:'最新を読み込む'}))
+    await waitFor(() => expect((screen.getByLabelText('メニュー名') as HTMLInputElement).value).toBe('別の担当が変更'))
+    expect(fixture.updateMenu.mock.calls[0][2]).toEqual(expect.objectContaining({expectedVersion:1}))
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
   it('価格を変えると確認を経て、開始日時を添えて確定する', async () => {
     nav.params = new URLSearchParams('id=m1')
     render(<MenuEditPage />)
@@ -246,11 +337,9 @@ describe('mauOC コースの編集ページ', () => {
     const ymd = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-10`
     fireEvent.click(screen.getByLabelText('新しい価格の開始日時'))
     const picker = screen.getByRole('dialog', { name: '日時を選ぶ' })
-    fireEvent.click(within(picker).getByRole('button', { name: '日付' }))
     fireEvent.click(screen.getByRole('button', { name: '次の月' }))
     fireEvent.click(screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith(`${next.getFullYear()}年${next.getMonth() + 1}月10日`))!)
     fireEvent.click(screen.getByRole('button',{name:'確定'}))
-    fireEvent.click(within(screen.getByRole('dialog', { name: '日時を選ぶ' })).getByRole('button', { name: '閉じる' }))
     fireEvent.click(screen.getByRole('button', { name: /保存する/ }))
     expect(fixture.updateMenu).not.toHaveBeenCalled()
     expect(screen.getByText('価格変更を確定しますか？')).toBeTruthy()
@@ -264,8 +353,36 @@ describe('mauOC コースの編集ページ', () => {
     render(<MenuEditPage />)
     fireEvent.change(await screen.findByLabelText('メニュー名'), { target: { value: '冬のコース' } })
     fireEvent.change(screen.getByLabelText('価格（税込）'), { target: { value: '7000' } })
+    fireEvent.click(screen.getByRole('button', { name: '所要時間' }))
+    fireEvent.click(within(screen.getByRole('option', { name: '2時間（120分）' })).getByRole('button'))
     fireEvent.click(screen.getByRole('button', { name: /保存して追加する/ }))
     await waitFor(() => expect(fixture.createMenu).toHaveBeenCalledWith('account-1', expect.objectContaining({ storeId: 'store-1', name: '冬のコース', price: 7000 })))
+  })
+
+  it.each(['draft', 'active'] as const)('コースを%sで保存した後に登録の確認を促す', async status => {
+    const advance = vi.fn()
+    function MenuWithGuide() {
+      useGuideSignal('menu.save', true, advance)
+      return <MenuEditPage />
+    }
+    nav.params = new URLSearchParams('store=store-1')
+    render(<MenuWithGuide />)
+    fireEvent.change(await screen.findByLabelText('メニュー名'), { target: { value: '春のコース' } })
+    fireEvent.change(screen.getByLabelText('価格（税込）'), { target: { value: '8800' } })
+    fireEvent.click(screen.getByRole('button', { name: '所要時間' }))
+    fireEvent.click(within(screen.getByRole('option', { name: '2時間（120分）' })).getByRole('button'))
+    if (status === 'active') {
+      fireEvent.click(screen.getByRole('button', { name: '保存する状態', exact: true }))
+      fireEvent.click(within(screen.getByRole('option', { name: '公開', exact: true })).getByRole('button'))
+    }
+    fireEvent.click(screen.getByRole('button', { name: '保存して追加する', exact: true }))
+    if (status === 'active') {
+      expect(advance).not.toHaveBeenCalled()
+      fireEvent.click(await screen.findByRole('button', { name: '公開して追加する', exact: true }))
+    }
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/restaurant-test/menu'))
+    expect(fixture.createMenu).toHaveBeenCalledWith('account-1', expect.objectContaining({ status }))
+    expect(advance).toHaveBeenCalledOnce()
   })
 
   it('保存に失敗したら入力を残して知らせ、一覧へ戻らない', async () => {
@@ -292,7 +409,7 @@ describe('mauOC コースの編集ページ', () => {
     expect(screen.getByRole('alertdialog', { name: /削除しますか/ }).textContent).toContain('環境')
     const confirm = await screen.findAllByRole('button', { name: '削除する' })
     fireEvent.click(confirm[confirm.length - 1])
-    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith('/api/restaurant-test/menus/m4?account_id=account-1', { method: 'DELETE' }))
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith('/api/restaurant-test/menus/m4?account_id=account-1', { method: 'DELETE', body: JSON.stringify({ expectedVersion: 1 }) }))
   })
 
   it('閲覧のみでも提供時間と所要時間を読み、保存はできない', async () => {
@@ -394,12 +511,12 @@ describe('価格変更の開始待ちとメニューの停止状態', () => {
     openMenu('秋の鹿肉コース')
     fireEvent.click(screen.getByRole('menuitem', { name: '停止' }))
     fireEvent.click(screen.getByRole('button', { name: '停止する' }))
-    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'archived' }))
+    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'archived', expectedVersion: 1 }))
     await waitFor(() => expect(within(menuRow('秋の鹿肉コース')).getByText('停止中')).toBeTruthy())
     expect(scheduledCount()).toBe('0')
     fixture.snapshot.mockResolvedValue({ data })
     fireEvent.click(within(menuRow('秋の鹿肉コース')).getByRole('button', { name: '再開', exact: true }))
-    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'active' }))
+    await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', { status: 'active', expectedVersion: 1 }))
     await waitFor(() => expect(within(menuRow('秋の鹿肉コース')).getByText('開始待ち')).toBeTruthy())
     expect(scheduledCount()).toBe('1')
   })
@@ -444,9 +561,39 @@ it('変更予定の価格と日時を一覧に表示する', async () => {
   expect(within(row).getByText(/2099/)).toBeTruthy()
 })
 
-it('変更できない所要時間は押せない入力として表示する', async () => {
+it('所要時間を編集して保存できる', async () => {
   nav.params = new URLSearchParams('id=m1')
   render(<MenuEditPage />)
-  const duration = await screen.findByRole('textbox', { name: '時間' }) as HTMLInputElement
-  expect(duration.disabled).toBe(true)
+  const duration = await screen.findByRole('button', { name: '所要時間' }) as HTMLButtonElement
+  expect(duration.disabled).toBe(false)
+  fireEvent.click(duration)
+  fireEvent.click(within(screen.getByRole('option', { name: '1時間30分（90分）' })).getByRole('button'))
+  fireEvent.click(screen.getByRole('button', { name: '保存する' }))
+  await waitFor(() => expect(fixture.updateMenu).toHaveBeenCalledWith('account-1', 'm1', expect.objectContaining({ durationMinutes: 90 })))
+})
+
+it('開店準備で通常の入力欄を使い、必須3項目で下書きを保存する', async () => {
+  const data = snapshotOf()
+  const firstStore = data.stores[0]
+  data.stores = [firstStore, { ...firstStore, id: 'store-2', line_account_id: 'account-1' }]
+  fixture.snapshot.mockResolvedValue({ data })
+  fixture.storeContext.mockResolvedValue({ data: { selectedStore: { id: 'store-2' } } })
+  render(<GuideSharedProvider value={{ summary: null, guide: {
+    phase: 'active', stepKey: 'friendAdd', procedureIndex: 6, anchor: null, pausedAnchor: null,
+    start: vi.fn(), pause: vi.fn(), resume: vi.fn(), reset: vi.fn(), advanceProcedure: vi.fn(),
+  } }}><MenuEditPage /></GuideSharedProvider>)
+  const duration = await screen.findByRole('button', { name: '所要時間' })
+  expect(screen.getByRole('button', { name: '保存する状態' }).textContent).toContain('下書き')
+  fireEvent.change(screen.getByRole('textbox', { name: 'メニュー名' }), { target: { value: '季節の会席コース' } })
+  fireEvent.change(screen.getByRole('spinbutton', { name: '価格（税込）' }), { target: { value: '8800' } })
+  const save = screen.getByRole('button', { name: '保存して追加する' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.click(duration)
+  fireEvent.click(within(screen.getByRole('option', { name: '2時間30分（150分）' })).getByRole('button'))
+  fireEvent.click(save)
+  await waitFor(() => expect(fixture.createMenu).toHaveBeenCalledWith('account-1', expect.objectContaining({
+    storeId: 'store-2', kind: 'course', name: '季節の会席コース', price: 8800, durationMinutes: 150, status: 'draft',
+  })))
+  expect(screen.queryByText('このメニューを公開しますか？')).toBeNull()
+  expect(nav.push).not.toHaveBeenCalled()
 })

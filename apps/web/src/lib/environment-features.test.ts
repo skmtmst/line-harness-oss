@@ -27,6 +27,7 @@ describe('Google ビジネスの旗', () => {
     vi.stubEnv('NEXT_PUBLIC_GOOGLE_BUSINESS_ENABLED', 'true')
     vi.stubEnv('NEXT_PUBLIC_RESTAURANT_TEST_ENABLED', 'false')
     expect(environmentFeatureUiEnabled('/restaurant-test/google')).toBe(true)
+    expect(environmentFeatureUiEnabled('/settings/google-hours')).toBe(true)
     expect(environmentFeatureUiEnabled('/restaurant-test/google/photos')).toBe(true)
     expect(environmentFeatureUiEnabled('/restaurant-test/google-other')).toBe(false)
     expect(environmentFeatureUiEnabled('/restaurant-test/delivery')).toBe(false)
@@ -34,6 +35,19 @@ describe('Google ビジネスの旗', () => {
     vi.stubEnv('NEXT_PUBLIC_GOOGLE_BUSINESS_ENABLED', 'false')
     vi.stubEnv('NEXT_PUBLIC_RESTAURANT_TEST_ENABLED', 'true')
     expect(environmentFeatureUiEnabled('/restaurant-test/google')).toBe(false)
+    expect(environmentFeatureUiEnabled('/settings/google-hours')).toBe(false)
     expect(environmentFeatureUiEnabled('/restaurant-test/delivery')).toBe(true)
+  })
+})
+
+describe('末尾の「/」と下の階層', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('飲食店の旗が閉じている時は、末尾に「/」が付いた URL と下の階層も閉じる', () => {
+    vi.stubEnv('NEXT_PUBLIC_RESTAURANT_TEST_ENABLED', 'false')
+    vi.stubEnv('NEXT_PUBLIC_GOOGLE_BUSINESS_ENABLED', 'false')
+    for (const path of ['/settings/booking-media/', '/settings/booking-media/x', '/settings/delivery/', '/settings/delivery/x', '/restaurant-test/', '/settings/google-hours/']) {
+      expect(environmentFeatureUiEnabled(path), path).toBe(false)
+    }
+    expect(environmentFeatureUiEnabled('/settings/delivery-other')).toBe(true)
   })
 })

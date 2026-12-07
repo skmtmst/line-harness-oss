@@ -7,11 +7,13 @@ import { notifySaved, notifyToast } from '@/components/shared/toast'
 import { useFeatureAccess } from '@/lib/use-feature-access'
 import { useEffect, useRef, useState } from 'react'
 import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import {  } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { SaveConflictBand } from '@/components/shared/save-conflict'
 import { GitCompare, Link2, Upload } from 'lucide-react'
-import { validateFlexContent, type Folder } from '@line-crm/shared'
+import { formatNumber } from '@/lib/format'
+import { countTemplateTextCharacters, TEMPLATE_TEXT_MAX_CHARACTERS, validateFlexContent, type Folder } from '@line-crm/shared'
 import { api, ApiError } from '@/lib/api'
 import { useStaffRole } from '@/lib/staff-role'
 import { useNarrowViewport } from '@/lib/use-narrow-viewport'
@@ -89,6 +91,8 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
   const [editorState, setEditor] = useState<TemplateEditorState>(initialState)
   const [clean, setClean] = useState(() => snapshot(initialState().draft))
   const [folders, setFolders] = useState<Folder[]>([])
+  const [folderState, setFolderState] = useState<{ account: string; status: 'loading' | 'ready' | 'error' } | null>(null)
+  const [folderRetry, setFolderRetry] = useState(0)
   const [references, setReferences] = useState<TemplateReferences>(EMPTY_REFERENCES)
   const [referenceState, setReferenceState] = useState<TemplateReferenceState>('idle')
   const [saving, setSaving] = useState(false)
@@ -102,7 +106,9 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareBusy, setCompareBusy] = useState(false)
   const [compareError, setCompareError] = useState('')
-  const [publishCheck, setPublishCheck] = useState<{ id: string; entries: ReturnType<typeof templateUsageEntries>; accountId: string; generation: number } | null>(null)
+  const [publishCheck, setPublishCheck] = useState<{ id: string; entries: ReturnType<typeof templateUsageEntries>; accountId: string; generation: number; publishedVersion: number; draftRevision: number } | null>(null)
+  const publishTicket = useRef<object | null>(null)
+  const renderedPublishTicket = publishTicket.current
   const [reloadKey, setReloadKey] = useState(0)
   /*
    * 新しく作る画面で自動保存が先に作ったテンプレート（一斉配信と同じく、
@@ -120,6 +126,14 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
     setConflict(null)
     setAutoCreated(null)
   }
+  const [draftAccount, setDraftAccount] = useState(selectedAccountId)
+  if (draftAccount !== selectedAccountId) {
+    setDraftAccount(selectedAccountId)
+    if (!id && !host && !autoCreated && editor.draft.folderId) {
+      editor = { ...editor, draft: { ...editor.draft, folderId: null } }
+      setEditor(editor)
+    }
+  }
   const { name, folderId, messageType, messageContent } = editor.draft
   /* H-18原文の再読込対策：入力が変わるたび呼ぶ側へ一時下書きを渡す。保存と同じ形。 */
   const draftSnapshot = snapshot(editor.draft)
@@ -131,8 +145,11 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
   /* 保存で落ちた欄は、その欄を赤くして真下に理由を出し、1つ目の欄へ移る。 */
   const fields = useFormErrors()
   fields.define('name', 'テンプレート名', () => (name.trim() ? null : 'テンプレート名を入力してください。'), { required: true })
+  /* 本文の文字数は Worker と同じ数え方（コードポイント。絵文字 🌿 は1文字）。v6-11 本文上限の契約。 */
+  const textCount = countTemplateTextCharacters(messageContent)
   fields.define('content', messageType === 'text' ? '本文' : 'メッセージ内容', () => {
     if (!messageContent.trim()) return '本文を入力してください。'
+    if (messageType === 'text' && textCount > TEMPLATE_TEXT_MAX_CHARACTERS) return `本文は${formatNumber(TEMPLATE_TEXT_MAX_CHARACTERS)}文字までです。いまは${formatNumber(textCount)}文字です。`
     if (messageType === 'flex' && validateFlexContent('flex', messageContent)) return 'カードの形を直してから保存してください。'
     return null
   }, { required: true })
@@ -145,6 +162,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
     : binding
   /* 統括の入口では店のアカウントに結びつけない（差し込み候補・フォルダは店のものを使わない）。 */
   const editorAccountId = host ? null : resolveEditorAccountId(binding)
+  const foldersReady = Boolean(host) || (folderState?.account === editorAccountId && folderState.status === 'ready')
   const saveGuard = host ? null : templateSaveGuard(binding)
   const loadFailed = editor.status === 'failed'
   const loading = Boolean(id) && (editor.status === 'idle' || editor.status === 'loading')
@@ -152,7 +170,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
   const dirty = !loading && snapshot(editor.draft) !== clean
   const title = id || host?.initialMessage ? 'メッセージを編集' : 'メッセージを作る'
   usePageTitle(host ? 'テンプレート' : title)
-  const { leaveTarget, confirmLeave, cancelLeave, disarm } = useUnsavedGuard({ dirty: dirty || Boolean(!id && !host && autoCreated), busy: saving || publishing || discarding })
+  const { leaveTarget, confirmLeave, cancelLeave, disarm, guarded } = useUnsavedGuard({ dirty: dirty || Boolean(!id && !host && autoCreated), busy: saving || publishing || discarding })
   /* 自動保存と手の保存が同時に新規作成へ流れて2件できないよう、送っている途中の保存を待ってから送る。 */
   const editVersion = useRef<{ expectedVersion: number; expectedDraftRevision: number } | null>(null)
   const inFlightRef = useRef<Promise<unknown> | null>(null)
@@ -165,11 +183,15 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
     setFolders([])
     if (!editorAccountId) return
     let cancelled = false
-    void api.folders.list('template', editorAccountId)
-      .then((res) => { if (!cancelled && res.success) setFolders(res.data) })
-      .catch(() => undefined)
+    setFolderState({ account: editorAccountId, status: 'loading' })
+    void api.folders.list('template', editorAccountId).then(res => {
+      if (cancelled) return
+      if (!res.success || !Array.isArray(res.data)) throw new Error('folders unavailable')
+      setFolders(res.data)
+      setFolderState({ account: editorAccountId, status: 'ready' })
+    }).catch(() => { if (!cancelled) setFolderState({ account: editorAccountId, status: 'error' }) })
     return () => { cancelled = true }
-  }, [editorAccountId])
+  }, [editorAccountId, folderRetry])
 
   const referenceGeneration = useRef(0)
   useEffect(() => {
@@ -380,17 +402,22 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
     if (!id) { disarm(); router.push(createPageReturnHref('/templates', savedId)) }
   }
 
-  const publishNow = async (templateId: string, generation: number): Promise<boolean> => {
-    const got = await api.templates.get(templateId)
-    if (!alive.current || !canMutateRef.current || generation !== scope.current.generation) return false
-    if (!got.success || !isTemplateDetailData(got.data)) {
-      setError('いまの状態を読み込めませんでした。もう一度お試しください。')
-      return false
+  const publishNow = async (templateId: string, generation: number, confirmed?: { publishedVersion: number; draftRevision: number }): Promise<boolean> => {
+    let version = confirmed
+    if (!version) {
+      const got = await api.templates.get(templateId)
+      if (!alive.current || !canMutateRef.current || generation !== scope.current.generation) return false
+      if (!got.success || !isTemplateDetailData(got.data)) {
+        setError('いまの状態を読み込めませんでした。もう一度お試しください。')
+        return false
+      }
+      version = { publishedVersion: got.data.publishedVersion ?? 0, draftRevision: got.data.draftRevision ?? 0 }
     }
+    if (!alive.current || !canMutateRef.current || generation !== scope.current.generation) return false
     try {
       const res = await api.templates.publish(templateId, {
-        expectedVersion: got.data.publishedVersion ?? 0,
-        expectedDraftRevision: got.data.draftRevision ?? 0,
+        expectedVersion: version.publishedVersion ?? 0,
+        expectedDraftRevision: version.draftRevision ?? 0,
       })
       if (!res.success) {
         setError(res.error || '公開できませんでした。もう一度お試しください。')
@@ -443,7 +470,8 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
       }
       const entries = detail.data.usedBy ? templateUsageEntries(detail.data.usedBy) : []
       if (entries.length > 0) {
-        setPublishCheck({ id: savedId, entries, accountId: detail.data.accountId ?? '', generation })
+        publishTicket.current = {}
+        setPublishCheck({ id: savedId, entries, accountId: detail.data.accountId ?? '', generation, publishedVersion: detail.data.publishedVersion ?? 0, draftRevision: detail.data.draftRevision ?? 0 })
         return
       }
       if (await publishNow(savedId, generation) && alive.current && generation === scope.current.generation) {
@@ -518,7 +546,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
   const phone = (
     <LinePreview
       title={null}
-      note={messageType === 'flex' ? 'カードの見え方です。' : '差し込み後の見え方（山田 太郎さんの場合）'}
+      note={messageType === 'flex' ? 'カードの見え方です。' : '差し込み後の見え方（見本 141さんの場合）'}
       accountName={sendName}
       caption="配信日 10:00"
     >
@@ -565,7 +593,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
         footerInfo={host ? undefined : <TemplatePublishNote />}
         footerActions={(
           <>
-            {host ? <Button type="button" onClick={host.onCancel}>キャンセル</Button> : <Button href="/templates">キャンセル</Button>}
+            {host ? <Button type="button" onClick={() => guarded(host.onCancel)}>キャンセル</Button> : <Button href="/templates">キャンセル</Button>}
             <Button
               type="button"
               onClick={() => void onSaveDraft()}
@@ -612,14 +640,15 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
                     aria-label="フォルダ"
                     value={host ? host.folder : folderId ?? ''}
                     onChange={host ? host.onFolderChange : (value) => updateDraft({ folderId: value || null })}
-                    folders={host ? host.folders : folders.map(folderById)}
+                    folders={host ? host.folders : foldersReady ? folders.map(folderById) : []}
+                    disabled={!foldersReady}
                     colors
                     onCreate={host
                       ? hostFolderCreate(host)
                       : canMutate && editorAccountId
                         ? folderCreator((name, color) => api.folders.create({ kind: 'template', name, color, accountId: editorAccountId }), folderById, (created) => setFolders((current) => [...current, created]))
                         : undefined}
-                  /></SaveErrorField></Field></div>
+                  /></SaveErrorField>{!host && folderState?.account === editorAccountId && folderState.status === 'error' ? <Notice tone="danger">フォルダを読み込めませんでした。 <Button variant="text" size="inline" onClick={() => setFolderRetry(value => value + 1)}>もう一度読み込む</Button></Notice> : null}</Field></div>
               </SettingsFormRow>
             </Card>
 
@@ -640,7 +669,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
                   tokenNames={tokenNames}
                   placeholder={messageType === 'flex' ? '{"type":"bubble", …}' : '例：いつもご利用ありがとうございます。今月のおすすめをお知らせします。'}
                 /></SaveErrorField>
-                <InsertRow accountId={editorAccountId} state={referenceState} references={references} length={messageContent.length} onInsert={insert} />
+                <InsertRow accountId={editorAccountId} state={referenceState} references={references} length={textCount} onInsert={insert} />
               </MessageBody></div>
               <FieldError id="te-content-error">{fields.error('content')}</FieldError>
               {messageType === 'flex' && flexError && messageContent.trim() && !fields.invalid('content') ? (
@@ -648,9 +677,9 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
               ) : null}
               <p className={styles.hint}>
                 {messageType === 'flex'
-                  ? <>バブルかカルーセルの形のJSONで書きます。カルーセルは <Link href="/templates/carousel">カルーセルの編集</Link> で作れます。</>
+                  ? <>バブルかカルーセルの形のJSONで書きます。カルーセルは <TextLink inline href="/templates/carousel">カルーセルの編集</TextLink> で作れます。</>
                   : '名前と友だち情報は受け取る人ごと、共通情報と配信日は送る時点の値に置き換わります。回答フォームの答えは、答えを保存した友だち情報から差し込みます。'}
-                {messageContent.length > 4500 ? ' 約4,500文字を超えると複数のメッセージに分かれて届きます。' : ''}
+                {textCount > 4500 ? ' 約4,500文字を超えると複数のメッセージに分かれて届きます。' : ''}
               </p>
               {referenceState === 'failed' ? <Notice tone="danger" >差し込み項目を読み込めませんでした。画面を再読み込みしてください。</Notice> : null}
               {messageType === 'text' ? <p className={styles.hint}>文字数は差し込み記号を含みます。実際の文字数は受け取る人ごとに変わります。</p> : null}
@@ -706,11 +735,12 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
         error={error || undefined}
         designNode="cuR8I"
         onConfirm={async () => {
-          if (!publishCheck || !alive.current || !canMutateRef.current || publishCheck.generation !== scope.current.generation) return
+          if (!publishCheck || !renderedPublishTicket || renderedPublishTicket !== publishTicket.current || !alive.current || !canMutateRef.current || publishCheck.generation !== scope.current.generation) return
           setPublishing(true)
           setError('')
           try {
-            if (await publishNow(publishCheck.id, publishCheck.generation) && alive.current && publishCheck.generation === scope.current.generation) {
+            if (await publishNow(publishCheck.id, publishCheck.generation, publishCheck) && alive.current && publishCheck.generation === scope.current.generation) {
+              publishTicket.current = null
               setPublishCheck(null)
               notifyToast('公開しました')
               leave(publishCheck.id)
@@ -719,7 +749,7 @@ export default function TemplateMessageEditor({ id, visual, example = null, host
             setPublishing(false)
           }
         }}
-        onCancel={() => setPublishCheck(null)}
+        onCancel={() => { publishTicket.current = null; setPublishCheck(null) }}
       >
         {publishCheck ? <OperationTargetSummary accounts={[{ id: publishCheck.accountId }]} /> : null}
         <ul className={styles.sideList}>

@@ -57,7 +57,7 @@ const base = {
 }
 const company = { ...base, id: 'v-company', folderId: 'f-shop', name: '会社名', varKey: 'company_name', value: '株式会社NEN', usageCount: 15 }
 const hours = { ...base, id: 'v-hours', folderId: null, name: '営業時間', varKey: 'hours', value: '10時から', usageCount: 3 }
-const SHOP = { id: 'f-shop', kind: 'common_var', accountId: 'account-a', name: '店舗案内', parentId: null, displayOrder: 0, color: '#2f6fde', itemCount: 1 }
+const SHOP = { id: 'f-shop', kind: 'common_var', accountId: 'account-a', name: '店舗案内', parentId: null, displayOrder: 0, color: '#2f6fde', itemCount: 1, revision: 1 }
 
 let host: HTMLDivElement
 let root: Root
@@ -110,20 +110,20 @@ describe('R37 共通情報のフォルダの名前変更・削除', () => {
   it('左の列の「…」から消すと、中身は未分類に残ると確かめてから選択中のアカウントで消し、読み直す', async () => {
     await render()
     await click(sidePanel()?.querySelector('button[aria-label="フォルダ「店舗案内」の操作"]'))
-    expect(menuItem('名前を変える')).toBeDefined()
+    expect(menuItem('名前を変更する')).toBeDefined()
     await click(menuItem('消す'))
     expect(document.body.textContent).toContain('中の共通情報 1 件は消えずに「未分類」へ移ります')
     expect(removeFolder).not.toHaveBeenCalled()
     const readsBefore = listVars.mock.calls.length
     await click(button('削除する'))
-    expect(removeFolder.mock.calls.map((call) => call.slice(0, 2))).toEqual([['f-shop', 'account-a']])
+    expect(removeFolder.mock.calls.map((call) => call.slice(0, 3))).toEqual([['f-shop', 'account-a', 1]])
     expect(listVars.mock.calls.length).toBeGreaterThan(readsBefore)
   })
 
   it('左の列の「…」の名前変更は、同じフォルダを入れた名前の窓を開く', async () => {
     await render()
     await click(sidePanel()?.querySelector('button[aria-label="フォルダ「店舗案内」の操作"]'))
-    await click(menuItem('名前を変える'))
+    await click(menuItem('名前を変更する'))
     const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"], [role="dialog"] input:not([type])')
     expect(input?.value).toBe('店舗案内')
   })
@@ -133,15 +133,15 @@ describe('R37 共通情報のフォルダの名前変更・削除', () => {
     const collapsed = [...(toolbarRegion()?.querySelectorAll<HTMLButtonElement>('button[aria-label="フォルダ「店舗案内」の操作"]') ?? [])]
     expect(collapsed).toHaveLength(1)
     await click(collapsed[0])
-    expect(menuItem('フォルダ名を変える')).toBeDefined()
+    expect(menuItem('フォルダ名を変更する')).toBeDefined()
     await click(menuItem('フォルダを削除する'))
     expect(document.body.textContent).toContain('「店舗案内」を削除しますか？')
     await click(button('削除する'))
-    expect(removeFolder.mock.calls.map((call) => call.slice(0, 2))).toEqual([['f-shop', 'account-a']])
+    expect(removeFolder.mock.calls.map((call) => call.slice(0, 3))).toEqual([['f-shop', 'account-a', 1]])
 
     await renderInShop()
     await click(toolbarRegion()?.querySelector('button[aria-label="フォルダ「店舗案内」の操作"]'))
-    await click(menuItem('フォルダ名を変える'))
+    await click(menuItem('フォルダ名を変更する'))
     expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"], [role="dialog"] input:not([type])')?.value).toBe('店舗案内')
   })
 

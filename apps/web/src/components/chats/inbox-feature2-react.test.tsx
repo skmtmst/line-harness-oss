@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('H3lAOB トーク見出しの顧客情報ボタン', () => {
   const head = (open: boolean, onToggle = vi.fn()) => (
     <ConversationHead
-      name="坂本 真人"
+      name="見本 25"
       operator={{ value: 'op-k', operators: [{ id: 'op-k', name: 'Kenta' }], onChange: vi.fn() }}
       status={{ value: 'unread', onChange: vi.fn() }}
       panel={{ open, onToggle }}
@@ -61,6 +61,7 @@ describe('LAY-01/LAY-02 顧客情報のドロワー', () => {
   const backdrop = () => document.querySelector('[data-inbox-v4="customer-panel"]')?.previousElementSibling as HTMLElement | null
 
   it('狭い幅では背景の暗幕を押しても閉じる', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
     const setShowFriendInfo = mount(false)
     expect(backdrop()?.getAttribute('aria-hidden')).toBe('true')
     fireEvent.mouseDown(backdrop()!)

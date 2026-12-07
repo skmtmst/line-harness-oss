@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /*
  * 保存した検索の一覧（タグの「保存した検索」タブ）を描いて押す。
- * 数の帯は API の集計の実値だけ・行の名前は編集へ／ボタンは友だち一覧へ・
+ * 数の帯は API の集計の実値だけ・行の名称は編集へ／ボタンは友だち一覧へ・
  * 条件は名前に直して出す・使用中は削除を止める・3つの絞り込みが一覧に効く。
  */
 import React from 'react'
@@ -131,7 +131,7 @@ describe('行', () => {
     const name = within(row).getByText('VIPかつ未契約')
     expect(name.closest('a')?.getAttribute('href')).toMatch(/^\/tags\/searches\/edit\?id=s1(&|$)/)
     expect(name.getAttribute('title')).toBe('VIPかつ未契約')
-    expect(name.closest('[title="条件を確認・編集"]')).toBeNull()
+    expect(row.querySelector('[title="条件を確認・編集"]')).toBeNull()
     expect(within(row).getByRole('link', { name: '「VIPかつ未契約」で友だち一覧を開く' }).getAttribute('href')).toMatch(/^\/friends\?savedSearch=s1(&|$)/)
     expect(within(row).getByRole('button', { name: '保存した検索「VIPかつ未契約」の操作' })).toBeTruthy()
   })

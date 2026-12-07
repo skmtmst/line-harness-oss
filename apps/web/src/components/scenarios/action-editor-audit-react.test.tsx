@@ -8,6 +8,7 @@ import React, { act } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ActionEditor from './action-editor'
+vi.mock('next/navigation', async () => (await import('@/test-utils/navigation-mock')).navigationMock())
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const net = vi.hoisted(() => ({
@@ -102,7 +103,7 @@ function orAddButton() {
 }
 
 function kindPickers() {
-  return screen.getAllByRole('button', { name: '追加する条件を選ぶ' })
+  return screen.getAllByRole('button', { name: '追加する条件を選択する' })
 }
 
 function pickKind(field: HTMLElement, query: string) {

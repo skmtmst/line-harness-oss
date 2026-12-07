@@ -17,6 +17,7 @@ import { CreatePage } from '@/components/templates'
 import { Steps } from '@/components/templates/steps'
 import { CreateSummaryCard } from '@/components/templates/create-parts'
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import Card, { CardHeader } from '@/components/shared/card'
 import Select from '@/components/shared/select'
 import Toggle from '@/components/shared/toggle'
@@ -38,7 +39,7 @@ const ORDER: StepKey[] = ['basic', 'trigger', 'reply', 'priority', 'confirm']
 const NEXT: Partial<Record<StepKey, StepKey>> = { basic: 'trigger', trigger: 'reply', reply: 'confirm' }
 
 const DELAYS = [{ value: '0', label: 'すぐ返す' }, { value: '30', label: '30秒あける' }, { value: '60', label: '1分あける' }, { value: '300', label: '5分あける' }]
-const SAMPLE_TOKENS: Record<string, string> = { '{{name}}': 'Kenta', '{{account.name}}': 'musubo', '{{var.store_phone}}': '03-1234-5678', '{{var.reservation_url}}': 'https://example.com/booking' }
+const SAMPLE_TOKENS: Record<string, string> = { '{{name}}': 'Kenta', '{{account.name}}': 'musubo', '{{var.store_phone}}': '03-0000-5678', '{{var.reservation_url}}': 'https://example.com/booking' }
 const sample = (text: string) => text.replace(/\{\{[^}]+\}\}/g, (token) => SAMPLE_TOKENS[token] ?? '（友だち情報）')
 
 export default function HqAutoReplyEditor({ title, help, notice, canEdit, busy, name, description, settings, references, onName, onDescription, onSetting, onActions, onCancel, onSave }: {
@@ -75,6 +76,9 @@ export default function HqAutoReplyEditor({ title, help, notice, canEdit, busy, 
   const req = (label: string, required: boolean) => ({ label, requirement: canEdit ? { required } : undefined, optional: canEdit && !required })
   const inserts = [...new Set((text.match(/\{\{[^}]+\}\}/g) ?? []).map((token) => token === '{{name}}' ? '名前（無いときは「お客さま」）' : token === '{{account.name}}' ? '店名' : token === '{{var.store_phone}}' ? '店の電話番号' : token === '{{var.reservation_url}}' ? '予約ページ' : '友だち情報'))]
   const next = NEXT[step]
+  const nextReason = step === 'basic' ? '統括での名前と店に届く名前を入力してください。'
+    : step === 'trigger' ? 'キーワードを入力してください。'
+      : '返信する内容を入力してください。'
 
   const preview = <>
     <CreateSummaryCard title="送るものの確認" rows={[
@@ -101,8 +105,8 @@ export default function HqAutoReplyEditor({ title, help, notice, canEdit, busy, 
     footerActions={<>
       {/* ページ内に戻るは置かない（決まり）。前の段へは上の手順の段から戻る。 */}
       <Button disabled={busy} onClick={onCancel}>キャンセル</Button>
-      {canEdit ? <Button disabled={busy || !name.trim()} title={!name.trim() ? '統括での名前を入力してください。' : undefined} onClick={onSave} busy={busy} busyLabel="保存中…">下書きとして保存</Button> : null}
-      {next ? <Button variant="primary" disabled={busy || !done(step)} onClick={() => setStep(next)}>{`次へ：${STEP_LABELS[next]}`}<ArrowRight size={16} aria-hidden="true" /></Button> : null}
+      {<PermissionGatedButton allowed={canEdit} disabled={busy || !name.trim()} disabledReason={!busy && canEdit && !name.trim() ? '統括での名前を入力してください。' : undefined} onClick={onSave} busy={busy} busyLabel="保存中…">下書きとして保存</PermissionGatedButton>}
+      {next ? <Button variant="primary" disabled={busy || !done(step)} disabledReason={!busy && !done(step) ? nextReason : undefined} onClick={() => setStep(next)}>{`次へ：${STEP_LABELS[next]}`}<ArrowRight size={16} aria-hidden="true" /></Button> : null}
     </>}>
     {step === 'basic' ? <Card variant="form" gap="normal">
       <CardHeader size="stacked" title="基本設定" />

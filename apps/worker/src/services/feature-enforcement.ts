@@ -15,11 +15,13 @@ import {
   type FeatureId,
 } from '@line-crm/shared';
 
-import { featureContractIsAvailable, resolveEntitlements } from './billing-plans.js';
+import { featureContractIsAvailable, resolveEntitlements, resolveTenantEntitlements } from './billing-plans.js';
 import {
   PERSONAL_DATA_RETENTION_JOB,
   TENANT_DATA_RETENTION_JOB,
+  DELIVERY_ORPHAN_CLEANUP_JOB,
   GOOGLE_CONTENT_RETENTION_JOB,
+  REGISTRATION_APPLICATION_RETENTION_JOB,
 } from './retention-job-manifest.js';
 
 const FEATURE_SETTINGS_BUNDLE_KEY = 'feature.settings_bundle_v1';
@@ -229,11 +231,6 @@ export const FEATURE_JOB_MANIFEST: readonly FeatureJobMetadata[] = [
     enforcement: { mode: 'exempt', reason: '運営が契約先の権限者へ送るお知らせで、アカウント機能に属さない' },
   },
   {
-    name: 'platform knowledge',
-    classification: { kind: 'core', reason: '運営専用の解決済み問い合わせナレッジ' },
-    enforcement: { mode: 'exempt', reason: '運営専用でアカウント機能に属さない' },
-  },
-  {
     name: 'billing invoice sync',
     classification: { kind: 'core', reason: '運営ダッシュボードのStripe入金実績' },
     enforcement: { mode: 'exempt', reason: '契約先の課金台帳同期で、アカウント機能に属さない' },
@@ -359,6 +356,7 @@ export const FEATURE_JOB_MANIFEST: readonly FeatureJobMetadata[] = [
     },
   },
   TENANT_DATA_RETENTION_JOB,
+  DELIVERY_ORPHAN_CLEANUP_JOB,
   {
     name: 'restaurant raw mail retention',
     classification: { kind: 'feature', featureId: 'restaurant_test' },
@@ -370,11 +368,10 @@ export const FEATURE_JOB_MANIFEST: readonly FeatureJobMetadata[] = [
   },
   {
     name: 'google business resync',
-    classification: { kind: 'feature', featureId: 'restaurant_test' },
+    classification: { kind: 'core', reason: 'Google営業時間の定期更新は全業種共通。口コミ・投稿だけ飲食店機能で制限する' },
     enforcement: {
-      mode: 'gated',
-      sources: ['apps/worker/src/services/google-business-resync.ts'],
-      markers: ["'restaurant_test', 'google business resync'"],
+      mode: 'exempt',
+      reason: '接続済みのGoogle営業時間を全業種で更新するため、ジョブ全体を飲食店機能で止めない',
     },
   },
   {
@@ -395,6 +392,7 @@ export const FEATURE_JOB_MANIFEST: readonly FeatureJobMetadata[] = [
     },
   },
   GOOGLE_CONTENT_RETENTION_JOB,
+  REGISTRATION_APPLICATION_RETENTION_JOB,
   {
     name: 'automation deliveries',
     dispatchLane: 'delivery',
@@ -628,7 +626,7 @@ async function tenantEntitlements(
   tenantId: string,
   context?: FeatureAvailabilityRequestContext,
 ): Promise<ReturnType<typeof resolveEntitlements>> {
-  const load = async () => resolveEntitlements(await getTenantBilling(db, tenantId));
+  const load = async () => resolveTenantEntitlements(db, await getTenantBilling(db, tenantId));
   if (!context) return load();
   const cached = context.entitlementsByTenant.get(tenantId);
   if (cached) return cached;
@@ -664,9 +662,7 @@ async function contractAvailability(
     ])) as Record<FeatureId, boolean>;
   }
   // tenant_id 読取 + tenants 読取の2往復を1往復の結合読取へ。
-  const entitlements = resolveEntitlements(
-    await getTenantBillingByLineAccount(db, accountId),
-  );
+  const entitlements = await resolveTenantEntitlements(db, await getTenantBillingByLineAccount(db, accountId));
   return Object.fromEntries(FEATURE_CATALOG.map((entry) => [
     entry.featureId,
     featureContractIsAvailable(entitlements, entry.entitlementKey),
@@ -692,7 +688,8 @@ function resolveFeatureAvailability(
     ).effectiveEnabled,
   );
   const contractAvailable = contracts[featureId];
-  const companyEnabled = companySettings[featureId] ?? entry.defaultEnabled;
+  // 消せない機能は、以前オフで保存した店でも止めない（保存値は書き換えない）。
+  const companyEnabled = entry.required || (companySettings[featureId] ?? entry.defaultEnabled);
   const dependenciesEnabled = disabledDependencies.length === 0;
   const reason: FeatureUnavailableReason | null = !contractAvailable
     ? 'contract_unavailable'

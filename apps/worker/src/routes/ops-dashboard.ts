@@ -14,7 +14,6 @@ import {
   getPlatformSetting,
   latestPaidBillingInvoices,
   listContractTenants,
-  knowledgeMetrics,
   type TenantPlanRow,
 } from '@line-crm/db';
 
@@ -22,7 +21,7 @@ import type { Env } from '../worker-env.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenant.js';
 import { adminSessionTokenHashFromRequest } from '../middleware/auth/credentials/auth.js';
 import { requirePlatformAdmin } from '../middleware/platform-admin.js';
-import { BILLING_PLANS, findPlan, type PlanKey } from '../services/billing-plans.js';
+import { BANNER_IMAGES_PER_LINE_ACCOUNT, BILLING_PLANS, findPlan, type PlanKey } from '../services/billing-plans.js';
 import { dbFor } from '../services/db-router.js';
 import { firstRunFunnel } from '../services/first-run-funnel.js';
 
@@ -94,7 +93,7 @@ opsDashboard.get('/api/ops/dashboard', async (c) => {
   const nextMonthStart = jstMonthStart(y, m + 1);
   const nowIso = jstIso(now);
 
-  const [tenants, canceled, alerts, tickets, line, usage, events, ai, invoiceCount, lastSyncedAt] = await Promise.all([
+  const [tenants, canceled, alerts, tickets, line, usage, events, invoiceCount, lastSyncedAt] = await Promise.all([
     listContractTenants(db, DEFAULT_TENANT_ID),
     canceledAtByTenant(db),
     dashboardAlerts(db, {
@@ -106,7 +105,6 @@ opsDashboard.get('/api/ops/dashboard', async (c) => {
     dashboardLineRegistration(db, DEFAULT_TENANT_ID),
     dashboardUsage(db, { excludeTenantId: DEFAULT_TENANT_ID, from: thisMonthStart, to: nextMonthStart }),
     countBillingEventsByType(db, { from: range.from, to: range.to, types: ['customer.subscription.deleted', 'invoice.payment_failed'] }),
-    knowledgeMetrics(db, thisMonthStart, nextMonthStart),
     countBillingInvoices(db, DEFAULT_TENANT_ID),
     getPlatformSetting(db, BILLING_INVOICES_LAST_SYNCED_KEY),
   ]);
@@ -193,7 +191,7 @@ opsDashboard.get('/api/ops/dashboard', async (c) => {
       const plan = findPlan(row.plan_key);
       const limits = {
         messages: plan?.monthlyMessages ?? null,
-        images: plan?.monthlyImages ?? null,
+        images: plan ? BANNER_IMAGES_PER_LINE_ACCOUNT * Math.max(1, row.banner_line_accounts) : null,
         mediaBytes: plan?.mediaBytes ?? null,
       };
       const ratios = [
@@ -246,7 +244,6 @@ opsDashboard.get('/api/ops/dashboard', async (c) => {
       lineRegistration: { registered: line.registered, total: line.total, unregisteredCount: line.unregistered.length },
       usage: usageRows,
       generatedAt: nowIso,
-      ai,
     },
   });
 });

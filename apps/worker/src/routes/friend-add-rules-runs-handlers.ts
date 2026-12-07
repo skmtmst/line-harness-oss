@@ -1,5 +1,5 @@
 import { buildOffsetListResponse, listQueryNumber } from '../lib/list-paging.js';
-import { inputError } from '../lib/input-errors.js';
+import { folderNameConflict, inputError } from '../lib/input-errors.js';
 
 import { deleteFriendAddRuleFolder, ensureFriendAddFallbackRules, listFriendAddRuleOrderIds, listFriendAddRulesPage, reorderFriendAddRulePriorities, reorderFriendAddRulePrioritiesCAS, type FriendAddRuleKind, type FriendAddRuleRow } from '@line-crm/db';
 
@@ -42,7 +42,9 @@ export const get__api_friend_add_runs_1 = async (c: Context<Env, "/api/friend-ad
     if (kind) { clauses.push('e.friend_kind = ?'); bindings.push(kind); }
     if (attribution) { clauses.push('e.attribution_status = ?'); bindings.push(attribution); }
     const total = await c.env.DB.prepare(
-      `SELECT COUNT(*) AS count FROM friend_add_events e WHERE ${clauses.join(' AND ')}`,
+      `SELECT COUNT(*) AS count FROM friend_add_events e
+       JOIN friends f ON f.id = e.friend_id AND f.line_account_id = e.line_account_id
+       WHERE ${clauses.join(' AND ')}`,
     ).bind(...bindings).first<{ count: number }>();
     // 上部の集計も同じ絞り込みの中だけを数える。絞り込み中に
     // アカウント全体の数が出ると、対象範囲が読み手に伝わらない。
@@ -109,6 +111,7 @@ export const get__api_friend_add_runs_1 = async (c: Context<Env, "/api/friend-ad
                 SUM(CASE WHEN e.scenario_enrollment_id IS NOT NULL THEN 1 ELSE 0 END) AS scenario_starts,
                 MAX(e.first_delivery_sent_at) AS last_delivery_at
            FROM friend_add_events e
+           JOIN friends f ON f.id = e.friend_id AND f.line_account_id = e.line_account_id
           WHERE ${clauses.join(' AND ')}`,
       ).bind(...bindings).first<{
         captured_friends: number; returning_runs: number; period_friends: number; period_events: number;
@@ -117,6 +120,7 @@ export const get__api_friend_add_runs_1 = async (c: Context<Env, "/api/friend-ad
         last_delivery_at: string | null;
       }>(),
       c.env.DB.prepare(`SELECT e.error_code, COUNT(*) AS count FROM friend_add_events e
+        JOIN friends f ON f.id = e.friend_id AND f.line_account_id = e.line_account_id
         WHERE ${clauses.join(' AND ')} AND e.routing_status IN ('failed', 'partial_failed') GROUP BY e.error_code`)
         .bind(...bindings).all<{ error_code: string | null; count: number }>(),
     ]);
@@ -323,8 +327,11 @@ export const post__api_friend_add_rules_folders_4 = async (c: Context<Env, "/api
       data: { id, name, color: created?.color ?? null, createdAt: created?.created_at ?? null },
     }, 201);
   } catch (error) {
-    if (error instanceof Error && /unique/i.test(error.message)) {
-      return c.json({ success: false, code: 'DUPLICATE_FOLDER_NAME', error: '同じ名前のフォルダがあります' }, 409);
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.name\b/i.test(String(error))) {
+      return folderNameConflict(c, 'DUPLICATE_FOLDER_NAME');
+    }
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.create_idempotency_key\b/i.test(String(error))) {
+      return c.json({ success: false, code: 'IDEMPOTENCY_CONFLICT', error: '保存が重複しました。もう一度お試しください' }, 409);
     }
     throw error;
   }
@@ -349,7 +356,7 @@ export const patch__api_friend_add_rules_folders_id_5 = async (c: Context<Env, "
     const updated = await c.env.DB.prepare('SELECT id,name,color FROM friend_add_rule_folders WHERE id=? AND line_account_id=?').bind(id, accountId).first();
     return c.json({ success: true, data: updated });
   } catch (error) {
-    if (error instanceof Error && /unique/i.test(error.message)) return c.json({ success: false, error: '同じ名前のフォルダがあります' }, 409);
+    if (/UNIQUE constraint failed: friend_add_rule_folders\.line_account_id,\s*friend_add_rule_folders\.name\b/i.test(String(error))) return folderNameConflict(c, 'DUPLICATE_FOLDER_NAME');
     throw error;
   }
 };
@@ -405,7 +412,7 @@ export const get__api_friend_add_rules_7 = async (c: Context<Env, "/api/friend-a
       }),
       loadOptions(c.env.DB, accountId),
       /*
-       * R31: まとめの数はすべて直近7日にそろえる。直近7日の友だち追加だけに
+       * まとめの数はすべて直近7日にそろえる。直近7日の友だち追加だけに
        * 期間を付け、ほかを通算にすると同じ期間の成果として比べられない。
        * 「送信成功」は配送処理の完了件数ではなく、実際に送った通数
        * (delivery_count の合計) とし、送信履歴の「累計配信」と同じ数え方に

@@ -1,7 +1,7 @@
 'use client'
 
 import { Children, Fragment, cloneElement, isValidElement, useCallback, useEffect, useState, type ComponentPropsWithRef, type HTMLAttributes, type ReactNode } from 'react'
-import { Check, Info, X } from 'lucide-react'
+import { Check, Info, TriangleAlert, X } from 'lucide-react'
 import HelpTip from './help-tip'
 import './notice-tokens.css'
 import styles from './notice.module.css'
@@ -11,6 +11,11 @@ import { jstDate } from '@/lib/jst-datetime'
 /** 複数の帯の間隔をまとめて持ち、各帯の外側の余白を二重にしない。 */
 export function NoticeStack({children}:{children:ReactNode}){
   return <div className={styles.stack} data-notice-stack>{children}</div>
+}
+
+/** 本文の後に置く操作と補足の間隔を揃える。 */
+export function NoticeDetailAction({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return <div className={styles.detailAction}>{children}{note ? <p className="text-caption">{note}</p> : null}</div>
 }
 
 /** 知らせは案内・成功・注意・危険の4種類。呼び名と見た目はここが持つ。 */
@@ -81,7 +86,7 @@ export type NoticeProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   /** カード内などの小さな帯。案内・成功の本文は1行に省略し、title で全文を渡す。警告・危険は折り返す。 */
   compact?: boolean
   /** 枠線のない注意帯を描く板だけで指定する。既定の帯は変えない。 */
-  appearance?: 'soft' | 'subtle'
+  appearance?: 'soft' | 'subtle' | 'caution'
   /** 本文（1〜2文）。`children` があるときはそちらが勝つ。 */
   message?: string
   children?: ReactNode
@@ -146,7 +151,7 @@ export default function Notice({
   void marker
   const canonical = tone
   const body = typeof children === 'string' ? humanizeErrorText(children) : children ?? (message === undefined ? message : humanizeErrorText(message))
-  const word = statusWord === false ? undefined : STATUS_WORD_BY_TONE[canonical]
+  const word = statusWord === false || appearance === 'caution' ? undefined : STATUS_WORD_BY_TONE[canonical]
   const lead = heading ? heading : body
   // 呼び出し側がもう同じ言葉で書き出している時（「失敗した処理が…」など）は重ねない。
   const prefix = word && !leadingText(lead).startsWith(word)
@@ -161,7 +166,7 @@ export default function Notice({
       {helpHref ? <a href={helpHref}>くわしく</a> : null}
     </HelpTip>
   ) : null
-  const closeButton = onClose ? <button type="button" className={styles.close} data-notice-close onClick={onClose} aria-label="通知を閉じる"><X aria-hidden="true" size={16} /></button> : null
+  const closeButton = onClose ? <button data-close-control="" type="button" className={styles.close} data-notice-close onClick={onClose} aria-label="通知を閉じる"><X aria-hidden="true" size={16} /></button> : null
   return (
     <div
       {...props}
@@ -180,7 +185,7 @@ export default function Notice({
       data-design-node={props['data-design-node'] ?? node}
     >
       <div className={styles.content}>
-        <span className={appearance === 'subtle' ? styles.subtleIcon : styles.dotLine} aria-hidden="true">{appearance === 'subtle' ? <Info size={16}/> : <span className={styles.dot} data-notice-dot aria-hidden="true" />}</span>
+        <span className={appearance === 'subtle' || appearance === 'caution' ? styles.subtleIcon : styles.dotLine} aria-hidden="true">{appearance === 'caution' ? <TriangleAlert size={16}/> : appearance === 'subtle' ? <Info size={16}/> : <span className={styles.dot} data-notice-dot aria-hidden="true" />}</span>
         <div className={styles.message} data-notice-message>
           {heading ? <><div className={styles.headingRow}><div className={styles.heading} data-notice-heading>{labeledLead}</div>{hasHelp ? helpTip : null}</div><div className={styles.description}>{body}</div></>
             : <>{labeledLead}</>}

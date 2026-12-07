@@ -70,8 +70,7 @@ function readRange(
   if (days > MAX_RANGE_DAYS) {
     return { ok: false, error: `期間は ${MAX_RANGE_DAYS} 日までにしてください` };
   }
-  // 終了日はその日いっぱいを含める。'2026-08-16' で切ると、その日のぶんが
-  // まるごと落ちる。
+  // 終了日のデータをすべて含めるため、時刻をその日の末尾にする。
   return { ok: true, value: { from: fromRaw, to: `${toRaw}T23:59:59.999` } };
 }
 
@@ -346,8 +345,7 @@ analytics.get('/api/analytics/url-clicks', async (c) => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
       return c.json({ success: false, error: '表示件数は1〜200で指定してください' }, 400);
     }
-    // 監査 R72: 検索語はSQL側で絞る。取得済みの上位200件の中だけを探していた時期は、
-    // それより先のURLに辿り着けなかった。
+    // 上位200件より後のURLも検索できるよう、検索語はSQL側で絞る。
     const query = (c.req.query('query') ?? '').trim().slice(0, 200) || undefined;
     return c.json({
       success: true,
@@ -1102,7 +1100,10 @@ analytics.put('/api/analytics/funnels/:id/status', requireRole('owner', 'admin')
   try {
     const account = await resolveAccount(c);
     if (!account.ok) return account.response;
-    const body = await c.req.json<{ status?: unknown; expectedStatus?: unknown }>();
+    const body = await c.req.json<{ status?: unknown; expectedStatus?: unknown; expectedRevision?: unknown }>();
+    if (body.expectedRevision !== undefined && (!Number.isSafeInteger(body.expectedRevision) || Number(body.expectedRevision) < 1)) {
+      return inputError(c, { success: false, error: 'analytics_funnel_revision_invalid' }, 422, ["expectedRevision"]);
+    }
     const next = String(body.status ?? '');
     const expected = String(body.expectedStatus ?? '');
     if (!['active', 'stopped', 'archived'].includes(next)
@@ -1114,6 +1115,7 @@ analytics.put('/api/analytics/funnels/:id/status', requireRole('owner', 'admin')
       funnelId: c.req.param('id'),
       status: next as 'active' | 'stopped' | 'archived',
       expectedStatus: expected as 'active' | 'stopped' | 'archived',
+      ...(body.expectedRevision === undefined ? {} : { expectedRevision: body.expectedRevision as number }),
     });
     return c.json({ success: true, data: serializeFunnel(funnel) });
   } catch (error) {

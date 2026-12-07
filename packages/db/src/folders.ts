@@ -138,7 +138,7 @@ export async function createFolder(
       now,
     )
     .run(); } catch (error) {
-      if (/UNIQUE/.test(String(error))) throw new FolderConflictError();
+      if (/UNIQUE constraint failed: folders\.account_id, folders\.name/i.test(String(error))) throw new FolderNameConflictError();
       throw error;
     }
   return (await getFolderById(db, id))!;
@@ -222,6 +222,42 @@ export async function deleteFolder(db: D1Database, id: string, expectedRevision?
   if (revision !== current.revision) throw new FolderConflictError();
   // Older data may have a foreign-account descendant. Never cascade across it.
   const result = await folderBatch(db, [folderRevisionGuard(db,id,revision), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE automation_definitions SET confirmation_revision = confirmation_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'automation'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE rich_menu_groups SET confirmation_revision = confirmation_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'rich_menu'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE templates SET confirmation_revision = confirmation_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'template'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE scenarios SET content_revision = content_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'scenario'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE outgoing_webhooks SET confirmation_revision = confirmation_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'webhook'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
+    SELECT id, account_id, kind FROM folders WHERE id = ?
+    UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
+  ) UPDATE incoming_webhooks SET confirmation_revision = confirmation_revision + 1
+    WHERE folder_id IN (SELECT id FROM children)
+      AND EXISTS (SELECT 1 FROM folders root WHERE root.id = ? AND root.kind = 'webhook'
+        AND NOT EXISTS (SELECT 1 FROM children c WHERE c.account_id IS NOT root.account_id OR c.kind <> root.kind))`).bind(id,id), db.prepare(`WITH RECURSIVE children(id, account_id, kind) AS (
     SELECT id, account_id, kind FROM folders WHERE parent_id = ?
     UNION SELECT f.id, f.account_id, f.kind FROM folders f JOIN children c ON f.parent_id = c.id
   ) DELETE FROM folders WHERE id = ? AND NOT EXISTS (
@@ -230,7 +266,7 @@ export async function deleteFolder(db: D1Database, id: string, expectedRevision?
     SELECT 1 FROM tags t WHERE (t.folder_id = folders.id OR t.folder_id IN (SELECT id FROM children))
       AND t.line_account_id IS NOT folders.account_id
   ))`).bind(id, id)]);
-  return Number(result[1].meta?.changes ?? 0) > 0;
+  return Number(result[7].meta?.changes ?? 0) > 0;
 }
 
 /** kind ごとの件数。画面のタブに数字を出すため。 */
@@ -403,10 +439,11 @@ export async function getFolderItemCounts(
 }
 
 export class FolderConflictError extends Error { constructor() { super('FOLDER_CONFLICT'); } }
+export class FolderNameConflictError extends FolderConflictError {}
 export function folderRevisionGuard(db: D1Database, id: string, revision: number) {
   return db.prepare("SELECT json(CASE WHEN EXISTS(SELECT 1 FROM folders WHERE id=? AND revision=?) THEN '{}' ELSE 'FOLDER_CONFLICT' END)").bind(id,revision);
 }
 export async function folderBatch(db: D1Database, statements: D1PreparedStatement[]) {
   try { return await db.batch(statements); }
-  catch (error) { if (/malformed JSON|FOLDER_CONFLICT|UNIQUE/i.test(String(error))) throw new FolderConflictError(); throw error; }
+  catch (error) { if (/UNIQUE constraint failed: folders\.account_id, folders\.name/i.test(String(error))) throw new FolderNameConflictError(); if (/malformed JSON|FOLDER_CONFLICT/i.test(String(error))) throw new FolderConflictError(); throw error; }
 }

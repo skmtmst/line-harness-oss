@@ -31,8 +31,8 @@ beforeEach(async () => {
     INSERT INTO line_accounts (id, channel_id, name, channel_access_token, channel_secret)
     VALUES ('account-nen', 'channel-nen', '然', 'token', 'secret');
     INSERT INTO friends (id, line_user_id, display_name, line_account_id, is_following, created_at, updated_at) VALUES
-      ('friend-a', 'U-a', '山田 太郎', 'account-nen', 1, '2026-09-01', '2026-09-01'),
-      ('friend-b', 'U-b', '鈴木 一郎', 'account-nen', 1, '2026-09-01', '2026-09-01'),
+      ('friend-a', 'U-a', '見本 141', 'account-nen', 1, '2026-09-01', '2026-09-01'),
+      ('friend-b', 'U-b', '見本 176', 'account-nen', 1, '2026-09-01', '2026-09-01'),
       ('friend-c', 'U-c', '新しい人', 'account-nen', 1, '2026-09-01', '2026-09-01');
     INSERT INTO nen_ec_member_snapshots (friend_id, customer_id, purchase_count, purchase_amount, point_balance, member_rank, synced_at,
       annual_miles_yen, lifetime_miles_yen, member_rank_key, mile_rate_percent, mile_balance, rank_valid_until) VALUES
@@ -42,16 +42,16 @@ beforeEach(async () => {
   await ensureNenRankDefaults(db, 'account-nen');
 });
 
-function app(lineUserId: string) {
+function app(lineUserId: string, extraEnv: Record<string, string> = {}) {
   liffAuth.verifyCallerLineIdentity.mockResolvedValue({ lineUserId, lineAccountId: 'account-nen' });
   const harness = new Hono<any>();
-  harness.use('*', async (c, next) => { c.env = { DB: db }; await next(); });
+  harness.use('*', async (c, next) => { c.env = { DB: db, ...extraEnv }; await next(); });
   harness.route('/', nenMembers);
   return harness;
 }
 
-async function member(lineUserId: string) {
-  const res = await app(lineUserId).request('/api/liff/nen/member', { headers: { Authorization: 'Bearer token' } });
+async function member(lineUserId: string, extraEnv: Record<string, string> = {}) {
+  const res = await app(lineUserId, extraEnv).request('/api/liff/nen/member', { headers: { Authorization: 'Bearer token' } });
   expect(res.status).toBe(200);
   return res.json() as Promise<any>;
 }
@@ -108,7 +108,7 @@ describe('GET /api/liff/nen/member membership', () => {
     expect((await member('U-a')).data.photos[0]).toMatchObject({awardedPoints:100,publicationConsent:true,publicationStatus:'unpublished',sitePublished:false});
     sql.prepare("INSERT INTO nen_photo_publications(id,photo_id,line_account_id,status,published_at,updated_at) VALUES('pub','photo','account-nen','published','2026-01-01','2026-01-01')").run();
     sql.prepare("INSERT INTO nen_photo_publication_placements(id,publication_id,line_account_id,placement_type,placement_label,created_at) VALUES('place','pub','account-nen','site','サイト','2026-01-01')").run();
-    expect((await member('U-a')).data.photos[0]).toMatchObject({publicationStatus:'published',sitePublished:true});
+    expect((await member('U-a', { NEN_PHOTO_PUBLIC_PIPELINE_ENABLED: 'true' })).data.photos[0]).toMatchObject({publicationStatus:'published',sitePublished:true});
     sql.prepare("UPDATE nen_photo_publications SET status='withdrawn'").run();
     expect((await member('U-a')).data.photos[0]).toMatchObject({publicationConsent:true,publicationStatus:'withdrawn',sitePublished:false});
   });

@@ -3,7 +3,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const fixture = vi.hoisted(() => ({ snapshot: vi.fn(), createTable: vi.fn(), updateTable: vi.fn(), saveTableLayout: vi.fn() }))
+const fixture = vi.hoisted(() => ({ snapshot: vi.fn(), createTable: vi.fn(), updateTable: vi.fn(), stopTable: vi.fn(), saveTableLayout: vi.fn() }))
 
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'account-1', accounts: [] }) }))
 vi.mock('@/lib/restaurant-test-api', () => ({ restaurantTestApi: fixture }))
@@ -21,7 +21,7 @@ const data = {
   stores: [store],
   memberships: [],
   tables: [
-    { id: 't1', store_id: 'store-1', floor_id: 'floor-1', code: 'T1', label: '2人卓', seat_type: 'table', min_capacity: 1, max_capacity: 2, floor_x: 0, floor_y: 0, join_group: null, is_active: 1 },
+    { id: 't1', confirmation_revision: 1, store_id: 'store-1', floor_id: 'floor-1', code: 'T1', label: '2人卓', seat_type: 'table', min_capacity: 1, max_capacity: 2, floor_x: 0, floor_y: 0, join_group: null, is_active: 1 },
     { id: 't2', store_id: 'store-1', floor_id: 'floor-1', code: 'T2', label: '2人卓', seat_type: 'table', min_capacity: 1, max_capacity: 2, floor_x: 1, floor_y: 0, join_group: 'A', is_active: 1 },
     { id: 't3', store_id: 'store-1', floor_id: 'floor-1', code: 'T3', label: '窓側4人卓', seat_type: 'table', min_capacity: 2, max_capacity: 4, floor_x: 2, floor_y: 0, join_group: 'A', is_active: 1 },
     { id: 'pb', store_id: 'store-1', floor_id: 'floor-1', code: '個室B', label: '個室', seat_type: 'private_room', min_capacity: 4, max_capacity: 8, floor_x: 0, floor_y: 1, join_group: null, is_active: 0 },
@@ -47,6 +47,7 @@ beforeEach(() => {
   fixture.createTable.mockResolvedValue({ success: true })
   fixture.saveTableLayout.mockResolvedValue({success:true})
   fixture.updateTable.mockResolvedValue({ success: true })
+  fixture.stopTable.mockResolvedValue({ success: true })
 })
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
@@ -91,7 +92,8 @@ describe('BERxg 座席・卓管理のV8', () => {
     fireEvent.click(within(detail).getAllByRole('button', { name: /のその他操作$/ })[0])
     fireEvent.click(screen.getByRole('menuitem', { name: '停止' }))
     fireEvent.click(screen.getByRole('button', { name: '止める' }))
-    await waitFor(() => expect(fixture.updateTable).toHaveBeenCalledWith('account-1', 't1', expect.objectContaining({ isActive: false })))
+    await waitFor(() => expect(fixture.stopTable).toHaveBeenCalledWith('account-1', 't1', expect.objectContaining({ storeId: 'store-1', expectedTableRevision: 1, reservations: [] })))
+    expect(fixture.updateTable).not.toHaveBeenCalledWith('account-1', 't1', expect.objectContaining({ isActive: false }))
     await waitFor(() => expect((within(detail).getByRole('button', { name: '個室B・個室のその他操作' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(within(detail).getByRole('button', { name: '個室B・個室のその他操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '再開' }))
@@ -120,10 +122,23 @@ it('席の条件を変更して保存する',async()=>{
  const detail=(await screen.findByRole('heading',{name:'卓一覧'})).closest('section')!
  fireEvent.click(within(detail).getAllByRole('button',{name:/のその他操作$/})[0])
  fireEvent.click(screen.getByRole('menuitem',{name:'変更'}))
- fireEvent.click(screen.getByRole('button',{name:'変更 ›'}))
+ fireEvent.click(screen.getByRole('button',{name:'席の条件を変更 ›'}))
+ expect(screen.queryByText('椅子の配置プレビュー')).toBeNull()
+ expect(screen.getByRole('button',{name:'プレビューへ戻る'})).toBeTruthy()
  fireEvent.click(screen.getByRole('button',{name:'喫煙'}))
  fireEvent.click(screen.getByRole('button',{name:'変更を保存'}))
  await waitFor(()=>expect(fixture.updateTable).toHaveBeenCalledWith('account-1','t1',expect.objectContaining({smokingPolicy:'smoking'})))
+})
+it('丸卓を作成すると縦横が同じ寸法で保存される',async()=>{
+ render(<TablesV8 />)
+ await screen.findByRole('group',{name:'1階の座席表'})
+ fireEvent.click(screen.getByRole('button',{name:'卓を作る'}))
+ const dialog=screen.getByRole('dialog',{name:'卓を作る'})
+ fireEvent.change(screen.getByRole('textbox',{name:'卓番'}),{target:{value:'T5'}})
+ fireEvent.change(screen.getByRole('textbox',{name:'表示名'}),{target:{value:'丸卓'}})
+ fireEvent.click(screen.getByRole('button',{name:'丸'}))
+ fireEvent.click(within(dialog).getByRole('button',{name:'卓を作る'}))
+ await waitFor(()=>expect(fixture.createTable).toHaveBeenCalledWith('account-1',expect.objectContaining({shape:'circle',width:80,height:80})))
 })
 it('ドラッグした配置をまとめて保存し、再取得した座標で表示する',async()=>{
  const saved={...floor,version:2,tables:floor.tables.map(t=>t.id==='t1'?{...t,x:60}:t)}

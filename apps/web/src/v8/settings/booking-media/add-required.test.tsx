@@ -3,6 +3,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const net = vi.hoisted(() => ({ account: 'a', role: 'owner' as string, contextId: null as string | null, list: vi.fn(), context: vi.fn(), select: vi.fn(), media: vi.fn(), save: vi.fn(), link: vi.fn(), channels: vi.fn(), notice: vi.fn(), saveNotice: vi.fn(), add: vi.fn() }))
+vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: net.account }) }))
 vi.mock('@/components/shell/page-chrome', () => ({ usePageTitle: () => {}, usePageCrumbs: () => {}, useHideSettingsNav: () => {} }))
@@ -95,12 +96,26 @@ it('追加に失敗した時は名前と窓を残し、既存の権限の入口�
   expect(net.add).toHaveBeenCalledTimes(1)
 })
 
-it('閲覧のみの追加入口は今回の変更で開放しない', async () => {
+it('閲覧のみの追加入口は灰色で出し、押しても開かない', async () => {
   net.role = 'viewer'
   render(<BookingMedia />)
   await screen.findByText('人工媒体')
-  expect(screen.queryByRole('button', { name: '媒体を足す', exact: true })).toBeNull()
+  const add = screen.getByRole('button', { name: '媒体を足す', exact: true })
+  expect(((el: HTMLElement) => el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled)(add)).toBe(true)
+  fireEvent.click(add)
   expect(net.add).not.toHaveBeenCalled()
+})
+
+it('閲覧のみの行の「…」は灰色で出し、押しても開かずURLの操作を見せない', async () => {
+  net.role = 'viewer'
+  render(<BookingMedia />)
+  await screen.findByText('人工媒体')
+  const more = screen.getByRole('button', { name: '人工媒体のその他操作' })
+  expect(more.getAttribute('aria-disabled') === 'true' || (more as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(more)
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(screen.queryByText('店舗ページを開く')).toBeNull()
+  expect(net.save).not.toHaveBeenCalled()
 })
 
 it('追加窓で予約サイトが現れる方法を案内する', async () => {

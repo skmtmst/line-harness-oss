@@ -401,7 +401,7 @@ export const ALLOWLIST = new Set<string>([
   'PUT /api/broadcast-message-assets/{id}',
   'PUT /api/broadcasts/notification-settings',
 
-  // 機能「nen_campaigns」の管理画面用API（OpenAPI未記載・順次記載）（19件）
+  // 機能「nen_campaigns」の管理画面用API（OpenAPI未記載・順次記載）（18件）
   'DELETE /api/nen-campaigns/pets/{id}',
   'GET /api/nen-campaigns/birthday-coupon',
   'GET /api/nen-campaigns/columns',
@@ -411,7 +411,6 @@ export const ALLOWLIST = new Set<string>([
   'GET /api/nen-campaigns/pets',
   'GET /api/nen-campaigns/settings',
   'POST /api/nen-campaigns/columns',
-  'POST /api/nen-campaigns/columns/{id}/deliver',
   'POST /api/nen-campaigns/columns/{id}/duplicate',
   'POST /api/nen-campaigns/columns/{id}/read-events',
   'POST /api/nen-campaigns/columns/{id}/test-send',
@@ -445,7 +444,6 @@ export const ALLOWLIST = new Set<string>([
   // 機能「reminders」の管理画面用API（OpenAPI未記載・順次記載）（17件）
   'DELETE /api/friend-reminders/{id}',
   'DELETE /api/reminders/{id}',
-  'GET /api/reminders/{id}',
   'GET /api/reminders/{id}/draft',
   'GET /api/reminders/{id}/runs',
   'PATCH /api/reminders/reorder',

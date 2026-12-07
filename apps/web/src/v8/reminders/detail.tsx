@@ -1,4 +1,5 @@
 'use client'
+import { knownValue } from '@/lib/known-value'
 import { describeApiFailure } from '@/components/shared/api-error-message'
 
 import { JST_LOCAL, dateTimeLocalJst } from './detail-dates'
@@ -70,6 +71,10 @@ const STATUS_VIEW: Record<ReminderDeliveryRunStatus, { label: string; tone: 'ok'
   retry_wait: { label: '再試行待ち', tone: 'warn' },
   permanent_failed: { label: '失敗', tone: 'warn' },
   cancelled: { label: '取り消し', tone: 'muted' },
+}
+
+export function reminderStatusView(status: string) {
+  return knownValue(STATUS_VIEW, status, { label: '状態を確認できません', tone: 'muted' as const })
 }
 
 export type DetailTab = 'overview' | 'schedule' | 'runs' | 'registrants'
@@ -144,7 +149,7 @@ function csvFor(items: ReminderDeliveryRun[]): string {
     ...items.map((item) => [
       item.friendName ?? '削除済みの友だち',
       `${item.stepNumber} 通目`,
-      STATUS_VIEW[item.domainStatus].label,
+      reminderStatusView(item.domainStatus).label,
       formatJst(item.scheduledAt),
       formatJst(item.completedAt ?? item.startedAt),
       item.attemptCount,
@@ -195,6 +200,7 @@ function ReminderDetailV8() {
   const [reminder, setReminder] = useState<(Reminder & { steps?: ReminderStep[] }) | null>(null)
   const [planned, setPlanned] = useState<ReminderDeliveryRun[]>([])
   const [plannedTotal, setPlannedTotal] = useState(0)
+  const [plannedLoaded, setPlannedLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   /** 404・空で見つからないとき。取得の失敗（error）とは分ける。 */
@@ -269,12 +275,14 @@ function ReminderDetailV8() {
   useEffect(() => {
     setPlanned([])
     setPlannedTotal(0)
+    setPlannedLoaded(false)
     if (!reminderId) return
     let cancelled = false
     void api.reminders.runs(reminderId, { status: 'planned', limit: PLANNED_LIMIT }).then((res) => {
       if (cancelled || !res.success || res.data.reminder.id !== reminderId) return
       setPlanned(res.data.items)
       setPlannedTotal(res.data.pagination.total)
+      setPlannedLoaded(true)
     }).catch(() => undefined)
     return () => { cancelled = true }
   }, [reminderId, selectedAccountId])
@@ -458,7 +466,7 @@ function ReminderDetailV8() {
     /*
      * WEB084：予定は新しい順で最大100件しか読めない。読めていない予定があるときは、
      * 近い予定が抜けていることがあるので、数を言い切らない（0 と言わない）。
-     * 近い順・件数の集計は口に頼んでいる（Codex）。
+     * 近い順・件数の集計は API 側で返す設計とする。
      */
     const truncated = plannedTotal > planned.length
     return { count: within, truncated }
@@ -496,7 +504,7 @@ function ReminderDetailV8() {
       <PageHeading title={data.reminder.name}
         help="登録した友だちごとに、基準日から決めた日時に通知を送ります。"
         explanationToggle={tab === 'registrants' ? <PageExplanationToggle /> : undefined}
-        crumbs={<><p>{meta}</p></>}
+        crumbs={<><p className="text-body">{meta}</p></>}
         tabs={<><Tabs
           label="リマインダの詳細"
           items={[
@@ -599,11 +607,11 @@ function ReminderDetailV8() {
       </DetailColumns></PageContent>
 
       <SheetDialog
-        open={confirmPause}
+        open={confirmPause && openedPause?.generation === pauseContext.current.generation}
         designNode="RwVo5" designWidth={480}
         title={`「${data.reminder.name}」を一時停止する`}
         description="止めているあいだ、通知は送りません。止めているあいだに送る予定だった通知は、再開しても送りません（過去の日時になるため）。登録者と送った履歴は残ります。"
-        band={pauseImpact.truncated
+        band={!plannedLoaded ? '送る予定の通知の件数は確認できません。' : pauseImpact.truncated
           ? `送る予定の ${formatNumber(plannedTotal)} 通が送られなくなります（今後24時間の分は数え切れませんでした）。`
           : `今後24時間で送る予定の ${formatNumber(pauseImpact.count)} 通 が送られなくなります。`}
         busy={pausing}
@@ -616,7 +624,7 @@ function ReminderDetailV8() {
             </Button>
           </>
         )}
-      ><OperationTargetSummary accounts={[{ id: data.reminder.lineAccountId ?? '', name: data.reminder.lineAccountId ? undefined : '不明' }]} externalTarget={{ label: '対象件数', name: '1件' }} /></SheetDialog>
+      ><OperationTargetSummary accounts={[{ id: reminder?.lineAccount?.id ?? reminder?.lineAccountId ?? data.reminder.lineAccountId ?? '', name: reminder?.lineAccount === null ? '所属なし' : reminder?.lineAccount ? reminder.lineAccount.name?.trim() || '不明' : (reminder?.lineAccountId ?? data.reminder.lineAccountId) ? undefined : '不明' }]} externalTarget={{ label: '対象件数', name: '1件' }} /></SheetDialog>
 
       <ConfirmDialog
         open={confirmDelete && confirmedDeleteScope === deleteScope && confirmedDeleteGeneration === pauseContext.current.generation}
@@ -628,7 +636,7 @@ function ReminderDetailV8() {
         error={deleteError}
         onConfirm={() => runDelete()}
         onCancel={() => setConfirmDelete(false)}
-      ><OperationTargetSummary accounts={[{ id: data.reminder.lineAccountId ?? '', name: data.reminder.lineAccountId ? undefined : '不明' }]} /></ConfirmDialog>
+      ><OperationTargetSummary accounts={[{ id: reminder?.lineAccount?.id ?? reminder?.lineAccountId ?? data.reminder.lineAccountId ?? '', name: reminder?.lineAccount === null ? '所属なし' : reminder?.lineAccount ? reminder.lineAccount.name?.trim() || '不明' : (reminder?.lineAccountId ?? data.reminder.lineAccountId) ? undefined : '不明' }]} /></ConfirmDialog>
     </PageFrame></PageExplanationProvider></SaveErrorScope>
   )
 }
@@ -718,7 +726,7 @@ function OverviewTab({
                   </span>
                   <span role="cell" className={styles.colStep}>{item.stepNumber}</span>
                   <span role="cell" className={styles.colResult}>
-                    <StatusPill tone={STATUS_VIEW[item.domainStatus].tone}>{STATUS_VIEW[item.domainStatus].label}</StatusPill>
+                    <StatusPill tone={reminderStatusView(item.domainStatus).tone}>{reminderStatusView(item.domainStatus).label}</StatusPill>
                   </span>
                 </div>
               ))}
@@ -795,7 +803,7 @@ function ScheduleTab({ reminderId, steps }: { reminderId: string; steps: Reminde
                 </span>
                 <span role="cell" className={styles.colWide} title={stepNameByNumber[item.stepNumber] ?? ''}>{item.stepNumber} 通目</span>
                 <span role="cell" className={styles.colResult}>
-                  <StatusPill tone={STATUS_VIEW[item.domainStatus].tone}>{STATUS_VIEW[item.domainStatus].label}</StatusPill>
+                  <StatusPill tone={reminderStatusView(item.domainStatus).tone}>{reminderStatusView(item.domainStatus).label}</StatusPill>
                 </span>
               </div>
             ))}
@@ -937,7 +945,7 @@ function RunsTab({ reminderId, canManage, initialStatus }: { reminderId: string;
                 </span>
                 <span role="cell" className={styles.colStep}>{item.stepNumber} 通目</span>
                 <span role="cell" className={styles.colResult}>
-                  <StatusPill tone={STATUS_VIEW[item.domainStatus].tone}>{STATUS_VIEW[item.domainStatus].label}</StatusPill>
+                  <StatusPill tone={reminderStatusView(item.domainStatus).tone}>{reminderStatusView(item.domainStatus).label}</StatusPill>
                 </span>
                 <span role="cell" className={styles.colReason} title={item.lastErrorMessage ?? undefined}>{item.lastErrorMessage ?? `${item.attemptCount} 回試行`}</span>
                 <span role="cell" className={styles.colOps}>

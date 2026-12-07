@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /*
- * ★V8-B 案件を作る。閲覧のみ（owner・admin 以外）には保存のボタンを置かずに帯を出す
- * （2026-10-06 オーナー決定）。成果地点の欄は口が無いので押せない形で置く（F-23 待ち）。
+ * 案件を作る画面の権限制御と未対応の成果地点案内を確かめる。
+ * 閲覧のみ（owner・admin 以外）には保存ボタンを出さず案内帯を表示し、
+ * 成果地点の紐付けはAPI未対応のため理由と既存設定への導線を表示する。
  */
 import React, { act } from 'react'
 import { queryPageAction, querySupplementaryPageAction } from '@/test-utils/page-action'
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 })
 
 import AffiliateOfferCreateV8 from './create'
+import NewAffiliateOfferPage from '@/app/affiliate-offers/new/page'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let host: HTMLDivElement
@@ -72,4 +74,15 @@ describe('案件を作る（Td4TN）', () => {
     expect(document.activeElement).toBe(name)
     expect(host.querySelector('[data-design-part="validation-summary"]')?.textContent).toContain('2か所直してください：案件名・報酬額（円）')
   })
+})
+
+
+test('案件の入口から表示した2つの報酬欄は整数単位で入力する', async () => {
+  await act(async () => { root.render(<NewAffiliateOfferPage />) })
+  for (let i = 0; i < 5; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  for (const id of ['of-amount', 'of-miles']) {
+    const input = host.querySelector<HTMLInputElement>(`#${id}`)
+    expect(input?.type).toBe('number')
+    expect(input?.step).toBe('1')
+  }
 })

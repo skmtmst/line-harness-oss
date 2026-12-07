@@ -29,7 +29,7 @@ const hq = vi.hoisted(() => ({
   folders: vi.fn(async () => ({ success: true, data: [] })),
   approvalCandidates: vi.fn(async () => ({ success: true, data: [] })),
   approval: vi.fn(async () => ({ success: true, data: { approval: { status: 'none', requestedByStaffId: null, requestedAt: null, approverStaffId: null, note: null, decidedByStaffId: null, decidedAt: null, rejectReason: null, confirmedCount: null }, gate: { required: false, recipientCount: 0, threshold: 1000, singleOperator: false, operatorCount: 2 }, viewer: { isApprover: false, canApprove: false, isRequester: false } } })),
-  testSend: vi.fn(),
+  testSend: vi.fn(), testRecipients: vi.fn(async () => ({ success: true, data: { count: 1, recipients: [{ id: 'f', displayName: '確認先' }], token: 'a'.repeat(64) } })),
 }))
 const accounts = vi.hoisted(() => vi.fn())
 const folders = vi.hoisted(() => vi.fn())
@@ -43,7 +43,7 @@ const replace = vi.hoisted(() => vi.fn())
 const params = vi.hoisted(() => ({ value: new URLSearchParams() }))
 
 vi.mock('@/lib/hq-broadcasts-api', () => ({ hqBroadcastsApi: hq }))
-vi.mock('@/lib/api/helpers/gap1', () => ({ chatSafetyApi: { hqSendPreview: async () => ({ success: true, data: { recipients: 6120, excluded: { blocked: 0, optedOut: 0, duplicate: 0 }, purpose: 'marketing', scheduledAt: null, quietHoursShiftTo: null, needsApproval: false, firstText: '本文', sender: null, expectedVersion: 2, perAccount: [] } }) } }))
+vi.mock('@/lib/api/helpers/gap1', () => ({ chatSafetyApi: { hqSendPreview: async () => ({ success: true, data: { recipients: 6120, excluded: { blocked: 0, optedOut: 0, duplicate: 0 }, purpose: 'marketing', scheduledAt: null, quietHoursShiftTo: null, needsApproval: false, firstText: '本文', sender: null, expectedVersion: 2, perAccount: [{ accountId: 'a1', recipients: 6120, recipientToken: 'a'.repeat(64), excluded: { blocked: 0, optedOut: 0, duplicate: 0 } }] } }) } }))
 vi.mock('@/lib/hq-templates-api', async (original) => ({ ...await original<typeof import('@/lib/hq-templates-api')>(), hqTemplatesApi: tpl }))
 /*
  * その場で作る：店のカルーセル・リッチメッセージの作る部品（host の口）は、ここでは口だけの代わりにする。
@@ -75,8 +75,8 @@ it('通常の最終確認にも送信先だけと環境を示す', async () => {
   await fillToConfirm()
   await screen.findByText('送る：1アカウント・6,120 人')
   fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
-  const dialog = await screen.findByRole('dialog', { name: '送る前の確かめ' })
-  expect(within(dialog).getByText('銀座店')).toBeTruthy()
+  const dialog = await screen.findByRole('dialog', { name: '予約する前の確かめ' })
+  await waitFor(() => expect(within(dialog).getAllByText('銀座店')).toHaveLength(2))
   expect(within(dialog).queryByText('新宿店')).toBeNull()
   expect(within(dialog).getByText('環境')).toBeTruthy()
   expect(hq.send).not.toHaveBeenCalled()
@@ -131,10 +131,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers() })
 
 async function selectAccounts(...names: string[]) {
-  fireEvent.click(await screen.findByRole('button', { name: /^送るアカウント：(選ぶ|変える)$/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^送るアカウント：(選択する|変更する)$/ }))
   const dialog = await screen.findByRole('dialog', { name: '送るアカウントを選ぶ' })
   for (const name of names) fireEvent.click(within(dialog).getByRole('checkbox', { name, exact: true }))
-  fireEvent.click(within(dialog).getByRole('button', { name: `選ぶ（${names.length}件）` }))
+  fireEvent.click(within(dialog).getByRole('button', { name: `選択する（${names.length}件）` }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 }
 
@@ -210,7 +210,9 @@ describe('配信イメージの確認', () => {
     expect(within(narrow).getByText('書き直した本文')).toBeTruthy()
     expect(within(narrow).getByRole('checkbox', { name: 'LINEプレビュー確認済み' })).toBeTruthy()
     expect(within(narrow).getByRole('button', { name: /テストを送る/ })).toBeTruthy()
-    expect(within(narrow).getByRole('group', { name: 'プレビューの端末' })).toBeTruthy()
+    expect(within(narrow).queryByRole('group', { name: 'プレビューの端末' })).toBeNull()
+    expect(within(narrow).getByText('PC の LINE では見え方が少し変わります')).toBeTruthy()
+    expect(narrow.querySelector('[data-line-preview-part="device-frame"]')).not.toBeNull()
     expect(within(narrow).queryByRole('button', { name: '配信イメージを見る' })).toBeNull()
     expect(check.checked).toBe(true)
     expect(view.container.textContent).toContain('書き直した本文')
@@ -259,7 +261,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     hq.get.mockResolvedValue({ data: { id: 'run-1', status: 'prepared', version: 1, input } })
     render(<HqBroadcastCreate />)
     await screen.findByText('銀座店・新宿店 ほか1')
-    fireEvent.click(screen.getByRole('button', { name: '送るアカウント：変える' }))
+    fireEvent.click(screen.getByRole('button', { name: '送るアカウント：変更する' }))
     const dialog = await screen.findByRole('dialog', { name: '送るアカウントを選ぶ' })
     for (const name of ['銀座店', '新宿店', '梅田店']) expect((within(dialog).getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(true)
   })
@@ -275,21 +277,20 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     expect(input.messageContent).toBe('{{account.name}}より：1月の限定メニュー')
     expect(input.audience).toEqual({ kind: 'all' })
     expect(input.requestId).toBeTruthy()
-    /* 送信枠の足りない新宿店は外す（口は外した店を送らない）。版は作ったときの 1。 */
+    /* 送信枠の足りない新宿店は除外する（除外対象は送信しない）。版は作成時の 1。 */
     expect(hq.exclude).toHaveBeenCalledWith('run-1', ['a2'], 1)
-    /* 保存した下書きは URL に id を残す（読み直しても同じ下書き）。 */
+    /* 保存した下書きは URL に id を残す（再読み込みしても同じ下書きを開ける）。 */
     expect(new URLSearchParams(window.location.search).get('id')).toBe('run-1')
     /*
-     * 段の切り替え・id の書き込みはルーターを通さない（2026-10-08 オーナー：「次へ」で
-     * 「このサイトを離れますか？」）。ルーターを通すと RSC を取りに行き、新しい版の後は
-     * 画面を丸ごと読み直す。履歴だけを書き換える。
+     * ステップ切替や id の書き込みはルーター遷移を通さず履歴だけ書き換える
+     * （ルーターを通すと RSC 再取得や離脱確認・画面再読み込みが走るため）。
      */
     expect(window.location.pathname).toBe('/hq/broadcasts/new')
     expect(new URLSearchParams(window.location.search).get('step')).toBe('confirm')
     expect(replace).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
     fireEvent.click(await screen.findByRole('button', { name: /人に.*予約する$/ }))
-    await waitFor(() => expect(hq.send).toHaveBeenCalledWith('run-1', 2))
+    await waitFor(() => expect(hq.send).toHaveBeenCalledWith('run-1', 2, undefined, [{ accountId: 'a1', recipientCount: 6120, recipientToken: 'a'.repeat(64) }]))
     expect(push).toHaveBeenCalledWith('/hq/broadcasts/detail?id=run-1')
   })
 
@@ -297,7 +298,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     render(<HqBroadcastCreate />)
     fireEvent.change(screen.getByLabelText('配信名'), { target: { value: '1月の限定メニュー' } })
     fireEvent.click(screen.getByRole('button', { name: '対象設定へ' }))
-    await screen.findByRole('button', { name: '送るアカウント：選ぶ' })
+    await screen.findByRole('button', { name: '送るアカウント：選択する' })
     const steps = screen.getByRole('navigation', { name: '配信作成の進み' })
     /* 今の段（配信対象）とまだの段は押せない。 */
     expect(steps.querySelector('[aria-current="step"]')?.textContent).toContain('配信対象')
@@ -307,7 +308,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     /* 基本設定の段が出る（配信名の欄・URL も書き換え）。 */
     expect((await screen.findByLabelText('配信名') as HTMLInputElement).value).toBe('1月の限定メニュー')
     expect(steps.querySelector('[aria-current="step"]')?.textContent).toContain('基本設定')
-    /* URL の段は履歴だけを書き換える（ルーターを通さない・#1630 と同じ決まり）。 */
+    /* URL のステップ更新はルーター遷移を通さず履歴だけを書き換える。 */
     expect(new URLSearchParams(window.location.search).get('step')).toBeNull()
     expect(replace).not.toHaveBeenCalled()
   })
@@ -361,7 +362,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     fireEvent.click(getPageAction({ name: '下書きを保存する' }))
     expect((await screen.findByRole('alert')).textContent).toContain('送るアカウントを選んでください')
     expect(await screen.findByRole('heading', { name: '送るアカウント' })).toBeTruthy()
-    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('送るアカウント：選ぶ'))
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('送るアカウント：選択する'))
     expect(hq.create).not.toHaveBeenCalled()
   })
 
@@ -427,7 +428,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     await selectAccounts('銀座店')
     fireEvent.click(screen.getByRole('radio', { name: /タグで絞り込んで配信する/ }))
     await waitFor(() => expect(tagList).toHaveBeenCalledWith({ accountId: 'a1' }))
-    await waitFor(() => expect((screen.getByRole('button', { name: '含めるタグ：選ぶ' }) as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect((screen.getByRole('button', { name: '含めるタグ：選択する' }) as HTMLButtonElement).disabled).toBe(false))
     await pickEntity('含めるタグ', 'VIP')
     fireEvent.click(screen.getByRole('button', { name: 'メッセージ設定へ' }))
     fireEvent.change(screen.getByLabelText('本文'), { target: { value: 'ご案内' } })
@@ -448,7 +449,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     /* 店に属する素材（銀座店だけ）は出さない。 */
     expect(screen.queryByRole('radio', { name: '銀座店だけ' })).toBeNull()
     fireEvent.click(await screen.findByRole('radio', { name: '冬の10%オフ' }))
-    fireEvent.click(screen.getByRole('button', { name: '選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択する' }))
     fireEvent.click(getPageAction({ name: '下書きを保存する' }))
     await waitFor(() => expect(hq.create).toHaveBeenCalled())
     const input = hq.create.mock.calls[0][0]
@@ -473,7 +474,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     await toMessage()
     const tabs = within(screen.getByRole('tablist', { name: '1通目のメッセージ形式' })).getAllByRole('tab').map((tab) => tab.textContent)
     expect(tabs).toEqual(['テキスト', '画像', '動画', '音声', 'スタンプ', 'カルーセル', 'リッチメッセージ', 'リッチビデオ', '位置情報', 'リサーチ', '質問', '紹介', 'クーポン'])
-    expect(screen.getByRole('button', { name: 'テンプレートから選ぶ' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'テンプレートから選択する' })).toBeTruthy()
   })
 
   it('画像はどの店にも属さない置き場へ上げ、店の一斉配信と同じ吹き出し（image）で送る', async () => {
@@ -513,7 +514,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     await toMessage()
     fireEvent.click(screen.getByRole('tab', { name: 'カルーセル' }))
     expect(tpl.listByKind).not.toHaveBeenCalled()
-    fireEvent.click(within(screen.getByLabelText('1通目の吹き出し')).getByRole('button', { name: 'テンプレートから選ぶ' }))
+    fireEvent.click(within(screen.getByLabelText('1通目の吹き出し')).getByRole('button', { name: 'テンプレートから選択する' }))
     await waitFor(() => expect(tpl.listByKind).toHaveBeenCalledWith())
     fireEvent.click(await screen.findByRole('radio', { name: '秋の新商品 3種' }))
     fireEvent.click(screen.getByRole('button', { name: 'このテンプレートを使う' }))
@@ -532,7 +533,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     render(<HqBroadcastCreate />)
     await toMessage()
     fireEvent.click(screen.getByRole('tab', { name: 'カルーセル' }))
-    fireEvent.click(within(screen.getByLabelText('1通目の吹き出し')).getByRole('button', { name: 'テンプレートから選ぶ' }))
+    fireEvent.click(within(screen.getByLabelText('1通目の吹き出し')).getByRole('button', { name: 'テンプレートから選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '秋の新商品 3種' }))
     fireEvent.click(screen.getByRole('button', { name: 'このテンプレートを使う' }))
     await screen.findByRole('button', { name: '開いて直す' })
@@ -563,7 +564,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     })
     render(<HqBroadcastCreate />)
     await toMessage()
-    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '定休日のお知らせ' }))
     fireEvent.click(screen.getByRole('button', { name: 'このテンプレートを使う' }))
     await waitFor(() => expect((screen.getByLabelText('本文') as HTMLTextAreaElement).value).toBe('{店名}は明日お休みです'))
@@ -576,13 +577,15 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
       definition: { schemaVersion: 1, media: [], template: { id: 'mt-1', name: '予約前日のご案内', category: '', messageType: 'text', messageContent: '明日のご予約をお待ちしています', carouselActionsJson: null, carouselTapLimitMode: 'none', carouselTapLimitText: null, questionJson: null, questionStatus: 'draft' } },
     })
     render(<HqBroadcastCreate />)
-    /* 右の列はどの段でもいつも出す（店の一斉配信と同じ頭とスマホ・PC）。 */
+    /* 右の列はどの段でもいつも出す（店の一斉配信と同じ頭とスマホの見本）。 */
     const aside = screen.getByRole('complementary', { name: 'LINEの見え方' })
     expect(within(aside).getByRole('heading', { name: 'LINE の見え方' })).toBeTruthy()
-    expect(within(aside).getByRole('button', { name: 'PC' })).toBeTruthy()
+    expect(within(aside).queryByRole('button', { name: 'PC' })).toBeNull()
+    expect(within(aside).getByText('PC の LINE では見え方が少し変わります')).toBeTruthy()
+    expect(aside.querySelector('[data-line-preview-part="device-frame"]')).not.toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: /テンプレートを選択/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'テンプレートを選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'テンプレートを選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '予約前日のご案内' }))
     expect((screen.getByLabelText('配信名') as HTMLInputElement).value).toBe('')
     expect(within(aside).queryByText('明日のご予約をお待ちしています')).toBeNull()
@@ -607,7 +610,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     await waitFor(() => expect((screen.getByRole('radio', { name: /過去の配信を複製/ }) as HTMLInputElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('radio', { name: /過去の配信を複製/ }))
     hq.get.mockResolvedValue({ data: (await hq.list()).data[0] })
-    fireEvent.click(screen.getByRole('button', { name: '過去の配信を選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: '過去の配信を選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '9月キャンペーンのお知らせ' }))
     expect((screen.getByLabelText('配信名') as HTMLInputElement).value).toBe('')
     fireEvent.click(screen.getByRole('button', { name: 'この配信を写す' }))
@@ -674,7 +677,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     tpl.get.mockResolvedValue(detail(flex({ type: 'uri', label: '見る', uri: 'https://shop.example/' })))
     render(<HqBroadcastCreate />)
     await toMessage()
-    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '秋の新商品のお知らせ' }))
     fireEvent.click(screen.getByRole('button', { name: 'このテンプレートを使う' }))
     expect(await screen.findByText(/のカードをそのまま送ります/)).toBeTruthy()
@@ -685,7 +688,7 @@ describe('一括配信を作る（BBRDb：店の一斉配信と同じ5段＋送�
     tpl.get.mockResolvedValue(detail(flex({ type: 'postback', label: '申し込む', data: 'form=1' })))
     render(<HqBroadcastCreate />)
     await toMessage()
-    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'テンプレートから選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '秋の新商品のお知らせ' }))
     fireEvent.click(screen.getByRole('button', { name: 'このテンプレートを使う' }))
     await screen.findByText(/のカードをそのまま送ります/)
@@ -764,7 +767,7 @@ it('統括でリサーチの質問と公開版を読み込み下書きへ保存�
  tpl.get.mockResolvedValue({template:{id:'research1',name:'健康調査',template_type:'template',current_version_id:'v1'},definition:{schemaVersion:1,media:[],template:{id:'source1',name:'健康調査',messageType:'text',messageContent:''},asset:{kind:'research',payload:{questions:[{text:'体調',format:'free',required:true}],answerActions:[]}}}});
  render(<HqBroadcastCreate />);fireEvent.change(screen.getByLabelText('配信名'),{target:{value:'健康調査'}});fireEvent.click(screen.getByRole('button',{name:'対象設定へ'}));await selectAccounts('銀座店');fireEvent.click(screen.getByRole('button',{name:'メッセージ設定へ'}));
  expect(screen.getByRole('tab',{name:'リサーチ'}).getAttribute('aria-disabled')).not.toBe('true');
- fireEvent.click(screen.getByRole('button',{name:'テンプレートから選ぶ'}));
+ fireEvent.click(screen.getByRole('button',{name:'テンプレートから選択する'}));
  fireEvent.click(await screen.findByRole('radio',{name:'健康調査'}));fireEvent.click(screen.getByRole('button',{name:'このテンプレートを使う'}));
  await waitFor(()=>expect(screen.queryByRole('radio',{name:'健康調査'})).toBeNull());
  fireEvent.click(getPageAction({name:'下書きを保存する'}));
@@ -792,10 +795,10 @@ it.each(['競合', '結果不明'])('送信が%sなら窓に理由を残し、�
   await fillToConfirm()
   await screen.findByText('送る：1アカウント・6,120 人')
   fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
-  const dialog = await screen.findByRole('dialog', { name: '送る前の確かめ' })
+  const dialog = await screen.findByRole('dialog', { name: '予約する前の確かめ' })
   fireEvent.click(await within(dialog).findByRole('button', { name: /人に予約する$/ }))
   expect((await within(dialog).findByRole('alert')).textContent).toContain('閉じて、送る前の確かめをやり直してください。')
-  expect(screen.getByRole('dialog', { name: '送る前の確かめ' })).toBe(dialog)
+  expect(screen.getByRole('dialog', { name: '予約する前の確かめ' })).toBe(dialog)
   const resend = within(dialog).getByRole('button', { name: /人に予約する$/ })
   expect(resend.hasAttribute('disabled')).toBe(true)
   fireEvent.click(resend); fireEvent.click(resend)
@@ -1039,7 +1042,7 @@ describe('読み込めない配信の保護', () => {
     fireEvent.change(screen.getByLabelText('配信名'), { target: { value: '編集中の名前' } })
     await waitFor(() => expect((screen.getByRole('radio', { name: /過去の配信を複製/ }) as HTMLInputElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('radio', { name: /過去の配信を複製/ }))
-    fireEvent.click(screen.getByRole('button', { name: '過去の配信を選ぶ' }))
+    fireEvent.click(screen.getByRole('button', { name: '過去の配信を選択する' }))
     fireEvent.click(await screen.findByRole('radio', { name: '過去の配信' }))
     fireEvent.click(screen.getByRole('button', { name: 'この配信を写す' }))
     expect((await screen.findByRole('alert')).textContent).toContain('複製できません')
@@ -1054,4 +1057,73 @@ describe('読み込めない配信の保護', () => {
     expect(screen.queryByRole('button', { name: /下書きを保存する|今すぐ送る|予約する/ })).toBeNull()
     expect(hq.create).not.toHaveBeenCalled(); expect(hq.update).not.toHaveBeenCalled(); expect(hq.send).not.toHaveBeenCalled()
   })
+})
+
+it('一括配信の最終確認を閉じた後は古い確定から送らない', async () => {
+  render(<HqBroadcastCreate />)
+  await fillToConfirm()
+  await screen.findByText('送る：1アカウント・6,120 人')
+  fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '予約する前の確かめ' }))
+  const button = await dialog.findByRole('button', { name: /人に予約する$/ })
+  const key = Object.keys(button).find(item => item.startsWith('__reactProps$'))!
+  const held = (button as unknown as Record<string,{onClick:(e:unknown)=>unknown}>)[key].onClick
+  fireEvent.click(dialog.getByRole('button', { name: '戻る' }))
+  fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
+  const reopened = within(await screen.findByRole('dialog', { name: '予約する前の確かめ' }))
+  await reopened.findByRole('button', { name: /人に予約する$/ })
+  await act(async () => { await held({ defaultPrevented:false, preventDefault(){}, stopPropagation(){}, currentTarget:button, target:button }) })
+  expect(hq.send).not.toHaveBeenCalled()
+  fireEvent.click(reopened.getByRole('button', { name: /人に予約する$/ }))
+  await waitFor(() => expect(hq.send).toHaveBeenCalledOnce())
+})
+
+it('単独運用の最終確認を閉じた後は古い確定から送らない', async () => {
+  const originalApproval = hq.approval.getMockImplementation()
+  hq.approval.mockResolvedValue({ success: true, data: { approval: { status: 'none', requestedByStaffId: null, requestedAt: null, approverStaffId: null, note: null, decidedByStaffId: null, decidedAt: null, rejectReason: null, confirmedCount: null }, gate: { required: true, recipientCount: 6120, threshold: 1000, singleOperator: true, operatorCount: 1 }, viewer: { isApprover: false, canApprove: false, isRequester: false } } })
+  render(<HqBroadcastCreate />)
+  await fillToConfirm()
+  await screen.findByText('送る：1アカウント・6,120 人')
+  fireEvent.click(screen.getByRole('button', { name: 'この内容で予約する' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '1アカウントに送ります' }))
+  fireEvent.change(dialog.getByLabelText('人数を入れる'), { target: { value: '6120' } })
+  const button = dialog.getByRole('button', { name: '予約する' })
+  const key = Object.keys(button).find(item => item.startsWith('__reactProps$'))!
+  const held = (button as unknown as Record<string,{onClick:(e:unknown)=>unknown}>)[key].onClick
+  fireEvent.click(dialog.getByRole('button', { name: 'キャンセル' }))
+  await act(async () => { await held({ defaultPrevented:false, preventDefault(){}, stopPropagation(){}, currentTarget:button, target:button }) })
+  expect(hq.send).not.toHaveBeenCalled()
+  if (originalApproval) hq.approval.mockImplementation(originalApproval)
+})
+
+it('配信名が空では進めず、入力後は戻っても値を保つ', async () => {
+  render(<HqBroadcastCreate />)
+  const next = screen.getByRole('button', { name: '対象設定へ' }) as HTMLButtonElement
+  expect(next.disabled).toBe(true)
+  expect(next.getAttribute('aria-description')).toBe('配信名を入れてください')
+  expect(screen.queryByText('配信名を入れてください')).toBeNull()
+  fireEvent.blur(screen.getByLabelText('配信名'))
+  expect(screen.getAllByText('配信名を入れてください')).toHaveLength(1)
+  expect(screen.getByLabelText('配信名').getAttribute('aria-invalid')).toBe('true')
+  fireEvent.change(screen.getByLabelText('配信名'), { target: { value: 'お知らせ' } })
+  expect(next.disabled).toBe(false)
+  fireEvent.click(next)
+  expect(await screen.findByRole('button', { name: '基本設定へ戻る' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '基本設定へ戻る' }))
+  expect((screen.getByLabelText('配信名') as HTMLInputElement).value).toBe('お知らせ')
+})
+
+it('社内メモは入力済みでも普段1行で収まり、1行目＋…の省略と title の全文を持つ', () => {
+  const { container } = render(<HqBroadcastCreate />)
+  const memo = screen.getByLabelText('社内メモ') as HTMLTextAreaElement
+  expect(memo.hasAttribute('data-expandable')).toBe(true)
+  expect(memo.hasAttribute('data-filled')).toBe(false)
+  expect(memo.title).toBe('')
+  fireEvent.change(memo, { target: { value: '担当者メモ\n2行目の補足' } })
+  expect(memo.hasAttribute('data-filled')).toBe(false)
+  expect(memo.title).toBe('担当者メモ\n2行目の補足')
+  expect(container.querySelector('[data-expandable-preview]')?.textContent).toBe('担当者メモ…')
+  fireEvent.change(memo, { target: { value: '' } })
+  expect(memo.title).toBe('')
+  expect(container.querySelector('[data-expandable-preview]')).toBeNull()
 })

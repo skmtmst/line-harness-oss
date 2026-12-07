@@ -1,14 +1,16 @@
 'use client'
 import { scrollMotion } from '@/components/shared/overlay-utils'
 import { notifySaved } from '@/components/shared/toast'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EC_EVENT_LABELS, type EcEventType } from '@line-crm/shared'
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import { PageFooter } from '@/components/templates/page-footer'
 import Checkbox from '@/components/shared/checkbox'
 import { SaveConflictBand, SaveConflictCompareDialog, useSaveConflict } from '@/components/shared/save-conflict'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
+import OperationTargetSummary from '@/components/shared/operation-target-summary'
 import ListState from '@/components/shared/list-state'
 import NoteBar from '@/components/shared/note-bar'
 import Select from '@/components/shared/select'
@@ -33,7 +35,7 @@ import Notice from '@/components/shared/notice'
 /*
  * ★V8 EC連携 つなぎ先（板 ）。
  *
- * 並び：上の段に「つなぎ先の情報」（種類・アドレス・鍵）と右の「取り込みのようす」（今日・この30日・失敗・最後に成功）。
+ * 並び：上の段に「つなぎ先の情報」（種類・アドレス・鍵）と右の「取り込みのようす」（今日・過去30日・失敗・最後に成功）。
  * その下に板の幅で「取り込みの状態」（止める・再開・止めたとき）→「どこの出来事を取り込むか」（1行に並べる）→
  * 「どうやって人を見分けるか」（番号つき）→ いちばん下の行に「つながる先」と「設定を保存する」。
  * 口・保存の決まり（全部外すときの確認・止めるのは保存してから効く・離れるときの確認・競合の読み直し）は
@@ -105,7 +107,7 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
   const [replacingSecret, setReplacingSecret] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   /* 全部外すこと自体は止めない。保存の直前に確認を1枚だけ挟む。 */
-  const [emptyConfirm, setEmptyConfirm] = useState<{ events: boolean; rules: boolean } | null>(null)
+  const [emptyConfirm, setEmptyConfirm] = useState<{ events: boolean; rules: boolean; accountId: string; form: Form; epoch: number } | null>(null)
 
   /*
    * WEB192：アカウントを変えたら、前のアカウントの遅い応答を捨てる（A の設定を B の欄へ入れない）。
@@ -114,6 +116,8 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
   const gate = useResponseGate()
   const accountRef = useRef(accountId)
   accountRef.current = accountId
+  const scopeRef = useRef({ accountId, canEdit, epoch: 0 })
+  if (scopeRef.current.accountId !== accountId || scopeRef.current.canEdit !== canEdit) scopeRef.current = { accountId, canEdit, epoch: scopeRef.current.epoch + 1 }
   const load = useCallback(async () => {
     const token = gate.begin()
     if (!accountId) { setData(null); setForm(EMPTY_FORM); setState('empty'); return }
@@ -159,21 +163,27 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
     })
   }
 
-  const save = async () => {
+  const save = async (confirmation?: NonNullable<typeof emptyConfirm>) => {
     if (!canEdit || saving || !dirty || !accountId) return
-    const accountAtSave = accountId
+    if (confirmation && (confirmation.epoch !== scopeRef.current.epoch || confirmation.accountId !== accountId || confirmation.form !== form)) {
+      setNotice({ tone: 'error', text: '対象や内容が変わりました。閉じてから、もう一度選んでください。' })
+      return false
+    }
+    const accountAtSave = confirmation?.accountId ?? accountId
+    const formAtSave = confirmation?.form ?? form
+    const epochAtSave = scopeRef.current.epoch
     setSaving(true)
     setNotice(null)
     try {
-      const response = await api.ecCommerce.updateConnector(accountId, form)
-      if (accountRef.current !== accountAtSave) return
+      const response = await api.ecCommerce.updateConnector(accountAtSave, formAtSave)
+      if (scopeRef.current.epoch !== epochAtSave) return
       if (!response.success) throw new Error('save_failed')
       setForm((current) => ({ ...current, inboundSecret: '', expectedVersion: response.data.version }))
       notifySaved('つなぎ先の設定を保存しました。')
       void load()
       return true
     } catch (error) {
-      if (accountRef.current !== accountAtSave) return
+      if (scopeRef.current.epoch !== epochAtSave) return
       const fieldFailure = saveErrors.capture(error);
 
       if (error instanceof ApiError && error.status === 409) { saveConflict.mark(); setNotice({ tone: 'error', text: 'ほかの人が先に保存しました。閉じて最新の内容と比べてください。' }); return false }
@@ -202,7 +212,7 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
     }
     const events = form.eventTypes.length === 0
     const rules = form.identityRules.length === 0
-    if (events || rules) { setEmptyConfirm({ events, rules }); return }
+    if (events || rules) { setEmptyConfirm({ events, rules, accountId, form, epoch: scopeRef.current.epoch }); return }
     void save()
   }
 
@@ -262,7 +272,7 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
             ) : (
               <div className={styles.keyRow}>
                 <span className={styles.keyMask} id="ec-connector-secret" title={connector?.secretUpdatedAt ? `${when(connector.secretUpdatedAt)} に更新` : undefined}>{connector?.secretConfigured ? `●●●●●●●●●●●●  ${connector.secretLastFour ?? '----'}` : emptyValue('unconfigured')}</span>
-                {canEdit ? <Button type="button" onClick={() => setReplacingSecret(true)}>差し替える</Button> : null}
+                {<PermissionGatedButton allowed={canEdit} type="button" onClick={() => setReplacingSecret(true)}>差し替える</PermissionGatedButton>}
               </div>
             )}
           </Field>
@@ -271,7 +281,7 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
         <Card spacing="settings" aria-labelledby="ec-connector-health">
           <h2 id="ec-connector-health" className={styles.cardTitle}>取り込みのようす</h2>
           <KpiBand presentation="band" density="compact">
-            {([['今日', data?.health.today], ['この30日', data?.health.last30Days], ['失敗', data?.health.failed]] as const).map(([label, value]) => (
+            {([['今日', data?.health.today], ['過去30日', data?.health.last30Days], ['失敗', data?.health.failed]] as const).map(([label, value]) => (
               <KpiCard key={label} icon={null} title={label} value={null} unit="" valueText={typeof value === 'number' ? `${polishFormatNumber(value)} 件` : '—'} detail="" valueTone={label === '失敗' && typeof value === 'number' && value > 0 ? 'warning' : 'default'} />
             ))}
           </KpiBand>
@@ -281,7 +291,7 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
 
       <Card spacing="settings" aria-labelledby="ec-connector-status">
         <h2 id="ec-connector-status" className={styles.cardTitle}>取り込みの状態</h2>
-        <p className={styles.desc}>止めると、ネットショップからの出来事を受け取らなくなります。「設定を保存する」で効きます。</p>
+        <p className={styles.desc}>止めている間もネットショップからの出来事は記録しますが、お知らせの送信やタグの更新は行いません。「設定を保存する」で効きます。</p>
         <div className={styles.statusRow}>
           <StatusBadge tone={connector?.status === 'paused' ? 'neutral' : 'success'} size="compact">{connector?.status === 'paused' ? '停止中' : '取り込み中'}</StatusBadge>
           <span className={styles.statusText}>{`最後に受け取った ${when(data?.health.lastReceivedAt ?? null)}`}</span>
@@ -327,10 +337,10 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
         {/* つながる先：止めると止まるもの（ECの出来事がきっかけ）の数は title で見せる。 */}
         <p className={styles.links} title={`「ECの出来事がきっかけ」とあるものは、このつなぎ先を止めると止まります。コンバージョンと分析はアカウント全体の記録数です。タグ ${impactWords(impact?.friendFields)}（ECの出来事がきっかけ）・分析 ${impactWords(impact?.analytics)}（アカウント全体）。止めたあとも、保存済みの設定と届いたデータは残ります。失敗した処理のやり直しは「取り込みの記録」タブで一件ずつ「もう一度やる」から行います。`}>
           つながる先：
-          <Link href="/nen-campaigns" title={`ECの出来事がきっかけ ${impactWords(impact?.nenCampaigns)}`}>→ NEN配信</Link>
-          <Link href="/mileage" title={`ECの出来事がきっかけ ${impactWords(impact?.mileageRules)}`}>→ マイル</Link>
-          <Link href="/conversions" title={`アカウント全体 ${impactWords(impact?.conversions)}`}>→ コンバージョン</Link>
-          <Link href="/ec-commerce/identity-candidates" title="会員のつき合わせ">→ 会員</Link>
+          <TextLink inline href="/nen-campaigns" title={`ECの出来事がきっかけ ${impactWords(impact?.nenCampaigns)}`}>→ NEN配信</TextLink>
+          <TextLink inline href="/mileage" title={`ECの出来事がきっかけ ${impactWords(impact?.mileageRules)}`}>→ マイル</TextLink>
+          <TextLink inline href="/conversions" title={`アカウント全体 ${impactWords(impact?.conversions)}`}>→ コンバージョン</TextLink>
+          <TextLink inline href="/ec-commerce/identity-candidates" title="会員のつき合わせ">→ 会員</TextLink>
         </p>
 
       </div>
@@ -338,18 +348,19 @@ export default function EcConnector({ accountId, canEdit = true }: { accountId: 
       {canEdit && (dirty || saving) ? <PageFooter actions={<><Button disabled={saving} onClick={() => { setForm(toForm(connector ?? null)); setReplacingSecret(false); setErrors({}); setNotice(null); saveErrors.reset() }}>キャンセル</Button><Button type="button" variant="primary" disabled={saving} onClick={requestSave} busy={saving} busyLabel="保存しています…">設定を保存する</Button></>} /> : null}
 
       <ConfirmDialog
-        open={emptyConfirm !== null}
+        open={emptyConfirm !== null && emptyConfirm.epoch === scopeRef.current.epoch}
         title={emptyConfirm?.events && emptyConfirm?.rules ? '取り込みと照合をすべて止めますか？' : emptyConfirm?.events ? 'すべての出来事の取り込みを止めますか？' : '自動の照合をすべて止めますか？'}
         description={[
           emptyConfirm?.events ? '取り込む出来事が1つも選ばれていません。保存すると、すべての出来事の取り込みが止まります。' : null,
           emptyConfirm?.rules ? '人を照らし合わせる決めごとが1つも選ばれていません。保存すると、自動の照合がすべて止まります。' : null,
         ].filter(Boolean).join('')}
         confirmLabel="止めて保存する"
+        confirmIcon={false}
         destructive
         busy={saving}
-        error={notice?.tone === 'error' ? notice.text : undefined} confirmDisabled={Boolean(saveConflict.conflict)} confirmDisabledReason="閉じて最新の内容と比べてください。" onSuccess={() => setEmptyConfirm(null)} onConfirm={() => save()}
+        error={notice?.tone === 'error' ? notice.text : undefined} confirmDisabled={Boolean(saveConflict.conflict)} confirmDisabledReason="閉じて最新の内容と比べてください。" onSuccess={() => setEmptyConfirm(null)} onConfirm={() => emptyConfirm ? save(emptyConfirm) : undefined}
         onCancel={() => { if (!saving) setEmptyConfirm(null) }}
-      />
+      ><OperationTargetSummary accounts={[{ id: emptyConfirm?.accountId ?? '' }]} /></ConfirmDialog>
       <UnsavedLeaveDialog
         open={leaveTarget !== null}
         description={pendingStatusChange

@@ -7,8 +7,6 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const staff = vi.hoisted(() => ({ role: 'owner' as string | null }))
@@ -52,9 +50,9 @@ vi.mock('@/components/shell/page-chrome', () => ({
 vi.mock('@/components/layout/settings-inner-nav', () => ({ default: () => null }))
 
 import PoolNewV8 from './create'
+import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
 import PoolNewPage from '@/app/pools/new/page'
 
-const v8tsx = readFileSync(join(process.cwd(), 'src/v8/settings/pools/create.tsx'), 'utf8')
 
 const ACCOUNTS = [
   { id: 'a1', name: '然-NEN-渋谷店' },
@@ -81,6 +79,7 @@ afterEach(async () => {
   await act(async () => { root.unmount() })
   host.remove()
   document.body.innerHTML = ''
+  clearToastsForTest()
 })
 
 async function flush() {
@@ -90,7 +89,7 @@ async function flush() {
 }
 
 async function renderV8() {
-  await act(async () => { root.render(<PoolNewV8 />) })
+  await act(async () => { root.render(<><PoolNewV8 /><ToastHost /></>) })
   await flush()
 }
 
@@ -190,6 +189,7 @@ describe('V8-B プールを作る（D0AOyx）', () => {
     expect(poolsCreate).toHaveBeenCalledWith({ name: '渋谷エリア', slug: 'shibuya', activeAccountId: 'a1', accountIds: ['a1', 'a2'] })
     expect(poolsAccountsAdd).not.toHaveBeenCalled()
     expect(routerPush, '保存できたら一覧へ進む').toHaveBeenCalled()
+    expect(document.body.textContent).toContain('プールを作成しました。')
   })
 
   it('保存失敗時は入力を残して再試行できる', async () => {
@@ -209,8 +209,11 @@ describe('V8-B プールを作る（D0AOyx）', () => {
   })
 
   /* 板の印は「番号つきの節とプレビューが出る」で描画して確かめる。 */
-  it('V8 の決まり（準備中なし）を守る', () => {
-    expect(v8tsx).not.toContain('準備中')
+  it('実際のプール作成画面に未接続の準備中を表示しない', async () => {
+    await act(async () => { root.render(<PoolNewPage />) })
+    await flush()
+    expect(host.querySelector('#pl-name')).toBeTruthy()
+    expect(host.textContent).not.toContain('準備中')
   })
 })
 

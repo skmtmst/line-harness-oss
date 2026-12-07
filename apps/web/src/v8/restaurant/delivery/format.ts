@@ -1,5 +1,7 @@
+import { knownValue } from '@/lib/known-value'
 import { formatYen } from '@line-crm/shared';
 import { formatDurationMinutes } from '@/lib/format-duration'
+import { formatDateTime } from '@/lib/format'
 import type { StatusBadgeTone } from '@/components/shared/status-badge'
 import { japaneseDetailOf } from '@/components/shared/api-error-message'
 import type { DeliveryService, DeliveryUrgency } from '@/lib/restaurant-delivery-api'
@@ -21,9 +23,9 @@ export const DASH = '—'
  * 取り込み元によって `#` が付く相手と付かない相手がいるので、ここでそろえる（`##` を出さない）。
  */
 export function formatOrderNumber(value: string | null | undefined): string {
-  const text = (value ?? '').trim()
+  const text = (value ?? '').trim().replace(/^#+/, '').trim()
   if (!text) return DASH
-  return text.startsWith('#') ? text : `#${text}`
+  return `#${text}`
 }
 
 /* 相手ごとの色（絵のとおり Uber Eats は緑・出前館は赤・ロケットナウは青）。 */
@@ -33,10 +35,21 @@ export const SERVICE_TONES: Record<DeliveryService, StatusBadgeTone> = {
   rocketnow: 'info',
 }
 
+function parseStoreDate(value: string | null | undefined): Date | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  // SQLite のオフセットなし日時は UTC。端末の時間帯に左右されないよう補う。
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed) && !/Z$|[+-]\d{2}:?\d{2}$/i.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 function parts(value: string | null | undefined) {
-  if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
+  const date = parseStoreDate(value)
+  if (!date) return null
   const map = Object.fromEntries(
     new Intl.DateTimeFormat('ja-JP', {
       timeZone: STORE_TIME_ZONE,
@@ -50,11 +63,12 @@ function parts(value: string | null | undefined) {
       .formatToParts(date)
       .map((part) => [part.type, part.value]),
   )
+  const rawHour = (map.hour ?? '').padStart(2, '0')
   return {
     y: map.year,
     m: Number(map.month),
     d: Number(map.day),
-    hh: (map.hour ?? '').padStart(2, '0'),
+    hh: rawHour === '24' ? '00' : rawHour,
     mm: (map.minute ?? '').padStart(2, '0'),
   }
 }
@@ -65,18 +79,13 @@ export function formatClock(value: string | null | undefined): string {
   return p ? `${p.hh}:${p.mm}` : DASH
 }
 
-/** 「10/9 12:02」 */
-export function formatShortStamp(value: string | null | undefined): string {
-  const p = parts(value)
-  return p ? `${p.m}/${p.d} ${p.hh}:${p.mm}` : DASH
-}
-
-/** 「2026/10/09 12:02」 */
-export function formatStampFull(value: string | null | undefined): string {
-  const p = parts(value)
-  if (!p) return DASH
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${p.y}/${pad(p.m)}/${pad(p.d)} ${p.hh}:${p.mm}`
+/**
+ * 詳細の日時（受付・準備完了など）。管理画面共通の書き方に合わせる：
+ * 今年は「10月9日 12:02」、別の年は「2025年10月9日 12:02」。
+ */
+export function formatDetailStamp(value: string | null | undefined, now?: string | number | Date): string {
+  if (!value) return DASH
+  return formatDateTime(value, DASH, now, STORE_TIME_ZONE)
 }
 
 /**
@@ -84,6 +93,7 @@ export function formatStampFull(value: string | null | undefined): string {
  * 注文履歴の日付欄の初めの値と「本日」の出し分けに使う。端末の時間帯では数えない。
  */
 export function storeToday(nowMs?: number): string {
+  if (nowMs !== undefined && !Number.isFinite(nowMs)) return ''
   const date = nowMs === undefined ? new Date() : new Date(nowMs)
   const map = Object.fromEntries(
     new Intl.DateTimeFormat('ja-JP', {
@@ -109,9 +119,9 @@ export function formatElapsed(
   receivedAt: string | null | undefined,
   nowMs: number,
 ): string {
-  if (!receivedAt) return DASH
-  const received = new Date(receivedAt).getTime()
-  if (Number.isNaN(received)) return DASH
+  if (!Number.isFinite(nowMs)) return DASH
+  const received = parseStoreDate(receivedAt)?.getTime()
+  if (received === undefined) return DASH
   const minutes = Math.max(0, Math.floor((nowMs - received) / 60000))
   // 23：長い経過は日に直す（共通の日・時間・分）。短い表示は今までどおり。
   return formatDurationMinutes(minutes)
@@ -119,7 +129,7 @@ export function formatElapsed(
 
 /**
  * 急ぎ度の見出し。判定はWorker側だけで行い、画面には結果と理由の文だけを出す。
- * 判定の仕組みの名前は画面に出さない。
+ * 判定の仕組みの名称は画面に出さない。
  */
 export const URGENCY_LABELS: Record<DeliveryUrgency, string> = {
   urgent: '急ぎ',
@@ -128,7 +138,7 @@ export const URGENCY_LABELS: Record<DeliveryUrgency, string> = {
 }
 
 export function urgencyLabel(value: DeliveryUrgency): string {
-  return URGENCY_LABELS[value] ?? URGENCY_LABELS.normal
+  return knownValue(URGENCY_LABELS, value, '状態を確認できません')
 }
 
 /** D-3のキャンセル理由。自由文は扱わず、選択肢の符号だけを送る。 */

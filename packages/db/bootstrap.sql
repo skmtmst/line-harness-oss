@@ -125,6 +125,16 @@ CREATE TABLE account_handover_decisions (
   UNIQUE (handover_id, from_friend_id)
 );
 
+CREATE TABLE account_handover_moves (
+  handover_id TEXT NOT NULL REFERENCES account_handovers(id) ON DELETE CASCADE,
+  friend_id TEXT NOT NULL,
+  from_account_id TEXT NOT NULL,
+  to_account_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  moved_at TEXT NOT NULL,
+  PRIMARY KEY (handover_id, friend_id)
+);
+
 CREATE TABLE account_handovers (
   id                  TEXT PRIMARY KEY,
   -- 引き継ぎ元。コードを出した側。
@@ -173,7 +183,7 @@ CREATE TABLE account_handovers (
   resolved_at         TEXT,
   executed_at         TEXT,
   completed_at        TEXT
-, declared_friend_total INTEGER, rolled_back_at TEXT, rolled_back_by TEXT, rollback_note TEXT);
+, declared_friend_total INTEGER, rolled_back_at TEXT, rolled_back_by TEXT, rollback_note TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE account_health_logs (
   id              TEXT PRIMARY KEY,
@@ -212,7 +222,7 @@ CREATE TABLE account_settings (
   key             TEXT NOT NULL,
   value           TEXT NOT NULL,
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
-  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
+  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')), confirmation_revision INTEGER NOT NULL DEFAULT 1,
   UNIQUE(line_account_id, key)
 );
 
@@ -227,6 +237,15 @@ CREATE TABLE account_skipped_deliveries (
   UNIQUE (kind, ref_id)
 );
 
+CREATE TABLE account_style_preferences (
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  style TEXT NOT NULL,
+  answers_json TEXT NOT NULL CHECK(json_valid(answers_json)),
+  cards_json TEXT CHECK(cards_json IS NULL OR json_valid(cards_json)),
+  metrics_json TEXT CHECK(metrics_json IS NULL OR json_valid(metrics_json)),
+  PRIMARY KEY(line_account_id, style)
+);
+
 CREATE TABLE account_styles (
  line_account_id TEXT PRIMARY KEY REFERENCES line_accounts(id),
  style TEXT NOT NULL CHECK(style IN('standard','ec','restaurant','salon','consult','lesson')),
@@ -235,7 +254,7 @@ CREATE TABLE account_styles (
  selected_at TEXT,
 settings_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(settings_json)),
  version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL, updated_by TEXT
-, selection_mode TEXT NOT NULL DEFAULT 'configured' CHECK(selection_mode IN ('configured','later','manual')), metrics_json TEXT CHECK(metrics_json IS NULL OR json_valid(metrics_json)));
+, selection_mode TEXT NOT NULL DEFAULT 'configured' CHECK(selection_mode IN ('configured','later','manual')), metrics_json TEXT CHECK(metrics_json IS NULL OR json_valid(metrics_json)), first_selected_at TEXT, first_starter_at TEXT);
 
 CREATE TABLE action_score_rule_sets (
   id                           TEXT PRIMARY KEY,
@@ -1126,7 +1145,7 @@ CREATE TABLE auto_replies (
 , active_from TEXT, active_until TEXT, cooldown_minutes INTEGER, skip_when_operator_active INTEGER NOT NULL DEFAULT 0, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, display_order INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0, message_kinds_json TEXT
   CHECK (message_kinds_json IS NULL OR json_valid(message_kinds_json)), friend_conditions_json TEXT
   CHECK (friend_conditions_json IS NULL OR json_valid(friend_conditions_json)), lifecycle_status TEXT NOT NULL DEFAULT 'published'
-  CHECK (lifecycle_status IN ('draft', 'published', 'stopped')), current_draft_version_id TEXT, current_published_version_id TEXT, created_from_recipe_id TEXT REFERENCES recipes(id), recipe_clone_run_id TEXT REFERENCES recipe_clone_runs(id), stopped_at TEXT, stopped_by_staff_id TEXT, stop_reason TEXT, stop_idempotency_key TEXT, deleted_at TEXT, deleted_by_staff_id TEXT);
+  CHECK (lifecycle_status IN ('draft', 'published', 'stopped')), current_draft_version_id TEXT, current_published_version_id TEXT, created_from_recipe_id TEXT REFERENCES recipes(id), recipe_clone_run_id TEXT REFERENCES recipe_clone_runs(id), stopped_at TEXT, stopped_by_staff_id TEXT, stop_reason TEXT, stop_idempotency_key TEXT, deleted_at TEXT, deleted_by_staff_id TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE auto_reply_action_runs (
   id                  TEXT PRIMARY KEY,
@@ -1269,7 +1288,7 @@ CREATE TABLE automation_definitions (
   created_at                   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at                   TEXT NOT NULL DEFAULT (datetime('now')),
   archived_at                  TEXT
-, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL);
+, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE automation_logs (
   id             TEXT PRIMARY KEY,
@@ -2016,7 +2035,7 @@ CREATE TABLE "booking_payments" (
   paid_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL, refunded_at TEXT, receipt_url TEXT, refunded_amount INTEGER NOT NULL DEFAULT 0
-  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT,
+  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1,
   UNIQUE (line_account_id, idempotency_key)
 );
 
@@ -2215,7 +2234,7 @@ CREATE TABLE "bookings" (
   cancelled_at                 TEXT,
   completed_at                 TEXT,
   created_at                   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
-  updated_at                   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')), menu_version_number INTEGER CHECK (menu_version_number IS NULL OR menu_version_number > 0), menu_snapshot_json TEXT CHECK (menu_snapshot_json IS NULL OR json_valid(menu_snapshot_json)), cancel_claim_id TEXT, waitlist_entry_id TEXT, meeting_mode TEXT CHECK(meeting_mode IN('online','in_person')), meeting_url TEXT, meeting_location TEXT, consultation_outcome TEXT CHECK(consultation_outcome IN('considering','won','lost')), outcome_recorded_at TEXT, outcome_recorded_by TEXT, cancellation_reason TEXT, designation TEXT NOT NULL DEFAULT 'unspecified' CHECK(designation IN('designated','any','unspecified')), entry_point TEXT, policy_snapshot_json TEXT CHECK(policy_snapshot_json IS NULL OR json_valid(policy_snapshot_json)), meeting_url_source TEXT CHECK(meeting_url_source IN('staff','menu','manual')), nominated INTEGER NOT NULL DEFAULT 0 CHECK(nominated IN(0,1)), nomination_fee_at_booking INTEGER NOT NULL DEFAULT 0 CHECK(nomination_fee_at_booking >= 0), series_id TEXT REFERENCES booking_series(id), series_index INTEGER, routing_rule_index INTEGER, routing_form_version_id TEXT REFERENCES form_versions(id), group_id TEXT REFERENCES booking_groups(id), person_label TEXT, group_index INTEGER, deposit_snapshot_json TEXT, booking_payment_method_id TEXT REFERENCES booking_payment_methods(id),
+  updated_at                   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')), menu_version_number INTEGER CHECK (menu_version_number IS NULL OR menu_version_number > 0), menu_snapshot_json TEXT CHECK (menu_snapshot_json IS NULL OR json_valid(menu_snapshot_json)), cancel_claim_id TEXT, waitlist_entry_id TEXT, meeting_mode TEXT CHECK(meeting_mode IN('online','in_person')), meeting_url TEXT, meeting_location TEXT, consultation_outcome TEXT CHECK(consultation_outcome IN('considering','won','lost')), outcome_recorded_at TEXT, outcome_recorded_by TEXT, cancellation_reason TEXT, designation TEXT NOT NULL DEFAULT 'unspecified' CHECK(designation IN('designated','any','unspecified')), entry_point TEXT, policy_snapshot_json TEXT CHECK(policy_snapshot_json IS NULL OR json_valid(policy_snapshot_json)), meeting_url_source TEXT CHECK(meeting_url_source IN('staff','menu','manual')), nominated INTEGER NOT NULL DEFAULT 0 CHECK(nominated IN(0,1)), nomination_fee_at_booking INTEGER NOT NULL DEFAULT 0 CHECK(nomination_fee_at_booking >= 0), series_id TEXT REFERENCES booking_series(id), series_index INTEGER, routing_rule_index INTEGER, routing_form_version_id TEXT REFERENCES form_versions(id), group_id TEXT REFERENCES booking_groups(id), person_label TEXT, group_index INTEGER, deposit_snapshot_json TEXT, booking_payment_method_id TEXT REFERENCES booking_payment_methods(id), confirmation_revision INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY (line_account_id) REFERENCES line_accounts(id),
   FOREIGN KEY (friend_id) REFERENCES friends(id),
   FOREIGN KEY (staff_id) REFERENCES staff(id),
@@ -2223,6 +2242,40 @@ CREATE TABLE "bookings" (
   FOREIGN KEY (created_by_staff_id) REFERENCES staff(id),
   FOREIGN KEY (updated_by_staff_id) REFERENCES staff(id),
   CHECK (friend_id IS NOT NULL OR booking_customer_id IS NOT NULL)
+);
+
+CREATE TABLE broadcast_ab_live_recipients(
+  broadcast_id TEXT NOT NULL REFERENCES broadcasts(id),
+  friend_id TEXT NOT NULL REFERENCES friends(id),
+  variant_key TEXT NOT NULL CHECK(variant_key IN('A','B','R')),
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN('pending','sent','failed','unknown')),
+  sent_at TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count>=0),
+  PRIMARY KEY(broadcast_id,friend_id)
+);
+
+CREATE TABLE broadcast_ab_live_tests(
+  broadcast_id TEXT PRIMARY KEY REFERENCES broadcasts(id),
+  test_ratio_pct INTEGER NOT NULL CHECK(test_ratio_pct IN(10,20,30,50)),
+  metric TEXT NOT NULL DEFAULT 'click' CHECK(metric='click'),
+  decide_after_minutes INTEGER NOT NULL CHECK(decide_after_minutes IN(60,120,240,480,1440)),
+  undecided_policy TEXT NOT NULL DEFAULT 'stop' CHECK(undecided_policy IN('stop','send_a')),
+  status TEXT NOT NULL DEFAULT 'live_testing' CHECK(status IN('live_testing','live_decided','live_undecided','live_finished','live_expired','live_stopped')),
+  winner TEXT CHECK(winner IN('A','B')),
+  started_at TEXT,
+  decide_at TEXT,
+  decided_at TEXT,
+  decided_by TEXT,
+  remainder_scheduled_at TEXT,
+  remainder_sent_at TEXT,
+  stats_json TEXT CHECK(stats_json IS NULL OR json_valid(stats_json)),
+  version INTEGER NOT NULL DEFAULT 1,
+  start_key TEXT,
+  start_request_json TEXT CHECK(start_request_json IS NULL OR json_valid(start_request_json)),
+  start_result_json TEXT CHECK(start_result_json IS NULL OR json_valid(start_result_json)),
+  choice_key TEXT,
+  choice_value TEXT,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE broadcast_ab_recipients(broadcast_id TEXT NOT NULL REFERENCES broadcasts(id),friend_id TEXT NOT NULL REFERENCES friends(id),variant_key TEXT NOT NULL CHECK(variant_key IN('A','B','R')),state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN('pending','sent','failed','unknown')),sent_at TEXT,test_mode INTEGER NOT NULL DEFAULT 1 CHECK(test_mode=1),PRIMARY KEY(broadcast_id,friend_id));
@@ -2344,7 +2397,7 @@ CREATE TABLE broadcast_message_assets (
   payload_json    TEXT NOT NULL CHECK (json_valid(payload_json)),
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
-, folder_id TEXT REFERENCES broadcast_asset_folders(id) ON DELETE SET NULL, published_version INTEGER NOT NULL DEFAULT 0, published_at TEXT, draft_payload_json TEXT CHECK (draft_payload_json IS NULL OR json_valid(draft_payload_json)), draft_revision INTEGER NOT NULL DEFAULT 0);
+, folder_id TEXT REFERENCES broadcast_asset_folders(id) ON DELETE SET NULL, published_version INTEGER NOT NULL DEFAULT 0, published_at TEXT, draft_payload_json TEXT CHECK (draft_payload_json IS NULL OR json_valid(draft_payload_json)), draft_revision INTEGER NOT NULL DEFAULT 0, coupon_stopped_at TEXT);
 
 CREATE TABLE broadcast_saved_views (
   id               TEXT PRIMARY KEY,
@@ -2514,7 +2567,7 @@ CREATE TABLE common_action_bindings (
   consumer_path            TEXT NOT NULL DEFAULT '',
   created_by               TEXT,
   created_at               TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at               TEXT NOT NULL DEFAULT (datetime('now')), confirmation_revision INTEGER NOT NULL DEFAULT 1,
   UNIQUE (line_account_id, consumer_type, consumer_id, consumer_path, common_action_id)
 );
 
@@ -2697,7 +2750,7 @@ CREATE TABLE conversion_events (
   value_snapshot       REAL,
   idempotency_key      TEXT,
   created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, point_version_snapshot INTEGER, tenant_id TEXT REFERENCES tenants(id), approval_amount_minor INTEGER, approval_formula TEXT, approval_commission_rate REAL, approval_base_amount REAL, approval_fixed_reward INTEGER, approval_reward_miles INTEGER, approval_notified_generation TEXT);
+, point_version_snapshot INTEGER, tenant_id TEXT REFERENCES tenants(id), approval_amount_minor INTEGER, approval_formula TEXT, approval_commission_rate REAL, approval_base_amount REAL, approval_fixed_reward INTEGER, approval_reward_miles INTEGER, approval_notified_generation TEXT, approval_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE conversion_ingestion_events (
   id                  TEXT PRIMARY KEY,
@@ -2744,6 +2797,19 @@ CREATE TABLE "conversion_points" (
   ingest_disabled_at TEXT
 , count_anonymous INTEGER NOT NULL DEFAULT 0, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL);
 
+CREATE TABLE coupon_receipts (
+  id TEXT PRIMARY KEY,
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  asset_id TEXT NOT NULL,
+  friend_id TEXT NOT NULL REFERENCES friends(id),
+  source TEXT NOT NULL,
+  asset_name TEXT NOT NULL,
+  payload_snapshot TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  UNIQUE (asset_id, friend_id)
+);
+
 CREATE TABLE coupon_redemptions (
   id TEXT PRIMARY KEY,
   -- 素材を削除しても使用履歴を残す。設定はpayload_snapshotに固定する。
@@ -2754,7 +2820,7 @@ CREATE TABLE coupon_redemptions (
   used_at TEXT NOT NULL,
   use_number INTEGER NOT NULL,
   payload_snapshot TEXT NOT NULL
-, entry_route_coupon_receipt_id TEXT REFERENCES entry_route_coupon_receipts(id));
+, entry_route_coupon_receipt_id TEXT REFERENCES entry_route_coupon_receipts(id), revoked_at TEXT, revoked_by TEXT, coupon_receipt_id TEXT REFERENCES coupon_receipts(id));
 
 CREATE TABLE customer_activity_daily (
  account_id TEXT NOT NULL REFERENCES line_accounts(id),friend_id TEXT NOT NULL REFERENCES friends(id),basis TEXT NOT NULL CHECK(basis IN('visit','purchase','both')),
@@ -2859,6 +2925,38 @@ CREATE TABLE ec_auto_line_attribution_events (
  kind TEXT NOT NULL CHECK(kind IN('click','purchase')),external_event_id TEXT NOT NULL,order_id TEXT,amount INTEGER CHECK(amount>=0),occurred_at TEXT NOT NULL,
  test_mode INTEGER NOT NULL DEFAULT 1 CHECK(test_mode=1),request_json TEXT NOT NULL,
  UNIQUE(account_id,external_event_id)
+);
+
+CREATE TABLE ec_auto_line_cap_reservations (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  friend_id TEXT NOT NULL REFERENCES friends(id),
+  candidate_id TEXT NOT NULL REFERENCES ec_auto_line_sends(id),
+  mode TEXT NOT NULL CHECK (mode IN ('simulation', 'live')),
+  canonical_product_id TEXT NOT NULL,
+  source_product_id TEXT NOT NULL,
+  day_jst TEXT NOT NULL,
+  reserved_at TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('reserved', 'started', 'accepted', 'unknown', 'released')),
+  release_actor TEXT,
+  release_reason TEXT,
+  released_at TEXT,
+  UNIQUE (tenant_id, mode, candidate_id),
+  CHECK ((state = 'released' AND release_actor IS NOT NULL AND release_reason IS NOT NULL AND released_at IS NOT NULL)
+      OR (state != 'released' AND release_actor IS NULL AND release_reason IS NULL AND released_at IS NULL))
+);
+
+CREATE TABLE ec_auto_line_product_identities (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  product_id TEXT NOT NULL,
+  canonical_product_id TEXT NOT NULL,
+  evidence_ref TEXT NOT NULL,
+  verified_at TEXT NOT NULL,
+  revoked_at TEXT,
+  PRIMARY KEY (tenant_id, account_id, product_id)
 );
 
 CREATE TABLE ec_auto_line_rule_events (
@@ -3167,7 +3265,7 @@ CREATE TABLE event_bookings (
     answer_snapshot_json IS NULL OR json_valid(answer_snapshot_json)
   ), first_participation INTEGER CHECK (first_participation IN (0, 1)), first_participation_attended_count INTEGER CHECK (
     first_participation_attended_count IS NULL OR first_participation_attended_count >= 0
-  ), first_participation_checked_at TEXT, event_version_id TEXT REFERENCES event_versions(id), event_snapshot_json TEXT CHECK (event_snapshot_json IS NULL OR json_valid(event_snapshot_json)), approval_expires_at TEXT, participation_mode TEXT NOT NULL DEFAULT 'classroom' CHECK(participation_mode IN('classroom','online')), absence_reported_at TEXT, lock_version INTEGER NOT NULL DEFAULT 1 CHECK(lock_version>0),
+  ), first_participation_checked_at TEXT, event_version_id TEXT REFERENCES event_versions(id), event_snapshot_json TEXT CHECK (event_snapshot_json IS NULL OR json_valid(event_snapshot_json)), approval_expires_at TEXT, participation_mode TEXT NOT NULL DEFAULT 'classroom' CHECK(participation_mode IN('classroom','online')), absence_reported_at TEXT, lock_version INTEGER NOT NULL DEFAULT 1 CHECK(lock_version>0), confirmation_revision INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY (line_account_id) REFERENCES line_accounts(id),
   FOREIGN KEY (event_id) REFERENCES events(id),
   FOREIGN KEY (slot_id) REFERENCES event_slots(id),
@@ -3389,7 +3487,7 @@ CREATE TABLE file_scan_configs (
   stopped_notified_at  TEXT,
   updated_by           TEXT,
   updated_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-);
+, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE "folders" (
   id            TEXT PRIMARY KEY,
@@ -3968,7 +4066,7 @@ CREATE TABLE "friend_scenarios" (
   started_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   next_delivery_at   TEXT,
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, previous_scenario_id TEXT, published_version_id TEXT REFERENCES scenario_versions (id), pause_reason TEXT);
+, previous_scenario_id TEXT, published_version_id TEXT REFERENCES scenario_versions (id), pause_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE friend_scores (
   id              TEXT PRIMARY KEY,
@@ -4022,7 +4120,13 @@ CREATE TABLE friends (
   unfollow_count   INTEGER NOT NULL DEFAULT 0,
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, ref_code TEXT, metadata TEXT NOT NULL DEFAULT '{}', line_account_id TEXT REFERENCES line_accounts(id), first_tracked_link_id TEXT REFERENCES tracked_links (id) ON DELETE SET NULL, support_mark_id TEXT REFERENCES support_marks(id) ON DELETE SET NULL, is_hidden INTEGER NOT NULL DEFAULT 0, real_name TEXT, system_display_name TEXT, private_memo TEXT, photo_watch_required INTEGER NOT NULL DEFAULT 0, member_number TEXT);
+, ref_code TEXT, metadata TEXT NOT NULL DEFAULT '{}', line_account_id TEXT REFERENCES line_accounts(id), first_tracked_link_id TEXT REFERENCES tracked_links (id) ON DELETE SET NULL, support_mark_id TEXT REFERENCES support_marks(id) ON DELETE SET NULL, is_hidden INTEGER NOT NULL DEFAULT 0, real_name TEXT, system_display_name TEXT, private_memo TEXT, photo_watch_required INTEGER NOT NULL DEFAULT 0, member_number TEXT, line_platform_user_id TEXT GENERATED ALWAYS AS (
+  CASE
+    WHEN substr(line_user_id, 1, length('musubo-scope:' || id || ':')) = 'musubo-scope:' || id || ':'
+      THEN substr(line_user_id, length('musubo-scope:' || id || ':') + 1)
+    ELSE line_user_id
+  END
+) VIRTUAL);
 
 CREATE TABLE funnel_steps (
   id         TEXT PRIMARY KEY,
@@ -4043,7 +4147,7 @@ CREATE TABLE funnels (
   window_days  INTEGER NOT NULL DEFAULT 30,
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f','now','+9 hours'))
 , line_account_id TEXT REFERENCES line_accounts(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'active'
-  CHECK (status IN ('active', 'stopped', 'archived')));
+  CHECK (status IN ('active', 'stopped', 'archived')), confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE google_calendar_connections (
   id            TEXT PRIMARY KEY,
@@ -4645,21 +4749,39 @@ CREATE TABLE incoming_webhooks (
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
 , version INTEGER NOT NULL DEFAULT 1
   CHECK (version > 0), identity_match_json TEXT NOT NULL DEFAULT
-  '{"methods":[],"onNotFound":"do_nothing"}', action_refs_json TEXT NOT NULL DEFAULT '[]', latest_masked_sample_json TEXT, latest_received_at TEXT, secret_encrypted TEXT, deleted_at TEXT, deleted_by_staff_id TEXT, secret_previous_encrypted TEXT, secret_rotated_at TEXT, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL);
+  '{"methods":[],"onNotFound":"do_nothing"}', action_refs_json TEXT NOT NULL DEFAULT '[]', latest_masked_sample_json TEXT, latest_received_at TEXT, secret_encrypted TEXT, deleted_at TEXT, deleted_by_staff_id TEXT, secret_previous_encrypted TEXT, secret_rotated_at TEXT, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE "instagram_connections" (
- line_account_id TEXT PRIMARY KEY REFERENCES line_accounts(id), page_id TEXT NOT NULL,
- instagram_id TEXT NOT NULL, page_name TEXT NOT NULL, username TEXT,
- page_token_encrypted TEXT NOT NULL, user_token_encrypted TEXT NOT NULL,
- expires_at TEXT NOT NULL, data_access_expires_at TEXT, profile_json TEXT, posts_json TEXT,
- refreshed_at TEXT NOT NULL, synced_at TEXT, connected_by TEXT NOT NULL,
- version INTEGER NOT NULL DEFAULT 1, scopes TEXT NOT NULL DEFAULT ''
+  -- NOT NULL を付ける。SQLite は非INTEGERの主キーに NULL を通し、NULL同士は別物として扱うので、
+  -- id を渡さない既存の INSERT が黙って id=NULL の行をいくつも作ってしまう。止めるほうを選ぶ。
+  -- そのうえで既定値を置く。配備中の旧Workerの upsert は id を渡さず、SQLite は
+  -- ON CONFLICT の衝突解決より前に NOT NULL を見るので、既定値がないと既存行を
+  -- 更新するだけの経路でも `NOT NULL constraint failed` で落ちてしまう。
+  -- 既定値で埋めれば旧Workerの upsert は通り、id を明示 NULL で渡す書き方は今も弾かれる。
+  id TEXT PRIMARY KEY NOT NULL DEFAULT ('igc_' || lower(hex(randomblob(12)))),
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  page_id TEXT NOT NULL,
+  instagram_id TEXT NOT NULL,
+  page_name TEXT NOT NULL,
+  username TEXT,
+  page_token_encrypted TEXT NOT NULL,
+  user_token_encrypted TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  data_access_expires_at TEXT,
+  profile_json TEXT,
+  posts_json TEXT,
+  refreshed_at TEXT NOT NULL,
+  synced_at TEXT,
+  connected_by TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  scopes TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0)
 );
 
 CREATE TABLE "instagram_messages" (
  id TEXT NOT NULL, line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
  instagram_id TEXT NOT NULL, sender_id TEXT NOT NULL, recipient_id TEXT NOT NULL,
- content TEXT NOT NULL, attachments_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(attachments_json)), received_at TEXT NOT NULL, created_at TEXT NOT NULL,
+ content TEXT NOT NULL, attachments_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(attachments_json)), received_at TEXT NOT NULL, created_at TEXT NOT NULL, connection_id TEXT REFERENCES instagram_connections(id) ON DELETE SET NULL,
  PRIMARY KEY(line_account_id,id)
 );
 
@@ -4667,7 +4789,7 @@ CREATE TABLE instagram_oauth_states (
  state_hash TEXT PRIMARY KEY, line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
  staff_id TEXT NOT NULL, phase TEXT NOT NULL CHECK(phase IN ('started','exchanging','selecting','connecting')),
  candidates_encrypted TEXT, expires_at TEXT NOT NULL, created_at TEXT NOT NULL
-);
+, connection_id TEXT REFERENCES instagram_connections(id) ON DELETE SET NULL);
 
 CREATE TABLE integration_api_tokens (
   id              TEXT PRIMARY KEY,
@@ -4944,7 +5066,7 @@ CREATE TABLE media_file_scans (
   released_by      TEXT,
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-);
+, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE media_storage_quotas (
   line_account_id TEXT PRIMARY KEY REFERENCES line_accounts(id) ON DELETE CASCADE,
@@ -5072,7 +5194,7 @@ CREATE TABLE meet_consultations (
                     CHECK (status IN ('confirmed', 'cancelled', 'completed')),
   created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, booking_id TEXT, booking_version INTEGER, cancel_claim_id TEXT, staff_id TEXT REFERENCES staff(id), attendance TEXT CHECK(attendance IN('visited','late','no_show')), consultation_outcome TEXT CHECK(consultation_outcome IN('considering','won','lost')), outcome_recorded_at TEXT, outcome_recorded_by TEXT, schedule_revision INTEGER NOT NULL DEFAULT 0 CHECK(schedule_revision>=0));
+, booking_id TEXT, booking_version INTEGER, cancel_claim_id TEXT, staff_id TEXT REFERENCES staff(id), attendance TEXT CHECK(attendance IN('visited','late','no_show')), consultation_outcome TEXT CHECK(consultation_outcome IN('considering','won','lost')), outcome_recorded_at TEXT, outcome_recorded_by TEXT, schedule_revision INTEGER NOT NULL DEFAULT 0 CHECK(schedule_revision>=0), confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE member_rank_history(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES line_accounts(id),friend_id TEXT NOT NULL REFERENCES friends(id),from_tier_id TEXT,to_tier_id TEXT NOT NULL,reason TEXT NOT NULL,notified INTEGER NOT NULL DEFAULT 0 CHECK(notified=0),at TEXT NOT NULL);
 
@@ -5470,6 +5592,174 @@ CREATE TABLE mileage_wallets (
   version               INTEGER NOT NULL DEFAULT 0,
   updated_at            TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (program_id, beneficiary_key)
+);
+
+CREATE TABLE musubo_annual_renewal_notices (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  renewal_date TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+  created_at TEXT NOT NULL,
+  delivered_at TEXT,
+  UNIQUE (tenant_id, renewal_date)
+);
+
+CREATE TABLE musubo_final_line_notices (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  event TEXT NOT NULL CHECK (event IN ('scheduled', 'immediate', 'cancelled')),
+  snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+  created_at TEXT NOT NULL,
+  delivered_at TEXT
+);
+
+CREATE TABLE musubo_individual_quotes (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES registration_applications(id),
+  tenant_id TEXT REFERENCES tenants(id),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'sending', 'sent', 'accepted', 'superseded', 'expired')),
+  final_prices_json TEXT NOT NULL CHECK (json_valid(final_prices_json)),
+  customer_summary_json TEXT NOT NULL CHECK (json_valid(customer_summary_json)),
+  expires_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  send_claimed_at TEXT,
+  sent_at TEXT,
+  accepted_at TEXT,
+  accepted_by TEXT,
+  superseded_at TEXT,
+  UNIQUE (application_id, revision),
+  CHECK ((accepted_at IS NULL AND accepted_by IS NULL)
+    OR (accepted_at IS NOT NULL AND accepted_by IS NOT NULL))
+);
+
+CREATE TABLE musubo_line_removal_notices (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  event TEXT NOT NULL CHECK (event IN ('scheduled','ended','cancelled')),
+  snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+  created_at TEXT NOT NULL,
+  delivered_at TEXT
+);
+
+CREATE TABLE musubo_line_removals (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id),
+  status TEXT NOT NULL CHECK (status IN ('requested', 'scheduled', 'cancelling', 'ended', 'cancelled')),
+  effective_at TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  synced_at TEXT,
+  ended_at TEXT,
+  cancelled_at TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE musubo_line_usage (
+  line_account_id TEXT PRIMARY KEY REFERENCES line_accounts(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'active', 'ending', 'ended')),
+  activated_at TEXT,
+  ended_at TEXT,
+  google_business_count INTEGER NOT NULL DEFAULT 0 CHECK (google_business_count >= 0),
+  instagram_count INTEGER NOT NULL DEFAULT 0 CHECK (instagram_count >= 0),
+  friend_count_excluding_blocked INTEGER CHECK (friend_count_excluding_blocked IS NULL OR friend_count_excluding_blocked >= 0),
+  friend_count_measured_on TEXT,
+  billed_linked_slots INTEGER NOT NULL DEFAULT 0 CHECK (billed_linked_slots >= 0),
+  linked_slots_reduction_at TEXT,
+  updated_at TEXT NOT NULL
+, contracted_linked_slots INTEGER NOT NULL DEFAULT 1
+  CHECK (contracted_linked_slots >= 1));
+
+CREATE TABLE musubo_pending_additions (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  kind TEXT NOT NULL CHECK (kind IN ('line', 'linked_slot')),
+  line_account_id TEXT REFERENCES line_accounts(id),
+  status TEXT NOT NULL DEFAULT 'awaiting_payment'
+    CHECK (status IN ('awaiting_payment', 'paid', 'activated', 'expired', 'cancelled')),
+  amount_due_yen INTEGER NOT NULL CHECK (amount_due_yen >= 0),
+  price_snapshot_json TEXT NOT NULL CHECK (json_valid(price_snapshot_json)),
+  stripe_invoice_id TEXT,
+  expires_at TEXT NOT NULL,
+  paid_at TEXT,
+  activated_at TEXT,
+  payment_failed_at TEXT,
+  activation_mail_sent_at TEXT,
+  mail19_sent_at TEXT,
+  mail20_sent_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE musubo_pricing_conditions (
+  id TEXT PRIMARY KEY,
+  condition_key TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  name TEXT NOT NULL,
+  code_digest TEXT CHECK (code_digest IS NULL OR length(code_digest) = 64),
+  company_name_key TEXT,
+  valid_from TEXT,
+  valid_until TEXT,
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'active', 'disabled')),
+  trial_unit TEXT NOT NULL CHECK (trial_unit IN ('days', 'months')),
+  trial_value INTEGER NOT NULL CHECK (trial_value > 0),
+  line_discount_percent INTEGER NOT NULL DEFAULT 0
+    CHECK (line_discount_percent BETWEEN 0 AND 100),
+  discount_ends_on TEXT,
+  price_schedule_json TEXT NOT NULL CHECK (json_valid(price_schedule_json)),
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  activated_at TEXT,
+  disabled_at TEXT,
+  UNIQUE (condition_key, version),
+  CHECK (valid_until IS NULL OR valid_from IS NULL OR valid_until >= valid_from)
+);
+
+CREATE TABLE musubo_tenant_billing (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+  application_id TEXT REFERENCES registration_applications(id),
+  quote_id TEXT REFERENCES musubo_individual_quotes(id),
+  pricing_snapshot_json TEXT NOT NULL CHECK (json_valid(pricing_snapshot_json)),
+  pricing_selection_json TEXT CHECK (pricing_selection_json IS NULL OR json_valid(pricing_selection_json)),
+  pricing_consented_at TEXT,
+  billing_interval TEXT NOT NULL CHECK (billing_interval IN ('month', 'year')),
+  status TEXT NOT NULL DEFAULT 'awaiting_first_line'
+    CHECK (status IN ('awaiting_first_line', 'trialing', 'active', 'past_due', 'ended')),
+  first_line_activated_at TEXT,
+  trial_last_free_date TEXT,
+  first_charge_date TEXT,
+  trial_started_mail_sent_at TEXT,
+  trial_ending_mail_sent_at TEXT,
+  core_subscription_id TEXT,
+  options_subscription_id TEXT,
+  next_monthly_charge_at TEXT,
+  next_annual_renewal_at TEXT,
+  termination_requested_at TEXT,
+  termination_effective_at TEXT,
+  termination_synced_at TEXT,
+  ended_at TEXT,
+  resumption_generation INTEGER NOT NULL DEFAULT 0 CHECK (resumption_generation >= 0),
+  resumption_offer_json TEXT CHECK (resumption_offer_json IS NULL OR json_valid(resumption_offer_json)),
+  resumption_consented_at TEXT,
+  resumption_requested_at TEXT,
+  resumption_line_account_id TEXT REFERENCES line_accounts(id),
+  resumption_friend_count INTEGER CHECK (resumption_friend_count IS NULL OR resumption_friend_count >= 0),
+  resumption_friend_measured_on TEXT,
+  resumed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (pricing_consented_at IS NULL OR pricing_selection_json IS NOT NULL),
+  CHECK (resumption_consented_at IS NULL OR resumption_offer_json IS NOT NULL),
+  CHECK (resumption_requested_at IS NULL OR
+    (resumption_consented_at IS NOT NULL AND resumption_line_account_id IS NOT NULL
+      AND resumption_friend_count IS NOT NULL AND resumption_friend_measured_on IS NOT NULL)),
+  CHECK (first_line_activated_at IS NOT NULL OR
+    (trial_last_free_date IS NULL AND first_charge_date IS NULL))
 );
 
 CREATE TABLE nen_birthday_coupon_settings (
@@ -6122,6 +6412,17 @@ CREATE TABLE notifications (
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
 );
 
+CREATE TABLE onboarding_guide_progress (
+  staff_id TEXT NOT NULL REFERENCES staff_members(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  phase TEXT NOT NULL CHECK (phase IN ('idle', 'active', 'paused', 'done')),
+  step_key TEXT,
+  procedure_index INTEGER NOT NULL DEFAULT 1 CHECK (procedure_index >= 1),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
+  PRIMARY KEY (staff_id, line_account_id)
+);
+
 CREATE TABLE operation_alert_events (
   id                    TEXT PRIMARY KEY,
   alert_id              TEXT NOT NULL REFERENCES operation_alerts(id) ON DELETE CASCADE,
@@ -6425,7 +6726,7 @@ CREATE TABLE outgoing_webhooks (
   is_active   INTEGER NOT NULL DEFAULT 1,
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, max_retries INTEGER NOT NULL DEFAULT 0, consecutive_failures INTEGER NOT NULL DEFAULT 0, last_failed_at TEXT, line_account_id TEXT REFERENCES line_accounts(id), secret_encrypted TEXT, auto_stopped_at TEXT, deleted_at TEXT, deleted_by_staff_id TEXT, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1), updated_by_staff_id TEXT);
+, max_retries INTEGER NOT NULL DEFAULT 0, consecutive_failures INTEGER NOT NULL DEFAULT 0, last_failed_at TEXT, line_account_id TEXT REFERENCES line_accounts(id), secret_encrypted TEXT, auto_stopped_at TEXT, deleted_at TEXT, deleted_by_staff_id TEXT, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1), updated_by_staff_id TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE photo_reward_policies (
   id TEXT PRIMARY KEY,
@@ -6444,6 +6745,34 @@ CREATE TABLE photo_reward_policies (
   idempotency_key TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 , publication_points INTEGER NOT NULL DEFAULT 0 CHECK (publication_points BETWEEN 0 AND 100000));
+
+CREATE TABLE photo_safety_recheck_events (
+  id TEXT PRIMARY KEY,
+  photo_id TEXT REFERENCES nen_photo_submissions(id) ON DELETE SET NULL,
+  photo_id_history TEXT,
+  line_account_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  reason TEXT,
+  interrupted_actor_id TEXT, interrupted_at TEXT,
+  revision INTEGER NOT NULL,
+  scan_id TEXT, scan_revision INTEGER,
+  original_etag TEXT, original_sha256 TEXT, review_etag TEXT, public_etag TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE photo_safety_rechecks (
+  photo_id TEXT PRIMARY KEY REFERENCES nen_photo_submissions(id) ON DELETE CASCADE,
+  line_account_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','ready','approved','rejected','reupload')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  lock_token TEXT, lock_acquired_at TEXT, lock_actor_id TEXT,
+  scan_id TEXT, scan_revision INTEGER,
+  original_key TEXT, original_etag TEXT, original_sha256 TEXT,
+  review_key TEXT, review_etag TEXT, public_key TEXT, public_etag TEXT,
+  updated_at TEXT NOT NULL
+);
 
 CREATE TABLE pii_reveal_logs (
   id                        TEXT PRIMARY KEY,
@@ -6722,7 +7051,8 @@ CREATE TABLE registration_applications (
   device_marker TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
+, pricing_condition_id TEXT, pricing_snapshot_json TEXT
+  CHECK (pricing_snapshot_json IS NULL OR json_valid(pricing_snapshot_json)));
 
 CREATE TABLE reminder_delivery_runs (
   id                         TEXT PRIMARY KEY,
@@ -6953,7 +7283,7 @@ CREATE TABLE rich_menu_groups (
   default_open        INTEGER NOT NULL DEFAULT 0,
   created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, publishing_owner TEXT, publishing_expires_at TEXT, publishing_generation INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1);
+, publishing_owner TEXT, publishing_expires_at TEXT, publishing_generation INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE rich_menu_manual_publish_requests (
   id                    TEXT PRIMARY KEY,
@@ -7460,11 +7790,11 @@ CREATE TABLE rt_google_changes (
   sent_at TEXT,
   applied_at TEXT,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+, connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL);
 
-CREATE TABLE rt_google_connections (
+CREATE TABLE "rt_google_connections" (
   id TEXT PRIMARY KEY,
-  store_id TEXT NOT NULL UNIQUE REFERENCES rt_stores(id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
   line_account_id TEXT REFERENCES line_accounts(id),
   google_account_email TEXT,
   location_name TEXT,
@@ -7483,41 +7813,38 @@ CREATE TABLE rt_google_connections (
   average_rating REAL,
   total_review_count INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-, last_posts_synced_at TEXT, last_metrics_synced_at TEXT);
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_posts_synced_at TEXT,
+  last_metrics_synced_at TEXT,
+  confirmation_revision INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0)
+);
 
-CREATE TABLE rt_google_location_candidates (
-  id TEXT PRIMARY KEY,
+CREATE TABLE "rt_google_location_candidates" (
+  id TEXT PRIMARY KEY NOT NULL,
   store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL,
   location_name TEXT NOT NULL,
   location_title TEXT NOT NULL,
   address_text TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(store_id, location_name)
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE rt_google_metrics_daily (
+CREATE TABLE "rt_google_metrics_daily" (
   store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
-  date TEXT NOT NULL,                       -- YYYY-MM-DD（店舗所在地の暦日。Googleの日次区切りに従う）
-
-  -- プロフィール表示（Business Impressions）の内訳
+  connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
   impressions_desktop_maps INTEGER,
   impressions_desktop_search INTEGER,
   impressions_mobile_maps INTEGER,
   impressions_mobile_search INTEGER,
-
-  -- 行動（クリック等）
-  direction_requests INTEGER,               -- ルート検索
-  call_clicks INTEGER,                      -- 電話ボタンのクリック（通話成立数ではない）
-  website_clicks INTEGER,                   -- サイトへのクリック
-
-  -- 飲食店向け
-  menu_clicks INTEGER,                      -- メニュー閲覧
-  bookings INTEGER,                         -- Google経由の予約（連携サービス未対応の店舗は NULL）
-  food_orders INTEGER,                      -- 料理の注文（同上）
-
-  fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
-  PRIMARY KEY (store_id, date)
+  direction_requests INTEGER,
+  call_clicks INTEGER,
+  website_clicks INTEGER,
+  menu_clicks INTEGER,
+  bookings INTEGER,
+  food_orders INTEGER,
+  fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
 );
 
 CREATE TABLE rt_google_oauth_states (
@@ -7530,7 +7857,7 @@ CREATE TABLE rt_google_oauth_states (
   expires_at TEXT NOT NULL,
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+, connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL);
 
 CREATE TABLE rt_google_posts (
   id TEXT PRIMARY KEY,
@@ -7591,10 +7918,11 @@ CREATE TABLE rt_google_posts (
   checked_at TEXT,
   deleted_at TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-, instagram_enabled INTEGER NOT NULL DEFAULT 0 CHECK(instagram_enabled IN (0,1)), instagram_caption TEXT, instagram_status TEXT NOT NULL DEFAULT 'none' CHECK(instagram_status IN ('none','pending','published','failed','skipped')), instagram_media_id TEXT, instagram_permalink TEXT, instagram_error TEXT, instagram_published_at TEXT);
+, instagram_enabled INTEGER NOT NULL DEFAULT 0 CHECK(instagram_enabled IN (0,1)), instagram_caption TEXT, instagram_status TEXT NOT NULL DEFAULT 'none' CHECK(instagram_status IN ('none','pending','published','failed','skipped')), instagram_media_id TEXT, instagram_permalink TEXT, instagram_error TEXT, instagram_published_at TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1, connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL);
 
-CREATE TABLE rt_google_profiles (
-  store_id TEXT PRIMARY KEY REFERENCES rt_stores(id) ON DELETE CASCADE,
+CREATE TABLE "rt_google_profiles" (
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE CASCADE,
   location_name TEXT NOT NULL,
   profile_json TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
@@ -7620,7 +7948,7 @@ CREATE TABLE rt_google_reviews (
   reply_comment TEXT,
   reply_update_time TEXT,
   first_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')), connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL,
   UNIQUE(store_id, review_name)
 );
 
@@ -7636,7 +7964,7 @@ CREATE TABLE rt_google_write_log (
   result TEXT NOT NULL CHECK (result IN ('accepted', 'failed', 'unknown')),
   error TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+, connection_id TEXT REFERENCES rt_google_connections(id) ON DELETE SET NULL);
 
 CREATE TABLE rt_inbound_emails (
   id TEXT PRIMARY KEY,
@@ -7769,7 +8097,9 @@ CREATE TABLE rt_menu_items (
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'archived')),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-, published_once INTEGER NOT NULL DEFAULT 0 CHECK (published_once IN (0, 1)), publication_history_unknown INTEGER NOT NULL DEFAULT 0 CHECK (publication_history_unknown IN (0, 1)), description TEXT, image_media_id TEXT REFERENCES media(id));
+, published_once INTEGER NOT NULL DEFAULT 0 CHECK (published_once IN (0, 1)), publication_history_unknown INTEGER NOT NULL DEFAULT 0 CHECK (publication_history_unknown IN (0, 1)), description TEXT, image_media_id TEXT REFERENCES media(id), confirmation_revision INTEGER NOT NULL DEFAULT 1, photo_gallery_json TEXT
+  CHECK (photo_gallery_json IS NULL OR (json_valid(photo_gallery_json)
+    AND json_type(photo_gallery_json) = 'array' AND json_array_length(photo_gallery_json) <= 5)));
 
 CREATE TABLE rt_opening_hours_settings (
   store_id TEXT PRIMARY KEY REFERENCES rt_stores(id) ON DELETE CASCADE,
@@ -7904,7 +8234,7 @@ CREATE TABLE "rt_reservations" (
   source_updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id));
+, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id), confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE rt_resource_locks (
   resource_key TEXT PRIMARY KEY,
@@ -7955,7 +8285,7 @@ CREATE TABLE "rt_seat_waitlist" (
   created_at            TEXT NOT NULL DEFAULT (datetime('now')),
   ends_at TEXT, finish_reason TEXT, notification_retry_key TEXT, notification_claim_until TEXT, last_processed_at TEXT,
   updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
-);
+, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE rt_seat_waitlist_table_links (
  waitlist_id TEXT NOT NULL REFERENCES rt_seat_waitlist(id) ON DELETE CASCADE,
@@ -8040,7 +8370,7 @@ CREATE TABLE rt_store_group_members (
  group_id TEXT NOT NULL REFERENCES rt_store_groups(id) ON DELETE CASCADE,
  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
  referral_enabled INTEGER NOT NULL DEFAULT 0 CHECK(referral_enabled IN(0,1)),
- max_distance REAL NOT NULL DEFAULT 5 CHECK(max_distance>=0 AND max_distance<=1000),
+ max_distance REAL NOT NULL DEFAULT 5 CHECK(max_distance>=0 AND max_distance<=1000), version INTEGER NOT NULL DEFAULT 1,
  PRIMARY KEY(group_id,store_id)
 );
 
@@ -8100,7 +8430,7 @@ CREATE TABLE rt_tables (
   join_group TEXT,
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')), floor_id TEXT REFERENCES rt_floors(id), shape TEXT NOT NULL DEFAULT 'rectangle' CHECK(shape IN ('rectangle','circle','long','counter','sofa')), width REAL NOT NULL DEFAULT 80 CHECK(width>0), height REAL NOT NULL DEFAULT 64 CHECK(height>0), rotation REAL NOT NULL DEFAULT 0, smoking_policy TEXT NOT NULL DEFAULT 'non_smoking' CHECK(smoking_policy IN ('non_smoking','smoking','heated_tobacco')), partition_type TEXT NOT NULL DEFAULT 'open' CHECK(partition_type IN ('open','semi_private','private')), shoes_allowed INTEGER NOT NULL DEFAULT 1 CHECK(shoes_allowed IN (0,1)), visible_on_map INTEGER NOT NULL DEFAULT 1 CHECK(visible_on_map IN (0,1)), chair_arrangement TEXT NOT NULL DEFAULT 'both' CHECK(chair_arrangement IN ('both','one','all')), chair_side TEXT CHECK(chair_side IN ('top','right','bottom','left')), seat_detail_type TEXT CHECK(seat_detail_type IN ('table','counter','horigotatsu','zashiki','private_room','terrace')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')), floor_id TEXT REFERENCES rt_floors(id), shape TEXT NOT NULL DEFAULT 'rectangle' CHECK(shape IN ('rectangle','circle','long','counter','sofa')), width REAL NOT NULL DEFAULT 80 CHECK(width>0), height REAL NOT NULL DEFAULT 64 CHECK(height>0), rotation REAL NOT NULL DEFAULT 0, smoking_policy TEXT NOT NULL DEFAULT 'non_smoking' CHECK(smoking_policy IN ('non_smoking','smoking','heated_tobacco')), partition_type TEXT NOT NULL DEFAULT 'open' CHECK(partition_type IN ('open','semi_private','private')), shoes_allowed INTEGER NOT NULL DEFAULT 1 CHECK(shoes_allowed IN (0,1)), visible_on_map INTEGER NOT NULL DEFAULT 1 CHECK(visible_on_map IN (0,1)), chair_arrangement TEXT NOT NULL DEFAULT 'both' CHECK(chair_arrangement IN ('both','one','all')), chair_side TEXT CHECK(chair_side IN ('top','right','bottom','left')), seat_detail_type TEXT CHECK(seat_detail_type IN ('table','counter','horigotatsu','zashiki','private_room','terrace')), confirmation_revision INTEGER NOT NULL DEFAULT 1,
   UNIQUE(store_id, code)
 );
 
@@ -8307,7 +8637,7 @@ CREATE TABLE scenarios (
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')),
   updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
 , line_account_id TEXT, folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, display_order INTEGER NOT NULL DEFAULT 0, allow_concurrent INTEGER NOT NULL DEFAULT 0, audience_condition_json TEXT, on_complete_mode TEXT NOT NULL DEFAULT 'pause', on_complete_scenario_id TEXT REFERENCES scenarios (id) ON DELETE SET NULL, created_from_recipe_id TEXT REFERENCES recipes(id), recipe_clone_run_id TEXT REFERENCES recipe_clone_runs(id), current_published_version_id TEXT, stopped_reason TEXT
-  CHECK (stopped_reason IS NULL OR length(stopped_reason) <= 200), stopped_by TEXT, stopped_at TEXT);
+  CHECK (stopped_reason IS NULL OR length(stopped_reason) <= 200), stopped_by TEXT, stopped_at TEXT, content_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE scheduled_chat_sends (
   id TEXT PRIMARY KEY,
@@ -8854,7 +9184,7 @@ CREATE TABLE "templates" (
   CHECK (draft_question_json IS NULL OR json_valid(draft_question_json)), draft_question_status TEXT
   CHECK (draft_question_status IS NULL OR draft_question_status IN ('draft', 'published')), publish_idempotency_key TEXT, draft_revision INTEGER NOT NULL DEFAULT 0, message_bubbles_json TEXT
   CHECK(message_bubbles_json IS NULL OR (json_valid(message_bubbles_json) AND json_type(message_bubbles_json)='array' AND json_array_length(message_bubbles_json) BETWEEN 1 AND 5)), draft_message_bubbles_json TEXT
-  CHECK(draft_message_bubbles_json IS NULL OR (json_valid(draft_message_bubbles_json) AND json_type(draft_message_bubbles_json)='array' AND json_array_length(draft_message_bubbles_json) BETWEEN 1 AND 5)), deleted_at TEXT);
+  CHECK(draft_message_bubbles_json IS NULL OR (json_valid(draft_message_bubbles_json) AND json_type(draft_message_bubbles_json)='array' AND json_array_length(draft_message_bubbles_json) BETWEEN 1 AND 5)), deleted_at TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE tenant_data_purge_audit (
   id TEXT PRIMARY KEY,
@@ -8872,6 +9202,12 @@ CREATE TABLE tenant_data_purge_audit (
   -- この回に消した画像(R2)の数
   deleted_objects INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE tenant_purge_guard (
+  tenant_id TEXT NOT NULL,
+  table_name TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, table_name)
 );
 
 CREATE TABLE tenants (
@@ -8963,7 +9299,7 @@ CREATE TABLE traffic_pools (
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-);
+, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE uid_migration_delivery_consents (
  item_id TEXT NOT NULL REFERENCES uid_migration_items(id),
@@ -9210,7 +9546,7 @@ CREATE TABLE "webhook_interaction_logs" (
   started_at         TEXT NOT NULL,
   completed_at       TEXT,
   created_at         TEXT NOT NULL
-);
+, confirmation_revision INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE webinar_action_executions (
   id               TEXT PRIMARY KEY,
@@ -9572,6 +9908,12 @@ CREATE UNIQUE INDEX ec_auto_line_attribution_order ON ec_auto_line_attribution_e
 
 CREATE INDEX ec_auto_line_attribution_send ON ec_auto_line_attribution_events(send_id,kind,occurred_at);
 
+CREATE UNIQUE INDEX ec_auto_line_cap_one_per_day
+  ON ec_auto_line_cap_reservations(tenant_id, user_id, mode, day_jst) WHERE state != 'released';
+
+CREATE INDEX ec_auto_line_cap_rolling
+  ON ec_auto_line_cap_reservations(tenant_id, user_id, mode, reserved_at, canonical_product_id) WHERE state != 'released';
+
 CREATE INDEX ec_auto_line_sends_caps ON ec_auto_line_sends(account_id,friend_id,sent_at,product_id);
 
 CREATE INDEX ec_auto_line_sends_due ON ec_auto_line_sends(status,scheduled_at);
@@ -9581,6 +9923,14 @@ CREATE INDEX ec_behavior_friend ON ec_behavior_events(account_id,friend_id,occur
 CREATE INDEX friend_delivery_consents_dispatch ON friend_delivery_consents(line_account_id,state,friend_id);
 
 CREATE UNIQUE INDEX friends_account_member_number ON friends(line_account_id,member_number);
+
+CREATE UNIQUE INDEX friends_account_platform_uid
+  ON friends(line_account_id, line_platform_user_id);
+
+CREATE INDEX friends_platform_uid_lookup ON friends(line_platform_user_id);
+
+CREATE UNIQUE INDEX friends_unassigned_platform_uid
+  ON friends(line_platform_user_id) WHERE line_account_id IS NULL;
 
 CREATE INDEX hq_store_comparison_exports_due ON hq_store_comparison_export_jobs(status,created_at);
 
@@ -10028,6 +10378,9 @@ CREATE INDEX idx_bookings_v298_friend_starts
 CREATE INDEX idx_bookings_v298_staff_overlap
   ON bookings(staff_id, status, starts_at, block_ends_at);
 
+CREATE INDEX idx_broadcast_ab_live_recipients_pending
+  ON broadcast_ab_live_recipients(broadcast_id,variant_key,state);
+
 CREATE INDEX idx_broadcast_after_action_runs_due
   ON broadcast_after_action_runs (status, updated_at);
 
@@ -10187,6 +10540,10 @@ CREATE INDEX idx_conversion_points_ingest ON conversion_points(id)
 CREATE INDEX idx_conversion_points_status ON conversion_points(status, created_at DESC);
 
 CREATE INDEX idx_conversion_points_tenant ON conversion_points(tenant_id);
+
+CREATE INDEX idx_coupon_receipts_asset ON coupon_receipts(asset_id);
+
+CREATE INDEX idx_coupon_receipts_friend ON coupon_receipts(line_account_id, friend_id);
 
 CREATE INDEX idx_coupon_redemptions_friend ON coupon_redemptions(asset_id, friend_id);
 
@@ -10522,6 +10879,8 @@ CREATE INDEX idx_friend_scenarios_published_version
   ON friend_scenarios (published_version_id)
   WHERE published_version_id IS NOT NULL;
 
+CREATE INDEX idx_friend_scenarios_scenario_status ON friend_scenarios(scenario_id, status);
+
 CREATE INDEX idx_friend_scenarios_status ON friend_scenarios (status);
 
 CREATE UNIQUE INDEX idx_friend_scenarios_unique ON friend_scenarios (friend_id, scenario_id) WHERE status != 'completed';
@@ -10689,9 +11048,21 @@ CREATE INDEX idx_incoming_webhooks_folder ON incoming_webhooks(line_account_id, 
 
 CREATE INDEX idx_incoming_webhooks_line_account ON incoming_webhooks (line_account_id);
 
+CREATE INDEX idx_instagram_connections_account_772
+  ON instagram_connections(line_account_id, sort_order, id);
+
+CREATE UNIQUE INDEX idx_instagram_connections_account_ig_772
+  ON instagram_connections(line_account_id, instagram_id);
+
 CREATE INDEX idx_instagram_connections_instagram_id ON instagram_connections(instagram_id);
 
 CREATE INDEX idx_instagram_messages_account_time_754 ON instagram_messages(line_account_id,received_at,id);
+
+CREATE INDEX idx_instagram_messages_connection_772
+  ON instagram_messages(connection_id, received_at, id);
+
+CREATE INDEX idx_instagram_oauth_states_connection_772
+  ON instagram_oauth_states(connection_id);
 
 CREATE INDEX idx_integration_api_tokens_account
   ON integration_api_tokens (line_account_id, revoked_at);
@@ -10764,6 +11135,8 @@ CREATE INDEX idx_media_account_created
 
 CREATE INDEX idx_media_file_scans_account_status
   ON media_file_scans(line_account_id, status, updated_at DESC);
+
+CREATE INDEX idx_media_file_scans_account_subject ON media_file_scans(line_account_id, subject_kind, subject_id);
 
 CREATE INDEX idx_media_file_scans_media
   ON media_file_scans(media_id, status) WHERE media_id IS NOT NULL;
@@ -10919,6 +11292,59 @@ CREATE INDEX idx_mileage_spend_allocations_grant
 CREATE INDEX idx_mileage_step_deliveries_reconcile
   ON mileage_redemption_step_deliveries (needs_reconcile, lease_expires_at);
 
+CREATE INDEX idx_musubo_annual_renewal_notices_pending
+  ON musubo_annual_renewal_notices(delivered_at, created_at);
+
+CREATE UNIQUE INDEX idx_musubo_billing_core_subscription
+  ON musubo_tenant_billing(core_subscription_id) WHERE core_subscription_id IS NOT NULL;
+
+CREATE UNIQUE INDEX idx_musubo_billing_options_subscription
+  ON musubo_tenant_billing(options_subscription_id) WHERE options_subscription_id IS NOT NULL;
+
+CREATE UNIQUE INDEX idx_musubo_conditions_active_version
+  ON musubo_pricing_conditions(condition_key) WHERE status = 'active';
+
+CREATE INDEX idx_musubo_conditions_code
+  ON musubo_pricing_conditions(code_digest, status, valid_until)
+  WHERE code_digest IS NOT NULL;
+
+CREATE INDEX idx_musubo_conditions_company
+  ON musubo_pricing_conditions(company_name_key, status, valid_until)
+  WHERE company_name_key IS NOT NULL;
+
+CREATE INDEX idx_musubo_final_line_notices_pending
+  ON musubo_final_line_notices(delivered_at, created_at);
+
+CREATE INDEX idx_musubo_line_removal_notices_pending
+  ON musubo_line_removal_notices(delivered_at, created_at);
+
+CREATE INDEX idx_musubo_line_removals_due
+  ON musubo_line_removals(status, effective_at);
+
+CREATE UNIQUE INDEX idx_musubo_line_removals_in_flight
+  ON musubo_line_removals(tenant_id)
+  WHERE status IN ('requested', 'scheduled', 'cancelling');
+
+CREATE INDEX idx_musubo_line_usage_tenant
+  ON musubo_line_usage(tenant_id, status);
+
+CREATE UNIQUE INDEX idx_musubo_pending_additions_invoice
+  ON musubo_pending_additions(stripe_invoice_id)
+  WHERE stripe_invoice_id IS NOT NULL;
+
+CREATE UNIQUE INDEX idx_musubo_pending_additions_one_in_flight
+  ON musubo_pending_additions(tenant_id)
+  WHERE status IN ('awaiting_payment', 'paid');
+
+CREATE INDEX idx_musubo_pending_additions_tenant
+  ON musubo_pending_additions(tenant_id, status, expires_at);
+
+CREATE INDEX idx_musubo_quotes_application
+  ON musubo_individual_quotes(application_id, revision DESC);
+
+CREATE INDEX idx_musubo_quotes_tenant
+  ON musubo_individual_quotes(tenant_id, status);
+
 CREATE INDEX idx_nen_care_flags_friend_status
   ON nen_care_flags(friend_id, status);
 
@@ -11070,6 +11496,9 @@ CREATE INDEX idx_notifications_created ON notifications (created_at);
 
 CREATE INDEX idx_notifications_status ON notifications (status);
 
+CREATE INDEX idx_onboarding_guide_progress_account
+  ON onboarding_guide_progress(line_account_id, updated_at DESC);
+
 CREATE INDEX idx_operation_alert_events_alert_created
   ON operation_alert_events(alert_id, created_at DESC);
 
@@ -11144,6 +11573,8 @@ CREATE INDEX idx_photo_review_r2_key ON nen_photo_submissions(review_r2_key);
 CREATE INDEX idx_photo_reward_policies_version
   ON photo_reward_policies (version_number DESC);
 
+CREATE INDEX idx_photo_safety_events_photo ON photo_safety_recheck_events(photo_id, created_at);
+
 CREATE INDEX idx_photo_submissions_content_hash
   ON nen_photo_submissions (line_account_id, content_hash);
 
@@ -11207,6 +11638,9 @@ CREATE INDEX idx_ref_tracking_ref_created ON ref_tracking(ref_code, created_at);
 
 CREATE UNIQUE INDEX idx_registration_applications_active_email
   ON registration_applications(lower(email)) WHERE status <> 'rejected';
+
+CREATE INDEX idx_registration_applications_pricing_condition
+  ON registration_applications(pricing_condition_id);
 
 CREATE INDEX idx_registration_applications_status_created
   ON registration_applications(status, created_at DESC);
@@ -11322,14 +11756,41 @@ CREATE INDEX idx_rt_followup_targets_approval ON rt_store_followup_targets(appro
 
 CREATE INDEX idx_rt_gbp_reviews_store ON rt_gbp_reviews(store_id, reply_status, reviewed_at DESC);
 
+CREATE INDEX idx_rt_google_changes_connection_772
+  ON rt_google_changes(connection_id, created_at DESC);
+
 CREATE INDEX idx_rt_google_changes_status ON rt_google_changes(store_id, status);
 
 CREATE INDEX idx_rt_google_changes_store ON rt_google_changes(store_id, created_at DESC);
 
+CREATE UNIQUE INDEX idx_rt_google_connections_location_772
+  ON rt_google_connections(store_id, location_name) WHERE location_name IS NOT NULL;
+
+CREATE INDEX idx_rt_google_connections_store_772
+  ON rt_google_connections(store_id, sort_order, created_at);
+
+CREATE INDEX idx_rt_google_location_candidates_connection_772
+  ON rt_google_location_candidates(connection_id);
+
+CREATE UNIQUE INDEX idx_rt_google_location_candidates_key_772
+  ON rt_google_location_candidates(COALESCE(connection_id, 'store:' || store_id), location_name);
+
+CREATE INDEX idx_rt_google_location_candidates_store_772
+  ON rt_google_location_candidates(store_id);
+
+CREATE UNIQUE INDEX idx_rt_google_metrics_daily_key_772
+  ON rt_google_metrics_daily(COALESCE(connection_id, 'store:' || store_id), date);
+
 CREATE INDEX idx_rt_google_metrics_daily_store_date
   ON rt_google_metrics_daily(store_id, date DESC);
 
+CREATE INDEX idx_rt_google_oauth_states_connection_772
+  ON rt_google_oauth_states(connection_id);
+
 CREATE INDEX idx_rt_google_oauth_states_expires ON rt_google_oauth_states(expires_at);
+
+CREATE INDEX idx_rt_google_posts_connection_772
+  ON rt_google_posts(connection_id, status, created_at DESC);
 
 CREATE INDEX idx_rt_google_posts_fingerprint
   ON rt_google_posts(store_id, content_fingerprint) WHERE content_fingerprint IS NOT NULL;
@@ -11341,8 +11802,19 @@ CREATE INDEX idx_rt_google_posts_status ON rt_google_posts(store_id, status);
 
 CREATE INDEX idx_rt_google_posts_store ON rt_google_posts(store_id, created_at DESC);
 
+CREATE UNIQUE INDEX idx_rt_google_profiles_key_772
+  ON rt_google_profiles(COALESCE(connection_id, 'store:' || store_id));
+
+CREATE INDEX idx_rt_google_profiles_store_772 ON rt_google_profiles(store_id);
+
+CREATE INDEX idx_rt_google_reviews_connection_772
+  ON rt_google_reviews(connection_id, reply_status, create_time DESC);
+
 CREATE INDEX idx_rt_google_reviews_store
   ON rt_google_reviews(store_id, reply_status, create_time DESC);
+
+CREATE INDEX idx_rt_google_write_log_connection_772
+  ON rt_google_write_log(connection_id, created_at DESC);
 
 CREATE INDEX idx_rt_google_write_log_store ON rt_google_write_log(store_id, created_at DESC);
 
@@ -12187,7 +12659,7 @@ CREATE TRIGGER booking_waitlist_claim BEFORE UPDATE OF status ON booking_waitlis
 
 CREATE TRIGGER booking_waitlist_conversion AFTER INSERT ON bookings WHEN NEW.waitlist_entry_id IS NOT NULL BEGIN UPDATE booking_waitlist SET status='converted',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.waitlist_entry_id; END;
 
-CREATE TRIGGER booking_waitlist_registration BEFORE INSERT ON booking_waitlist BEGIN SELECT CASE WHEN julianday(NEW.starts_at)<=julianday('now','+1 hour') THEN RAISE(ABORT,'waitlist_registration_closed') WHEN ((SELECT COUNT(*) FROM booking_waitlist w WHERE w.line_account_id=NEW.line_account_id AND w.status IN ('waiting','invited') AND (w.friend_id=NEW.friend_id OR (w.booking_customer_id IS NOT NULL AND w.booking_customer_id=NEW.booking_customer_id))) + (SELECT COUNT(*) FROM rt_seat_waitlist w JOIN rt_stores s ON s.id=w.store_id WHERE s.line_account_id=NEW.line_account_id AND w.status IN ('waiting','invited') AND w.line_uid=(SELECT line_user_id FROM friends WHERE id=NEW.friend_id AND line_account_id=NEW.line_account_id)))>=3 THEN RAISE(ABORT,'waitlist_limit') END; END;
+CREATE TRIGGER booking_waitlist_registration BEFORE INSERT ON booking_waitlist BEGIN SELECT CASE WHEN julianday(NEW.starts_at)<=julianday('now','+1 hour') THEN RAISE(ABORT,'waitlist_registration_closed') WHEN ((SELECT COUNT(*) FROM booking_waitlist w WHERE w.line_account_id=NEW.line_account_id AND w.status IN ('waiting','invited') AND (w.friend_id=NEW.friend_id OR (w.booking_customer_id IS NOT NULL AND w.booking_customer_id=NEW.booking_customer_id))) + (SELECT COUNT(*) FROM rt_seat_waitlist w JOIN rt_stores s ON s.id=w.store_id WHERE s.line_account_id=NEW.line_account_id AND w.status IN ('waiting','invited') AND w.line_uid=(SELECT line_platform_user_id FROM friends WHERE id=NEW.friend_id AND line_account_id=NEW.line_account_id)))>=3 THEN RAISE(ABORT,'waitlist_limit') END; END;
 
 CREATE TRIGGER booking_waitlist_resource_snapshot AFTER UPDATE OF status ON booking_waitlist WHEN NEW.status='invited' AND OLD.status='waiting' BEGIN INSERT OR REPLACE INTO booking_waitlist_resources SELECT NEW.id,resource_id,quantity FROM booking_menu_resources WHERE menu_id=NEW.menu_id; END;
 
@@ -12241,14 +12713,14 @@ WHEN NEW.folder_id IS NOT NULL AND NOT EXISTS (
 
 CREATE TRIGGER conversion_points_prevent_delete
 BEFORE DELETE ON conversion_points
-WHEN EXISTS (
+WHEN (EXISTS (
   SELECT 1 FROM conversion_events WHERE conversion_point_id = OLD.id
 ) OR EXISTS (
   SELECT 1 FROM conversion_definition_usages WHERE conversion_point_id = OLD.id
-)
+)) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'conversion_points' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.tenant_id = g.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'conversion point with events or usages cannot be deleted'); END;
 
-CREATE TRIGGER event_booking_transition_version AFTER UPDATE OF status,slot_id,friend_id,line_account_id,participation_mode ON event_bookings WHEN NEW.status IS NOT OLD.status OR NEW.slot_id IS NOT OLD.slot_id OR NEW.friend_id IS NOT OLD.friend_id OR NEW.line_account_id IS NOT OLD.line_account_id OR NEW.participation_mode IS NOT OLD.participation_mode BEGIN  UPDATE event_bookings SET lock_version=OLD.lock_version+1 WHERE id=NEW.id;  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),NEW.line_account_id,NEW.event_id,NEW.id,NEW.id,OLD.lock_version,OLD.lock_version+1,e.current_published_version_id,  'event-transition:'||NEW.id||':'||(OLD.lock_version+1),  CASE WHEN NEW.slot_id<>OLD.slot_id THEN 'change' WHEN NEW.status='cancelled' THEN 'cancel' WHEN NEW.status='rejected' THEN 'reject' ELSE NEW.status END,  json_object('friendId',NEW.friend_id,'recipient',f.line_user_id,'slotId',NEW.slot_id,'startsAt',s.starts_at,'status',NEW.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url,'cancelledBy',NEW.cancelled_by),  json_object('status',OLD.status,'slotId',OLD.slot_id,'version',OLD.lock_version),  json_object('status',NEW.status,'slotId',NEW.slot_id,'version',OLD.lock_version+1),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM events e JOIN event_slots s ON s.id=NEW.slot_id JOIN friends f ON f.id=NEW.friend_id WHERE e.id=NEW.event_id; END;
+CREATE TRIGGER event_booking_transition_version AFTER UPDATE OF status,slot_id,friend_id,line_account_id,participation_mode ON event_bookings WHEN NEW.status IS NOT OLD.status OR NEW.slot_id IS NOT OLD.slot_id OR NEW.friend_id IS NOT OLD.friend_id OR NEW.line_account_id IS NOT OLD.line_account_id OR NEW.participation_mode IS NOT OLD.participation_mode BEGIN  UPDATE event_bookings SET lock_version=OLD.lock_version+1 WHERE id=NEW.id;  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),NEW.line_account_id,NEW.event_id,NEW.id,NEW.id,OLD.lock_version,OLD.lock_version+1,e.current_published_version_id,  'event-transition:'||NEW.id||':'||(OLD.lock_version+1),  CASE WHEN NEW.slot_id<>OLD.slot_id THEN 'change' WHEN NEW.status='cancelled' THEN 'cancel' WHEN NEW.status='rejected' THEN 'reject' ELSE NEW.status END,  json_object('friendId',NEW.friend_id,'recipient',f.line_platform_user_id,'slotId',NEW.slot_id,'startsAt',s.starts_at,'status',NEW.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url,'cancelledBy',NEW.cancelled_by),  json_object('status',OLD.status,'slotId',OLD.slot_id,'version',OLD.lock_version),  json_object('status',NEW.status,'slotId',NEW.slot_id,'version',OLD.lock_version+1),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM events e JOIN event_slots s ON s.id=NEW.slot_id JOIN friends f ON f.id=NEW.friend_id WHERE e.id=NEW.event_id; END;
 
 CREATE TRIGGER event_entitlement_confirm AFTER UPDATE OF status ON event_bookings WHEN NEW.status='confirmed' AND OLD.status='requested' BEGIN UPDATE event_booking_entitlement_uses SET consumed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE event_booking_id=NEW.id AND consumed_at IS NULL; END;
 
@@ -12276,9 +12748,9 @@ CREATE TRIGGER event_payment_scope_update BEFORE UPDATE ON event_payment_setting
 WHEN NOT EXISTS(SELECT 1 FROM events e WHERE e.id=NEW.event_id AND e.line_account_id=NEW.line_account_id)
 BEGIN SELECT RAISE(ABORT,'event_payment_scope_mismatch'); END;
 
-CREATE TRIGGER event_slot_transition_generations AFTER UPDATE OF starts_at,ends_at ON event_slots WHEN NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at BEGIN  UPDATE event_bookings SET lock_version=lock_version+1 WHERE slot_id=NEW.id AND status IN('requested','confirmed');  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),b.line_account_id,b.event_id,b.id,b.id,b.lock_version-1,b.lock_version,e.current_published_version_id,  'event-transition:'||b.id||':'||b.lock_version,'schedule_changed',  json_object('friendId',b.friend_id,'recipient',f.line_user_id,'slotId',b.slot_id,'startsAt',NEW.starts_at,'status',b.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url),  json_object('startsAt',OLD.starts_at,'endsAt',OLD.ends_at,'version',b.lock_version-1),  json_object('startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'version',b.lock_version),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM event_bookings b JOIN events e ON e.id=b.event_id JOIN friends f ON f.id=b.friend_id  WHERE b.slot_id=NEW.id AND b.status IN('requested','confirmed'); END;
+CREATE TRIGGER event_slot_transition_generations AFTER UPDATE OF starts_at,ends_at ON event_slots WHEN NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at BEGIN  UPDATE event_bookings SET lock_version=lock_version+1 WHERE slot_id=NEW.id AND status IN('requested','confirmed');  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),b.line_account_id,b.event_id,b.id,b.id,b.lock_version-1,b.lock_version,e.current_published_version_id,  'event-transition:'||b.id||':'||b.lock_version,'schedule_changed',  json_object('friendId',b.friend_id,'recipient',f.line_platform_user_id,'slotId',b.slot_id,'startsAt',NEW.starts_at,'status',b.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url),  json_object('startsAt',OLD.starts_at,'endsAt',OLD.ends_at,'version',b.lock_version-1),  json_object('startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'version',b.lock_version),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM event_bookings b JOIN events e ON e.id=b.event_id JOIN friends f ON f.id=b.friend_id  WHERE b.slot_id=NEW.id AND b.status IN('requested','confirmed'); END;
 
-CREATE TRIGGER event_venue_transition_generations AFTER UPDATE OF venue_name,venue_url ON events WHEN NEW.venue_name IS NOT OLD.venue_name OR NEW.venue_url IS NOT OLD.venue_url BEGIN  UPDATE event_bookings SET lock_version=lock_version+1 WHERE event_id=NEW.id AND status IN('requested','confirmed');  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),b.line_account_id,b.event_id,b.id,b.id,b.lock_version-1,b.lock_version,e.current_published_version_id,  'event-transition:'||b.id||':'||b.lock_version,'schedule_changed',  json_object('friendId',b.friend_id,'recipient',f.line_user_id,'slotId',b.slot_id,'startsAt',s.starts_at,'status',b.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url),  json_object('venueName',OLD.venue_name,'venueUrl',OLD.venue_url,'version',b.lock_version-1),  json_object('venueName',NEW.venue_name,'venueUrl',NEW.venue_url,'version',b.lock_version),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM event_bookings b JOIN events e ON e.id=b.event_id JOIN event_slots s ON s.id=b.slot_id JOIN friends f ON f.id=b.friend_id  WHERE b.event_id=NEW.id AND b.status IN('requested','confirmed'); END;
+CREATE TRIGGER event_venue_transition_generations AFTER UPDATE OF venue_name,venue_url ON events WHEN NEW.venue_name IS NOT OLD.venue_name OR NEW.venue_url IS NOT OLD.venue_url BEGIN  UPDATE event_bookings SET lock_version=lock_version+1 WHERE event_id=NEW.id AND status IN('requested','confirmed');  INSERT INTO event_booking_transition_runs  (id,line_account_id,event_id,booking_id,booking_id_history,expected_booking_version,booking_version,event_version,operation_key,action,input_snapshot,before_json,after_json,created_at,updated_at)  SELECT lower(hex(randomblob(16))),b.line_account_id,b.event_id,b.id,b.id,b.lock_version-1,b.lock_version,e.current_published_version_id,  'event-transition:'||b.id||':'||b.lock_version,'schedule_changed',  json_object('friendId',b.friend_id,'recipient',f.line_platform_user_id,'slotId',b.slot_id,'startsAt',s.starts_at,'status',b.status,'eventName',e.name,'venueName',e.venue_name,'venueUrl',e.venue_url),  json_object('venueName',OLD.venue_name,'venueUrl',OLD.venue_url,'version',b.lock_version-1),  json_object('venueName',NEW.venue_name,'venueUrl',NEW.venue_url,'version',b.lock_version),  strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')  FROM event_bookings b JOIN events e ON e.id=b.event_id JOIN event_slots s ON s.id=b.slot_id JOIN friends f ON f.id=b.friend_id  WHERE b.event_id=NEW.id AND b.status IN('requested','confirmed'); END;
 
 CREATE TRIGGER fixed_friend_field_definition_guard BEFORE UPDATE ON friend_fields WHEN EXISTS(SELECT 1 FROM friend_fixed_fields WHERE field_id=OLD.id) AND (NEW.name IS NOT OLD.name OR NEW.field_key IS NOT OLD.field_key OR NEW.type IS NOT OLD.type OR NEW.type_v6 IS NOT OLD.type_v6 OR NEW.type_v8 IS NOT OLD.type_v8 OR NEW.folder_id IS NOT NULL OR NEW.is_personal<>1 OR NEW.ec_is_master<>0 OR NEW.status<>'active') BEGIN SELECT RAISE(ABORT,'FIXED_FRIEND_FIELD_IMMUTABLE'); END;
 
@@ -12311,19 +12783,177 @@ WHEN NEW.field_id = 'fixed-name'
 BEGIN   UPDATE friends SET real_name = NEW.value, updated_at = NEW.updated_at
   WHERE id = NEW.friend_id AND real_name IS NOT NEW.value; END;
 
+CREATE TRIGGER folder_child_delete AFTER DELETE ON folders WHEN OLD.parent_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.parent_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_child_insert AFTER INSERT ON folders WHEN NEW.parent_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.parent_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_child_update AFTER UPDATE OF parent_id,account_id,kind ON folders WHEN OLD.parent_id IS NOT NEW.parent_id OR OLD.account_id IS NOT NEW.account_id OR OLD.kind IS NOT NEW.kind BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.parent_id OR id=NEW.parent_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliate_offers_delete AFTER DELETE ON affiliate_offers WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliate_offers_insert AFTER INSERT ON affiliate_offers WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliate_offers_update AFTER UPDATE OF folder_id,line_account_id ON affiliate_offers WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliates_delete AFTER DELETE ON affiliates WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliates_insert AFTER INSERT ON affiliates WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_affiliates_update AFTER UPDATE OF folder_id,line_account_id ON affiliates WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_auto_replies_delete AFTER DELETE ON auto_replies WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_auto_replies_insert AFTER INSERT ON auto_replies WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_auto_replies_update AFTER UPDATE OF folder_id,line_account_id,deleted_at ON auto_replies WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_automation_definitions_delete AFTER DELETE ON automation_definitions WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_automation_definitions_insert AFTER INSERT ON automation_definitions WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_automation_definitions_update AFTER UPDATE OF folder_id,line_account_id,status ON automation_definitions WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.status <> 'archived') IS NOT (NEW.status <> 'archived') BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_broadcasts_delete AFTER DELETE ON broadcasts WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_broadcasts_insert AFTER INSERT ON broadcasts WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_broadcasts_update AFTER UPDATE OF folder_id,line_account_id ON broadcasts WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_actions_delete AFTER DELETE ON common_actions WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_actions_insert AFTER INSERT ON common_actions WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_actions_update AFTER UPDATE OF folder_id,line_account_id,status ON common_actions WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.status <> 'archived') IS NOT (NEW.status <> 'archived') BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_vars_delete AFTER DELETE ON common_vars WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_vars_insert AFTER INSERT ON common_vars WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_common_vars_update AFTER UPDATE OF folder_id,line_account_id,archived_at ON common_vars WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.archived_at IS NULL) IS NOT (NEW.archived_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_conversion_points_delete AFTER DELETE ON conversion_points WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_conversion_points_insert AFTER INSERT ON conversion_points WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_conversion_points_update AFTER UPDATE OF folder_id,line_account_id ON conversion_points WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_forms_delete AFTER DELETE ON forms WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_forms_insert AFTER INSERT ON forms WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_forms_update AFTER UPDATE OF folder_id,archived_at ON forms WHEN OLD.folder_id IS NOT NEW.folder_id OR (OLD.archived_at IS NULL) IS NOT (NEW.archived_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_add_rules_delete AFTER DELETE ON friend_add_rules WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_add_rules_insert AFTER INSERT ON friend_add_rules WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_add_rules_update AFTER UPDATE OF folder_id,line_account_id,archived_at ON friend_add_rules WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.archived_at IS NULL) IS NOT (NEW.archived_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_fields_delete AFTER DELETE ON friend_fields WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_fields_insert AFTER INSERT ON friend_fields WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_friend_fields_update AFTER UPDATE OF folder_id ON friend_fields WHEN OLD.folder_id IS NOT NEW.folder_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_incoming_webhooks_delete AFTER DELETE ON incoming_webhooks WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_incoming_webhooks_insert AFTER INSERT ON incoming_webhooks WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_incoming_webhooks_update AFTER UPDATE OF folder_id,line_account_id,deleted_at ON incoming_webhooks WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_media_delete AFTER DELETE ON media WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_media_insert AFTER INSERT ON media WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_media_update AFTER UPDATE OF folder_id,line_account_id ON media WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_mileage_rewards_delete AFTER DELETE ON mileage_rewards WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_mileage_rewards_insert AFTER INSERT ON mileage_rewards WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_mileage_rewards_update AFTER UPDATE OF folder_id,line_account_id,status ON mileage_rewards WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.status <> 'archived') IS NOT (NEW.status <> 'archived') BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_outgoing_webhooks_delete AFTER DELETE ON outgoing_webhooks WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_outgoing_webhooks_insert AFTER INSERT ON outgoing_webhooks WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_outgoing_webhooks_update AFTER UPDATE OF folder_id,line_account_id,deleted_at ON outgoing_webhooks WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_reminders_delete AFTER DELETE ON reminders WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_reminders_insert AFTER INSERT ON reminders WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_reminders_update AFTER UPDATE OF folder_id,line_account_id,deleted_at ON reminders WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_rich_menu_groups_delete AFTER DELETE ON rich_menu_groups WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_rich_menu_groups_insert AFTER INSERT ON rich_menu_groups WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_rich_menu_groups_update AFTER UPDATE OF folder_id,account_id ON rich_menu_groups WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.account_id IS NOT NEW.account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_scenarios_delete AFTER DELETE ON scenarios WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_scenarios_insert AFTER INSERT ON scenarios WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_scenarios_update AFTER UPDATE OF folder_id,line_account_id ON scenarios WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_tags_delete AFTER DELETE ON tags WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_tags_insert AFTER INSERT ON tags WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_tags_update AFTER UPDATE OF folder_id,line_account_id ON tags WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_templates_delete AFTER DELETE ON templates WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_templates_insert AFTER INSERT ON templates WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_templates_update AFTER UPDATE OF folder_id,line_account_id,deleted_at ON templates WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.line_account_id IS NOT NEW.line_account_id OR (OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL) BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_webinars_delete AFTER DELETE ON webinars WHEN OLD.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_webinars_insert AFTER INSERT ON webinars WHEN NEW.folder_id IS NOT NULL BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_membership_webinars_update AFTER UPDATE OF folder_id,account_id,status ON webinars WHEN OLD.folder_id IS NOT NEW.folder_id OR OLD.account_id IS NOT NEW.account_id OR (OLD.status <> 'archived') IS NOT (NEW.status <> 'archived') BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=OLD.folder_id OR id=NEW.folder_id UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_field_delete AFTER DELETE ON friend_field_scopes BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=(SELECT folder_id FROM friend_fields WHERE id=OLD.field_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_field_insert AFTER INSERT ON friend_field_scopes BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=(SELECT folder_id FROM friend_fields WHERE id=NEW.field_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_field_update AFTER UPDATE OF field_id,line_account_id,tenant_id ON friend_field_scopes WHEN OLD.field_id IS NOT NEW.field_id OR OLD.line_account_id IS NOT NEW.line_account_id OR OLD.tenant_id IS NOT NEW.tenant_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id IN (SELECT folder_id FROM friend_fields WHERE id=OLD.field_id OR id=NEW.field_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_form_delete AFTER DELETE ON form_accounts BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=(SELECT folder_id FROM forms WHERE id=OLD.form_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_form_insert AFTER INSERT ON form_accounts BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id=(SELECT folder_id FROM forms WHERE id=NEW.form_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
+CREATE TRIGGER folder_scope_form_update AFTER UPDATE OF form_id,line_account_id ON form_accounts WHEN OLD.form_id IS NOT NEW.form_id OR OLD.line_account_id IS NOT NEW.line_account_id BEGIN UPDATE folders SET revision=revision+1 WHERE id IN (WITH RECURSIVE ancestors(id,parent_id) AS (SELECT id,parent_id FROM folders WHERE id IN (SELECT folder_id FROM forms WHERE id=OLD.form_id OR id=NEW.form_id) UNION SELECT f.id,f.parent_id FROM folders f JOIN ancestors a ON f.id=a.parent_id) SELECT id FROM ancestors); END;
+
 CREATE TRIGGER folders_friend_add_rename AFTER UPDATE OF name ON folders WHEN NEW.kind='friend_add_rule' AND NEW.name IS NOT OLD.name BEGIN UPDATE friend_add_rules SET folder_name=NEW.name,lock_version=lock_version+1,updated_at=NEW.updated_at WHERE folder_id=NEW.id AND line_account_id=NEW.account_id; END;
 
 CREATE TRIGGER folders_friend_add_rule_legacy_delete AFTER DELETE ON folders WHEN OLD.kind='friend_add_rule' BEGIN DELETE FROM friend_add_rule_folders WHERE id=OLD.id AND line_account_id=OLD.account_id; END;
 
 CREATE TRIGGER folders_friend_add_rule_legacy_insert AFTER INSERT ON folders WHEN NEW.kind='friend_add_rule' BEGIN INSERT OR IGNORE INTO friend_add_rule_folders(id,line_account_id,name,color,created_at,updated_at,create_idempotency_key,created_by_staff_id) VALUES(NEW.id,NEW.account_id,NEW.name,NEW.color,NEW.created_at,NEW.updated_at,'common-'||NEW.id,'folder-api'); END;
 
-CREATE TRIGGER folders_friend_add_rule_legacy_update AFTER UPDATE ON folders WHEN NEW.kind='friend_add_rule' BEGIN UPDATE friend_add_rule_folders SET name=NEW.name,color=NEW.color,updated_at=NEW.updated_at WHERE id=NEW.id AND line_account_id=NEW.account_id AND (name IS NOT NEW.name OR color IS NOT NEW.color); END;
+CREATE TRIGGER folders_friend_add_rule_legacy_update
+AFTER UPDATE OF id, kind, account_id, name, color, updated_at ON folders
+WHEN NEW.kind = 'friend_add_rule'
+BEGIN
+  UPDATE friend_add_rule_folders
+     SET name = NEW.name, color = NEW.color, updated_at = NEW.updated_at
+   WHERE id = NEW.id AND line_account_id = NEW.account_id
+     AND (name IS NOT NEW.name OR color IS NOT NEW.color); END;
 
 CREATE TRIGGER folders_mileage_reward_legacy_delete AFTER DELETE ON folders WHEN OLD.kind='mileage_reward' BEGIN DELETE FROM mileage_reward_folders WHERE id=OLD.id AND line_account_id=OLD.account_id; END;
 
 CREATE TRIGGER folders_mileage_reward_legacy_insert AFTER INSERT ON folders WHEN NEW.kind='mileage_reward' BEGIN INSERT OR IGNORE INTO mileage_reward_folders(id,line_account_id,name,display_order,created_at,updated_at) VALUES(NEW.id,NEW.account_id,NEW.name,NEW.display_order,NEW.created_at,NEW.updated_at); END;
 
-CREATE TRIGGER folders_mileage_reward_legacy_update AFTER UPDATE ON folders WHEN NEW.kind='mileage_reward' BEGIN UPDATE mileage_reward_folders SET name=NEW.name,display_order=NEW.display_order,updated_at=NEW.updated_at WHERE id=NEW.id AND line_account_id=NEW.account_id AND (name IS NOT NEW.name OR display_order IS NOT NEW.display_order); END;
+CREATE TRIGGER folders_mileage_reward_legacy_update
+AFTER UPDATE OF id, kind, account_id, name, display_order, updated_at ON folders
+WHEN NEW.kind = 'mileage_reward'
+BEGIN
+  UPDATE mileage_reward_folders
+     SET name = NEW.name, display_order = NEW.display_order, updated_at = NEW.updated_at
+   WHERE id = NEW.id AND line_account_id = NEW.account_id
+     AND (name IS NOT NEW.name OR display_order IS NOT NEW.display_order); END;
 
 CREATE TRIGGER friend_add_rule_folders_common_delete AFTER DELETE ON friend_add_rule_folders BEGIN DELETE FROM folders WHERE id=OLD.id AND kind='friend_add_rule' AND account_id=OLD.line_account_id; END;
 
@@ -12423,6 +13053,7 @@ BEGIN SELECT RAISE(ABORT,'HQ_TYPE_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_logical_archive_only
 BEFORE DELETE ON hq_templates
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'hq_templates' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.tenant_id = g.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_USE_LOGICAL_ARCHIVE'); END;
 
 CREATE TRIGGER hq_template_preflight_binding_guard
@@ -12452,6 +13083,7 @@ BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_R2_BINDING_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_r2_no_delete
 BEFORE DELETE ON hq_template_owned_r2_keys
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'hq_template_owned_r2_keys' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.tenant_id = g.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_R2_RECOVERY_LEDGER_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_r2_state_guard
@@ -12482,6 +13114,7 @@ BEGIN UPDATE hq_template_preflights SET status = 'consumed' WHERE id = NEW.prefl
 
 CREATE TRIGGER hq_template_result_no_delete
 BEFORE DELETE ON hq_template_distribution_results
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'hq_template_distribution_results' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.tenant_id = g.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_RESULT_RECOVERY_LEDGER_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_result_terminal_guard
@@ -12500,6 +13133,7 @@ BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_RUN_BINDING_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_run_no_delete
 BEFORE DELETE ON hq_template_distribution_runs
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'hq_template_distribution_runs' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.tenant_id = g.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'HQ_TEMPLATE_RUN_RECOVERY_LEDGER_IMMUTABLE'); END;
 
 CREATE TRIGGER hq_template_run_terminal_guard
@@ -12536,6 +13170,14 @@ CREATE TRIGGER instagram_connection_tenant_insert BEFORE INSERT ON instagram_con
 
 CREATE TRIGGER instagram_connection_tenant_update BEFORE UPDATE OF instagram_id,line_account_id ON instagram_connections WHEN EXISTS(SELECT 1 FROM instagram_connections existing JOIN line_accounts old_account ON old_account.id=existing.line_account_id JOIN line_accounts new_account ON new_account.id=NEW.line_account_id WHERE existing.instagram_id=NEW.instagram_id AND existing.line_account_id<>NEW.line_account_id AND COALESCE(old_account.tenant_id,'00000000-0000-4000-8000-000000000001')<>COALESCE(new_account.tenant_id,'00000000-0000-4000-8000-000000000001')) BEGIN SELECT RAISE(ABORT,'instagram_cross_tenant'); END;
 
+CREATE TRIGGER instagram_messages_connection_account_insert BEFORE INSERT ON instagram_messages WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM instagram_connections c WHERE c.id=NEW.connection_id AND c.line_account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'instagram_connection_account_mismatch'); END;
+
+CREATE TRIGGER instagram_messages_connection_account_update BEFORE UPDATE OF connection_id,line_account_id ON instagram_messages WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM instagram_connections c WHERE c.id=NEW.connection_id AND c.line_account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'instagram_connection_account_mismatch'); END;
+
+CREATE TRIGGER instagram_oauth_states_connection_account_insert BEFORE INSERT ON instagram_oauth_states WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM instagram_connections c WHERE c.id=NEW.connection_id AND c.line_account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'instagram_connection_account_mismatch'); END;
+
+CREATE TRIGGER instagram_oauth_states_connection_account_update BEFORE UPDATE OF connection_id,line_account_id ON instagram_oauth_states WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM instagram_connections c WHERE c.id=NEW.connection_id AND c.line_account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'instagram_connection_account_mismatch'); END;
+
 CREATE TRIGGER line_account_tag_links_scope
 BEFORE INSERT ON line_account_tag_links
 WHEN NOT EXISTS (
@@ -12569,7 +13211,25 @@ CREATE TRIGGER makeup_cancel_restore AFTER UPDATE OF status ON event_bookings WH
 BEGIN UPDATE booking_makeup_credits SET status=CASE WHEN julianday(expires_at)>julianday('now') THEN 'open' ELSE 'expired' END,used_event_booking_id=NULL,version=version+1,use_idempotency_key=NULL,use_request_json=NULL
  WHERE used_event_booking_id=NEW.id AND status='used' AND (NEW.cancelled_by IN('admin','system') OR julianday('now') <= julianday((SELECT starts_at FROM event_slots WHERE id=NEW.slot_id))-COALESCE(json_extract(rule_snapshot_json,'$.cutoffHours'),3)/24.0); END;
 
-CREATE TRIGGER meet_run_snapshot AFTER INSERT ON meet_consultation_notification_runs WHEN NEW.retry_key='' BEGIN UPDATE meet_consultation_notification_runs SET retry_key=NEW.id,booking_id=(SELECT booking_id FROM meet_consultations WHERE id=NEW.consultation_id),booking_version=(SELECT booking_version FROM meet_consultations WHERE id=NEW.consultation_id),line_account_id=(SELECT f.line_account_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),friend_id=(SELECT friend_id FROM meet_consultations WHERE id=NEW.consultation_id),recipient_id=(SELECT f.line_user_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),starts_at=(SELECT starts_at FROM meet_consultations WHERE id=NEW.consultation_id),ends_at=(SELECT ends_at FROM meet_consultations WHERE id=NEW.consultation_id),meet_url=(SELECT meet_url FROM meet_consultations WHERE id=NEW.consultation_id),schedule_revision=(SELECT schedule_revision FROM meet_consultations WHERE id=NEW.consultation_id) WHERE id=NEW.id; END;
+CREATE TRIGGER meet_run_snapshot AFTER INSERT ON meet_consultation_notification_runs WHEN NEW.retry_key='' BEGIN UPDATE meet_consultation_notification_runs SET retry_key=NEW.id,booking_id=(SELECT booking_id FROM meet_consultations WHERE id=NEW.consultation_id),booking_version=(SELECT booking_version FROM meet_consultations WHERE id=NEW.consultation_id),line_account_id=(SELECT f.line_account_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),friend_id=(SELECT friend_id FROM meet_consultations WHERE id=NEW.consultation_id),recipient_id=(SELECT f.line_platform_user_id FROM meet_consultations c JOIN friends f ON f.id=c.friend_id WHERE c.id=NEW.consultation_id),starts_at=(SELECT starts_at FROM meet_consultations WHERE id=NEW.consultation_id),ends_at=(SELECT ends_at FROM meet_consultations WHERE id=NEW.consultation_id),meet_url=(SELECT meet_url FROM meet_consultations WHERE id=NEW.consultation_id),schedule_revision=(SELECT schedule_revision FROM meet_consultations WHERE id=NEW.consultation_id) WHERE id=NEW.id; END;
+
+CREATE TRIGGER messages_log_coupon_receipt
+AFTER INSERT ON messages_log
+WHEN NEW.direction = 'outgoing' AND NEW.line_account_id IS NOT NULL
+  AND (NEW.delivery_type IS NULL OR NEW.delivery_type <> 'test')
+  AND instr(NEW.content, 'page=coupons&couponId=') > 0
+BEGIN
+  INSERT OR IGNORE INTO coupon_receipts
+    (id, line_account_id, asset_id, friend_id, source, asset_name, payload_snapshot, created_at, received_at)
+  SELECT lower(hex(randomblob(16))), NEW.line_account_id, a.id, NEW.friend_id,
+    CASE WHEN NEW.broadcast_id IS NOT NULL THEN 'broadcast'
+         WHEN NEW.scenario_step_id IS NOT NULL THEN 'scenario'
+         ELSE COALESCE(NEW.source, 'message') END,
+    a.name, a.payload_json, NEW.created_at, NEW.created_at
+  FROM broadcast_message_assets a
+  WHERE a.id = substr(NEW.content, instr(NEW.content, 'page=coupons&couponId=') + 22, 36)
+    AND a.kind = 'coupon' AND a.line_account_id = NEW.line_account_id
+    AND a.published_version >= 1; END;
 
 CREATE TRIGGER messages_search_invalidate AFTER UPDATE OF content,unsent_at,delivery_type ON messages_log
 WHEN OLD.content IS NOT NEW.content OR OLD.unsent_at IS NOT NEW.unsent_at OR OLD.delivery_type IS NOT NEW.delivery_type
@@ -12588,6 +13248,34 @@ CREATE TRIGGER mileage_reward_folders_common_update AFTER UPDATE ON mileage_rewa
 CREATE TRIGGER mileage_rewards_folder_insert BEFORE INSERT ON mileage_rewards WHEN NEW.folder_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM folders WHERE id=NEW.folder_id AND kind='mileage_reward' AND account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'folder_assignment_invalid'); END;
 
 CREATE TRIGGER mileage_rewards_folder_update BEFORE UPDATE OF folder_id,line_account_id ON mileage_rewards WHEN NEW.folder_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM folders WHERE id=NEW.folder_id AND kind='mileage_reward' AND account_id=NEW.line_account_id) BEGIN SELECT RAISE(ABORT,'folder_assignment_invalid'); END;
+
+CREATE TRIGGER musubo_condition_version_immutable BEFORE UPDATE ON musubo_pricing_conditions
+WHEN NEW.id IS NOT OLD.id OR NEW.condition_key IS NOT OLD.condition_key
+  OR NEW.version IS NOT OLD.version OR NEW.name IS NOT OLD.name
+  OR NEW.code_digest IS NOT OLD.code_digest OR NEW.company_name_key IS NOT OLD.company_name_key
+  OR NEW.valid_from IS NOT OLD.valid_from OR NEW.valid_until IS NOT OLD.valid_until
+  OR NEW.trial_unit IS NOT OLD.trial_unit OR NEW.trial_value IS NOT OLD.trial_value
+  OR NEW.line_discount_percent IS NOT OLD.line_discount_percent
+  OR NEW.discount_ends_on IS NOT OLD.discount_ends_on
+  OR NEW.price_schedule_json IS NOT OLD.price_schedule_json
+  OR NEW.created_by IS NOT OLD.created_by OR NEW.created_at IS NOT OLD.created_at
+BEGIN SELECT RAISE(ABORT, 'condition_version_immutable'); END;
+
+CREATE TRIGGER musubo_quote_accepted_immutable BEFORE UPDATE ON musubo_individual_quotes
+WHEN OLD.status = 'accepted' AND
+  (NEW.status IS NOT OLD.status OR NEW.accepted_at IS NOT OLD.accepted_at
+   OR NEW.accepted_by IS NOT OLD.accepted_by)
+BEGIN SELECT RAISE(ABORT, 'accepted_quote_immutable'); END;
+
+CREATE TRIGGER musubo_quote_sent_terms_immutable BEFORE UPDATE ON musubo_individual_quotes
+WHEN OLD.status <> 'draft' AND
+  (NEW.id IS NOT OLD.id OR NEW.application_id IS NOT OLD.application_id
+   OR NEW.tenant_id IS NOT OLD.tenant_id OR NEW.revision IS NOT OLD.revision
+   OR NEW.final_prices_json IS NOT OLD.final_prices_json
+   OR NEW.customer_summary_json IS NOT OLD.customer_summary_json
+   OR NEW.expires_at IS NOT OLD.expires_at OR NEW.created_by IS NOT OLD.created_by
+   OR NEW.created_at IS NOT OLD.created_at)
+BEGIN SELECT RAISE(ABORT, 'sent_quote_terms_immutable'); END;
 
 CREATE TRIGGER nen_photo_assessment_runs_history_detach AFTER UPDATE OF photo_id ON nen_photo_assessment_runs BEGIN UPDATE nen_photo_assessment_runs SET photo_id_history = COALESCE(NEW.photo_id, OLD.photo_id, OLD.photo_id_history) WHERE id = NEW.id; END;
 
@@ -12659,6 +13347,10 @@ CREATE TRIGGER photo_derivative_keys_insert AFTER INSERT ON nen_photo_submission
 
 CREATE TRIGGER photo_derivative_keys_update AFTER UPDATE OF review_image_url,public_image_url ON nen_photo_submissions BEGIN UPDATE nen_photo_submissions SET review_r2_key=CASE WHEN (NEW.review_image_url LIKE 'https://%/images/nen-photo-review/%' OR NEW.review_image_url LIKE 'https://%/images/nen-photo-public/%') AND instr(NEW.review_image_url,'?')=0 AND instr(NEW.review_image_url,'#')=0 AND instr(NEW.review_image_url,'%')=0 AND instr(substr(NEW.review_image_url,instr(NEW.review_image_url,'/images/')+8),'..')=0 AND instr(NEW.review_image_url,char(92))=0 THEN substr(NEW.review_image_url,instr(NEW.review_image_url,'/images/')+8) ELSE NULL END,public_r2_key=CASE WHEN (NEW.public_image_url LIKE 'https://%/images/nen-photo-review/%' OR NEW.public_image_url LIKE 'https://%/images/nen-photo-public/%') AND instr(NEW.public_image_url,'?')=0 AND instr(NEW.public_image_url,'#')=0 AND instr(NEW.public_image_url,'%')=0 AND instr(substr(NEW.public_image_url,instr(NEW.public_image_url,'/images/')+8),'..')=0 AND instr(NEW.public_image_url,char(92))=0 THEN substr(NEW.public_image_url,instr(NEW.public_image_url,'/images/')+8) ELSE NULL END WHERE id=NEW.id; END;
 
+CREATE TRIGGER photo_safety_events_history_detach AFTER UPDATE OF photo_id ON photo_safety_recheck_events BEGIN UPDATE photo_safety_recheck_events SET photo_id_history = COALESCE(NEW.photo_id, OLD.photo_id, OLD.photo_id_history) WHERE id = NEW.id; END;
+
+CREATE TRIGGER photo_safety_events_history_insert AFTER INSERT ON photo_safety_recheck_events BEGIN UPDATE photo_safety_recheck_events SET photo_id_history = COALESCE(NEW.photo_id, NEW.photo_id_history) WHERE id = NEW.id; END;
+
 CREATE TRIGGER platform_audit_logs_security_time_insert AFTER INSERT ON platform_audit_logs
 BEGIN UPDATE platform_audit_logs SET security_created_at_jd = julianday(CASE WHEN substr(NEW.created_at, 20) NOT GLOB '*[Z+-]*' THEN NEW.created_at || '+09:00' ELSE NEW.created_at END) WHERE rowid = NEW.rowid; END;
 
@@ -12713,7 +13405,7 @@ CREATE TRIGGER rt_departure_undo_stopped BEFORE UPDATE OF departed_at ON rt_rese
 
 CREATE TRIGGER rt_departure_version AFTER UPDATE OF departed_at ON rt_reservations WHEN NEW.departed_at IS NOT OLD.departed_at AND NEW.customer_version=OLD.customer_version BEGIN UPDATE rt_reservations SET customer_version=OLD.customer_version+1 WHERE id=NEW.id; END;
 
-CREATE TRIGGER rt_dining_snapshot_insert AFTER INSERT ON rt_reservations WHEN NEW.dining_snapshot_json IS NULL BEGIN UPDATE rt_reservations SET dining_snapshot_json=json_object( 'allergy',COALESCE(NEW.allergy_note,(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_user_id=NEW.line_uid AND v.field_id='fixed-allergy' LIMIT 1)), 'anniversary',(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_user_id=NEW.line_uid AND v.field_id='fixed-anniversary' LIMIT 1), 'seatPreference',(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_user_id=NEW.line_uid AND v.field_id='fixed-seat_preference' LIMIT 1), 'courseId',NEW.course_id,'courseAllergens',json(COALESCE((SELECT allergens_json FROM rt_menu_items WHERE id=NEW.course_id AND store_id=NEW.store_id),'[]')),'capturedAt',NEW.created_at) WHERE id=NEW.id; END;
+CREATE TRIGGER rt_dining_snapshot_insert AFTER INSERT ON rt_reservations WHEN NEW.dining_snapshot_json IS NULL BEGIN UPDATE rt_reservations SET dining_snapshot_json=json_object( 'allergy',COALESCE(NEW.allergy_note,(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_platform_user_id=NEW.line_uid AND v.field_id='fixed-allergy' LIMIT 1)), 'anniversary',(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_platform_user_id=NEW.line_uid AND v.field_id='fixed-anniversary' LIMIT 1), 'seatPreference',(SELECT v.value FROM friend_field_values v JOIN friends f ON f.id=v.friend_id JOIN rt_stores s ON s.line_account_id=f.line_account_id WHERE s.id=NEW.store_id AND f.line_platform_user_id=NEW.line_uid AND v.field_id='fixed-seat_preference' LIMIT 1), 'courseId',NEW.course_id,'courseAllergens',json(COALESCE((SELECT allergens_json FROM rt_menu_items WHERE id=NEW.course_id AND store_id=NEW.store_id),'[]')),'capturedAt',NEW.created_at) WHERE id=NEW.id; END;
 
 CREATE TRIGGER rt_direct_close_source AFTER INSERT ON rt_reservation_close_tasks BEGIN  UPDATE rt_reservation_close_tasks SET trigger_source=(SELECT source FROM rt_reservations WHERE id=NEW.reservation_id AND store_id=NEW.store_id) WHERE id=NEW.id; END;
 
@@ -12803,6 +13495,38 @@ CREATE TRIGGER rt_followup_target_event_receipt AFTER INSERT ON rt_reservation_e
  WHEN NEW.reservation_id IS NOT NULL AND NEW.event_type LIKE 'restaurant.reservation.%'
  BEGIN INSERT INTO rt_reservation_event_receipts(event_id,consumer_key) VALUES(NEW.id,'followup_targets'); END;
 
+CREATE TRIGGER rt_google_changes_connection_store_insert BEFORE INSERT ON rt_google_changes WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_changes_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_changes WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_location_candidates_connection_store_insert BEFORE INSERT ON rt_google_location_candidates WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_location_candidates_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_location_candidates WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_metrics_daily_connection_store_insert BEFORE INSERT ON rt_google_metrics_daily WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_metrics_daily_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_metrics_daily WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_oauth_states_connection_store_insert BEFORE INSERT ON rt_google_oauth_states WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_oauth_states_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_oauth_states WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_posts_connection_store_insert BEFORE INSERT ON rt_google_posts WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_posts_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_posts WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_profiles_connection_store_insert BEFORE INSERT ON rt_google_profiles WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_profiles_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_profiles WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_reviews_connection_store_insert BEFORE INSERT ON rt_google_reviews WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_reviews_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_reviews WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_write_log_connection_store_insert BEFORE INSERT ON rt_google_write_log WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
+CREATE TRIGGER rt_google_write_log_connection_store_update BEFORE UPDATE OF connection_id,store_id ON rt_google_write_log WHEN NEW.connection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_google_connections c WHERE c.id=NEW.connection_id AND c.store_id=NEW.store_id) BEGIN SELECT RAISE(ABORT,'google_connection_store_mismatch'); END;
+
 CREATE TRIGGER rt_inventory_reservation_delete AFTER DELETE ON rt_reservations BEGIN UPDATE rt_inventory_slots SET version=version+1, updated_at=datetime('now'), reserved_count=COALESCE((SELECT SUM(r.guest_count) FROM rt_reservations r WHERE r.store_id=rt_inventory_slots.store_id AND r.status NOT IN ('cancelled','no_show') AND r.departed_at IS NULL AND (r.status<>'pending' OR r.hold_expires_at IS NULL OR datetime(r.hold_expires_at)>datetime('now')) AND datetime(r.starts_at)<datetime(rt_inventory_slots.starts_at, '+' || rt_inventory_slots.slot_minutes || ' minutes') AND datetime(r.ends_at)>datetime(rt_inventory_slots.starts_at)),0) WHERE (store_id=OLD.store_id AND datetime(starts_at)<datetime(OLD.ends_at) AND datetime(starts_at, '+' || slot_minutes || ' minutes')>datetime(OLD.starts_at)); END;
 
 CREATE TRIGGER rt_inventory_reservation_insert AFTER INSERT ON rt_reservations BEGIN UPDATE rt_inventory_slots SET version=version+1, updated_at=datetime('now'), reserved_count=COALESCE((SELECT SUM(r.guest_count) FROM rt_reservations r WHERE r.store_id=rt_inventory_slots.store_id AND r.status NOT IN ('cancelled','no_show') AND r.departed_at IS NULL AND (r.status<>'pending' OR r.hold_expires_at IS NULL OR datetime(r.hold_expires_at)>datetime('now')) AND datetime(r.starts_at)<datetime(rt_inventory_slots.starts_at, '+' || rt_inventory_slots.slot_minutes || ' minutes') AND datetime(r.ends_at)>datetime(rt_inventory_slots.starts_at)),0) WHERE (store_id=NEW.store_id AND datetime(starts_at)<datetime(NEW.ends_at) AND datetime(starts_at, '+' || slot_minutes || ' minutes')>datetime(NEW.starts_at)); END;
@@ -12841,7 +13565,7 @@ CREATE TRIGGER rt_membership_login_scope_add AFTER INSERT ON staff_account_scope
 
 CREATE TRIGGER rt_membership_login_scope_remove AFTER DELETE ON staff_account_scopes BEGIN UPDATE rt_memberships SET store_id=CASE WHEN (SELECT account_scope FROM staff_members WHERE id=OLD.staff_id)='all' THEN NULL ELSE COALESCE((SELECT s.id FROM rt_stores s JOIN staff_account_scopes a ON a.line_account_id=s.line_account_id WHERE a.staff_id=OLD.staff_id AND s.organization_id=rt_memberships.organization_id AND s.id=rt_memberships.store_id LIMIT 1),(SELECT s.id FROM rt_stores s JOIN staff_account_scopes a ON a.line_account_id=s.line_account_id WHERE a.staff_id=OLD.staff_id AND s.organization_id=rt_memberships.organization_id ORDER BY s.code LIMIT 1)) END,updated_at=datetime('now') WHERE staff_id=OLD.staff_id; END;
 
-CREATE TRIGGER rt_menu_change_apply AFTER UPDATE OF status ON rt_menu_change_requests WHEN OLD.status IN ('pending','approved') AND NEW.status='approved' AND (NEW.effective_at IS NULL OR datetime(NEW.effective_at)<=datetime('now')) BEGIN UPDATE rt_menu_items SET price=NEW.after_price,updated_at=datetime('now') WHERE id=NEW.menu_id AND store_id=NEW.store_id AND price=NEW.before_price; UPDATE rt_menu_change_requests SET status=CASE WHEN changes()=1 THEN 'applied' ELSE 'failed' END,failure_reason=CASE WHEN changes()=1 THEN NULL ELSE 'メニューが変更または削除されています。再申請してください' END,updated_at=datetime('now') WHERE id=NEW.id; END;
+CREATE TRIGGER rt_menu_change_apply AFTER UPDATE OF status ON rt_menu_change_requests WHEN OLD.status IN ('pending','approved') AND NEW.status='approved' AND (NEW.effective_at IS NULL OR datetime(NEW.effective_at)<=datetime('now')) BEGIN UPDATE rt_menu_items SET price=NEW.after_price,updated_at=datetime('now'),confirmation_revision=confirmation_revision+1 WHERE id=NEW.menu_id AND store_id=NEW.store_id AND price=NEW.before_price; UPDATE rt_menu_change_requests SET status=CASE WHEN changes()=1 THEN 'applied' ELSE 'failed' END,failure_reason=CASE WHEN changes()=1 THEN NULL ELSE 'メニューが変更または削除されています。再申請してください' END,updated_at=datetime('now') WHERE id=NEW.id; END;
 
 CREATE TRIGGER rt_menu_change_review AFTER UPDATE OF status ON rt_approval_requests WHEN NEW.kind = 'menu_change' AND OLD.status = 'pending' AND NEW.status IN ('approved', 'returned') BEGIN UPDATE rt_menu_change_requests SET status = NEW.status, return_reason = CASE WHEN NEW.status = 'returned' THEN NEW.review_comment ELSE NULL END, updated_at = datetime('now') WHERE approval_id = NEW.id AND status = 'pending'; END;
 
@@ -12859,9 +13583,9 @@ CREATE TRIGGER rt_referral_member_org_update BEFORE UPDATE ON rt_store_group_mem
 WHEN NOT EXISTS(SELECT 1 FROM rt_store_groups g JOIN rt_stores s ON s.organization_id=g.organization_id WHERE g.id=NEW.group_id AND s.id=NEW.store_id)
 BEGIN SELECT RAISE(ABORT,'referral_organization_conflict'); END;
 
-CREATE TRIGGER rt_reservation_event_insert AFTER INSERT ON rt_reservations WHEN NEW.status IN('confirmed','seated','visited') BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||NEW.id||':'||NEW.customer_version||':restaurant.reservation.created',NEW.id,NEW.store_id,'restaurant.reservation.created',NEW.customer_version,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NEW.id||':'||NEW.customer_version,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_user_id=NEW.line_uid), json_object('reservationId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'status',NEW.status,'guestCount',NEW.guest_count) FROM rt_stores s WHERE s.id=NEW.store_id; END;
+CREATE TRIGGER rt_reservation_event_insert AFTER INSERT ON rt_reservations WHEN NEW.status IN('confirmed','seated','visited') BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||NEW.id||':'||NEW.customer_version||':restaurant.reservation.created',NEW.id,NEW.store_id,'restaurant.reservation.created',NEW.customer_version,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NEW.id||':'||NEW.customer_version,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_platform_user_id=NEW.line_uid), json_object('reservationId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'status',NEW.status,'guestCount',NEW.guest_count) FROM rt_stores s WHERE s.id=NEW.store_id; END;
 
-CREATE TRIGGER rt_reservation_event_update AFTER UPDATE OF customer_version ON rt_reservations WHEN NEW.customer_version>OLD.customer_version BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||NEW.id||':'||NEW.customer_version||':'|| CASE WHEN NEW.departed_at IS NOT OLD.departed_at THEN CASE WHEN NEW.departed_at IS NULL THEN 'restaurant.departure_undone' ELSE 'restaurant.departed' END WHEN NEW.status IN('cancelled','no_show') AND NEW.status IS NOT OLD.status THEN 'restaurant.reservation.cancelled' WHEN NEW.status='visited' AND OLD.status<>'visited' THEN 'restaurant.arrived' WHEN OLD.status IN('visited','seated') AND NEW.status='confirmed' THEN 'restaurant.arrival_undone' WHEN OLD.status='pending' AND NEW.status='confirmed' THEN 'restaurant.reservation.created' ELSE 'restaurant.reservation.changed' END, NEW.id,NEW.store_id, CASE WHEN NEW.departed_at IS NOT OLD.departed_at THEN CASE WHEN NEW.departed_at IS NULL THEN 'restaurant.departure_undone' ELSE 'restaurant.departed' END WHEN NEW.status IN('cancelled','no_show') AND NEW.status IS NOT OLD.status THEN 'restaurant.reservation.cancelled' WHEN NEW.status='visited' AND OLD.status<>'visited' THEN 'restaurant.arrived' WHEN OLD.status IN('visited','seated') AND NEW.status='confirmed' THEN 'restaurant.arrival_undone' WHEN OLD.status='pending' AND NEW.status='confirmed' THEN 'restaurant.reservation.created' ELSE 'restaurant.reservation.changed' END, NEW.customer_version,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NEW.id||':'||NEW.customer_version,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_user_id=NEW.line_uid), json_object('reservationId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'status',NEW.status,'guestCount',NEW.guest_count,'departedAt',NEW.departed_at,'previousVersion',OLD.customer_version, 'scheduleChanged',NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.guest_count IS NOT OLD.guest_count) FROM rt_stores s WHERE s.id=NEW.store_id; END;
+CREATE TRIGGER rt_reservation_event_update AFTER UPDATE OF customer_version ON rt_reservations WHEN NEW.customer_version>OLD.customer_version BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||NEW.id||':'||NEW.customer_version||':'|| CASE WHEN NEW.departed_at IS NOT OLD.departed_at THEN CASE WHEN NEW.departed_at IS NULL THEN 'restaurant.departure_undone' ELSE 'restaurant.departed' END WHEN NEW.status IN('cancelled','no_show') AND NEW.status IS NOT OLD.status THEN 'restaurant.reservation.cancelled' WHEN NEW.status='visited' AND OLD.status<>'visited' THEN 'restaurant.arrived' WHEN OLD.status IN('visited','seated') AND NEW.status='confirmed' THEN 'restaurant.arrival_undone' WHEN OLD.status='pending' AND NEW.status='confirmed' THEN 'restaurant.reservation.created' ELSE 'restaurant.reservation.changed' END, NEW.id,NEW.store_id, CASE WHEN NEW.departed_at IS NOT OLD.departed_at THEN CASE WHEN NEW.departed_at IS NULL THEN 'restaurant.departure_undone' ELSE 'restaurant.departed' END WHEN NEW.status IN('cancelled','no_show') AND NEW.status IS NOT OLD.status THEN 'restaurant.reservation.cancelled' WHEN NEW.status='visited' AND OLD.status<>'visited' THEN 'restaurant.arrived' WHEN OLD.status IN('visited','seated') AND NEW.status='confirmed' THEN 'restaurant.arrival_undone' WHEN OLD.status='pending' AND NEW.status='confirmed' THEN 'restaurant.reservation.created' ELSE 'restaurant.reservation.changed' END, NEW.customer_version,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NEW.id||':'||NEW.customer_version,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_platform_user_id=NEW.line_uid), json_object('reservationId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'status',NEW.status,'guestCount',NEW.guest_count,'departedAt',NEW.departed_at,'previousVersion',OLD.customer_version, 'scheduleChanged',NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.guest_count IS NOT OLD.guest_count) FROM rt_stores s WHERE s.id=NEW.store_id; END;
 
 CREATE TRIGGER rt_reservation_hold_insert BEFORE INSERT ON rt_reservations WHEN NEW.table_id IS NOT NULL AND NEW.status NOT IN ('cancelled', 'no_show') AND NEW.departed_at IS NULL AND EXISTS (SELECT 1 FROM rt_reservations r WHERE r.store_id = NEW.store_id AND r.table_id = NEW.table_id AND r.status NOT IN ('cancelled', 'no_show') AND r.departed_at IS NULL AND datetime(r.starts_at) < datetime(NEW.ends_at) AND datetime(r.ends_at) > datetime(NEW.starts_at) AND (NEW.hold_expires_at IS NOT NULL OR r.hold_expires_at IS NOT NULL) AND (r.hold_expires_at IS NULL OR r.status <> 'pending' OR datetime(r.hold_expires_at) > datetime('now'))) BEGIN SELECT RAISE(ABORT, 'restaurant_table_conflict'); END;
 
@@ -12893,7 +13617,7 @@ CREATE TRIGGER rt_seat_waitlist_linked_time_update BEFORE UPDATE OF starts_at,en
 
 CREATE TRIGGER rt_seat_waitlist_linked_update AFTER UPDATE OF table_id,guest_count ON rt_seat_waitlist WHEN NEW.table_id IS NOT OLD.table_id OR NEW.guest_count IS NOT OLD.guest_count BEGIN DELETE FROM rt_seat_waitlist_table_links WHERE waitlist_id=NEW.id; INSERT INTO rt_seat_waitlist_table_links(waitlist_id,table_id) SELECT NEW.id,t.id FROM rt_tables t JOIN rt_tables main ON main.id=NEW.table_id WHERE t.store_id=NEW.store_id AND (t.id=main.id OR (NEW.guest_count>main.max_capacity AND main.join_group IS NOT NULL AND t.join_group=main.join_group)); END;
 
-CREATE TRIGGER rt_seat_waitlist_registration BEFORE INSERT ON rt_seat_waitlist BEGIN SELECT CASE WHEN julianday(NEW.starts_at)<=julianday('now','+1 hour') THEN RAISE(ABORT,'waitlist_registration_closed') WHEN ((SELECT COUNT(*) FROM booking_waitlist w WHERE w.line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id) AND w.status IN ('waiting','invited') AND (w.friend_id=(SELECT id FROM friends WHERE line_user_id=NEW.line_uid AND line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id)) OR (w.booking_customer_id IS NOT NULL AND w.booking_customer_id=NULL))) + (SELECT COUNT(*) FROM rt_seat_waitlist w JOIN rt_stores s ON s.id=w.store_id WHERE s.line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id) AND w.status IN ('waiting','invited') AND (w.line_uid=NEW.line_uid OR (NEW.line_uid IS NULL AND w.identity_key=NEW.identity_key))))>=3 THEN RAISE(ABORT,'waitlist_limit') END; END;
+CREATE TRIGGER rt_seat_waitlist_registration BEFORE INSERT ON rt_seat_waitlist BEGIN SELECT CASE WHEN julianday(NEW.starts_at)<=julianday('now','+1 hour') THEN RAISE(ABORT,'waitlist_registration_closed') WHEN ((SELECT COUNT(*) FROM booking_waitlist w WHERE w.line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id) AND w.status IN ('waiting','invited') AND (w.friend_id=(SELECT id FROM friends WHERE line_platform_user_id=NEW.line_uid AND line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id)) OR (w.booking_customer_id IS NOT NULL AND w.booking_customer_id=NULL))) + (SELECT COUNT(*) FROM rt_seat_waitlist w JOIN rt_stores s ON s.id=w.store_id WHERE s.line_account_id=(SELECT line_account_id FROM rt_stores WHERE id=NEW.store_id) AND w.status IN ('waiting','invited') AND (w.line_uid=NEW.line_uid OR (NEW.line_uid IS NULL AND w.identity_key=NEW.identity_key))))>=3 THEN RAISE(ABORT,'waitlist_limit') END; END;
 
 CREATE TRIGGER rt_seat_waitlist_table_links_guard BEFORE INSERT ON rt_seat_waitlist_table_links WHEN EXISTS(SELECT 1 FROM rt_seat_waitlist w WHERE w.id=NEW.waitlist_id AND w.status='invited' AND julianday(w.hold_expires_at)>julianday('now') AND ( NOT EXISTS(SELECT 1 FROM rt_tables t WHERE t.id=NEW.table_id AND t.store_id=w.store_id AND t.is_active=1) OR EXISTS(SELECT 1 FROM rt_reservations other JOIN rt_reservation_table_links l ON l.reservation_id=other.id WHERE l.table_id=NEW.table_id AND other.status NOT IN('cancelled','no_show') AND other.departed_at IS NULL AND (other.status<>'pending' OR other.hold_expires_at IS NULL OR julianday(other.hold_expires_at)>julianday('now')) AND julianday(other.starts_at)<julianday(w.ends_at) AND julianday(other.ends_at)>julianday(w.starts_at)) OR EXISTS(SELECT 1 FROM rt_seat_waitlist other JOIN rt_seat_waitlist_table_links l ON l.waitlist_id=other.id WHERE other.id<>w.id AND l.table_id=NEW.table_id AND other.status='invited' AND julianday(other.hold_expires_at)>julianday('now') AND julianday(other.starts_at)<julianday(w.ends_at) AND julianday(COALESCE(other.ends_at,datetime(other.starts_at,'+120 minutes')))>julianday(w.starts_at)) OR EXISTS(SELECT 1 FROM rt_closures c,json_each(c.periods_json) p WHERE c.store_id=w.store_id AND c.archived_at IS NULL AND (json_array_length(c.table_ids_json)=0 OR NEW.table_id IN(SELECT value FROM json_each(c.table_ids_json))) AND julianday(json_extract(p.value,'$.startsAt'))<julianday(w.ends_at) AND julianday(json_extract(p.value,'$.endsAt'))>julianday(w.starts_at)) )) BEGIN SELECT RAISE(ABORT,'restaurant_table_conflict'); END;
 
@@ -12903,13 +13627,13 @@ CREATE TRIGGER rt_tables_rule_queue_insert AFTER INSERT ON rt_tables BEGIN INSER
 
 CREATE TRIGGER rt_tables_rule_queue_update AFTER UPDATE ON rt_tables BEGIN INSERT INTO rt_inventory_rule_queue(store_id,cause) VALUES(NEW.store_id,'rt_tables:update:'||NEW.id) ON CONFLICT(store_id) DO UPDATE SET generation=generation+1,cause=excluded.cause,updated_at=datetime('now'); END;
 
-CREATE TRIGGER rt_waitlist_invite_event AFTER UPDATE OF status ON rt_seat_waitlist WHEN NEW.status='invited' AND OLD.status='waiting' BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt-waitlist:'||NEW.id||':'||NEW.notification_retry_key,NEW.store_id,'restaurant.waitlist.invited',0,NEW.invited_at,NEW.notification_retry_key,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_user_id=NEW.line_uid), json_object('waitlistId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'holdExpiresAt',NEW.hold_expires_at) FROM rt_stores s WHERE s.id=NEW.store_id; END;
+CREATE TRIGGER rt_waitlist_invite_event AFTER UPDATE OF status ON rt_seat_waitlist WHEN NEW.status='invited' AND OLD.status='waiting' BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt-waitlist:'||NEW.id||':'||NEW.notification_retry_key,NEW.store_id,'restaurant.waitlist.invited',0,NEW.invited_at,NEW.notification_retry_key,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_platform_user_id=NEW.line_uid), json_object('waitlistId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'holdExpiresAt',NEW.hold_expires_at) FROM rt_stores s WHERE s.id=NEW.store_id; END;
 
 CREATE TRIGGER rt_waitlist_reservation_insert BEFORE INSERT ON rt_reservations WHEN NEW.status NOT IN ('cancelled','no_show') AND NEW.departed_at IS NULL AND ((NEW.waitlist_entry_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_seat_waitlist w JOIN rt_reservations r ON r.waitlist_entry_id=w.id WHERE r.id=NEW.id AND w.id=NEW.waitlist_entry_id AND w.status='converted') AND NOT EXISTS(SELECT 1 FROM rt_seat_waitlist w WHERE w.id=NEW.waitlist_entry_id AND w.store_id=NEW.store_id AND w.line_uid=NEW.line_uid AND w.table_id=NEW.table_id AND w.guest_count=NEW.guest_count AND julianday(w.starts_at)=julianday(NEW.starts_at) AND julianday(w.ends_at)=julianday(NEW.ends_at) AND ((w.status='invited' AND julianday(w.hold_expires_at)>julianday('now')) OR (w.status='converted' AND EXISTS(SELECT 1 FROM rt_reservations r WHERE r.id=NEW.id AND r.waitlist_entry_id=w.id))))) OR (EXISTS(SELECT 1 FROM rt_seat_waitlist w WHERE w.store_id=NEW.store_id AND w.status='invited' AND julianday(w.hold_expires_at)>julianday('now') AND COALESCE(NEW.waitlist_entry_id,'')<>w.id AND (NEW.table_id IS NULL OR w.table_id=NEW.table_id) AND julianday(w.starts_at)<julianday(NEW.ends_at) AND julianday(w.ends_at)>julianday(NEW.starts_at))) OR (NEW.waitlist_entry_id IS NOT NULL AND (EXISTS(SELECT 1 FROM rt_reservations r WHERE r.id<>NEW.id AND r.store_id=NEW.store_id AND r.table_id=NEW.table_id AND r.status NOT IN ('cancelled','no_show') AND r.departed_at IS NULL AND (r.status<>'pending' OR r.hold_expires_at IS NULL OR julianday(r.hold_expires_at)>julianday('now')) AND julianday(r.starts_at)<julianday(NEW.ends_at) AND julianday(r.ends_at)>julianday(NEW.starts_at))))) BEGIN SELECT RAISE(ABORT,'restaurant_table_conflict'); END;
 
 CREATE TRIGGER rt_waitlist_reservation_update BEFORE UPDATE OF departed_at,table_id,starts_at,ends_at,status ON rt_reservations WHEN NEW.status NOT IN ('cancelled','no_show') AND NEW.departed_at IS NULL AND ((NEW.waitlist_entry_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM rt_seat_waitlist w JOIN rt_reservations r ON r.waitlist_entry_id=w.id WHERE r.id=NEW.id AND w.id=NEW.waitlist_entry_id AND w.status='converted') AND NOT EXISTS(SELECT 1 FROM rt_seat_waitlist w WHERE w.id=NEW.waitlist_entry_id AND w.store_id=NEW.store_id AND w.line_uid=NEW.line_uid AND w.table_id=NEW.table_id AND w.guest_count=NEW.guest_count AND julianday(w.starts_at)=julianday(NEW.starts_at) AND julianday(w.ends_at)=julianday(NEW.ends_at) AND ((w.status='invited' AND julianday(w.hold_expires_at)>julianday('now')) OR (w.status='converted' AND EXISTS(SELECT 1 FROM rt_reservations r WHERE r.id=NEW.id AND r.waitlist_entry_id=w.id))))) OR (EXISTS(SELECT 1 FROM rt_seat_waitlist w WHERE w.store_id=NEW.store_id AND w.status='invited' AND julianday(w.hold_expires_at)>julianday('now') AND COALESCE(NEW.waitlist_entry_id,'')<>w.id AND (NEW.table_id IS NULL OR w.table_id=NEW.table_id) AND julianday(w.starts_at)<julianday(NEW.ends_at) AND julianday(w.ends_at)>julianday(NEW.starts_at))) OR (NEW.waitlist_entry_id IS NOT NULL AND (EXISTS(SELECT 1 FROM rt_reservations r WHERE r.id<>NEW.id AND r.store_id=NEW.store_id AND r.table_id=NEW.table_id AND r.status NOT IN ('cancelled','no_show') AND r.departed_at IS NULL AND (r.status<>'pending' OR r.hold_expires_at IS NULL OR julianday(r.hold_expires_at)>julianday('now')) AND julianday(r.starts_at)<julianday(NEW.ends_at) AND julianday(r.ends_at)>julianday(NEW.starts_at))))) BEGIN SELECT RAISE(ABORT,'restaurant_table_conflict'); END;
 
-CREATE TRIGGER rt_walkin_arrival_event AFTER INSERT ON rt_seat_visit_marks WHEN NEW.kind='visited' AND NEW.undone_at IS NULL BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||r.id||':'||r.customer_version||':restaurant.arrived',r.id,r.store_id,'restaurant.arrived',r.customer_version,NEW.marked_at,COALESCE(NEW.request_id,NEW.id),s.line_account_id,(SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_user_id=r.line_uid),json_object('reservationId',r.id,'storeId',r.store_id,'startsAt',r.starts_at,'endsAt',r.ends_at,'status',r.status,'guestCount',r.guest_count) FROM rt_reservations r JOIN rt_stores s ON s.id=r.store_id WHERE r.id=NEW.reservation_id AND r.status IN('visited','seated'); END;
+CREATE TRIGGER rt_walkin_arrival_event AFTER INSERT ON rt_seat_visit_marks WHEN NEW.kind='visited' AND NEW.undone_at IS NULL BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||r.id||':'||r.customer_version||':restaurant.arrived',r.id,r.store_id,'restaurant.arrived',r.customer_version,NEW.marked_at,COALESCE(NEW.request_id,NEW.id),s.line_account_id,(SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_platform_user_id=r.line_uid),json_object('reservationId',r.id,'storeId',r.store_id,'startsAt',r.starts_at,'endsAt',r.ends_at,'status',r.status,'guestCount',r.guest_count) FROM rt_reservations r JOIN rt_stores s ON s.id=r.store_id WHERE r.id=NEW.reservation_id AND r.status IN('visited','seated'); END;
 
 CREATE TRIGGER style_booking_meeting_snapshot AFTER INSERT ON bookings
 WHEN NEW.meeting_mode IS NULL OR NEW.meeting_location IS NULL
@@ -12974,7 +13698,7 @@ BEGIN SELECT RAISE(ABORT, 'published action score version is immutable'); END;
 
 CREATE TRIGGER trg_action_score_published_version_no_delete
 BEFORE DELETE ON action_score_rule_versions
-WHEN OLD.status = 'published'
+WHEN (OLD.status = 'published') AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'action_score_rule_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.rule_set_id IN (SELECT p_action_score_rule_sets.id FROM action_score_rule_sets p_action_score_rule_sets WHERE p_action_score_rule_sets.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published action score version cannot be deleted'); END;
 
 CREATE TRIGGER trg_ad_platforms_account_required_insert
@@ -12999,6 +13723,7 @@ BEGIN SELECT RAISE(ABORT, 'analytics_funnel_run_immutable'); END;
 
 CREATE TRIGGER trg_analytics_funnel_versions_no_delete
 BEFORE DELETE ON analytics_funnel_versions
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'analytics_funnel_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'analytics_funnel_version_immutable'); END;
 
 CREATE TRIGGER trg_analytics_funnel_versions_no_update
@@ -13043,6 +13768,7 @@ BEGIN SELECT RAISE(ABORT, 'analytics_saved_parent_mismatch'); END;
 
 CREATE TRIGGER trg_analytics_saved_versions_no_delete
 BEFORE DELETE ON analytics_saved_analysis_versions
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'analytics_saved_analysis_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'analytics_saved_version_immutable'); END;
 
 CREATE TRIGGER trg_analytics_saved_versions_no_update
@@ -13059,7 +13785,7 @@ BEGIN SELECT RAISE(ABORT, 'analytics_saved_parent_mismatch'); END;
 
 CREATE TRIGGER trg_auto_reply_versions_immutable_delete
 BEFORE DELETE ON auto_reply_versions
-WHEN OLD.status IN ('published', 'retired')
+WHEN (OLD.status IN ('published', 'retired')) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'auto_reply_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'published auto reply versions cannot be deleted'); END;
 
 CREATE TRIGGER trg_auto_reply_versions_immutable_update
@@ -13082,11 +13808,12 @@ BEGIN SELECT RAISE(ABORT, 'published automation version is immutable'); END;
 
 CREATE TRIGGER trg_automation_published_version_no_delete
 BEFORE DELETE ON automation_versions
-WHEN OLD.status = 'published'
+WHEN (OLD.status = 'published') AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'automation_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.automation_id IN (SELECT p_automation_definitions.id FROM automation_definitions p_automation_definitions WHERE p_automation_definitions.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published automation version cannot be deleted'); END;
 
 CREATE TRIGGER trg_common_action_binding_migrations_no_delete
 BEFORE DELETE ON common_action_binding_migration_events
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'common_action_binding_migration_events' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'common action binding migration history cannot be deleted'); END;
 
 CREATE TRIGGER trg_common_action_binding_migrations_no_update
@@ -13100,7 +13827,7 @@ BEGIN SELECT RAISE(ABORT, 'published common action version is immutable'); END;
 
 CREATE TRIGGER trg_common_action_published_version_no_delete
 BEFORE DELETE ON common_action_versions
-WHEN OLD.status = 'published'
+WHEN (OLD.status = 'published') AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'common_action_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.common_action_id IN (SELECT p_common_actions.id FROM common_actions p_common_actions WHERE p_common_actions.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published common action version cannot be deleted'); END;
 
 CREATE TRIGGER trg_form_versions_immutable
@@ -13206,7 +13933,7 @@ BEGIN UPDATE forms SET revision = revision + 1 WHERE id IN (OLD.form_id, NEW.for
 
 CREATE TRIGGER trg_friend_add_routing_versions_immutable_delete
 BEFORE DELETE ON friend_add_routing_versions
-WHEN OLD.status IN ('published', 'retired')
+WHEN (OLD.status IN ('published', 'retired')) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'friend_add_routing_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'published friend-add routing versions cannot be deleted'); END;
 
 CREATE TRIGGER trg_friend_add_routing_versions_immutable_update
@@ -13224,7 +13951,7 @@ BEGIN SELECT RAISE(ABORT, 'published friend-add routing version status cannot mo
 
 CREATE TRIGGER trg_friend_add_rule_versions_immutable_delete
 BEFORE DELETE ON friend_add_rule_versions
-WHEN OLD.status IN ('published', 'retired')
+WHEN (OLD.status IN ('published', 'retired')) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'friend_add_rule_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.rule_id IN (SELECT p_friend_add_rules.id FROM friend_add_rules p_friend_add_rules WHERE p_friend_add_rules.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published friend-add rule versions cannot be deleted'); END;
 
 CREATE TRIGGER trg_friend_add_rule_versions_immutable_update
@@ -13305,14 +14032,17 @@ BEGIN
 
 CREATE TRIGGER trg_mileage_redemption_attempts_no_delete
 BEFORE DELETE ON mileage_redemption_attempts
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'mileage_redemption_attempts' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.redemption_id IN (SELECT p_mileage_redemptions.id FROM mileage_redemptions p_mileage_redemptions WHERE p_mileage_redemptions.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'mileage redemption attempt history cannot be deleted'); END;
 
 CREATE TRIGGER trg_mileage_redemption_step_deliveries_no_delete
 BEFORE DELETE ON mileage_redemption_step_deliveries
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'mileage_redemption_step_deliveries' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.redemption_id IN (SELECT p_mileage_redemptions.id FROM mileage_redemptions p_mileage_redemptions WHERE p_mileage_redemptions.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'mileage redemption step delivery history cannot be deleted'); END;
 
 CREATE TRIGGER trg_mileage_redemptions_no_delete
 BEFORE DELETE ON mileage_redemptions
+WHEN NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'mileage_redemptions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))
 BEGIN SELECT RAISE(ABORT, 'mileage redemption history cannot be deleted'); END;
 
 CREATE TRIGGER trg_mileage_reward_published_version_immutable
@@ -13322,7 +14052,7 @@ BEGIN SELECT RAISE(ABORT, 'published mileage reward version is immutable'); END;
 
 CREATE TRIGGER trg_mileage_reward_published_version_no_delete
 BEFORE DELETE ON mileage_reward_versions
-WHEN OLD.status = 'published'
+WHEN (OLD.status = 'published') AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'mileage_reward_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.reward_id IN (SELECT p_mileage_rewards.id FROM mileage_rewards p_mileage_rewards WHERE p_mileage_rewards.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published mileage reward version cannot be deleted'); END;
 
 CREATE TRIGGER trg_mileage_wallet_after_ledger_insert
@@ -13355,7 +14085,7 @@ BEGIN
 
 CREATE TRIGGER trg_reminder_version_steps_immutable_delete
 BEFORE DELETE ON reminder_version_steps
-WHEN COALESCE((SELECT status FROM reminder_versions WHERE id = OLD.reminder_version_id), '') <> 'draft'
+WHEN (COALESCE((SELECT status FROM reminder_versions WHERE id = OLD.reminder_version_id), '') <> 'draft') AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'reminder_version_steps' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.reminder_version_id IN (SELECT p_reminder_versions.id FROM reminder_versions p_reminder_versions WHERE p_reminder_versions.reminder_id IN (SELECT p_reminders.id FROM reminders p_reminders WHERE p_reminders.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id))))
 BEGIN SELECT RAISE(ABORT, 'published reminder version steps are immutable'); END;
 
 CREATE TRIGGER trg_reminder_version_steps_immutable_insert
@@ -13370,7 +14100,7 @@ BEGIN SELECT RAISE(ABORT, 'published reminder version steps are immutable'); END
 
 CREATE TRIGGER trg_reminder_versions_immutable_delete
 BEFORE DELETE ON reminder_versions
-WHEN OLD.status IN ('published', 'superseded')
+WHEN (OLD.status IN ('published', 'superseded')) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'reminder_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.reminder_id IN (SELECT p_reminders.id FROM reminders p_reminders WHERE p_reminders.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published reminder versions cannot be deleted'); END;
 
 CREATE TRIGGER trg_reminder_versions_immutable_update
@@ -13387,8 +14117,8 @@ BEGIN SELECT RAISE(ABORT, 'published reminder version status cannot move backwar
 
 CREATE TRIGGER trg_scenario_versions_immutable_delete
 BEFORE DELETE ON scenario_versions
-WHEN OLD.status IN ('published', 'retired')
- AND EXISTS (SELECT 1 FROM scenarios WHERE id = OLD.scenario_id)
+WHEN (OLD.status IN ('published', 'retired')
+ AND EXISTS (SELECT 1 FROM scenarios WHERE id = OLD.scenario_id)) AND NOT EXISTS (SELECT 1 FROM tenant_purge_guard g JOIN tenants t ON t.id = g.tenant_id WHERE g.table_name = 'scenario_versions' AND t.data_purged_at IS NULL AND (t.plan_status = 'canceled' OR (t.plan_status = 'trialing' AND t.trial_ends_at IS NOT NULL AND t.retention_anchor_at IS NOT NULL)) AND OLD.scenario_id IN (SELECT p_scenarios.id FROM scenarios p_scenarios WHERE p_scenarios.line_account_id IN (SELECT id FROM line_accounts WHERE tenant_id = g.tenant_id)))
 BEGIN SELECT RAISE(ABORT, 'published scenario versions cannot be deleted'); END;
 
 CREATE TRIGGER trg_scenario_versions_immutable_update
@@ -13482,6 +14212,7 @@ CREATE VIEW rt_inventory_occupancy AS SELECT i.*,
 -- Seed data required by tenant-aware inserts on a fresh database.
 INSERT OR IGNORE INTO tenants (id, name) VALUES
   ('00000000-0000-4000-8000-000000000001', '既定の統括');
+INSERT OR IGNORE INTO musubo_pricing_conditions (id,condition_key,version,name,status,trial_unit,trial_value,line_discount_percent,price_schedule_json,created_by,created_at,activated_at) VALUES ('normal','normal',1,'通常条件','active','days',30,0,'{"firstLineYen":5900,"secondToFifthLineYen":7900,"sixthToTenthLineYen":6900,"headquartersYen":5500,"linkedAccountSlotYen":3300,"extraFriendBlockYen":1100,"extraFriendBlockSize":10000}','system','2026-11-09T00:00:00+09:00','2026-11-09T00:00:00+09:00');
 
 INSERT OR IGNORE INTO friend_fields (id,name,field_key,type,source,is_personal,display_order) VALUES ('fixed-name','名前','fixed_name','text','form',1,-7);
 INSERT OR IGNORE INTO friend_fixed_fields (fixed_key,field_id) VALUES ('name','fixed-name');

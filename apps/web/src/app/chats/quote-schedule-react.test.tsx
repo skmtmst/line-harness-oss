@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ChatsPage from './page'
+import { setTextControlValue } from '@/test-utils/text-control'
 
 /*
  * N-025: 引用返信と送信予約の画面対照。
@@ -173,12 +174,9 @@ async function eventually(check: () => void, timeout = 1_500): Promise<void> {
 }
 
 async function typeText(host: HTMLElement, text: string) {
-  const textarea = document.querySelector('textarea[aria-label="メッセージを入力"]') as HTMLTextAreaElement
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!
-    setter.call(textarea, text)
-    textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  // 返信欄は差し込みを札で見せる欄。textarea と同じく value と input で書ける。
+  const textarea = document.querySelector<HTMLElement>('[aria-label="メッセージを入力"]')!
+  await act(async () => { setTextControlValue(textarea, text) })
 }
 
 describe('N-025 引用返信と送信予約', () => {
@@ -279,9 +277,6 @@ describe('N-025 引用返信と送信予約', () => {
     // 日時の選択（★管理画面）で 2027-09-17 09:00 を選ぶ。値は今までどおり日本時間の文字列。
     await act(async () => { document.querySelector<HTMLElement>('#schedule-at')!.click() })
     const dialog = () => document.querySelector('[role="dialog"][aria-label="日時を選ぶ"]')!
-    await act(async () => {
-      dialog().querySelector<HTMLButtonElement>('button[aria-label="日付"]')!.click()
-    })
     for (let i = 0; i < 36; i += 1) {
       const grid = document.querySelector('[role="grid"]')
       if (grid?.getAttribute('aria-label') === '2027年9月') break
@@ -292,8 +287,8 @@ describe('N-025 引用返信と送信予約', () => {
     await act(async () => {
       Array.from(document.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('2027年9月17日（金）'))!.click()
     })
-    await act(async () => { Array.from(document.querySelector('[role="dialog"][aria-label="日付を選ぶ"]')!.querySelectorAll('button')).find((b) => b.textContent?.trim() === '確定')!.click() })
     await setTimeControl(dialog().querySelector('input[role="combobox"]'), '09:00')
+    await act(async () => { Array.from(dialog().querySelectorAll('button')).find((b) => b.textContent?.trim() === '確定')!.click() })
 
     const scheduleButton = Array.from(document.querySelectorAll('button'))
       .find((b) => /に予約$/.test(b.textContent ?? ''))!
@@ -399,7 +394,7 @@ describe('★V8 書く欄：予約は窓・送るキーの切り替え・添付'
     await eventually(() => { expect(values.get('chat.sendMode')).toBe('enter') })
     expect(host.textContent).toContain('Enter で送る／Shift+Enter で改行（この端末に覚える）')
     await typeText(host, 'Enterで送る')
-    const textarea = document.querySelector('textarea[aria-label="メッセージを入力"]') as HTMLTextAreaElement
+    const textarea = document.querySelector('[aria-label="メッセージを入力"]') as HTMLElement
     await act(async () => {
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
@@ -422,7 +417,7 @@ describe('★V8 書く欄：予約は窓・送るキーの切り替え・添付'
     await act(async () => { root.render(<ChatsPage />) })
     await eventually(() => { expect(host.textContent).toContain('値段はいくらですか？') })
     expect(Array.from(document.querySelectorAll('button')).some((b) => b.textContent?.trim() === '添付')).toBe(false)
-    expect(document.querySelector('button[aria-label="添付するものを選ぶ"]')).toBeTruthy()
+    expect(document.querySelector('button[aria-label="添付するものを選択する"]')).toBeTruthy()
     expect(host.textContent).toContain('画像・動画・ファイルを添付')
     await pickFile(new File(['%PDF-1.7'], '案内.pdf', { type: 'application/pdf' }))
     await eventually(() => {

@@ -1,6 +1,9 @@
-import { createGoogleHoursWorkspace, createGoogleHoursProfile, GOOGLE_STORE, GOOGLE_CONNECTION, GOOGLE_REVIEWS, GOOGLE_CONNECTION_DATA, GOOGLE_POSTS, GOOGLE_POST_LIST, GOOGLE_PERFORMANCE } from './google-hours-profile-fixture.mjs'
+import { EVENT_ADMIN_RAW_PATTERNS } from './event-admin-raw.mjs'
+import { createGoogleHoursWorkspace, createGoogleHoursProfile, GOOGLE_STORE, GOOGLE_CONNECTION, GOOGLE_REVIEWS, GOOGLE_POSTS, GOOGLE_POST_LIST, GOOGLE_PERFORMANCE } from './google-hours-profile-fixture.mjs'
 import { RESTAURANT_LINE_FLOWS, restaurantFollowupRead } from './mock-restaurant-followup.mjs'
+import { musuboFlowRead } from './musubo-flow-fixtures.mjs'
 import { templateFolderList } from './mock-template-folders.mjs'
+import { OPS_SUPPORT_SUMMARY, OPS_SUPPORT_TEMPLATE_CATALOG } from './ops-support-fixture.mjs'
 import {seatBoardEntry} from '../../packages/shared/dist/reservation-board.js'
 import {DEFAULT_CUSTOMER_LOOK} from '../../packages/shared/dist/customer-look.js'
 /**
@@ -30,12 +33,13 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 // Web と同じ QR 生成器を使う。画像の口を JSON で返すと小窓が壊れる。
 const QRCode = createRequire(new URL('../../apps/web/package.json', import.meta.url))('qrcode')
-
 import { QA_CLOCK, storeAt, storeYmd } from './qa-clock.mjs'
 import { mockFingerprint } from './mock-fingerprint.mjs'
 import { gap3Respond } from './mock-gap3.mjs'
 import { gap2Respond } from './mock-gap2.mjs'
 import { eventBookingsPage } from './event-bookings-mock.mjs'
+import { VISUAL_QA_PASSKEYS, conversionReportForPeriod } from './mock-small-responses.mjs'
+import { listedFormResponse, listedCommonVarResponse } from './mock-listed-details.mjs'
 /** fixtures・補助処理・API形の入力も含む、起動時の指紋。 */
 const FINGERPRINT = mockFingerprint()
 import { readArrayGetPaths } from './api-shapes.mjs'
@@ -43,8 +47,10 @@ import { styleDashboardMock } from './style-dashboard-mock.mjs'
 import { styleSetupRead, styleSetupWrite } from './style-setup-fixtures.mjs'
 import { encodePng } from './v8-png.mjs'
 import { LARGE_ENABLED, largeBody } from './large-mode.mjs'
+import { SNS_CONNECTION_PATHS, snsConnectionBody } from './sns-multi-mode.mjs'
 import { BILLING_INVOICES, BILLING_SUMMARY, BILLING_METRICS } from './billing-fixture.mjs'
-import { opsFirstRunMock } from './ops-first-run-mock.mjs'
+import { opsFirstRunMock } from './ops-first-run-mock.mjs'; import { photoSafetyPreviewMock } from './photo-safety-mock.mjs'
+import { gettingStartedGuideRead, gettingStartedGuideWrite } from './getting-started-guide-mock.mjs'
 import {
   mileageWriteResponse,
   MILEAGE_REWARDS,
@@ -74,10 +80,7 @@ import {
   MEDIA_REPLACEMENT_IMPACT_EMPTY,
   MEDIA_FOLDERS,
   MEDIA_ITEMS,
-  MEDIA_QUOTA,
-  FILE_SCAN_ITEMS,
-  FILE_SCAN_CONFIG,
-  FRIEND_ADD_RUNS,
+  MEDIA_QUOTA, FILE_SCAN_ITEMS, FILE_SCAN_CONFIG, FRIEND_ADD_RUNS,
   AUTO_REPLIES, AUTO_REPLY_NEW_DRAFT, AUTO_REPLY_NEW_LIVE, AUTO_REPLY_NEW_CONFLICTS, AUTO_REPLY_FOLDERS, AUTO_REPLY_RUNS, AUTO_REPLY_CONFLICT_SUMMARY,
   AUTO_REPLY_PUBLISH_CONFLICTS, AUTO_REPLY_PUBLISH_DRAFT,
   AUTO_REPLY_PUBLISH_RESULT, AUTO_REPLY_PUBLISH_TEST, AUTO_REPLY_PUBLISH_VALIDATION,
@@ -118,7 +121,7 @@ import {
   BOOKING_PROXY_CREATE, BOOKING_REQUESTS,
   BOOKING_ADMIN_DETAIL, BOOKING_CUSTOMER_CONTEXT, BOOKING_REMINDER_PREVIEW, BOOKING_CONFLICT_ALTERNATIVES,
   EC_NOTIFICATION_SETTINGS, EC_NOTIFICATION_RUNS, LINE_NOTIFICATION_DEFINITIONS, LINE_NOTIFICATION_METRICS, LINE_NOTIFICATION_SEND_COUNTS, LINE_NOTIFICATION_DELIVERIES,
-  OPERATOR_NOTIFICATION_RECIPIENTS, OPERATOR_NOTIFICATION_RULES, OPERATOR_NOTIFICATION_TEAMS, ADMIN_EVENTS, EVENT_FOLDERS, EVENT_DETAIL, EVENT_SLOTS, EVENT_OCCURRENCE_APPLICANTS, EVENT_WAITLIST, EVENT_BOOKINGS, EVENT_CHANGE_PREVIEW, EVENT_CHANGE_APPLY_RESULT, EVENT_LIFECYCLE_RESULT, EVENT_WAITLIST_REORDER_RESULT, EVENT_WAITLIST_SKIP_RESULT, EVENT_LIFF_CHANGE_RESULT, NEN_PHOTOS, NEN_PHOTO_DETAIL,
+  OPERATOR_NOTIFICATION_RECIPIENTS, OPERATOR_NOTIFICATION_RULES, OPERATOR_NOTIFICATION_TEAMS, ADMIN_EVENTS, EVENT_FOLDERS, EVENT_SLOTS, EVENT_OCCURRENCE_APPLICANTS, EVENT_WAITLIST, EVENT_BOOKINGS, EVENT_CHANGE_PREVIEW, EVENT_CHANGE_APPLY_RESULT, EVENT_LIFECYCLE_RESULT, EVENT_WAITLIST_REORDER_RESULT, EVENT_WAITLIST_SKIP_RESULT, EVENT_LIFF_CHANGE_RESULT, NEN_PHOTOS, NEN_PHOTO_DETAIL,
   NEN_PHOTO_REVIEW_METRICS, NEN_PHOTO_ASSET_STATUS, NEN_PHOTO_DERIVATIVES,
   NEN_PHOTO_ASSET_PROCESS_RESULT, NEN_PHOTO_BULK_DECISION_RESULT,
   NEN_PHOTO_REWARD_POLICY_VERSIONS,
@@ -193,7 +196,6 @@ const RICH_MENU_PUBLISH_RUNS = {
     draftDiffersFromPublished: false,
   },
 }
-
 
 /* タグの編集の絵（Qat9s）の「EC顧客連携済み」。一覧の行（TAGS の先頭）と同じ値に、保存済みの連動の動きを足した形。 */
 const TAG_EC_CUSTOMER_ACTIONS = [
@@ -270,7 +272,7 @@ const TEMPLATE_1_DETAIL = (template) => ({
   },
 })
 const TEMPLATE_1_VERSIONS = [
-  { versionNumber: 2, status: 'in_use', messageType: 'text', messageContent: '{{name}}さん、こんにちは。\n明日 {{date}} のご予約です。\nhttps://nen.example/booking', carouselActions: null, carouselTapLimitMode: null, carouselTapLimitText: null, question: null, questionStatus: null, effectiveFrom: null, createdAt: '2026-08-02T10:15:00+09:00' , createdByStaffId: 'visual-qa-owner', creatorName: 'Kenta Kawano', creatorNameSource: 'current_staff_profile' },
+  { versionNumber: 2, status: 'in_use', messageType: 'text', messageContent: '{{name}}さん、こんにちは。\n明日 {{date}} のご予約です。\nhttps://nen.example/booking', carouselActions: null, carouselTapLimitMode: null, carouselTapLimitText: null, question: null, questionStatus: null, effectiveFrom: null, createdAt: '2026-08-02T10:15:00+09:00' , createdByStaffId: 'visual-qa-owner', creatorName: 'Demo Person', creatorNameSource: 'current_staff_profile' },
   { versionNumber: 1, status: 'past', messageType: 'text', messageContent: '{{name}}さん、こんにちは。\n明日のご予約をお待ちしています。', carouselActions: null, carouselTapLimitMode: null, carouselTapLimitText: null, question: null, questionStatus: null, effectiveFrom: null, createdAt: '2026-07-14T09:40:00+09:00' , createdByStaffId: 'visual-qa-owner', creatorName: 'Masato', creatorNameSource: 'current_staff_profile' },
 ]
 
@@ -309,7 +311,7 @@ let commonVarFolders = COMMON_VAR_FOLDERS.map((folder) => ({ ...folder }))
 // `verified` を返す必要がある。申告時に受けた targetMediaId を覚えておく。
 const mediaUploadSessionTargets = new Map()
 
-/** 統括の友だち情報欄・対応マーク（#1657）の返事。店の使用先集計は混ぜない。 */
+/** 統括の友だち情報欄・対応マークの返事。店の使用先集計は混ぜない。 */
 const HQ_ATTRIBUTE_ROWS = [
   ...FRIEND_ATTRIBUTE_FIELDS.map((field) => ({
     template: { id: `visual-hq-attr-${field.id}`, name: field.name, description: null, template_type: 'friend_field', folder_id: field.folderId ? ({ 'friend-field-folder-pets': 'visual-hq-folder-inquiry', 'friend-field-folder-contact': 'visual-hq-folder-booking', 'friend-field-folder-purchase': 'visual-hq-folder-ec' }[field.folderId] ?? null) : null, revision: 1, updated_at: field.updatedAt, friend_count: field.usageCount, distributed_account_count: 1, distributed_account_names: ['本店'], distributed_account_more: 0, outdated_account_count: 0, current_version: 1 },
@@ -347,10 +349,10 @@ const HQ_TEMPLATE_FOLDERS_HTN = [
   { id: 'visual-hq-folder-ec', name: 'EC', revision: 1 },
 ]
 const HQ_TEMPLATE_ACCOUNTS_HTN = [
-  { id: 'visual-qa-account-prod', name: '然 -NEN- 本店' },
-  { id: 'visual-qa-account-store', name: '然 -NEN- 渋谷店' },
+  { id: 'visual-qa-account-prod', name: '見本 本店' },
+  { id: 'visual-qa-account-store', name: '見本 渋谷店' },
   { id: 'visual-qa-account-event-2025', name: '2025年イベント' },
-  { id: 'visual-qa-account', name: '然-NEN-TEST' },
+  { id: 'visual-qa-account', name: '見本 アカウント' },
 ]
 function hqTemplateDefinitionHtn(row) {
   /* 統括のリッチメニュー（作る①〜④ gobhu・egdGx・K0gu1・gQabc）：大きい・6面（予約する・お知らせ・クーポン・会員証・よくある質問・お問い合わせ）。 */
@@ -380,7 +382,7 @@ function hqTemplateDefinitionHtn(row) {
     id: 'visual-hq-media-autumn', kind: 'image', filename: 'autumn-venison.jpg', mimeType: 'image/jpeg', sizeBytes: 182000, width: 1040, height: 1040, durationMs: null,
     r2Key: 'hq-templates/visual-tenant-1/autumn-venison.jpg', publicUrl: null, versionId: 'v1', versionNo: 1, contentHash: 'visual',
   }] : []
-  const card = { format: 'flex', title: '秋の新商品、はじまりました', body: '鹿肉の旨みをぎゅっと閉じ込めた秋限定のコースです。10/31 まで送料無料でお届けします。', buttons: [{ id: 'visual-btn-1', label: '詳しく見る', action: 'url', value: 'https://nen-shop.jp/autumn' }], ...(media.length ? { imageMediaId: media[0].id } : {}) }
+  const card = { format: 'flex', title: '秋の新商品、はじまりました', body: '鹿肉の旨みをぎゅっと閉じ込めた秋限定のコースです。10/31 まで送料無料でお届けします。', buttons: [{ id: 'visual-btn-1', label: '詳しく見る', action: 'url', value: 'https://example.com/autumn' }], ...(media.length ? { imageMediaId: media[0].id } : {}) }
   return {
     schemaVersion: 1, card,
     template: { id: 'hq-authored-message', name: row.name, category: '季節のお知らせ', messageType: 'flex', messageContent: card.body, carouselActionsJson: null, carouselTapLimitMode: 'none', carouselTapLimitText: null, questionJson: null, questionStatus: 'draft' },
@@ -391,8 +393,8 @@ function hqTemplateDefinitionHtn(row) {
 const HQ_TEMPLATE_PREFLIGHT_HTN = {
   preflightId: 'visual-hq-run-1', expiresAt: '2099-01-01T00:00:00.000Z',
   stores: [
-    { accountId: 'visual-qa-account-prod', accountName: '然 -NEN- 本店', items: [{ sourceId: 'hq-authored-message', itemKind: 'template', name: '秋の新商品のお知らせ', expectedRevision: 2, duplicate: true, allowedModes: ['overwrite', 'alias'] }] },
-    { accountId: 'visual-qa-account-store', accountName: '然 -NEN- 渋谷店', items: [{ sourceId: 'hq-authored-message', itemKind: 'template', name: '秋の新商品のお知らせ', expectedRevision: 1, duplicate: true, allowedModes: ['overwrite', 'alias'] }] },
+    { accountId: 'visual-qa-account-prod', accountName: '見本 本店', items: [{ sourceId: 'hq-authored-message', itemKind: 'template', name: '秋の新商品のお知らせ', expectedRevision: 2, duplicate: true, allowedModes: ['overwrite', 'alias'] }] },
+    { accountId: 'visual-qa-account-store', accountName: '見本 渋谷店', items: [{ sourceId: 'hq-authored-message', itemKind: 'template', name: '秋の新商品のお知らせ', expectedRevision: 1, duplicate: true, allowedModes: ['overwrite', 'alias'] }] },
     { accountId: 'visual-qa-account-event-2025', accountName: '2025年イベント', items: [{ sourceId: 'hq-authored-message', itemKind: 'template', name: '秋の新商品のお知らせ', expectedRevision: null, duplicate: false, allowedModes: ['create'] }] },
   ],
 }
@@ -401,8 +403,8 @@ const HQ_TEMPLATE_PREFLIGHT_HTN = {
 const HQ_TEMPLATE_RESULT_HTN = {
   runId: 'visual-hq-run-1', status: 'partial',
   stores: [
-    { accountId: 'visual-qa-account-prod', accountName: '然-NEN-本店', status: 'succeeded', reason: null, counts: { created: 1, overwritten: 0, aliased: 0 }, createdName: '秋の新商品のお知らせ' },
-    { accountId: 'visual-qa-account-store', accountName: '然-NEN-渋谷店', status: 'succeeded', reason: null, counts: { created: 0, overwritten: 0, aliased: 1 }, createdName: '秋の新商品のお知らせ（2）' },
+    { accountId: 'visual-qa-account-prod', accountName: '見本 本店', status: 'succeeded', reason: null, counts: { created: 1, overwritten: 0, aliased: 0 }, createdName: '秋の新商品のお知らせ' },
+    { accountId: 'visual-qa-account-store', accountName: '見本 渋谷店', status: 'succeeded', reason: null, counts: { created: 0, overwritten: 0, aliased: 1 }, createdName: '秋の新商品のお知らせ（2）' },
     { accountId: 'visual-qa-account-event-2025', accountName: '2025年イベント', status: 'failed', reason: 'タグ「秋の新商品」がこのアカウントにありません', counts: { created: 0, overwritten: 0, aliased: 0 }, createdName: null },
   ],
 }
@@ -421,9 +423,9 @@ const LINE_ACCOUNT_CONNECT_HTN = {
     webhook: { expectedUrl: 'https://api.example/webhook', registeredUrl: 'https://api.example/webhook', active: true, testPassed: true },
     followerTotal: 1284,
   },
-  displayName: '然 NEN',
+  displayName: '見本 吉祥寺店',
   pictureUrl: null,
-  basicId: '@nen-kichijoji',
+  basicId: '@example-kichijoji',
   followerImport: { capability: 'available', phase: 'not_started' },
   remainingActions: [],
 }
@@ -431,7 +433,7 @@ const LINE_ACCOUNT_CONNECT_HTN = {
 /** 画面を見るだけなので、いちばん権限のある人で固定する。実在しない名前。 */
 const STAFF = {
   id: 'visual-qa-owner',
-  name: 'Kenta Kawano',
+  name: 'Demo Person',
   role: 'owner',
   readOnly: false,
   permissionKeys: [],
@@ -477,7 +479,7 @@ const EMPTY_PAGE = { items: [], total: 0, page: 1, limit: 20 }
 /**
  * 運営コンソール（`/ops/*`）の見本データ。形は Worker の
  * `apps/worker/src/routes/ops.ts`・`ops-dashboard.ts`・`ops-support.ts`・
- * `ops-knowledge.ts`・`ops-announcements.ts` と `apps/web/src/lib/api.ts`
+ * `ops-announcements.ts` と `apps/web/src/lib/api.ts`
  * の `Ops*` 型に合わせる。名前はすべて作り物で、実在の個人情報は入れない。
  * 日時は固定（撮るたびに同じ絵になる）。
  */
@@ -538,19 +540,19 @@ const OPS_TENANTS = [
 const OPS_TENANT_SUMMARY = { active: 3, trialing: 1, suspended: 1, pastDue: 1 }
 const OPS_AUDIT = [
   {
-    id: 'visual-audit-1', staff_id: 'visual-qa-ops', staff_name: '河野',
+    id: 'visual-audit-1', staff_id: 'visual-qa-ops', staff_name: '見本',
     tenant_id: 'visual-tenant-1', tenant_name: '検証商事',
     action: 'impersonation.start', reason: '問い合わせの確認', detail: null,
     ip: null, visible_to_tenant: 1, created_at: '2026-10-01T15:20:00+09:00',
   },
   {
-    id: 'visual-audit-2', staff_id: 'visual-qa-ops', staff_name: '河野',
+    id: 'visual-audit-2', staff_id: 'visual-qa-ops', staff_name: '見本',
     tenant_id: 'visual-tenant-3', tenant_name: 'サンプル商店',
     action: 'tenant.status.change', reason: '検証用の記録', detail: '{"from":"active","to":"suspended"}',
     ip: null, visible_to_tenant: 1, created_at: '2026-09-30T09:12:00+09:00',
   },
   {
-    id: 'visual-audit-3', staff_id: 'visual-ops-member', staff_name: '河野',
+    id: 'visual-audit-3', staff_id: 'visual-ops-member', staff_name: '見本',
     tenant_id: 'visual-tenant-2', tenant_name: '見本物産',
     action: 'impersonation.write', reason: '初期設定の代行（本人の依頼）', detail: null,
     ip: null, visible_to_tenant: 1, created_at: '2026-09-28T18:40:00+09:00',
@@ -582,7 +584,7 @@ const OPS_MEMBERS = [
     lastLoginAt: '2026-10-01T22:40:00+09:00', createdAt: '2026-05-01T10:00:00+09:00',
   },
   {
-    staffId: 'visual-ops-invited', name: '山田 花子', email: null, isActive: true,
+    staffId: 'visual-ops-invited', name: '見本 143', email: null, isActive: true,
     totpEnabled: false, lineLinked: false, inviteStatus: 'sent', activationState: 'invited',
     invitedAt: '2026-09-06T10:00:00+09:00', approvedBy: '検証 太郎',
     lastLoginAt: null, createdAt: '2026-09-06T10:00:00+09:00',
@@ -597,7 +599,6 @@ const OPS_DASHBOARD = {
   periodLabel: '2026年9月',
   pricing: 'list_price',
   lastSyncedAt: null,
-  ai: { callsThisMonth: 312, draftsThisMonth: 9, articlesActive: 3 },
   plans: [
     { key: 'light', label: 'ライト', monthlyYen: 9800 },
     { key: 'standard', label: 'スタンダード', monthlyYen: 29800 },
@@ -652,15 +653,6 @@ const OPS_LINE_UNREGISTERED = {
     { staffId: 'visual-staff-1', name: '検証 一郎', tenantName: '検証商事', hasEmail: true },
     { staffId: 'visual-staff-2', name: '見本 二郎', tenantName: '見本物産', hasEmail: false },
   ],
-}
-const OPS_SUPPORT_SUMMARY = {
-  byStage: { all: 5, new: 2, in_progress: 3, waiting: 1, resolved: 12, closed: 40 },
-  kpis: {
-    untouched: 2, untouchedFromLine: 1,
-    avgFirstReplyMinutes: 95, prevAvgFirstReplyMinutes: 120,
-    resolutionRate: 80, prevResolutionRate: 75,
-    avgResolutionMinutes: 300, prevAvgResolutionMinutes: 360,
-  },
 }
 /* 運営のお問い合わせ（V8 P0jhqO）の並び：優先度順に5件。名前は作り物。 */
 const OPS_SUPPORT_TICKETS = [
@@ -747,17 +739,11 @@ const OPS_SUPPORT_DETAIL = {
     {
       id: 'visual-msg-2', authorKind: 'ops', authorName: '検証 太郎',
       body: '確認しました。受け口の処理を直しました。今朝以降はいかがでしょうか。', attachments: [],
-      aiAssisted: false, deliveredVia: ['admin'],
+      deliveredVia: ['admin'],
       createdAt: '2026-09-30T13:12:00+09:00',
     },
   ],
-  // 絵は AI の下書きがある形（作り直す・下書きを保存する・返信する）。
-  draft: {
-    body: 'ご確認ありがとうございます。10/1 以降の受け口の記録では遅れは出ていません。',
-    aiGenerated: true, generatedAt: '2026-10-01T09:00:00+09:00', updatedAt: '2026-10-01T09:00:00+09:00', references: [],
-  },
-  ai: { available: true },
-  knowledge: { article: null, job: null },
+  draft: null,
 }
 /**
  * 統括のお問い合わせの続き（`/hq/support/detail?id=…`）。
@@ -765,19 +751,19 @@ const OPS_SUPPORT_DETAIL = {
  * 名前はすべて作り物で、日時は固定（撮るたびに同じ絵になる）。
  */
 const HQ_SUPPORT_REQUESTS = [
-  /* 絵 `b8xBtZ`・`OhguS`（2026-10-06 絵に合わせた）：対応中の #1042 と解決済みの #1031。 */
+  /* 絵 `b8xBtZ`・`OhguS`：対応中の #1042 と解決済みの #1031。 */
   {
     id: 'visual-ticket-1', kind: 'bug', kindLabel: '不具合の報告',
     subject: 'LINE の Webhook が遅れる', body: '夕方の一斉配信のあと、友だちの返信が管理画面に出るまで 10 分ほどかかります。昨日から急に遅くなりました。',
     lineAccountId: 'visual-qa-account', attachments: [],
-    status: 'open', staffName: '高田 誠', notified: true,
+    status: 'open', staffName: '見本 18', notified: true,
     createdAt: '2026-09-29T18:20:00+09:00', ticketLabel: '#1042',
   },
   {
     id: 'visual-ticket-2', kind: 'billing', kindLabel: '料金・契約について',
     subject: '年払いへの切り替え', body: '年払いに切り替えるときの差額を教えてください。',
     lineAccountId: null, attachments: [],
-    status: 'closed', staffName: '高田 誠', notified: true,
+    status: 'closed', staffName: '見本 18', notified: true,
     createdAt: '2026-09-21T15:20:00+09:00', ticketLabel: '#1031',
   },
 ]
@@ -796,68 +782,13 @@ const HQ_SUPPORT_DETAIL = {
       createdAt: '2026-09-30T10:05:00+09:00',
     },
     {
-      id: 'visual-support-msg-2', authorKind: 'tenant', authorName: '高田 誠',
+      id: 'visual-support-msg-2', authorKind: 'tenant', authorName: '見本 18',
       body: '18:00〜18:30 の配信のあとです。画面の写しを添えます。', attachments: [],
       createdAt: '2026-09-30T11:00:00+09:00',
     },
   ],
   canFollowUp: true,
 }
-const OPS_KNOWLEDGE = [
-  {
-    id: 'visual-article-1', version: 1,
-    title: 'Webhook の通知が遅れるとき', question: '画面確認用の質問文。', answer: '画面確認用の回答文。',
-    kind: 'bug', keywords: ['検証', '手順'],
-    sourceRequestId: 'visual-ticket-1', ticketNo: 1, sourceCurrent: true,
-    articleKind: 'verified',
-    reviewState: 'approved', status: 'active', reviewReason: '',
-    evidence: [], usedCount: 12, helpfulCount: 9, unhelpfulCount: 0,
-    updatedAt: '2026-10-01T10:00:00+09:00',
-  },
-  {
-    id: 'visual-article-3', version: 1,
-    title: 'バナー生成で日本語が崩れる', question: 'バナーの文字が崩れたり、別の字になったりします。', answer: '日本語の文字は崩れることがあります。文字は短くし、仕上がりを確かめてください。',
-    kind: 'usage', keywords: ['バナー', '文字化け', '日本語', '生成'],
-    sourceRequestId: 'visual-ticket-1', ticketNo: 1045, sourceCurrent: true,
-    articleKind: 'answer_example',
-    reviewState: 'pending', status: 'disabled', reviewReason: '',
-    evidence: [
-      { messageId: 'visual-msg-1', createdAt: '2026-10-02T10:00:00+09:00', authorKind: 'ops', quote: '文字を短くして作り直してください', role: 'answer' },
-    ],
-    usedCount: 0, helpfulCount: 0, unhelpfulCount: 0,
-    updatedAt: '2026-10-02T10:00:00+09:00',
-  },
-  {
-    id: 'visual-article-4', version: 1,
-    title: '年払いへの切り替え方法', question: '画面確認用の質問文。', answer: '画面確認用の回答文。',
-    kind: 'billing', keywords: ['料金'],
-    sourceRequestId: 'visual-ticket-1', ticketNo: 3, sourceCurrent: true,
-    articleKind: 'verified',
-    reviewState: 'approved', status: 'active', reviewReason: '',
-    evidence: [], usedCount: 8, helpfulCount: 7, unhelpfulCount: 0,
-    updatedAt: '2026-09-21T10:00:00+09:00',
-  },
-  {
-    id: 'visual-article-2', version: 2,
-    title: '検証用の回答例', question: '画面確認用の質問文その2。', answer: '画面確認用の回答文その2。',
-    kind: 'usage', keywords: ['検証'],
-    sourceRequestId: 'visual-ticket-2', ticketNo: 2, sourceCurrent: false,
-    articleKind: 'answer_example',
-    reviewState: 'needs_review', status: 'active', reviewReason: '',
-    evidence: [], usedCount: 0, helpfulCount: 0, unhelpfulCount: 1,
-    updatedAt: '2026-09-30T10:00:00+09:00',
-  },
-  {
-    id: 'visual-article-5', version: 1,
-    title: '請求書の宛名変更', question: '画面確認用の質問文。', answer: '画面確認用の回答文。',
-    kind: 'billing', keywords: ['請求'],
-    sourceRequestId: 'visual-ticket-2', ticketNo: 4, sourceCurrent: true,
-    articleKind: 'answer_example',
-    reviewState: 'dismissed', status: 'disabled', reviewReason: '',
-    evidence: [], usedCount: 0, helpfulCount: 0, unhelpfulCount: 0,
-    updatedAt: '2026-09-12T10:00:00+09:00',
-  },
-]
 const OPS_ANNOUNCEMENTS = [
   {
     id: 'visual-announcement-sent', subject: '9/20 深夜のメンテナンス', body: '画面確認用のお知らせ本文。',
@@ -1081,7 +1012,7 @@ const DASHBOARD_UPCOMING = {
 }
 
 /**
- * L (#824 数字の出どころ)の見本。型は `api.ts` の `DeliveryFailureOrigins` どおり。
+ * L (数字の出どころ)の見本。型は `api.ts` の `DeliveryFailureOrigins` どおり。
  * 同じ失敗は1件・送り直しは数えない形（合計3件）。
  */
 const DASHBOARD_DELIVERY_FAILURE_ORIGINS = {
@@ -1149,7 +1080,7 @@ const DASHBOARD_OVERVIEW = {
     funnelAlerts: 0,
     automationFailures: 0,
   },
-  // PR #1016 の未取得判別契約。値だけでなく、基準時刻と期間も本番APIとそろえる。
+  // 未取得判別契約。値だけでなく、基準時刻と期間も本番APIとそろえる。
   metrics: {
     activeFriends: {
       value: 398,
@@ -1173,7 +1104,7 @@ const DASHBOARD_OVERVIEW = {
       period: 'last7-fixed',
     },
     officialProfileUrl: {
-      value: 'https://lin.ee/nen-official',
+      value: 'https://example.com/line-official',
       state: 'available',
       reason: null,
       asOf: `${FIXED_TO}T00:00:00.000Z`,
@@ -1184,8 +1115,8 @@ const DASHBOARD_OVERVIEW = {
   // 実環境のQR生成とURL解決にはこの値を返さない。
   visualQa: {
     referenceQr: true,
-    friendAddUrl: 'https://nen-line-stg.skmtmst.workers.dev/auth/line?account=2011090867',
-    officialProfileUrl: 'https://lin.ee/nen-official',
+    friendAddUrl: 'https://example.com/auth/line?account=2011090867',
+    officialProfileUrl: 'https://example.com/line-official',
     pendingPhotos: 1,
     hideBookings: true,
     healthRisk: 'normal',
@@ -1233,7 +1164,7 @@ const SUPPORT_EMAIL_ITEMS = [
   {
     id: 'email:mail-1',
     threadId: 'mail-1',
-    customerName: '坂本 真人',
+    customerName: '見本 25',
     customerIdentifier: 'sakamoto@example.com',
     subject: '発送について',
     preview: 'ご注文ありがとうございます。発送状況をご案内します。',
@@ -1320,11 +1251,11 @@ const FEATURES = {
 /** 設計 `bfB50` / `oHAN4` を確認するための固定ECデータ。秘密値そのものは置かない。 */
 const EC_SUBSCRIPTIONS = {
   items: [
-    { id: 'sub-1', manageUrl: 'https://stg.nen-petfood.com/mypage', friendId: 'friend-1', ownerName: '高橋 直人', petName: 'ももちゃん', contractNumber: 'SUB-12492', status: 'active', statusLabel: 'よく続いています', riskReason: null, nextShippingAt: '2026-09-08', cycle: 'フード定期便（毎月）', items: '鹿肉フード × 2', amount: 12800, continuedCount: 8, startedAt: '2025-11-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
-    { id: 'sub-3', manageUrl: 'https://stg.nen-petfood.com/mypage', friendId: 'friend-3', ownerName: '木村 亮', petName: 'こむぎちゃん', contractNumber: 'SUB-12511', status: 'at_risk', statusLabel: '決済の確認が必要です', riskReason: null, nextShippingAt: '2026-09-12', cycle: 'フード定期便（2か月に1回）', items: '鹿肉フード × 1', amount: 8600, continuedCount: 7, startedAt: '2025-08-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
-    { id: 'sub-4', friendId: 'friend-4', ownerName: '中村 彩', petName: 'ぷりんちゃん', contractNumber: 'SUB-12528', status: 'paused', statusLabel: '休止中です', riskReason: null, nextShippingAt: null, cycle: 'おやつ定期便（毎月）', items: '鹿肉クッキー × 2', amount: 3600, continuedCount: 4, startedAt: '2026-05-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
-    { id: 'sub-2', friendId: 'friend-2', ownerName: '前田 さくら', petName: 'そらくん', contractNumber: 'SUB-12503', status: 'active', statusLabel: 'よく続いています', riskReason: null, nextShippingAt: '2026-09-09', cycle: 'おやつ定期便（毎月）', items: '鹿肉ジャーキー × 1', amount: 4200, continuedCount: 8, startedAt: '2026-01-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
-    { id: 'sub-5', friendId: 'friend-5', ownerName: '大西 健一', petName: 'レオくん', contractNumber: 'SUB-12532', status: 'cancelled', statusLabel: '止まりました', riskReason: null, nextShippingAt: null, cycle: 'フード定期便（毎月）', items: '鹿肉フード × 1', amount: 9800, continuedCount: 3, startedAt: '2026-05-01', cancelledAt: '2026-09-01', cancellationReason: '使いきれない', syncedAt: '2026-09-06T09:58:00+09:00' },
+    { id: 'sub-1', manageUrl: 'https://example.com/mypage', friendId: 'friend-1', ownerName: '見本 16', petName: 'ももちゃん', contractNumber: 'SUB-12492', status: 'active', statusLabel: 'よく続いています', riskReason: null, nextShippingAt: '2026-09-08', cycle: 'フード定期便（毎月）', items: '鹿肉フード × 2', amount: 12800, continuedCount: 8, startedAt: '2025-11-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
+    { id: 'sub-3', manageUrl: 'https://example.com/mypage', friendId: 'friend-3', ownerName: '見本 26', petName: 'こむぎちゃん', contractNumber: 'SUB-12511', status: 'at_risk', statusLabel: '決済の確認が必要です', riskReason: null, nextShippingAt: '2026-09-12', cycle: 'フード定期便（2か月に1回）', items: '鹿肉フード × 1', amount: 8600, continuedCount: 7, startedAt: '2025-08-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
+    { id: 'sub-4', friendId: 'friend-4', ownerName: '見本 27', petName: 'ぷりんちゃん', contractNumber: 'SUB-12528', status: 'paused', statusLabel: '休止中です', riskReason: null, nextShippingAt: null, cycle: 'おやつ定期便（毎月）', items: '鹿肉クッキー × 2', amount: 3600, continuedCount: 4, startedAt: '2026-05-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
+    { id: 'sub-2', friendId: 'friend-2', ownerName: '見本 17', petName: 'そらくん', contractNumber: 'SUB-12503', status: 'active', statusLabel: 'よく続いています', riskReason: null, nextShippingAt: '2026-09-09', cycle: 'おやつ定期便（毎月）', items: '鹿肉ジャーキー × 1', amount: 4200, continuedCount: 8, startedAt: '2026-01-01', cancelledAt: null, cancellationReason: null, syncedAt: '2026-09-06T09:58:00+09:00' },
+    { id: 'sub-5', friendId: 'friend-5', ownerName: '見本 19', petName: 'レオくん', contractNumber: 'SUB-12532', status: 'cancelled', statusLabel: '止まりました', riskReason: null, nextShippingAt: null, cycle: 'フード定期便（毎月）', items: '鹿肉フード × 1', amount: 9800, continuedCount: 3, startedAt: '2026-05-01', cancelledAt: '2026-09-01', cancellationReason: '使いきれない', syncedAt: '2026-09-06T09:58:00+09:00' },
   ],
   summary: { total: 186, active: 172, paused: 5, atRisk: 14, cancelled: 8, monthlyAmount: 1482000, startedThisMonth: 12, cancelledThisMonth: 3, cancellationTopReason: '使いきれない', monthlyStats: [
     { month: '2026-06', count: 158, amount: 1248000 }, { month: '2026-07', count: 169, amount: 1324000 }, { month: '2026-08', count: 172, amount: 1482000 },
@@ -1337,14 +1268,14 @@ const EC_SUBSCRIPTIONS = {
 const EC_CONNECTOR = {
   configured: true,
   connector: {
-    id: 'connector-visual', provider: 'shopify', shopDomain: 'nen-store.myshopify.com', status: 'connected',
+    id: 'connector-visual', provider: 'shopify', shopDomain: 'shop.example.com', status: 'connected',
     secretConfigured: true, secretLastFour: '8f3a', secretUpdatedAt: '2026-02-14T10:00:00+09:00',
     eventTypes: ['ec.order.confirmed', 'ec.order.payment_received', 'ec.order.shipped', 'ec.order.cancelled', 'ec.order.refunded', 'ec.customer.profile_updated'],
     identityRules: ['verified_email', 'verified_phone', 'manual_name_postal'], version: 3, updatedAt: '2026-09-06T09:58:00+09:00',
   },
   health: { today: 148, last30Days: 2486, failed: 2, lastReceivedAt: '2026-09-06T09:58:00+09:00', lastSucceededAt: '2026-09-06T09:58:00+09:00' },
   impact: { ...EC_OVERVIEW.impact },
-  // 本番の口は retryPolicy を常に null で返す(#517 中5b)。つなぎ先単位の
+  // 本番の口は retryPolicy を常に null で返す。つなぎ先単位の
   // やり直し方針は無く、再試行は実行単位(next_retry_at / max_attempts)で持つ。
   // 目視確認が本番と別物にならないよう、モックも null に揃える。
   retryPolicy: null,
@@ -1358,9 +1289,9 @@ const EC_CONNECTOR = {
  */
 const restaurantAt = (hour, minute = 0, dayOffset = 0) => storeAt(hour, minute, dayOffset, RESTAURANT_STORES[0].timezone)
 const RESTAURANT_STORES = [
-  { id: 'store-sby', organization_id: 'org-nen', name: '然 渋谷店', code: 'SBY-01', area: '渋谷', capacity: 80, timezone: 'Asia/Tokyo', status: 'active', line_status: 'connected', google_status: 'connected', line_account_id: 'visual-qa-account', line_account_name: '然 渋谷店', friend_count: 1280 },
-  { id: 'store-omt', organization_id: 'org-nen', name: '然 表参道店', code: 'OMT-02', area: '表参道', capacity: 64, timezone: 'Asia/Tokyo', status: 'active', line_status: 'connected', google_status: 'warning', line_account_id: 'visual-qa-account-2', line_account_name: '然 表参道店', friend_count: 842 },
-  { id: 'store-nkm', organization_id: 'org-nen', name: '然 中目黒店', code: 'NKM-03', area: '中目黒', capacity: 48, timezone: 'Asia/Tokyo', status: 'active', line_status: 'error', google_status: 'connected', line_account_id: null, line_account_name: null, friend_count: null },
+  { id: 'store-sby', organization_id: 'org-nen', name: '見本 渋谷店', code: 'SBY-01', area: '渋谷', capacity: 80, timezone: 'Asia/Tokyo', status: 'active', line_status: 'connected', google_status: 'connected', line_account_id: 'visual-qa-account', line_account_name: '見本 渋谷店', friend_count: 1280 },
+  { id: 'store-omt', organization_id: 'org-nen', name: '見本 表参道店', code: 'OMT-02', area: '表参道', capacity: 64, timezone: 'Asia/Tokyo', status: 'active', line_status: 'connected', google_status: 'warning', line_account_id: 'visual-qa-account-2', line_account_name: '見本 表参道店', friend_count: 842 },
+  { id: 'store-nkm', organization_id: 'org-nen', name: '見本 中目黒店', code: 'NKM-03', area: '中目黒', capacity: 48, timezone: 'Asia/Tokyo', status: 'active', line_status: 'error', google_status: 'connected', line_account_id: null, line_account_name: null, friend_count: null },
 ]
 /* 板 BERxg（座席・卓管理）の9卓。稼働8卓で26席（予約枠・在庫 Y8SjT2 の総数）、停止中の個室Bを含めて32席。T2・T3 が結合A。 */
 const RESTAURANT_TABLES = [
@@ -1392,39 +1323,39 @@ const RESTAURANT_MENU = [
  * 卓「T3」には先の予約が3件（板 eY9F3 卓を止める確認）。ほかの店舗の予約は数を見るために少し残す。
  */
 const RESTAURANT_RESERVATIONS = [
-  { id: 'rsv-1', store_id: 'store-sby', store_name: '然 渋谷店', source: 'tabelog', external_id: 'TB-11230', customer_name: '山田 太郎', customer_phone: '080-1234-5678', line_uid: null, guest_count: 2, starts_at: restaurantAt(18, 30), ends_at: restaurantAt(20, 30), table_id: 'tbl-1', table_label: '2人卓', course_id: 'menu-1', course_name: 'おまかせコース', status: 'pending', allergy_note: '乳', note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-2', store_id: 'store-sby', store_name: '然 渋谷店', source: 'line', external_id: null, customer_name: '佐藤 健', customer_phone: null, line_uid: 'U-demo-1', guest_count: 2, starts_at: restaurantAt(18, 0), ends_at: restaurantAt(20, 0), table_id: 'tbl-2', table_label: '2人卓', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-3', store_id: 'store-sby', store_name: '然 渋谷店', source: 'restaurant_board', external_id: 'RB-55210', customer_name: '田中 明子', customer_phone: '090-5555-1234', line_uid: null, guest_count: 4, starts_at: restaurantAt(18, 0), ends_at: restaurantAt(20, 0), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'えび', note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-4', store_id: 'store-sby', store_name: '然 渋谷店', source: 'hotpepper', external_id: 'HP-88213', customer_name: '鈴木 真理', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 0), table_id: 'tbl-4', table_label: '4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-5', store_id: 'store-sby', store_name: '然 渋谷店', source: 'phone', external_id: null, customer_name: '小林 健太', customer_phone: '03-5555-6666', line_uid: null, guest_count: 1, starts_at: restaurantAt(18, 30), ends_at: restaurantAt(20, 0), table_id: 'tbl-6', table_label: 'カウンター', course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-6', store_id: 'store-sby', store_name: '然 渋谷店', source: 'line', external_id: null, customer_name: '加藤 舞', customer_phone: null, line_uid: 'U-demo-2', guest_count: 1, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(20, 30), table_id: 'tbl-7', table_label: 'カウンター', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-7', store_id: 'store-sby', store_name: '然 渋谷店', source: 'phone', external_id: null, customer_name: '坂本 真人', customer_phone: '03-1111-0000', line_uid: null, guest_count: 8, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 30), table_id: 'tbl-8', table_label: '個室', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'そば・小麦', note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-8', store_id: 'store-sby', store_name: '然 渋谷店', source: 'phone', external_id: null, customer_name: '押さえ', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(20, 0), ends_at: restaurantAt(21, 30), table_id: 'tbl-9', table_label: 'テラス', course_id: null, course_name: null, status: 'pending', allergy_note: '電話のお客さま用', note: '電話のお客さま用', hold_expires_at: restaurantAt(23, 30), sync_direction: 'inbound_only' },
-  { id: 'rsv-9', store_id: 'store-sby', store_name: '然 渋谷店', source: 'line', external_id: null, customer_name: '山田 花子', customer_phone: '090-1111-2222', line_uid: 'U-demo-3', guest_count: 4, starts_at: restaurantAt(19, 0, 1), ends_at: restaurantAt(21, 0, 1), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'えび', note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-10', store_id: 'store-sby', store_name: '然 渋谷店', source: 'phone', external_id: null, customer_name: '佐藤 健', customer_phone: '090-3333-4444', line_uid: null, guest_count: 3, starts_at: restaurantAt(12, 0, 2), ends_at: restaurantAt(14, 0, 2), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-11', store_id: 'store-sby', store_name: '然 渋谷店', source: 'restaurant_board', external_id: 'RB-55290', customer_name: '田中 明子', customer_phone: '090-5555-1234', line_uid: null, guest_count: 2, starts_at: restaurantAt(18, 30, 7), ends_at: restaurantAt(20, 30, 7), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-12', store_id: 'store-omt', store_name: '然 表参道店', source: 'hotpepper', external_id: 'HP-88400', customer_name: '小林 誠', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 0), table_id: null, table_label: null, course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
-  { id: 'rsv-13', store_id: 'store-nkm', store_name: '然 中目黒店', source: 'manual', external_id: null, customer_name: '松本 大輔', customer_phone: '070-9999-0000', line_uid: null, guest_count: 5, starts_at: restaurantAt(18, 30, 1), ends_at: restaurantAt(20, 30, 1), table_id: null, table_label: null, course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-1', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'tabelog', external_id: 'TB-11230', customer_name: '見本 141', customer_phone: '080-0000-5678', line_uid: null, guest_count: 2, starts_at: restaurantAt(18, 30), ends_at: restaurantAt(20, 30), table_id: 'tbl-1', table_label: '2人卓', course_id: 'menu-1', course_name: 'おまかせコース', status: 'pending', allergy_note: '乳', note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-2', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'line', external_id: null, customer_name: '見本 114', customer_phone: null, line_uid: 'U-demo-1', guest_count: 2, starts_at: restaurantAt(18, 0), ends_at: restaurantAt(20, 0), table_id: 'tbl-2', table_label: '2人卓', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-3', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'restaurant_board', external_id: 'RB-55210', customer_name: '見本 169', customer_phone: '090-0000-1234', line_uid: null, guest_count: 4, starts_at: restaurantAt(18, 0), ends_at: restaurantAt(20, 0), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'えび', note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-4', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'hotpepper', external_id: 'HP-88213', customer_name: '見本 182', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 0), table_id: 'tbl-4', table_label: '4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-5', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'phone', external_id: null, customer_name: '見本 39', customer_phone: '03-0000-6666', line_uid: null, guest_count: 1, starts_at: restaurantAt(18, 30), ends_at: restaurantAt(20, 0), table_id: 'tbl-6', table_label: 'カウンター', course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-6', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'line', external_id: null, customer_name: '見本 14', customer_phone: null, line_uid: 'U-demo-2', guest_count: 1, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(20, 30), table_id: 'tbl-7', table_label: 'カウンター', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-7', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'phone', external_id: null, customer_name: '見本 25', customer_phone: '03-0000-0000', line_uid: null, guest_count: 8, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 30), table_id: 'tbl-8', table_label: '個室', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'そば・小麦', note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-8', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'phone', external_id: null, customer_name: '押さえ', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(20, 0), ends_at: restaurantAt(21, 30), table_id: 'tbl-9', table_label: 'テラス', course_id: null, course_name: null, status: 'pending', allergy_note: '電話のお客さま用', note: '電話のお客さま用', hold_expires_at: restaurantAt(23, 30), sync_direction: 'inbound_only' },
+  { id: 'rsv-9', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'line', external_id: null, customer_name: '見本 143', customer_phone: '090-0000-2222', line_uid: 'U-demo-3', guest_count: 4, starts_at: restaurantAt(19, 0, 1), ends_at: restaurantAt(21, 0, 1), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-6', course_name: '秋の鹿肉コース', status: 'confirmed', allergy_note: 'えび', note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-10', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'phone', external_id: null, customer_name: '見本 114', customer_phone: '090-0000-4444', line_uid: null, guest_count: 3, starts_at: restaurantAt(12, 0, 2), ends_at: restaurantAt(14, 0, 2), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-11', store_id: 'store-sby', store_name: '見本 渋谷店', source: 'restaurant_board', external_id: 'RB-55290', customer_name: '見本 169', customer_phone: '090-0000-1234', line_uid: null, guest_count: 2, starts_at: restaurantAt(18, 30, 7), ends_at: restaurantAt(20, 30, 7), table_id: 'tbl-3', table_label: '窓側4人卓', course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-12', store_id: 'store-omt', store_name: '見本 表参道店', source: 'hotpepper', external_id: 'HP-88400', customer_name: '見本 41', customer_phone: null, line_uid: null, guest_count: 4, starts_at: restaurantAt(19, 0), ends_at: restaurantAt(21, 0), table_id: null, table_label: null, course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
+  { id: 'rsv-13', store_id: 'store-nkm', store_name: '見本 中目黒店', source: 'manual', external_id: null, customer_name: '見本 43', customer_phone: '070-0000-0000', line_uid: null, guest_count: 5, starts_at: restaurantAt(18, 30, 1), ends_at: restaurantAt(20, 30, 1), table_id: null, table_label: null, course_id: 'menu-1', course_name: 'おまかせコース', status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' },
 ]
 const RESTAURANT_SNAPSHOT = {
   environment: 'staging_test',
   integrationPolicy: 'inbound_only',
-  organization: { id: 'org-nen', account_id: 'visual-qa-account', tenant_id: 'tenant-nen', tenant_name: '株式会社 然', name: '然フードホールディングス', status: 'active' },
+  organization: { id: 'org-nen', account_id: 'visual-qa-account', tenant_id: 'tenant-nen', tenant_name: '見本 株式会社', name: '見本 フードホールディングス', status: 'active' },
   stores: RESTAURANT_STORES,
   memberships: [
-    { id: 'mem-1', store_id: null, staff_name: '高田 誠', email: 'takada@example.com', role: 'super_admin', line_uid: 'U-admin-1', google_email: 'takada@example.com', status: 'active' },
-    { id: 'mem-2', store_id: 'store-sby', staff_name: '中川 由美', email: 'nakagawa@example.com', role: 'store_manager', line_uid: 'U-mgr-1', google_email: 'nakagawa@example.com', status: 'active' },
-    { id: 'mem-3', store_id: 'store-omt', staff_name: '佐野 直人', email: 'sano@example.com', role: 'store_manager', line_uid: null, google_email: 'sano@example.com', status: 'active' },
-    { id: 'mem-4', store_id: 'store-sby', staff_name: '山田 花子', email: 'yamada@example.com', role: 'staff', line_uid: 'U-staff-1', google_email: null, status: 'active' },
-    { id: 'mem-5', store_id: 'store-nkm', staff_name: '林 直人', email: null, role: 'staff', line_uid: null, google_email: null, status: 'invited' },
-    { id: 'mem-6', store_id: 'store-omt', staff_name: '鈴木 一郎', email: 'suzuki@example.com', role: 'staff', line_uid: null, google_email: null, status: 'suspended' },
+    { id: 'mem-1', store_id: null, staff_name: '見本 18', email: 'takada@example.com', role: 'super_admin', line_uid: 'U-admin-1', google_email: 'takada@example.com', status: 'active' },
+    { id: 'mem-2', store_id: 'store-sby', staff_name: '見本 30', email: 'nakagawa@example.com', role: 'store_manager', line_uid: 'U-mgr-1', google_email: 'nakagawa@example.com', status: 'active' },
+    { id: 'mem-3', store_id: 'store-omt', staff_name: '見本 31', email: 'sano@example.com', role: 'store_manager', line_uid: null, google_email: 'sano@example.com', status: 'active' },
+    { id: 'mem-4', store_id: 'store-sby', staff_name: '見本 143', email: 'yamada@example.com', role: 'staff', line_uid: 'U-staff-1', google_email: null, status: 'active' },
+    { id: 'mem-5', store_id: 'store-nkm', staff_name: '見本 154', email: null, role: 'staff', line_uid: null, google_email: null, status: 'invited' },
+    { id: 'mem-6', store_id: 'store-omt', staff_name: '見本 176', email: 'suzuki@example.com', role: 'staff', line_uid: null, google_email: null, status: 'suspended' },
   ],
   /* 板 t8WgD8 の4枚：承認待ち2（Google投稿・メニュー改定）・差戻し1（LINE配信）・承認済1（Google投稿） */
   approvals: [
-    { id: 'apr-1', store_id: 'store-sby', kind: 'gbp_post', title: '秋の鹿肉コース はじまりました', status: 'pending', requested_by: '中川 由美', review_comment: null, created_at: restaurantAt(10, 12, -2), payload_json: JSON.stringify({ typeLabel: 'イベント', title: '秋の鹿肉コース', body: '10月1日から、信州の鹿肉を使った秋のコースをはじめます。ご予約は LINE から。' }) },
-    { id: 'apr-2', store_id: 'store-omt', kind: 'menu_change', title: 'ランチコースの価格改定', status: 'pending', requested_by: '佐野 直人', review_comment: null, created_at: restaurantAt(18, 40, -3), payload_json: JSON.stringify({ before: 'ランチコース ¥3,800', after: 'ランチコース ¥4,200' }) },
-    { id: 'apr-3', store_id: null, kind: 'line_message', title: '来店お礼メッセージ', status: 'returned', requested_by: '中川 由美', review_comment: 'クーポンの期限を書いてください（高田）', created_at: restaurantAt(15, 2, -5), payload_json: JSON.stringify({ title: 'ご来店ありがとうございました', body: 'またのお越しをお待ちしております。次回使えるクーポンをお送りします。' }) },
-    { id: 'apr-4', store_id: 'store-nkm', kind: 'gbp_post', title: '10月の定休日のお知らせ', status: 'approved', requested_by: '高田 誠', review_comment: null, created_at: restaurantAt(9, 30, -7), payload_json: JSON.stringify({ typeLabel: '通常の投稿', body: '10月は毎週火曜が定休日です。' }) },
+    { id: 'apr-1', store_id: 'store-sby', kind: 'gbp_post', title: '秋の鹿肉コース はじまりました', status: 'pending', requested_by: '見本 30', review_comment: null, created_at: restaurantAt(10, 12, -2), payload_json: JSON.stringify({ typeLabel: 'イベント', title: '秋の鹿肉コース', body: '10月1日から、信州の鹿肉を使った秋のコースをはじめます。ご予約は LINE から。' }) },
+    { id: 'apr-2', store_id: 'store-omt', kind: 'menu_change', title: 'ランチコースの価格改定', status: 'pending', requested_by: '見本 31', review_comment: null, created_at: restaurantAt(18, 40, -3), payload_json: JSON.stringify({ before: 'ランチコース ¥3,800', after: 'ランチコース ¥4,200' }) },
+    { id: 'apr-3', store_id: null, kind: 'line_message', title: '来店お礼メッセージ', status: 'returned', requested_by: '見本 30', review_comment: 'クーポンの期限を書いてください（高田）', created_at: restaurantAt(15, 2, -5), payload_json: JSON.stringify({ title: 'ご来店ありがとうございました', body: 'またのお越しをお待ちしております。次回使えるクーポンをお送りします。' }) },
+    { id: 'apr-4', store_id: 'store-nkm', kind: 'gbp_post', title: '10月の定休日のお知らせ', status: 'approved', requested_by: '見本 18', review_comment: null, created_at: restaurantAt(9, 30, -7), payload_json: JSON.stringify({ typeLabel: '通常の投稿', body: '10月は毎週火曜が定休日です。' }) },
   ],
   reservations: RESTAURANT_RESERVATIONS,
   reservationTotal: RESTAURANT_RESERVATIONS.length,
@@ -1434,7 +1365,7 @@ const RESTAURANT_SNAPSHOT = {
     total_capacity: 26, ota_capacity: 10, line_capacity: 10, walk_in_capacity: 6,
     reserved_count: h === 19 ? 20 : 8,
   }))),
-  menuItems: RESTAURANT_MENU,
+  menuItems: RESTAURANT_MENU.map((item) => ({...item, confirmation_revision: 1})),
   connectors: [
     { id: 'con-1', store_id: 'store-sby', provider: 'restaurant_board', mode: 'inbound_only', status: 'connected', last_synced_at: restaurantAt(8, 0), last_error: null },
     { id: 'con-2', store_id: 'store-omt', provider: 'restaurant_board', mode: 'inbound_only', status: 'connected', last_synced_at: restaurantAt(8, 0), last_error: null },
@@ -1458,10 +1389,9 @@ const RESTAURANT_SNAPSHOT = {
  */
 const GOOGLE_PROFILE = createGoogleHoursProfile(GOOGLE_STORE)
 /*
- * 板 Y8SjT2（予約枠・在庫）の1日：17:00〜20:00 の7枠・総数26席（稼働8卓）。
- * 埋まっている卓と席数は予約台帳から出す形（occupiedTableIds・occupied_seats・freeSeats）。
- * 19:00 だけ配分を直してある（OTA 6・LINE 4・当日 4）。最後に保存したのは中川さん 14:02（競合 qf3ky の文言）。
+ * 予約枠・在庫の1日（17:00〜20:00、26席）。19:00のみ時間帯の個別配分を持つ。
  */
+const RESTAURANT_STANDARD_ALLOCATION = { version: 1, standard: { otaCapacity: 8, lineCapacity: 6, walkInCapacity: 6 }, day: null, hoursStatus: 'open' }
 const RESTAURANT_INVENTORY_DAY = [
   [17, 0, ['tbl-8'], 8], [17, 30, ['tbl-8', 'tbl-3'], 12], [18, 0, ['tbl-8', 'tbl-3', 'tbl-4', 'tbl-6'], 17],
   [18, 30, ['tbl-8', 'tbl-1', 'tbl-3', 'tbl-4', 'tbl-6'], 19], [19, 0, ['tbl-8', 'tbl-1', 'tbl-2', 'tbl-3', 'tbl-4', 'tbl-6', 'tbl-7'], 22],
@@ -1470,7 +1400,8 @@ const RESTAURANT_INVENTORY_DAY = [
   id: `inv-${h}${m}`, store_id: 'store-sby', starts_at: restaurantAt(h, m), slot_minutes: 30, total_capacity: 26,
   ota_capacity: h === 19 && m === 0 ? 6 : 8, line_capacity: h === 19 && m === 0 ? 4 : 6, walk_in_capacity: h === 19 && m === 0 ? 4 : 6,
   reserved_count: seats, occupied_seats: seats, occupiedTableIds: tables, freeSeats: 26 - seats,
-  version: 3, updated_by: 'mem-2', updated_by_name: '中川 由美', updated_at: restaurantAt(14, 2),
+  allocationSource: h === 19 && m === 0 ? 'slot' : 'standard', version: 3,
+  updated_by: 'mem-2', updated_by_name: '見本 30', updated_at: restaurantAt(14, 2),
 }))
 /* 開ける時間：月休み・火〜木 17:00〜22:00・金 〜23:00・土 昼夜・日 昼と 〜21:00（weekday は 0=日）。 */
 const RESTAURANT_OPENING_HOURS = {
@@ -1508,7 +1439,7 @@ const [closureYear, closureMonth] = RESTAURANT_CLOSURE_MONTH.split('-').map(Numb
 const RESTAURANT_CLOSURE_LAST = String(new Date(Date.UTC(closureYear, closureMonth, 0)).getUTCDate())
 const restaurantClosure = (id, day, over) => ({
   id, storeId: 'store-sby', startDate: `${RESTAURANT_CLOSURE_MONTH}-${day}`, endDate: `${RESTAURANT_CLOSURE_MONTH}-${day}`, allDay: true, startTime: null, endTime: null,
-  kind: 'temporary_closed', memo: null, tableIds: [], createdBy: 'mem-2', createdByName: '中川 由美', createdAt: restaurantAt(10, 0, -3), updatedAt: restaurantAt(10, 0, -3), version: 1, ...over,
+  kind: 'temporary_closed', memo: null, tableIds: [], createdBy: 'mem-2', createdByName: '見本 30', createdAt: restaurantAt(10, 0, -3), updatedAt: restaurantAt(10, 0, -3), version: 1, ...over,
 })
 const RESTAURANT_CLOSURES = [
   restaurantClosure('cl-1', '20', { memo: '設備点検のため' }),
@@ -1518,8 +1449,8 @@ const RESTAURANT_CLOSURES = [
 /* 臨時休業・貸切の窓の preview：この日の予約2件（LINE の友だち1件・ホットペッパー1件）。保存・送信はしない。 */
 const RESTAURANT_CLOSURE_PREVIEW = {
   reservations: [
-    { id: 'cl-r1', startsAt: restaurantAt(12, 0, 13), endsAt: restaurantAt(14, 0, 13), guestCount: 2, customerName: '山田 花子', customerPhone: null, contacted: false, source: 'line', tableId: 'tbl-1', friendId: 'friend-1', isLineFriend: true },
-    { id: 'cl-r2', startsAt: restaurantAt(19, 0, 13), endsAt: restaurantAt(21, 0, 13), guestCount: 4, customerName: '佐藤 美咲', customerPhone: '03-…', contacted: false, source: 'hotpepper', tableId: 'tbl-4', friendId: null, isLineFriend: false },
+    { id: 'cl-r1', startsAt: restaurantAt(12, 0, 13), endsAt: restaurantAt(14, 0, 13), guestCount: 2, customerName: '見本 143', customerPhone: null, contacted: false, source: 'line', tableId: 'tbl-1', friendId: 'friend-1', isLineFriend: true },
+    { id: 'cl-r2', startsAt: restaurantAt(19, 0, 13), endsAt: restaurantAt(21, 0, 13), guestCount: 4, customerName: '見本 121', customerPhone: '03-…', contacted: false, source: 'hotpepper', tableId: 'tbl-4', friendId: null, isLineFriend: false },
   ],
   contactedCount: 0,
   waitlistCount: 0,
@@ -1564,7 +1495,7 @@ const RESTAURANT_INTAKE_ADDRESSES = [
  * 別に持つ。あちらは絵に合わせて件数や文字を動かすので、ここから読み込むと
  * 184画面の共通の仮サーバーが絵の調整につられて壊れる。
  */
-const DELIVERY_STORE = { id: 'store-sby', name: '然 渋谷店' }
+const DELIVERY_STORE = { id: 'store-sby', name: '見本 渋谷店' }
 const DELIVERY_SERVICE_LABELS = { ubereats: 'Uber Eats', demaecan: '出前館', rocketnow: 'ロケットナウ' }
 const DELIVERY_SERVICES = [
   { service: 'ubereats', label: 'Uber Eats', connectionStatus: 'connected', intakeStatus: 'open', stopUntil: null, todayCount: 14, todayAmount: 39600 },
@@ -1709,9 +1640,9 @@ const ANALYTICS_FUNNEL_RUN = {
 
 /* 保存した分析（絵 bglah の3件）。3件目は定義を変えたあとまだ集計していない（更新後未集計）。 */
 const ANALYTICS_SAVED = [
-  ['saved-1', '定期便 × 流入経路', 'cross', '高田 誠', 8, '2026-09-30T10:12:00+09:00', 2, false],
-  ['saved-2', '友だち追加から購入まで', 'funnel', '中川 由美', 4, '2026-09-28T18:40:00+09:00', 2, false],
-  ['saved-3', 'タグ × 年代', 'cross', '高田 誠', 2, '2026-09-12T09:05:00+09:00', 3, true],
+  ['saved-1', '定期便 × 流入経路', 'cross', '見本 18', 8, '2026-09-30T10:12:00+09:00', 2, false],
+  ['saved-2', '友だち追加から購入まで', 'funnel', '見本 30', 4, '2026-09-28T18:40:00+09:00', 2, false],
+  ['saved-3', 'タグ × 年代', 'cross', '見本 18', 2, '2026-09-12T09:05:00+09:00', 3, true],
 ].map(([id, name, kind, createdByName, snapshotCount, updatedAt, version, stale], index) => ({
   id, name, kind, status: 'active', currentVersionNumber: version,
   createdBy: `visual-owner-${index + 1}`, createdByName,
@@ -1730,11 +1661,11 @@ const ANALYTICS_SAVED = [
  */
 const PENDING_APPROVALS = [
   // 友だち, 紹介した人, 紹介人ID, アカウント, 案件, 成果地点, 成果額, 報酬, 成果日時, 要確認
-  ['佐藤 美咲', '田中 明', 'af-1', '然 本店', '定期便の初回', '定期便が確定', 4980, 2000, '2026-09-30T14:12:00+09:00', false],
-  ['鈴木 健', '合同会社ノース', 'af-2', '然 本店', '夏の紹介キャンペーン', '商品を買った', 12800, 1280, '2026-09-30T11:05:00+09:00', false],
-  ['高橋 まい', '山口 商店', 'af-5', '然 渋谷店', '定期便の初回', '定期便が確定', 4980, 1000, '2026-09-29T18:40:00+09:00', true],
-  ['伊藤 翔', '木村 亮', 'af-3', '然 本店', '定期便の初回', '定期便が確定', 4980, 1500, '2026-09-29T10:21:00+09:00', false],
-  ['渡辺 ゆか', '田中 明', 'af-1', '然 本店', '夏の紹介キャンペーン', '商品を買った', 6400, 2000, '2026-09-28T20:02:00+09:00', true],
+  ['見本 121', '見本 168', 'af-1', '見本 本店', '定期便の初回', '定期便が確定', 4980, 2000, '2026-09-30T14:12:00+09:00', false],
+  ['見本 178', '合同会社ノース', 'af-2', '見本 本店', '夏の紹介キャンペーン', '商品を買った', 12800, 1280, '2026-09-30T11:05:00+09:00', false],
+  ['見本 13', '見本 135', 'af-5', '見本 渋谷店', '定期便の初回', '定期便が確定', 4980, 1000, '2026-09-29T18:40:00+09:00', true],
+  ['伊藤 翔', '見本 26', 'af-3', '見本 本店', '定期便の初回', '定期便が確定', 4980, 1500, '2026-09-29T10:21:00+09:00', false],
+  ['渡辺 ゆか', '見本 168', 'af-1', '見本 本店', '夏の紹介キャンペーン', '商品を買った', 6400, 2000, '2026-09-28T20:02:00+09:00', true],
 ].map(([friendName, affiliateName, affiliateId, lineAccountName, offerName, conversionPointName, value, rewardAmount, createdAt, duplicateFlag], index) => ({
   eventId: `cv-p-${index + 1}`,
   createdAt,
@@ -1777,7 +1708,7 @@ const APPROVED_APPROVALS = APPROVED_PLAN.flatMap(([affiliateId, offerId, offerNa
     friendName: `承認済みの友だち ${index + 1}`,
     affiliateId: row.affiliateId,
     affiliateName: AFFILIATES.find((a) => a.id === row.affiliateId)?.name ?? null,
-    lineAccountName: '然 本店',
+    lineAccountName: '見本 本店',
     offerId: row.offerId,
     offerName: row.offerName,
     offerRewardMiles: 0,
@@ -1790,7 +1721,7 @@ const APPROVED_APPROVALS = APPROVED_PLAN.flatMap(([affiliateId, offerId, offerNa
 
 /* 今月認めなかった数は V8 の板（`OylSV`）の 2 件にそろえる。 */
 const REJECTED_APPROVALS = [
-  ['テスト注文 花子', '田中 明', 'af-1', '2026-10-02T11:00:00+09:00'],
+  ['テスト注文 花子', '見本 168', 'af-1', '2026-10-02T11:00:00+09:00'],
   ['テスト注文 太郎', '合同会社ノース', 'af-2', '2026-10-01T15:00:00+09:00'],
 ].map(([friendName, affiliateName, affiliateId, createdAt], index) => ({
   eventId: `cv-r-${index + 1}`,
@@ -1799,7 +1730,7 @@ const REJECTED_APPROVALS = [
   friendName,
   affiliateId,
   affiliateName,
-  lineAccountName: '然 本店',
+  lineAccountName: '見本 本店',
   offerId: 'ao-2',
   offerName: '定期便の初回',
   offerRewardMiles: 0,
@@ -1815,7 +1746,7 @@ const CONVERSION_APPROVALS = [...PENDING_APPROVALS, ...APPROVED_APPROVALS, ...RE
   .map((item) => ({ lineAccountId: ACCOUNT.id, ...item }))
 
 const SHAPES = {
-  '/api/public/brand': { name: '株式会社 然', iconUrl: null },
+  '/api/public/brand': { name: '見本 株式会社', iconUrl: null },
   /*
     マイルの履歴。**既定の器（`{items,total,page,limit}`）では形が違う。**
 
@@ -1841,11 +1772,11 @@ const SHAPES = {
   '/api/conversions/approvals': CONVERSION_APPROVALS,
   /* 支払いの集計。V8 の板（aINnz）の「認めてから 3日保留」。 */
   '/api/affiliate-payments': [
-    { affiliateId: 'af-1', affiliateName: '田中 明', code: 'tanaka-a', holdDays: 3, payoutCycle: '毎月末', approvedConversions: 14, approvedReward: 30000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 14, unsettledReward: 28000, settledConversions: 0, settledReward: 0 },
+    { affiliateId: 'af-1', affiliateName: '見本 168', code: 'tanaka-a', holdDays: 3, payoutCycle: '毎月末', approvedConversions: 14, approvedReward: 30000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 14, unsettledReward: 28000, settledConversions: 0, settledReward: 0 },
     { affiliateId: 'af-2', affiliateName: '合同会社ノース', code: 'north', holdDays: 3, payoutCycle: '月末締め翌月末払い', approvedConversions: 9, approvedReward: 31400, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 9, unsettledReward: 31400, settledConversions: 0, settledReward: 0 },
-    { affiliateId: 'af-3', affiliateName: '木村 亮', code: 'kimura', holdDays: 3, payoutCycle: '月末締め翌月末払い', approvedConversions: 2, approvedReward: 3000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 2, unsettledReward: 3000, settledConversions: 0, settledReward: 0 },
-    { affiliateId: 'af-4', affiliateName: '中村 彩', code: 'nakamura', holdDays: null, payoutCycle: null, approvedConversions: 5, approvedReward: 0, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 0, unsettledReward: 0, settledConversions: 0, settledReward: 0 },
-    { affiliateId: 'af-5', affiliateName: '山口 商店', code: 'yamaguchi', holdDays: 3, payoutCycle: '四半期', approvedConversions: 8, approvedReward: 8000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 8, unsettledReward: 8000, settledConversions: 0, settledReward: 0 },
+    { affiliateId: 'af-3', affiliateName: '見本 26', code: 'kimura', holdDays: 3, payoutCycle: '月末締め翌月末払い', approvedConversions: 2, approvedReward: 3000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 2, unsettledReward: 3000, settledConversions: 0, settledReward: 0 },
+    { affiliateId: 'af-4', affiliateName: '見本 27', code: 'nakamura', holdDays: null, payoutCycle: null, approvedConversions: 5, approvedReward: 0, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 0, unsettledReward: 0, settledConversions: 0, settledReward: 0 },
+    { affiliateId: 'af-5', affiliateName: '見本 135', code: 'yamaguchi', holdDays: 3, payoutCycle: '四半期', approvedConversions: 8, approvedReward: 8000, heldConversions: 0, heldReward: 0, holdStatusUnknown: 0, unsettledConversions: 8, unsettledReward: 8000, settledConversions: 0, settledReward: 0 },
   ],
 
   '/api/action-scores/rules': ACTION_SCORE_RULES,
@@ -1860,9 +1791,9 @@ const SHAPES = {
     items: [
       { friendId: 'friend-1', displayName: 'さかもとまさと', currentScore: 82, band: 'high', change30d: 4, lastReason: '配信URLクリック → 夏のご案内', lastChangedAt: '2026-08-24T20:53:00+09:00' },
       { friendId: 'friend-2', displayName: 'Kyohei Yamamoto', currentScore: 55, band: 'normal', change30d: 0, lastReason: '回答フォーム回答 → 食生活アンケート', lastChangedAt: '2026-08-19T09:12:00+09:00' },
-      { friendId: 'friend-3', displayName: '菅野 亮', currentScore: 31, band: 'normal', change30d: -6, lastReason: 'ブロック', lastChangedAt: '2026-08-13T20:52:00+09:00' },
-      { friendId: 'friend-4', displayName: '前田 さくら', currentScore: 47, band: 'normal', change30d: 3, lastReason: 'メッセージ返信 → 配送日のご相談', lastChangedAt: '2026-08-12T18:15:00+09:00' },
-      { friendId: 'friend-5', displayName: '大西 健一', currentScore: 22, band: 'low', change30d: 0, lastReason: '30日間反応なし', lastChangedAt: '2026-08-10T09:00:00+09:00' },
+      { friendId: 'friend-3', displayName: '見本 15', currentScore: 31, band: 'normal', change30d: -6, lastReason: 'ブロック', lastChangedAt: '2026-08-13T20:52:00+09:00' },
+      { friendId: 'friend-4', displayName: '見本 17', currentScore: 47, band: 'normal', change30d: 3, lastReason: 'メッセージ返信 → 配送日のご相談', lastChangedAt: '2026-08-12T18:15:00+09:00' },
+      { friendId: 'friend-5', displayName: '見本 19', currentScore: 22, band: 'low', change30d: 0, lastReason: '30日間反応なし', lastChangedAt: '2026-08-10T09:00:00+09:00' },
     ],
     pagination: { total: 5, limit: 20, offset: 0 },
   },
@@ -1997,7 +1928,7 @@ const SHAPES = {
           adCost: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), costPerFriend: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), costPerConversion: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), profitAfterAdCost: METRIC(null, 'unavailable', '広告費を受け取る口がありません'),
         },
         {
-          id: 'rt-4', refCode: 'ref-tanaka', name: '紹介リンク 田中 明',
+          id: 'rt-4', refCode: 'ref-tanaka', name: '紹介リンク 見本 168',
           clicks: METRIC(200), friendAdds: METRIC(12), currentFriends: METRIC(12), reactionPeople: METRIC(8),
           conversions: { approved: METRIC(3), pending: METRIC(0), rejected: METRIC(0), revenue: METRIC(33800) },
           adCost: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), costPerFriend: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), costPerConversion: METRIC(null, 'unavailable', '広告費を受け取る口がありません'), profitAfterAdCost: METRIC(null, 'unavailable', '広告費を受け取る口がありません'),
@@ -2068,11 +1999,11 @@ const SHAPES = {
       ],
       recipients: [
         {
-          id: 'staff-owner', name: '佐々木 亮太', role: 'admin',
+          id: 'staff-owner', name: '見本 110', role: 'admin',
           email: 'sasaki@example.com', lineLinked: true,
         },
         {
-          id: 'staff-operator', name: '山本 京子', role: 'staff',
+          id: 'staff-operator', name: '見本 138', role: 'staff',
           email: 'yamamoto@example.com', lineLinked: true,
         },
       ],
@@ -2090,13 +2021,13 @@ const SHAPES = {
     version: 1,
   },
   // 左メニューの出し分け。無いと汎用の空一覧が返り「機能設定を読み込めませんでした」になり、
-  // メニューが基本の9項目だけになる（2026-09-24 の点検で発覚）。
+  // メニューが基本の9項目だけになる。
   // 設定の画面（★V8 設定の中のメニュー・プール管理 u3iab3）は「プール管理」が見える統括で描かれている。
   // 機能設定の既定（multi_store_hierarchy は既定オフ）はそのまま、表示の出し分けだけオンで返す。
-  // 成果とアフィリエイト（affiliates）も絵は機能がある前提で描かれている（Eo56k ほか。2026-10-15 司令塔）。
+  // 成果とアフィリエイト（affiliates）も絵は機能がある前提で描かれている（Eo56k ほか）。
   // 本物の既定値（affiliates は既定オフ）は変えず、表示の出し分けだけオンで返す。
   '/api/settings/features/visibility': { features: { ...FEATURES, multi_store_hierarchy: true, affiliates: true } },
-  '/api/inbox/unanswered/count': { total: 5, byAccount: [{ accountId: 'visual-qa-account', accountName: '然-NEN-TEST', count: 5 }], oldestWaitMinutes: 9110 },
+  '/api/inbox/unanswered/count': { total: 5, byAccount: [{ accountId: 'visual-qa-account', accountName: '見本 アカウント', count: 5 }], oldestWaitMinutes: 9110 },
   // 設計 `vUXKb` の「写真審査 1件 確認待ち」。0で返すとカードが空のまま撮れる。
   '/api/nen-members/overview': { pets: 6, healthLogs: 12, activeCare: 2, pendingPhotos: 3, members: 6, consultations: 1 },
   /*
@@ -2351,7 +2282,7 @@ function visualQaWriteBody(method, pathname, query = new URLSearchParams()) {
   }
   if (method === 'POST' && /^\/api\/friend-add-rules\/[^/]+\/validate$/.test(pathname)) {
     // 失敗系は visualState=error で切り替える。固定成功だけだと公開不可の
-    // 状態を確かめられない (#501-軽)。器は本物の失敗応答と同じ形。
+    // 状態を確かめられない。器は本物の失敗応答と同じ形。
     if (query.get('visualState') === 'error') {
       return {
         success: false,
@@ -2403,7 +2334,7 @@ function visualQaWriteBody(method, pathname, query = new URLSearchParams()) {
   }
   /*
    * 本番の口は `{success,data}` で包む。包むのは外側（このファイルの返し口）なので、
-   * ここは素の値を返す（ここでも包むと二重になり、作る⑤が落ちていた・2026-10-06）。
+   * ここは素の値を返す（ここでも包むと二重になり、作る⑤が落ちる）。
    */
   if (method === 'POST' && /^\/api\/auto-replies\/[^/]+\/test$/.test(pathname)) {
     return AUTO_REPLY_PUBLISH_TEST
@@ -2474,7 +2405,7 @@ function visualQaWriteBody(method, pathname, query = new URLSearchParams()) {
   if (method === 'POST' && pathname === '/api/saved-searches/preview') {
     return FRIEND_ATTRIBUTE_SAVED_SEARCH_DETAIL
   }
-  /* 機能29の操作系。承認・拒否・取消・枠の増減を目視できるよう固定の返事を返す(点検#520の中7)。 */
+  /* 機能29の操作系。承認・拒否・取消・枠の増減を目視できるよう固定の返事を返す。 */
   if (method === 'POST' && /^\/api\/events\/admin\/events\/[^/]+\/bookings\/[^/]+\/decide$/.test(pathname)) {
     const bookingId = pathname.split('/').pop()
     const found = EVENT_BOOKINGS.find((booking) => booking.id === bookingId) ?? EVENT_BOOKINGS[0]
@@ -2556,7 +2487,7 @@ const RAW = {
     担当×メニューの一括表。実口（`booking.ts`）と同じ
     `{staff: [{staff_id, matrix}]}` の形。`success` で包む・`staff` を
     付けないと、設定画面の担当タブ・メニュー作成画面が
-    `c.value.staff is not iterable` で落ちる（2026-10-03 点検）。
+    `c.value.staff is not iterable` で落ちる。
   */
   '/api/booking/admin/staff-menus': {
     staff: BOOKING_STAFF.map((staff) => ({
@@ -2616,8 +2547,7 @@ const RAW_PATTERNS = [
   [/^\/api\/booking\/admin\/staff\/[^/]+\/menus$/, (url) => ({
     matrix: BOOKING_STAFF_MENUS[url.pathname.split('/')[5]] ?? [],
   })],
-  [/^\/api\/events\/admin\/events\/[^/]+$/, EVENT_DETAIL],
-  [/^\/api\/events\/admin\/events\/[^/]+\/slots$/, { items: EVENT_SLOTS }],
+  ...EVENT_ADMIN_RAW_PATTERNS,
   /* 申込者（Mu8qW）の開催回の選び口と、回ごとの一覧。包まない口と包む口が混ざる（実APIと同じ）。 */
   [/^\/api\/events\/admin\/events\/[^/]+\/occurrence-selector$/, { items: EVENT_SLOTS }],
   [/^\/api\/events\/admin\/occurrences\/[^/]+\/applicants$/, { success: true, data: EVENT_OCCURRENCE_APPLICANTS }],
@@ -2715,12 +2645,12 @@ function nenMetricsBody(data, query) {
 
 /* 提案 E-4 予約サイト・グルメ媒体（aSmph）：店ごとの媒体リンク。口（restaurant-test/media-links）と同じ形。 */
 const RESTAURANT_MEDIA_LINKS = [
-  { code: 'hotpepper', name: 'ホットペッパー', acceptsReservations: 1, pageUrl: 'https://hotpepper.jp/strJ001234567/', loginUrl: 'https://manager.hotpepper.jp/', closeOnBooking: 1, version: 3 },
-  { code: 'tabelog', name: '食べログ', acceptsReservations: 1, pageUrl: 'https://tabelog.com/tokyo/A1301/A130101/13250000/', loginUrl: 'https://owner.tabelog.com/', closeOnBooking: 1, version: 2 },
-  { code: 'gurunavi', name: 'ぐるなび', acceptsReservations: 1, pageUrl: 'https://r.gnavi.co.jp/abc1234/', loginUrl: 'https://pro.gnavi.co.jp/', closeOnBooking: 1, version: 1 },
-  { code: 'retty', name: 'Retty', acceptsReservations: 0, pageUrl: 'https://retty.me/area/PRE13/ARE1/SUB101/100001234567/', loginUrl: null, closeOnBooking: 0, version: 1 },
-  { code: 'ikyu', name: '一休', acceptsReservations: 1, pageUrl: 'https://restaurant.ikyu.com/123456/', loginUrl: 'https://admin.restaurant.ikyu.com/', closeOnBooking: 0, version: 1 },
-  { code: 'google', name: 'Google', acceptsReservations: 1, pageUrl: 'https://g.page/nen-ginza', loginUrl: 'https://business.google.com/', closeOnBooking: 0, version: 1 },
+  { code: 'hotpepper', name: 'ホットペッパー', acceptsReservations: 1, pageUrl: 'https://example.com/stores/hotpepper', loginUrl: 'https://manager.hotpepper.jp/', closeOnBooking: 1, version: 3 },
+  { code: 'tabelog', name: '食べログ', acceptsReservations: 1, pageUrl: 'https://example.com/stores/tabelog', loginUrl: 'https://owner.tabelog.com/', closeOnBooking: 1, version: 2 },
+  { code: 'gurunavi', name: 'ぐるなび', acceptsReservations: 1, pageUrl: 'https://example.com/stores/gurunavi', loginUrl: 'https://pro.gnavi.co.jp/', closeOnBooking: 1, version: 1 },
+  { code: 'retty', name: 'Retty', acceptsReservations: 0, pageUrl: 'https://example.com/stores/retty', loginUrl: null, closeOnBooking: 0, version: 1 },
+  { code: 'ikyu', name: '一休', acceptsReservations: 1, pageUrl: 'https://example.com/stores/ikyu', loginUrl: 'https://admin.restaurant.ikyu.com/', closeOnBooking: 0, version: 1 },
+  { code: 'google', name: 'Google', acceptsReservations: 1, pageUrl: 'https://example.com/maps/ginza', loginUrl: 'https://business.google.com/', closeOnBooking: 0, version: 1 },
 ]
 const RESTAURANT_RESERVATION_LINK = {
   url: 'https://liff.line.me/2001234567-AbCdEf/booking',
@@ -2798,9 +2728,9 @@ const HQ_APPROVAL_NONE = {
   viewer: { isApprover: false, canApprove: false, isRequester: false },
 }
 
-/* 来店スタンプ（提案 E-7 w4SBbv）。カード1枚・紙の申請4件・佐藤 健二さん（vs-f-5）の台帳。日時は UTC（画面は日本時間で出す）。 */
+/* 来店スタンプ（提案 E-7 w4SBbv）。カード1枚・紙の申請4件・見本 115さん（vs-f-5）の台帳。日時は UTC（画面は日本時間で出す）。 */
 const VISIT_STAMP_CARD = {
-  id: 'vs-card-1', name: '然 来店スタンプカード', accountIds: ['visual-qa-account'], active: true, version: 3, expectedVersion: 3,
+  id: 'vs-card-1', name: '見本 来店スタンプカード', accountIds: ['visual-qa-account'], active: true, version: 3, expectedVersion: 3,
   settings: {
     mode: 'amount', amountUnit: 1000, maxPerVisit: 3, firstVisitBonus: 1, expiryMonths: 6, timezone: 'Asia/Tokyo',
     expiryBasis: 'last_visit', expiryReminder: 'week_before', completion: 'next_card', nextCardId: 'vs-card-gold',
@@ -2814,14 +2744,14 @@ const VISIT_STAMP_CARD = {
   },
 }
 const VISIT_STAMP_FRIENDS = {
-  'vs-f-1': { id: 'vs-f-1', displayName: 'みさき', metadata: { name: '鈴木 美咲' } },
-  'vs-f-2': { id: 'vs-f-2', displayName: 'けん', metadata: { name: '小林 健' } },
-  'vs-f-3': { id: 'vs-f-3', displayName: 'めぐ', metadata: { name: '加藤 恵' } },
-  'vs-f-4': { id: 'vs-f-4', displayName: 'つばさ', metadata: { name: '中村 翼' } },
-  'vs-f-5': { id: 'vs-f-5', displayName: 'けんじ', metadata: { name: '佐藤 健二' } },
-  'vs-f-6': { id: 'vs-f-6', displayName: 'さくら', metadata: { name: '高橋 さくら' } },
-  'vs-f-7': { id: 'vs-f-7', displayName: 'あや', metadata: { name: '山本 彩' } },
-  'vs-f-8': { id: 'vs-f-8', displayName: 'ゆき', metadata: { name: '伊藤 由紀' } },
+  'vs-f-1': { id: 'vs-f-1', displayName: 'みさき', metadata: { name: '見本 183' } },
+  'vs-f-2': { id: 'vs-f-2', displayName: 'けん', metadata: { name: '見本 131' } },
+  'vs-f-3': { id: 'vs-f-3', displayName: 'めぐ', metadata: { name: '見本 123' } },
+  'vs-f-4': { id: 'vs-f-4', displayName: 'つばさ', metadata: { name: '見本 103' } },
+  'vs-f-5': { id: 'vs-f-5', displayName: 'けんじ', metadata: { name: '見本 115' } },
+  'vs-f-6': { id: 'vs-f-6', displayName: 'さくら', metadata: { name: '見本 187' } },
+  'vs-f-7': { id: 'vs-f-7', displayName: 'あや', metadata: { name: '見本 140' } },
+  'vs-f-8': { id: 'vs-f-8', displayName: 'ゆき', metadata: { name: '見本 108' } },
 }
 const VISIT_STAMP_PAPER = [
   { id: 'vsp-1', card_id: 'vs-card-1', friend_id: 'vs-f-1', line_account_id: 'visual-qa-account', photo_url: '', stamps: 7, status: 'pending', created_at: '2026-01-12 11:14:00' },
@@ -2875,13 +2805,13 @@ const GAPUI_C_QA = [
   { id: 'qa-5', questions: ['返品のしかた'], answerText: '商品到着から 8 日以内にご連絡ください。', status: 'draft', source: 'import_pdf', useCount: 0, version: 1, updatedAt: '2026-10-15T01:00:00.000Z' },
 ]
 const GAPUI_C_LOGS = [
-  { id: 'ail-1', createdAt: '2026-10-15T12:04:00.000Z', chatId: 'chat-1', friendId: 'friend-1', friendName: '山田 花子', questionText: '発送はいつ？', action: 'answered', handoffReason: null, qaEntryId: 'qa-1', qaTitle: '発送の目安', qaVersion: 3 },
-  { id: 'ail-2', createdAt: '2026-10-15T11:51:00.000Z', chatId: 'chat-2', friendId: 'friend-2', friendName: '佐藤 健', questionText: '返品できますか', action: 'handed_off', handoffReason: 'low_confidence', qaEntryId: null, qaTitle: null, qaVersion: null },
-  { id: 'ail-3', createdAt: '2026-10-15T10:12:00.000Z', chatId: 'chat-3', friendId: 'friend-3', friendName: '田中 優子', questionText: '駐車場ある？', action: 'answered', handoffReason: null, qaEntryId: 'qa-3', qaTitle: '駐車場', qaVersion: 1 },
-  { id: 'ail-4', createdAt: '2026-10-15T09:40:00.000Z', chatId: 'chat-4', friendId: 'friend-4', friendName: '鈴木 亜美', questionText: 'ギフト包装は', action: 'handed_off', handoffReason: 'low_confidence', qaEntryId: null, qaTitle: null, qaVersion: null },
+  { id: 'ail-1', createdAt: '2026-10-15T12:04:00.000Z', chatId: 'chat-1', friendId: 'friend-1', friendName: '見本 143', questionText: '発送はいつ？', action: 'answered', handoffReason: null, qaEntryId: 'qa-1', qaTitle: '発送の目安', qaVersion: 3 },
+  { id: 'ail-2', createdAt: '2026-10-15T11:51:00.000Z', chatId: 'chat-2', friendId: 'friend-2', friendName: '見本 114', questionText: '返品できますか', action: 'handed_off', handoffReason: 'low_confidence', qaEntryId: null, qaTitle: null, qaVersion: null },
+  { id: 'ail-3', createdAt: '2026-10-15T10:12:00.000Z', chatId: 'chat-3', friendId: 'friend-3', friendName: '見本 165', questionText: '駐車場ある？', action: 'answered', handoffReason: null, qaEntryId: 'qa-3', qaTitle: '駐車場', qaVersion: 1 },
+  { id: 'ail-4', createdAt: '2026-10-15T09:40:00.000Z', chatId: 'chat-4', friendId: 'friend-4', friendName: '見本 177', questionText: 'ギフト包装は', action: 'handed_off', handoffReason: 'low_confidence', qaEntryId: null, qaTitle: null, qaVersion: null },
 ]
 const GAPUI_C_MCP = [
-  { id: 'mcp-1', name: 'Claude（Kenta）', level: 'draft', accounts: [{ id: 'acc-1', name: '然-NEN-TEST' }], keyPrefix: 'mcp_', expiresAt: '2027-01-15T00:00:00.000Z', lastUsedAt: '2026-10-15T13:45:00.000Z', status: 'active', previousKeyExpiresAt: null, version: 1 },
+  { id: 'mcp-1', name: 'Claude（Kenta）', level: 'draft', accounts: [{ id: 'acc-1', name: '見本 アカウント' }], keyPrefix: 'mcp_', expiresAt: '2027-01-15T00:00:00.000Z', lastUsedAt: '2026-10-15T13:45:00.000Z', status: 'active', previousKeyExpiresAt: null, version: 1 },
 ]
 const GAPUI_C_MCP_LOGS = [
   { id: 'mcl-1', at: '2026-10-15T13:41:00.000Z', connectionId: 'mcp-1', connectionName: 'Claude（Kenta）', kind: 'read', result: 'ok', summary: '友だち 1,284 人の一覧', targetType: 'friends', targetId: null },
@@ -2961,6 +2891,8 @@ function gapuiCWrite(method, pathname, query) {
 }
 
 function bodyFor(method, pathname, query = new URLSearchParams()) {
+  { const guide = gettingStartedGuideRead(method, pathname, query); if (guide) return guide }
+  { const musuboFlow = musuboFlowRead(method, pathname); if (musuboFlow) return musuboFlow }
   { const followup = restaurantFollowupRead(method, pathname); if (followup) return followup }
   { const gapuiC = gapuiCRead(method, pathname, query); if (gapuiC) return gapuiC }
   { const ab = broadcastAbRead(method, pathname); if (ab) return ab }
@@ -2971,10 +2903,10 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/hq/broadcasts') return { success: true, data: [HQ_RUN_SENT, HQ_RUN_DRAFT] }
   /* API-18：統括の一括配信のフォルダ・承認・宛先・記録。 */
   if (method === 'GET' && pathname === '/api/hq/broadcasts/folders') return { success: true, data: HQ_BROADCAST_FOLDERS }
-  if (method === 'GET' && pathname === '/api/hq/broadcasts/approvals/candidates') return { success: true, data: [{ id: 'stf-1', name: 'Kenta Kawano', role: 'owner', canApprove: true }, { id: 'stf-2', name: '佐々木 亮太', role: 'admin', canApprove: true }] }
+  if (method === 'GET' && pathname === '/api/hq/broadcasts/approvals/candidates') return { success: true, data: [{ id: 'stf-1', name: 'Demo Person', role: 'owner', canApprove: true }, { id: 'stf-2', name: '見本 110', role: 'admin', canApprove: true }] }
   if (method === 'GET' && /^\/api\/hq\/broadcasts\/[^/]+\/approval$/.test(pathname)) return { success: true, data: HQ_APPROVAL_NONE }
   if (method === 'GET' && /^\/api\/hq\/broadcasts\/[^/]+\/activity$/.test(pathname)) return { success: true, data: { rows: [{ id: 'act-2', accountId: '', actorId: 'stf-1', action: 'scheduled', createdAt: '2026-01-14T09:00:00.000Z' }, { id: 'act-1', accountId: '', actorId: 'stf-1', action: 'target_fixed', createdAt: '2026-01-14T08:40:00.000Z' }], nextCursor: null } }
-  if (method === 'GET' && /^\/api\/hq\/broadcasts\/[^/]+\/targets\/[^/]+\/recipients$/.test(pathname)) return { success: true, data: { rows: [{ friendId: 'f-1', displayName: '山田 花子', state: 'sent', attemptNo: 1, sentAt: '2026-01-15T02:00:10.000Z', claimedAt: '2026-01-15T02:00:00.000Z', errorCode: null }, { friendId: 'f-2', displayName: '佐藤 健二', state: 'sent', attemptNo: 1, sentAt: '2026-01-15T02:00:11.000Z', claimedAt: '2026-01-15T02:00:00.000Z', errorCode: null }], total: 2, nextCursor: null } }
+  if (method === 'GET' && /^\/api\/hq\/broadcasts\/[^/]+\/targets\/[^/]+\/recipients$/.test(pathname)) return { success: true, data: { rows: [{ friendId: 'f-1', displayName: '見本 143', state: 'sent', attemptNo: 1, sentAt: '2026-01-15T02:00:10.000Z', claimedAt: '2026-01-15T02:00:00.000Z', errorCode: null }, { friendId: 'f-2', displayName: '見本 115', state: 'sent', attemptNo: 1, sentAt: '2026-01-15T02:00:11.000Z', claimedAt: '2026-01-15T02:00:00.000Z', errorCode: null }], total: 2, nextCursor: null } }
   if (method === 'GET' && /^\/api\/hq\/broadcasts\/[^/]+$/.test(pathname)) return { success: true, data: pathname.endsWith('/hq-visual-compose') ? HQ_VISUAL_COMPOSE_DRAFT : pathname.endsWith('/hq-visual-sent') ? HQ_VISUAL_SENT : pathname.endsWith('/hq-run-sent') ? HQ_RUN_SENT : HQ_RUN_DRAFT }
   /*
     友だちのマイル詳細（V8 R6kIG・手で増やす・減らす M8zhjL）は1人に絞って読む。
@@ -2984,22 +2916,22 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/mileage/friends' && query.get('friendId') === 'friend-1') {
     const base = MILEAGE_FRIENDS.items[0]
     return { success: true, data: { ...MILEAGE_FRIENDS, items: [{
-      ...base, displayName: 'Kenta Kawano', available: 1240, pending: 120, monthChange: 180,
+      ...base, displayName: 'Demo Person', available: 1240, pending: 120, monthChange: 180,
       expiringMiles30d: 200, nextExpiringAt: '2026-10-31T00:00:00+09:00',
     }], pagination: { total: 1, limit: 1, offset: 0 } } }
   }
   if (method === 'GET' && pathname === '/api/mileage/history' && query.get('friendId') === 'friend-1') {
     const row = (id, entryType, status, amount, reason, ruleName, mode, executedByStaffName, occurredAt, balanceAfter) => ({
-      id, primaryFriendId: 'friend-1', displayName: 'Kenta Kawano', pictureUrl: null, entryType, status, amount, reason,
+      id, primaryFriendId: 'friend-1', displayName: 'Demo Person', pictureUrl: null, entryType, status, amount, reason,
       source: mode === 'manual' ? 'manual' : 'rule', hasSourceEvent: false, sourceReferenceId: null, ruleName, mode,
-      executedByStaffName, occurredAt, lineAccountName: '然 本店', balanceAfter,
+      executedByStaffName, occurredAt, lineAccountName: '見本 本店', balanceAfter,
     })
     return { success: true, data: { ...MILEAGE_HISTORY, items: [
       row('mf-1', 'grant', 'available', 10, 'リンクをクリック', '秋の新商品のお知らせ', 'automatic', null, '2026-09-30T10:32:00+09:00', 1240),
       row('mf-2', 'spend', 'available', -500, '送料無料クーポンと交換', '使い道：送料無料クーポン', 'automatic', null, '2026-09-29T18:05:00+09:00', 1230),
       row('mf-3', 'grant', 'available', 48, '商品を買った', '購入 ¥4,800', 'automatic', null, '2026-09-28T21:40:00+09:00', 1730),
-      row('mf-4', 'adjustment', 'available', 100, 'おわびで付けた', '手で増やす', 'manual', '河野', '2026-09-27T12:10:00+09:00', 1682),
-      row('mf-5', 'reversal', 'available', -10, '付けすぎを取り消し', 'リンクをクリック（重複）', 'manual', '河野', '2026-09-20T09:00:00+09:00', 1582),
+      row('mf-4', 'adjustment', 'available', 100, 'おわびで付けた', '手で増やす', 'manual', '見本', '2026-09-27T12:10:00+09:00', 1682),
+      row('mf-5', 'reversal', 'available', -10, '付けすぎを取り消し', 'リンクをクリック（重複）', 'manual', '見本', '2026-09-20T09:00:00+09:00', 1582),
     ], pagination: { total: 5, limit: 100, offset: 0 } } }
   }
   if (method === 'GET' && pathname === '/api/hq/billing/summary') return { success: true, data: BILLING_SUMMARY }
@@ -3016,7 +2948,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     /*
      * 統括のお問い合わせ（`apps/worker/src/routes/hq-support.ts`）と同じ器。
      * 無いと既定の `{items,total,page,limit}` が返り、画面の `kinds.map` で
-     * `/hq/support` が真っ白になった（2026-09-25）。
+     * `/hq/support` が真っ白になる。
      */
     return {
       success: true,
@@ -3028,12 +2960,12 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           { key: 'feature', label: '要望・提案' },
           { key: 'other', label: 'その他' },
         ],
-        accounts: [{ id: 'visual-qa-account', name: '然 -NEN- 本店' }],
-        /* 絵 `b8xBtZ`・`OhguS` の送信者（2026-10-06 絵に合わせた）。 */
+        accounts: [{ id: 'visual-qa-account', name: '見本 アカウント' }],
+        /* 絵 `b8xBtZ`・`OhguS` の送信者。 */
         sender: {
-          tenantName: '然 -NEN- 本部',
-          name: '高田 誠',
-          email: 'takada@example.jp',
+          tenantName: '見本 本部',
+          name: '見本 18',
+          email: 'takada@example.com',
           planLabel: 'スタンダード',
         },
       },
@@ -3043,7 +2975,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     /*
      * 統括のお問い合わせの続き（`HqSupportDetail`）。
      * 無いと既定の `{items,total,page,limit}` が返り、日時の整形で落ちて
-     * `/hq/support/detail?id=visual-ticket-1` が開けなかった（2026-09-25）。
+     * `/hq/support/detail?id=visual-ticket-1` が開けなくなる。
      */
     const hqSupportDetail = /^\/api\/hq\/support\/requests\/([^/]+)$/.exec(pathname)
     if (method === 'GET' && hqSupportDetail) {
@@ -3070,7 +3002,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: { organization: RESTAURANT_SNAPSHOT.organization, stores: RESTAURANT_SNAPSHOT.stores } }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/store-context') {
-    return { success: true, data: { selectedStore: { id: 'store-sby', name: '然 渋谷店' } } }
+    return { success: true, data: { selectedStore: { id: 'store-sby', name: '見本 渋谷店' } } }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/reservations/day') {
     const storeId = query.get('storeId') || 'store-sby'
@@ -3080,28 +3012,28 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: { date, reservations: RESTAURANT_RESERVATIONS.filter((r) => r.store_id === storeId && sameDay(r.starts_at)), closures: RESTAURANT_CLOSURES.filter((c) => c.storeId === storeId && c.startDate <= date && c.endDate >= date) } }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/customers/search') {
-    return { success: true, data: [{ name: '山田 花子', phone: '090-1111-2222', lineUid: 'U-demo-3' }] }
+    return { success: true, data: [{ name: '見本 143', phone: '090-0000-2222', lineUid: 'U-demo-3' }] }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/customers/history') {
     return { success: true, data: { visitCount: 3, visits: [{ id: 'v-1', starts_at: '2026-08-14T10:00:00.000Z', guest_count: 4, table_label: '個室A', course_name: '秋の鹿肉コース', allergy_note: 'えび' }] } }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/inventory/day') {
     const date = query.get('date') || ''
-    return { success: true, data: RESTAURANT_INVENTORY_DAY, closures: RESTAURANT_CLOSURES.filter((c) => c.startDate <= date && c.endDate >= date) }
+    return { success: true, data: RESTAURANT_INVENTORY_DAY, allocation: RESTAURANT_STANDARD_ALLOCATION, closures: RESTAURANT_CLOSURES.filter((c) => c.startDate <= date && c.endDate >= date) }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/closures') {
     const month = query.get('month')
     return { success: true, data: RESTAURANT_CLOSURES.filter((c) => !month || (c.startDate.slice(0, 7) <= month && c.endDate.slice(0, 7) >= month)) }
   }
-  if (method === 'GET' && pathname === '/api/restaurant-test/opening-hours') {
-    return { success: true, data: RESTAURANT_OPENING_HOURS }
-  }
+  const restaurantSettings = method === 'GET' ? {
+    '/api/restaurant-test/opening-hours': RESTAURANT_OPENING_HOURS,
+    '/api/restaurant-test/close-notification-settings': { ...RESTAURANT_CLOSE_NOTIFICATION, storeId: query.get('storeId') || 'store-sby' },
+    '/api/restaurant-test/table-auto-assignment-settings': { enabled: true, version: 0 },
+  } : null
+  if (restaurantSettings && Object.hasOwn(restaurantSettings, pathname)) return { success: true, data: restaurantSettings[pathname] }
   {
     const contact = method === 'GET' ? /^\/api\/restaurant-test\/closures\/([^/]+)\/contact-status$/.exec(pathname) : null
     if (contact) return { success: true, data: restaurantClosureContact(contact[1]) }
-  }
-  if (method === 'GET' && pathname === '/api/restaurant-test/close-notification-settings') {
-    return { success: true, data: { ...RESTAURANT_CLOSE_NOTIFICATION, storeId: query.get('storeId') || 'store-sby' } }
   }
   if (method === 'GET' && pathname === '/api/restaurant-test/channels') {
     return { success: true, data: RESTAURANT_CHANNELS }
@@ -3115,9 +3047,8 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/restaurant-test/intake-addresses') {
     return { success: true, data: RESTAURANT_INTAKE_ADDRESSES }
   }
-  if (method === 'GET' && pathname === '/api/restaurant-test/google/connection') return GOOGLE_CONNECTION_DATA
-  // SNS 連携（y3GGTs）の Instagram：まだつないでいない（絵の「まだつないでいません」）。汎用の一覧を返すと読み込み中のまま止まる。
-  if (method === 'GET' && pathname === '/api/instagram/connection') return { success: true, data: { state: 'disconnected', replyEnabled: false } }
+  // SNS 連携（y3GGTs）の Google・Instagram の接続と接続一覧は sns-multi-mode.mjs にまとめた。
+  if (method === 'GET' && SNS_CONNECTION_PATHS.has(pathname)) return snsConnectionBody(pathname)
   if (method === 'GET' && pathname === '/api/restaurant-test/google/reviews') {
     return { success: true, reviews: GOOGLE_REVIEWS, page: 1, perPage: 20, total: GOOGLE_REVIEWS.length, connection: GOOGLE_CONNECTION }
   }
@@ -3207,9 +3138,9 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/restaurant-test/delivery/menu-items') {
     return { success: true, store: DELIVERY_STORE, items: DELIVERY_MENU_ITEMS }
   }
-
   if (method === 'GET' && pathname === '/api/auth/two-factor/policy') return { success: true, data: { required: true, canEdit: true, configured: true, notice: null, registered: 4, total: 6 } }
   if (method === 'GET' && pathname === '/api/auth/two-factor/self') return { success: true, data: { staffId: 'visual-qa-owner', enabledAt: '2026-10-12T03:00:00Z', remaining: 8, total: 8, canEdit: true, configured: true, notice: null } }
+  if (method === 'GET' && pathname === '/api/auth/passkeys/self') return { success: true, data: VISUAL_QA_PASSKEYS }
   if (pathname === '/api/auth/session') {
     /*
      * 運営コンソールの外枠（`OpsShell`）は `platformAdmin` を見る。
@@ -3289,6 +3220,9 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/ops/support/summary') {
     return { success: true, data: OPS_SUPPORT_SUMMARY }
   }
+  if (method === 'GET' && pathname === '/api/ops/support/templates') {
+    return { success: true, data: OPS_SUPPORT_TEMPLATE_CATALOG }
+  }
   if (method === 'GET' && pathname === '/api/ops/support/tickets') {
     return { success: true, data: OPS_SUPPORT_TICKETS, total: OPS_SUPPORT_TICKETS.length }
   }
@@ -3301,17 +3235,6 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         success: true,
         data: { ...OPS_SUPPORT_DETAIL, ticket: { ...OPS_SUPPORT_DETAIL.ticket, ...ticket, replyCount: 1 } },
       }
-    }
-  }
-  if (method === 'GET' && pathname === '/api/ops/knowledge') {
-    return { success: true, data: OPS_KNOWLEDGE, total: OPS_KNOWLEDGE.length }
-  }
-  {
-    const knowledgeDetail = /^\/api\/ops\/knowledge\/([^/]+)$/.exec(pathname)
-    if (method === 'GET' && knowledgeDetail) {
-      const id = decodeURIComponent(knowledgeDetail[1])
-      const article = OPS_KNOWLEDGE.find((row) => row.id === id) ?? OPS_KNOWLEDGE[0]
-      return { success: true, data: { ...article, sourceSubject: null } }
     }
   }
   if (method === 'GET' && pathname === '/api/ops/announcements') {
@@ -3342,7 +3265,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         rows: [
           {
             friendId: 'friend-inbox-1',
-            displayName: '佐藤 美咲',
+            displayName: '見本 121',
             pictureUrl: null,
             accountId: 'visual-qa-account',
             accountName: '画面確認アカウント',
@@ -3354,7 +3277,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           },
           {
             friendId: 'friend-inbox-2',
-            displayName: '鈴木 健太',
+            displayName: '見本 179',
             pictureUrl: null,
             accountId: 'visual-qa-account',
             accountName: '画面確認アカウント',
@@ -3611,6 +3534,9 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
    * 止まった段を撮る板（v2KMj）は対応表の api で Webhook だけ止めた返事に差し替える。
    * アカウントのタグ（GET /api/line-account-tags）は一覧と同じ LINE_ACCOUNT_TAGS を下の口で返す（同じ口を2つ置かない）。
    */
+  if (query.get('entry') === '1' && /^\/api\/line-accounts\/[^/]+\/follower-import$/.test(pathname)) {
+    return { success: true, data: { destination: pathname.includes('/visual-qa-account-new/') ? 'handover' : 'dashboard', canResume: false } }
+  }
   if (pathname === '/api/line-accounts/visual-qa-account-new/follower-import') {
     return { success: true, data: { version: 1, capability: 'available', phase: 'importing_ids', eligibilityCheckedAt: null, startedAt: '2026-10-07T01:00:00.000Z', completedAt: null, updatedAt: '2026-10-07T01:02:00.000Z', received: 820, imported: 820, reactivated: 0, claimedUnassigned: 0, alreadyPresent: 0, conflicts: 0, invalid: 0, profilesProcessed: 0, profilesUpdated: 0, profileErrors: 0, lastError: null } }
   }
@@ -3643,7 +3569,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     const row = HQ_TEMPLATES_HTN.find((item) => item.id === hqTemplateVersions[1])
     const current = row?.current_version ?? row?.revision ?? 1
     const versions = Array.from({ length: current }, (_, i) => current - i).map((version) => ({
-      id: `${hqTemplateVersions[1]}-v${version}`, version, created_by: 'stf-1', creator_name: version === current - 1 ? 'Masato' : 'Kenta Kawano',
+      id: `${hqTemplateVersions[1]}-v${version}`, version, created_by: 'stf-1', creator_name: version === current - 1 ? 'Masato' : 'Demo Person',
       created_at: version === current ? '2026-08-21T09:02:00.000Z' : version === current - 1 ? '2026-08-02T01:15:00.000Z' : '2026-07-14T00:40:00.000Z',
       is_draft: version === current && (row?.outdated_account_count ?? 0) > 0, is_current: version === current,
     }))
@@ -3858,10 +3784,10 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: { folders, total: LINE_ACCOUNTS.length, unclassifiedCount: live.filter((account) => !(account.tags ?? []).length).length } }
   }
   /* 統括の名前（絵 `JKjsE` の説明・`K7HYu` の欄）。 */
-  if (method === 'GET' && pathname === '/api/tenants/me') return { success: true, data: { name: '然 -NEN- 本部' } }
+  if (method === 'GET' && pathname === '/api/tenants/me') return { success: true, data: { name: '見本 本部' } }
   if (method === 'GET' && pathname === '/api/tenants/me/company-contact') return { success: true, data: {
     legalCompanyName: 'Shed Products株式会社', postalCode: '150-0001', address: '東京都渋谷区神宮前1-2-3',
-    building: null, phone: '03-1234-5678', contactName: '山田 太郎', contactEmail: 'yamada@shed.example', invoiceAddressee: null, revision: 0,
+    building: null, phone: '03-0000-5678', contactName: '見本 141', contactEmail: 'yamada@shed.example', invoiceAddressee: null, revision: 0,
   } }
   if (method === 'GET' && pathname === '/api/postal-code/search') return { success: true, data: {
     status: 'matched', candidates: [{postalCode: '1500001', prefecture: '東京都', city: '渋谷区', town: '神宮前'}], readiness: {fullDataset: true},
@@ -3890,7 +3816,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   // ★V8 L48eY：本移行と照合が終わった履歴（/friends/migrations?tab=uid&run=visual-uid-run-done）。
   if (pathname === '/api/friends/migrations/visual-uid-run-done') {
     return { success: true, data: { ...UID_MIGRATION_DONE, items: [
-      { id: 'uid-done-1', oldUid: 'old_uid_00018', newUid: 'new_uid_00018', candidateName: '高橋 直人', evidenceType: 'operator_csv', classification: 'auto', conflictReason: null, decision: 'link', result: 'applied', errorMessage: null },
+      { id: 'uid-done-1', oldUid: 'old_uid_00018', newUid: 'new_uid_00018', candidateName: '見本 16', evidenceType: 'operator_csv', classification: 'auto', conflictReason: null, decision: 'link', result: 'applied', errorMessage: null },
       { id: 'uid-done-2', oldUid: 'old_uid_00291', newUid: 'new_uid_00291', candidateName: 'Kyohei Yamamoto', evidenceType: 'operator_csv', classification: 'review', conflictReason: null, decision: 'link', result: 'applied', errorMessage: null },
     ], itemTotal: 2, decisionCounts: { pending: 0, link: 1844, create: 0, exclude: 3 } } }
   }
@@ -3904,7 +3830,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       reviewedAt: null, executedAt: null, completedAt: null, rolledBackAt: null, failureReason: null,
       items: [
         { id: 'uid-item-1', oldUid: 'old_uid_00291', newUid: 'new_uid_00291', candidateName: 'Kyohei Yamamoto', evidenceType: 'operator_csv', classification: 'review', conflictReason: '2アカウントに候補があります', decision: 'pending', result: 'pending', errorMessage: null },
-        { id: 'uid-item-2', oldUid: 'old_uid_00412', newUid: 'new_uid_00412', candidateName: '山田 太郎', evidenceType: 'operator_csv', classification: 'conflict', conflictReason: '新旧UIDが別の統合ユーザーに結び付いています', decision: 'pending', result: 'pending', errorMessage: null },
+        { id: 'uid-item-2', oldUid: 'old_uid_00412', newUid: 'new_uid_00412', candidateName: '見本 141', evidenceType: 'operator_csv', classification: 'conflict', conflictReason: '新旧UIDが別の統合ユーザーに結び付いています', decision: 'pending', result: 'pending', errorMessage: null },
         { id: 'uid-item-3', oldUid: 'old_uid_01180', newUid: null, candidateName: null, evidenceType: 'operator_csv', classification: 'unmatched', conflictReason: '移行先に一致する友だちがいません', decision: 'pending', result: 'pending', errorMessage: null },
       ],
     } }
@@ -3912,8 +3838,8 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/friends/migration-jobs') {
     // ★V8 T9gblG の履歴：確認までの取り込み・反映ずみの書き出し（期限切れでダウンロードの口は出ない）。
     return { success: true, data: [
-      { id: 'import-2', kind: 'import', line_account_id: ACCOUNT.id, total_count: 1843, update_count: 48, conflict_count: 2, status: 'previewed', created_by_name: 'Kenta Kawano', created_at: '2026-10-01T01:20:00.000Z' },
-      { id: 'export-1', kind: 'export', line_account_id: ACCOUNT.id, row_count: 1840, status: 'completed', created_by_name: 'Kenta Kawano', created_at: '2026-09-30T09:02:00.000Z', expires_at: '2026-10-01T09:02:00.000Z' },
+      { id: 'import-2', kind: 'import', line_account_id: ACCOUNT.id, total_count: 1843, update_count: 48, conflict_count: 2, status: 'previewed', created_by_name: 'Demo Person', created_at: '2026-10-01T01:20:00.000Z' },
+      { id: 'export-1', kind: 'export', line_account_id: ACCOUNT.id, row_count: 1840, status: 'completed', created_by_name: 'Demo Person', created_at: '2026-09-30T09:02:00.000Z', expires_at: '2026-10-01T09:02:00.000Z' },
     ] }
   }
   if (pathname === '/api/friend-add-rules') {
@@ -3962,7 +3888,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   }
   if (/^\/api\/friend-add-rules\/[^/]+$/.test(pathname)) {
     // 未知IDは本物と同じく404にする。何を渡しても同一設定を返すと、
-    // 存在しない設定の画面が空にならず実機差異に気づけない (#501-軽)。
+    // 存在しない設定の画面が空にならず実機差異に気づけない。
     const ruleId = pathname.split('/').pop()
     const found = FRIEND_ADD_RULES.items.find((item) => item.id === ruleId)
     if (!found) return { success: false, error: 'Not found' }
@@ -4021,7 +3947,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     */
     return { success: true, data: DASHBOARD_PREFERENCES }
   }
-  // M (今後の予定)・L (#824 数字の出どころ)の見本。型どおりの名前で返す。
+  // M (今後の予定)・L (数字の出どころ)の見本。型どおりの名前で返す。
   if (pathname === '/api/dashboard/upcoming') return { success: true, data: DASHBOARD_UPCOMING }
   if (pathname === '/api/dashboard/delivery-failure-origins') {
     return { success: true, data: DASHBOARD_DELIVERY_FAILURE_ORIGINS }
@@ -4083,7 +4009,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       ['birthday', '生年月日', 'date', '1988-04-12'],
       ['age', '年齢', 'number', '38'],
       ['email', 'メール', 'email', 'sample@example.test'],
-      ['tel', '電話', 'tel', '09012345678'],
+      ['tel', '電話', 'tel', '09000005678'],
       ['address', '住所', 'textarea', '東京都新宿区1-2'],
       // 基本の8つ目。値の中身は絵へ合わせず、複数の状態を見せる。
       ['allergy', 'アレルギー', 'checkbox', JSON.stringify(['小麦', 'えび', 'くるみ'])],
@@ -4105,7 +4031,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   }
   /*
    * 友だち詳細（★V8 Q5F2QE・JCDRm）の履歴・次の予定・回答。friend-1 だけ。
-   * 絵の「最近の履歴」3行・「進行中」1行・回答カード2枚と同じ形にする（2026-10-07）。
+   * 絵の「最近の履歴」3行・「進行中」1行・回答カード2枚と同じ形にする。
    */
   /* 行動スコアの明細（V8 R8NNi「点数の変化の明細」）。新しい順に5件、合計は上から足し引きが合う。 */
   const friendScore = pathname.match(/^\/api\/friends\/([^/]+)\/score$/)
@@ -4129,17 +4055,17 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       friend_id: null, booking_customer_id: null, menu_id: 'bm-1', menu_name: menu, staff_id: staffId, staff_name: staffName, customer_name: customer, visit_mark: null,
     })
     const bookings = [
-      row('tb-1', 'bs-1', '佐々木 亮太', 'ぽん太 さん', 'トリミング（小型犬）', '09:00', '10:00'),
-      row('tb-2', 'bs-3', '高田 誠', 'ハナ さん', '爪切り', '11:00', '11:15'),
-      row('tb-3', 'bs-2', '中川 由美', 'レオ さん', '足裏ケア', '11:00', '11:30'),
-      row('tb-4', 'bs-1', '佐々木 亮太', 'マロン さん', 'トリミング（中型犬）', '13:00', '14:30'),
-      row('tb-5', 'bs-3', '高田 誠', 'ココ さん', 'シャンプーのみ', '10:00', '10:30', 'pending'),
-      row('tb-6', 'bs-2', '中川 由美', 'きなこ さん', '初回相談', '15:00', '15:30'),
+      row('tb-1', 'bs-1', '見本 110', 'ぽん太 さん', 'トリミング（小型犬）', '09:00', '10:00'),
+      row('tb-2', 'bs-3', '見本 18', 'ハナ さん', '爪切り', '11:00', '11:15'),
+      row('tb-3', 'bs-2', '見本 30', 'レオ さん', '足裏ケア', '11:00', '11:30'),
+      row('tb-4', 'bs-1', '見本 110', 'マロン さん', 'トリミング（中型犬）', '13:00', '14:30'),
+      row('tb-5', 'bs-3', '見本 18', 'ココ さん', 'シャンプーのみ', '10:00', '10:30', 'pending'),
+      row('tb-6', 'bs-2', '見本 30', '見本 50', '初回相談', '15:00', '15:30'),
     ]
     return { date: '2026-10-01', mode: 'staff', has_seat_stores: false, bookings, seats: [], timeline: bookings }
   }
   if (pathname === '/api/friends/friend-1/timeline') {
-    const item = (id, type, summary, occurredAt, source, account = { id: 'visual-qa-account', name: '然-NEN-TEST' }) => ({
+    const item = (id, type, summary, occurredAt, source, account = { id: 'visual-qa-account', name: '見本 アカウント' }) => ({
       id, type, summary, status: null, source, occurredAt, lineAccount: account,
     })
     const message = (id) => ({ kind: 'message', id, parentId: null, url: null })
@@ -4339,7 +4265,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       }
     }
   }
-  // #820: 版の履歴。新しい版から返す。status は in_use / reserved / past。
+  // 版の履歴。新しい版から返す。status は in_use / reserved / past。
   const templateVersions = /^\/api\/templates\/(template-\d+)\/versions$/.exec(pathname)
   if (templateVersions) {
     if (templateVersions[1] === 'template-1') return { success: true, data: TEMPLATE_1_VERSIONS }
@@ -4351,7 +4277,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       ],
     }
   }
-  // #820: この版に戻す。過去の版は変えず、その中身で新しい版を作る。
+  // この版に戻す。過去の版は変えず、その中身で新しい版を作る。
   const templateRevert = method === 'POST' && /^\/api\/templates\/(template-\d+)\/revert$/.exec(pathname)
   if (templateRevert) {
     return { success: true, data: { id: templateRevert[1], publishedVersion: 4, hasDraft: false } }
@@ -4374,19 +4300,14 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
      */
     return { success: true, data: TEST_RECIPIENT_LOGIN_USERS }
   }
-  // 管理画面の保存・保管・削除の流れ（#503 L5）。絵の検証用に成功だけ返す。
+  // 管理画面の保存・保管・削除の流れ。絵の検証用に成功だけ返す。
   /*
    * 配布URLの土台。無いと既定の器（`{items,total,page,limit}`）が返り、
    * 画面が器に `.replace` して白画面になっていた。
    * 本物は文字列か null を返す（`account-settings.ts`）。
    */
-  if (pathname === '/api/account-settings/link-base-url') {
-    return { success: true, data: null }
-  }
-  if (pathname === '/api/account-settings/tracked-link-base-url') {
-    return { success: true, data: null }
-  }
-  // 管理画面の保存・保管・削除の流れ（#503 L5）。絵の検証用に成功だけ返す。
+  if (pathname === '/api/account-settings/link-base-url' || pathname === '/api/account-settings/tracked-link-base-url') return { success: true, data: null }
+  // 管理画面の保存・保管・削除の流れ。絵の検証用に成功だけ返す。
   if (method === 'POST' && pathname === '/api/forms/drafts') {
     return { success: true, data: { id: 'form-draft-qa', isActive: false } }
   }
@@ -4422,7 +4343,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   /*
     管理者確認（担当未割り当て）の口。実口（`forms.ts`）と同じく配列で返す。
     既定の `{items,total,…}` に落ちると、画面が配列として読めず
-    `e is not iterable` で落ちる（2026-10-03 点検）。
+    `e is not iterable` で落ちる。
     見本のフォームはすべて担当付きなので空が正しい。
   */
   if (pathname === '/api/forms/unassigned') {
@@ -4437,12 +4358,12 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   /* 公開中の版（実口は account_id が無いと公開中の版を返す。編集画面は `?view=published` を付けて読む）。 */
   if (pathname === `/api/forms/${FORM_DETAIL.id}` && query.get('view') === 'published') return { success: true, data: FORM_DETAIL_PUBLISHED }
   if (pathname === `/api/forms/${FORM_DETAIL.id}`) return { success: true, data: FORM_DETAIL }
+  const listedForm = listedFormResponse(method, pathname, FORM_LIST.items, FORM_DETAIL); if (listedForm) return listedForm
   const formSubmissions = new RegExp(`^/api/forms/${FORM_DETAIL.id}/submissions$`).test(pathname)
   if (formSubmissions) {
     /*
      * 互換用の古い形（ページ分けなし）は配列だけを返す。**実口と同じく上限200件**
-     * （`MAX_LIST_LIMIT`）。#722 の前はここが 500 で、実口は 200 で切っていた。
-     * モックで確かめた人が「500件来る」と誤解する形だった。
+     * （`MAX_LIST_LIMIT`）。実口と異なる上限だと件数を誤認する。
      */
     if (query.get('page') === null && query.get('limit') === null) {
       return { success: true, data: FORM_SUBMISSIONS.items.slice(0, 200) }
@@ -4495,7 +4416,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: RICH_MENU_FOLDERS, unfiledCount: RICH_MENU_GROUPS.filter((group) => !group.folderId).length }
   }
   if (pathname === '/api/folders' && query.get('kind') === 'webhook') {
-    // 板 `ZSbFY`：送り先の箱。送り先にフォルダの列がまだ無いので、件数（itemCount）は本物と同じく返さない（#730）。
+    // 板 `ZSbFY`：送り先の箱。送り先にフォルダの列がまだ無いので、件数（itemCount）は本物と同じく返さない。
     return {
       success: true,
       data: [
@@ -4506,7 +4427,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     }
   }
   if (pathname === '/api/folders' && query.get('kind') === 'automation') {
-    // 板 `LWQXd`：ルールの箱。ルールにフォルダの列がまだ無いので、件数（itemCount）は本物と同じく返さない（#730）。
+    // 板 `LWQXd`：ルールの箱。ルールにフォルダの列がまだ無いので、件数（itemCount）は本物と同じく返さない。
     return {
       success: true,
       data: [
@@ -4517,7 +4438,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     }
   }
   if (pathname === '/api/folders' && query.get('kind') === 'common_action') {
-    // 板 `LnGNw`：共通アクションの箱。共通アクションにフォルダの列がまだ無いので、件数（itemCount）は返さない（#730）。
+    // 板 `LnGNw`：共通アクションの箱。共通アクションにフォルダの列がまだ無いので、件数（itemCount）は返さない。
     return {
       success: true,
       data: [
@@ -4585,7 +4506,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   }
   if (pathname === '/api/auto-replies/ar-new/draft') return { success: true, data: AUTO_REPLY_NEW_DRAFT }
   if (pathname === '/api/auto-replies/ar-new/conflicts') return { success: true, data: { conflicts: AUTO_REPLY_NEW_CONFLICTS, source: 'draft' } }
-  if (pathname === '/api/auto-replies/ar-new') return { success: true, data: AUTO_REPLY_NEW_LIVE }
+  if (pathname === '/api/auto-replies/ar-new') return { success: true, data: { ...AUTO_REPLY_NEW_LIVE, confirmationRevision: 1 } }
   if (/^\/api\/auto-replies\/[^/]+\/draft$/.test(pathname)) {
     return { success: true, data: AUTO_REPLY_PUBLISH_DRAFT }
   }
@@ -4597,7 +4518,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   const autoReplyOne = /^\/api\/auto-replies\/([^/]+)$/.exec(pathname)
   if (autoReplyOne) {
     const found = AUTO_REPLIES.find((item) => item.id === autoReplyOne[1])
-    return found ? { success: true, data: found } : { success: false, error: 'Not found' }
+    return found ? { success: true, data: { ...found, confirmationRevision: 1 } } : { success: false, error: 'Not found' }
   }
   if (pathname === '/api/reminders') {
     const usesListContract = ['page', 'limit', 'q', 'folderId', 'status', 'sort'].some((key) => query.has(key))
@@ -4659,14 +4580,14 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   /*
    * テスト送信先の状態。無いと既定の器が返って「未設定」の案内と
    * 「送信先を再確認」が出て、確認の段（ltAaq）が 84px 下へずれていた。
-   * 絵は「送り先：Kenta Kawano（自分）」。
+   * 絵は「送り先：Demo Person（自分）」。
    */
   if (/^\/api\/reminders\/[^/]+\/test-recipient$/.test(pathname)) {
     return {
       success: true,
       data: {
         state: 'ready',
-        recipient: { id: 'visual-staff-self', displayName: 'Kenta Kawano', pictureUrl: null },
+        recipient: { id: 'visual-staff-self', displayName: 'Demo Person', pictureUrl: null },
         recipientKind: 'self',
       },
     }
@@ -4892,7 +4813,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   /* G8 送り手（板 Asa6v）：契約 API-CONTRACT-GAP1 の LineSender。 */
   if (/^\/api\/line-accounts\/[^/]+\/senders$/.test(pathname)) {
     return { success: true, data: [
-      { id: 'snd-1', name: '佐藤（然）', iconMediaId: null, iconUrl: null, visibility: 'all', ownerStaffId: null, status: 'active', version: 1 },
+      { id: 'snd-1', name: '佐藤（見本）', iconMediaId: null, iconUrl: null, visibility: 'all', ownerStaffId: null, status: 'active', version: 1 },
       { id: 'snd-2', name: '店長 Kenta', iconMediaId: null, iconUrl: null, visibility: 'owner_only', ownerStaffId: 'visual-qa-owner', status: 'active', version: 1 },
     ] }
   }
@@ -4929,6 +4850,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       return { ...chat, slaDueAt: new Date(Date.now() + minutes[index] * 60000).toISOString(), slaState: minutes[index] < 0 ? 'overdue' : 'soon', assignedBy: index < 2 ? 'auto' : index === 2 ? 'manual' : null }
     })
     let rows = withSla
+    if (query.get('status')) rows = rows.filter((chat) => chat.status === query.get('status'))
     if (query.get('slaState') === 'overdue') rows = rows.filter((chat) => chat.slaState === 'overdue')
     if (query.get('sort') === 'sla_due') rows = [...rows].sort((a, b) => (a.slaDueAt ? Date.parse(a.slaDueAt) : Infinity) - (b.slaDueAt ? Date.parse(b.slaDueAt) : Infinity)); else if (query.get('sort') === 'latest') rows = [...rows].sort((a, b) => String(b.lastMessageAt ?? '').localeCompare(String(a.lastMessageAt ?? ''))) // latest は未読を先にしない新しい順
     const limit = Number(query.get('limit') ?? 0)
@@ -4946,8 +4868,8 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   /*
     メールの会話の中身。実口（`support-inbox.ts`）と同じ
     `{thread, messages, …}` の形。無いと既定の `{items,total,…}` に落ち、
-    受信箱でメールを開くと `reading 'id'`（`detail.thread.id`）で落ちる
-    （2026-10-03 点検）。載っていない ID は実口と同じく失敗にする。
+    受信箱でメールを開くと `reading 'id'`（`detail.thread.id`）で落ちる。
+    載っていない ID は実口と同じく失敗にする。
   */
   const emailThread = /^\/api\/support\/email\/threads\/([^/]+)$/.exec(pathname)
   if (emailThread) {
@@ -5114,7 +5036,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: FRIEND_BULK_RUN.detail }
   }
   /*
-   * 削除する前の影響（PR #381）。**一覧の `usedIn` から組み立てる。**
+   * 削除する前の影響。**一覧の `usedIn` から組み立てる。**
    * 別々に持つと、一覧が「配信3」なのに削除画面は「なし」という
    * ありえない絵になり、どちらが本当か分からなくなる。
    */
@@ -5221,7 +5143,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   }
   if (pathname === '/api/ad-platforms') return { success: true, data: AD_PLATFORMS }
   /*
-   * #818 流入元ごとの広告費の台帳。数は V8 の板（`qSTVR`・`ZxKL5`）にそろえる。
+   * 流入元ごとの広告費の台帳。数は V8 の板（`qSTVR`・`ZxKL5`）にそろえる。
    * この30日の広告費 ¥86,000・友だち追加 73 人・つないだ広告 2 件。
    * 手で入れた費用は板（qSTVR）どおり2件。
    */
@@ -5294,13 +5216,13 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/analytics/ref-summary') {
     return { success: true, data: INFLOW_SUMMARY }
   }
-  // #514-9: 計測リンクの一覧。本番の GET /api/tracked-links と同じ形で返す。
+  // 計測リンクの一覧。本番の GET /api/tracked-links と同じ形で返す。
   if (pathname === '/api/tracked-links') {
     return { success: true, data: TRACKED_LINKS }
   }
   if (/^\/api\/analytics\/ref\/[^/]+$/.test(pathname)) {
     /*
-      #514-8・9: 本番の GET /api/analytics/ref/:refCode と同じ形
+      本番の GET /api/analytics/ref/:refCode と同じ形
       (refCode・name・friends[id・displayName・trackedAt・currentStatus])で返す。
       firstPage・conversion・miles の豊富な形は本番に無いので持たせない。
     */
@@ -5311,11 +5233,11 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         refCode,
         name: (ENTRY_ROUTES.find((item) => item.refCode === refCode) ?? {}).name ?? null,
         friends: [
-          { id: 'friend-inflow-1', displayName: '石田 未来', trackedAt: '2026-08-25T09:12:00.000Z', currentStatus: '友だち中' },
-          { id: 'friend-inflow-2', displayName: '新田 遥', trackedAt: '2026-08-24T21:40:00.000Z', currentStatus: '友だち中' },
-          { id: 'friend-inflow-3', displayName: '松本 圭', trackedAt: '2026-08-22T12:05:00.000Z', currentStatus: 'ブロック済み' },
-          { id: 'friend-inflow-4', displayName: '林 里佳', trackedAt: '2026-08-20T18:22:00.000Z', currentStatus: '友だち中' },
-          { id: 'friend-inflow-5', displayName: '大村 真', trackedAt: '2026-08-18T10:44:00.000Z', currentStatus: '友だち中' },
+          { id: 'friend-inflow-1', displayName: '見本 28', trackedAt: '2026-08-25T09:12:00.000Z', currentStatus: '友だち中' },
+          { id: 'friend-inflow-2', displayName: '見本 44', trackedAt: '2026-08-24T21:40:00.000Z', currentStatus: '友だち中' },
+          { id: 'friend-inflow-3', displayName: '見本 45', trackedAt: '2026-08-22T12:05:00.000Z', currentStatus: 'ブロック済み' },
+          { id: 'friend-inflow-4', displayName: '見本 155', trackedAt: '2026-08-20T18:22:00.000Z', currentStatus: '友だち中' },
+          { id: 'friend-inflow-5', displayName: '見本 46', trackedAt: '2026-08-18T10:44:00.000Z', currentStatus: '友だち中' },
         ],
       },
     }
@@ -5336,7 +5258,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   */
   if (pathname === '/api/affiliates') return { success: true, data: AFFILIATES }
   if (pathname === '/api/affiliate-offers') return { success: true, data: AFFILIATE_OFFERS }
-  // #823 案件の決まりの版・上限の残り・成果の付け方の記録。
+  // 案件の決まりの版・上限の残り・成果の付け方の記録。
   const offerVersions = /^\/api\/affiliate-offers\/([^/]+)\/versions$/.exec(pathname)
   if (offerVersions) return { success: true, data: OFFER_VERSIONS }
   const offerCapStatus = /^\/api\/affiliate-offers\/([^/]+)\/cap-status$/.exec(pathname)
@@ -5401,7 +5323,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     },
   }
   if (pathname === '/api/automation-runs') {
-    // #519 軽: 本番口と同じく search・status・limit で絞る（固定7件を返さない）。
+    // 本番口と同じく search・status・limit で絞る（固定7件を返さない）。
     // R24: offset にも連動させ、ページ送りの撮影ができるようにする。
     const runStatus = query.get('status')
     const runSearch = (query.get('search') ?? '').trim().toLocaleLowerCase('ja')
@@ -5482,7 +5404,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
             actions: [
               { id: `${id}-action-1`, type: 'add_tag', params: { tagId: 'tag-trial' }, onFailure: 'stop' },
               { id: `${id}-action-2`, type: 'send_message', params: { messageType: 'text', content: '予約の受付をはじめます。ご希望の日時を送ってください。' }, onFailure: 'stop' },
-              { id: `${id}-action-3`, type: 'notify_staff', params: { notificationRuleId: 'notification-rule-booking', message: '河野・坂本に LINE で' }, onFailure: 'stop' },
+              { id: `${id}-action-3`, type: 'notify_staff', params: { notificationRuleId: 'notification-rule-booking', message: '見本・坂本に LINE で' }, onFailure: 'stop' },
             ],
             commonActionRefs: [],
             commonActionVersions: {},
@@ -5640,6 +5562,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       pagination: { total: EC_NOTIFICATION_RUNS.items.length, limit, offset },
     }
   }
+  if (pathname === '/api/nen-members/photos/safety') return { success: true, data: { items: [], limit: Number(query.get('limit') || 50), offset: Number(query.get('offset') || 0) } }
   if (pathname === '/api/nen-members/photos') return { success: true, data: NEN_PHOTOS }
   if (pathname === '/api/nen-members/photos/review-metrics') {
     return { success: true, data: NEN_PHOTO_REVIEW_METRICS }
@@ -5659,11 +5582,11 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return { success: true, data: NEN_PHOTO_DERIVATIVES }
   }
   if (/^\/api\/nen-members\/photos\/[^/]+$/.test(pathname)) return { success: true, data: NEN_PHOTO_DETAIL }
-  // #817: 報酬の決まりの版。新しい版から返す。
+  // 報酬の決まりの版。新しい版から返す。
   if (pathname === '/api/nen-members/photo-reward-policy/versions') {
     return { success: true, data: NEN_PHOTO_REWARD_POLICY_VERSIONS }
   }
-  // #817: 新しい版を作る・この版に戻す。過去の版は変えず、新しい版を作る。
+  // 新しい版を作る・この版に戻す。過去の版は変えず、新しい版を作る。
   if (method === 'POST' && pathname === '/api/nen-members/photo-reward-policy/versions') {
     return {
       success: true,
@@ -5695,9 +5618,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/ec-commerce/events') {
     if (query.get('view') === 'actions') {
       /*
-       * 前は出来事の配列をそのまま返していて、画面の
-       * `data.items` が取れず「読み込めませんでした」になっていた。
-       * 本物と同じ処理1件ずつの器で返す。
+       * 画面が `data.items` を読めるよう、本物と同じ処理1件ずつの器で返す。
        */
       /* 本物と同じく注文番号で注文を結ぶ（★V8-B nAesv：行の「…」から注文の状況を開ける）。 */
       const items = EC_ACTION_EXECUTIONS.items.map((execution) => {
@@ -5833,9 +5754,9 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
     return {
       success: true,
       data: [{
-        id: 'maa-1', line_account_id: 'visual-qa-account', friend_id: 'friend-1', friend_display_name: 'Kenta Kawano',
+        id: 'maa-1', line_account_id: 'visual-qa-account', friend_id: 'friend-1', friend_display_name: 'Demo Person',
         direction: 'increase', amount: 5000, reason_category: 'campaign', reason: 'イベント運営のお礼',
-        status: 'pending', requested_by_staff_id: 'staff-2', requested_by_staff_name: '佐藤 直人',
+        status: 'pending', requested_by_staff_id: 'staff-2', requested_by_staff_name: '見本 120',
         decided_by_staff_name: null, decided_at: null, decision_reason: null, created_at: '2026-10-02T06:20:00.000Z',
       }],
     }
@@ -5856,9 +5777,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   }
   if (pathname === '/api/conversions/points') return { success: true, data: CONVERSION_POINTS }
   if (pathname === '/api/conversions/report') {
-    if (query.has('from') || query.has('to')) {
-      return { success: true, data: CONVERSION_DEFINITION_REPORT }
-    }
+    if (query.has('from') || query.has('to')) return conversionReportForPeriod(query, CONVERSION_DEFINITION_REPORT)
     const startDate = query.get('startDate') ?? ''
     const data = startDate >= '2026-08-01'
       ? CONVERSION_REPORT_CURRENT
@@ -5869,6 +5788,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (pathname === `/api/common-vars/${COMMON_VAR_DETAIL.id}`) return { success: true, data: COMMON_VAR_DETAIL }
   /* 板 `AYc6O`・`C67dE`・`piWhz`：営業時間の編集（使っている8か所・予定1件・履歴2件）。 */
   if (pathname === `/api/common-vars/${COMMON_VAR_HOURS_DETAIL.id}`) return { success: true, data: COMMON_VAR_HOURS_DETAIL }
+  const listedCommonVar = listedCommonVarResponse(method, pathname, COMMON_VARS, COMMON_VAR_DETAIL); if (listedCommonVar) return listedCommonVar
   const commonVarDeleteImpact = /^\/api\/common-vars\/([^/]+)\/delete-impact$/.exec(pathname)
   if (commonVarDeleteImpact) {
     const impact = commonVarDeleteImpact[1] === COMMON_VAR_DELETE_IMPACT_EMPTY.variable.id
@@ -5926,13 +5846,13 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         success: true,
         data: {
           ...impact,
-          group: { ...impact.group, id: asked.id, name: asked.name, status: asked.status },
-          lineResources: { ...impact.lineResources, isDefaultForAll: Boolean(asked.isDefaultForAll) },
+          group: { ...impact.group, id: asked.id, name: asked.name, status: asked.status, accountId: process.env.VISUAL_QA_ACCOUNT_ID || impact.group.accountId, version: asked.version ?? 1, publishingGeneration: 0 },
+          lineResources: { ...impact.lineResources, isDefaultForAll: Boolean(asked.isDefaultForAll), pages: [{id:`${asked.id}-page`,orderIndex:0,lineRichMenuId:`line-${asked.id}`}] },
           blockers,
         },
       }
     }
-    return { success: true, data: impact }
+    return { success: true, data: { ...impact, group: { ...impact.group, accountId: process.env.VISUAL_QA_ACCOUNT_ID || impact.group.accountId, version: asked?.version ?? 1, publishingGeneration: 0 }, lineResources: { ...impact.lineResources, pages: [{id:`${impact.group.id}-page`,orderIndex:0,lineRichMenuId:impact.group.status === 'published' ? `line-${impact.group.id}` : null}] } } }
   }
   if (pathname === '/api/rich-menu-groups') {
     if (query.has('page') || query.has('limit')) {
@@ -6127,7 +6047,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         queries: [
         { key: '鹿肉 ドッグフード', clicks: 412, impressions: 6120, ctr: 0.0673, position: 3.2 },
         { key: '犬 手作りごはん', clicks: 238, impressions: 9800, ctr: 0.0243, position: 8.9 },
-        { key: '然 nen', clicks: 201, impressions: 640, ctr: 0.3141, position: 1.0 },
+        { key: '見本', clicks: 201, impressions: 640, ctr: 0.3141, position: 1.0 },
         { key: 'ペット 定期便', clicks: 96, impressions: 4210, ctr: 0.0228, position: 11.6 },
         { key: '鹿肉ふりかけ', clicks: 88, impressions: 1020, ctr: 0.0863, position: 4.1 },
         ],
@@ -6165,7 +6085,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           state: 'available',
           stateReason: null,
           clickRateDefinition: 'クリック率は「実人数 ÷ 届いた人数」で出しています。',
-          // 点検#508軽5: 初回・最終日時とタグ由来がないと、その表示を壊しても撮影で気づけない。
+          // 初回・最終日時とタグ由来がないと、その表示を壊しても撮影で気づけない。
           // 絵（iK4cQ）の5件。初回・最終日時とタグ由来は1件目・3件目に入れて、行の補足を撮影で見られるようにする。
           hasMore: false,
           links: [
@@ -6291,7 +6211,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         items: [
           {
             id: 'wi-1', direction: 'outgoing', webhookName: '顧客台帳（CRM）',
-            eventType: 'friend.added', triggerSummary: 'タグが付いた・Kenta Kawano',
+            eventType: 'friend.added', triggerSummary: 'タグが付いた・Demo Person',
             status: 'succeeded', responseLabel: '200 OK', responseStatus: 200,
             attemptCount: 1, durationMs: 400, failureReason: null, failureReasonCode: null, canRetry: false,
             retryBlockReason: null, autoRetryNextAt: null,
@@ -6307,7 +6227,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           },
           {
             id: 'wi-3', direction: 'outgoing', webhookName: '在庫システム',
-            eventType: 'order.created', triggerSummary: '注文が確定・菅野 亮',
+            eventType: 'order.created', triggerSummary: '注文が確定・見本 15',
             status: 'succeeded', responseLabel: '200 OK', responseStatus: 200,
             attemptCount: 1, durationMs: 600, failureReason: null, failureReasonCode: null, canRetry: false,
             retryBlockReason: null, autoRetryNextAt: null,
@@ -6315,7 +6235,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           },
           {
             id: 'wi-4', direction: 'incoming', webhookName: 'フォームの受け口',
-            eventType: 'incoming_webhook.survey', triggerSummary: '申込・山田 太郎',
+            eventType: 'incoming_webhook.survey', triggerSummary: '申込・見本 141',
             status: 'succeeded', responseLabel: '受け取った', responseStatus: 200,
             attemptCount: 1, durationMs: 200, failureReason: null, failureReasonCode: null, canRetry: false,
             retryBlockReason: null, autoRetryNextAt: null,
@@ -6323,7 +6243,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
           },
           {
             id: 'wi-5', direction: 'outgoing', webhookName: 'Slack への通知',
-            eventType: 'message_received', triggerSummary: '問い合わせ・坂本 真人',
+            eventType: 'message_received', triggerSummary: '問い合わせ・見本 25',
             status: 'succeeded', responseLabel: '200 OK', responseStatus: 200,
             attemptCount: 1, durationMs: 300, failureReason: null, failureReasonCode: null, canRetry: false,
             retryBlockReason: null, autoRetryNextAt: null,
@@ -6380,7 +6300,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         versions: [{
           id: 'cav-broadcast-delivered-tag-1', versionNumber: 1, status: 'published', draftRevision: 1,
           actions: [{ id: 'broadcast-delivered-tag-step', type: 'add_tag', params: { tagId: 'tag-broadcast-delivered' }, onFailure: 'stop' }],
-          createdBy: 'Kenta Kawano', createdAt: '2026-08-20T00:00:00.000Z', publishedAt: '2026-08-20T00:00:00.000Z',
+          createdBy: 'Demo Person', createdAt: '2026-08-20T00:00:00.000Z', publishedAt: '2026-08-20T00:00:00.000Z',
         }],
         bindings: [],
       },
@@ -6409,14 +6329,14 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
         {
           id: 'sp-1', name: 'VIPかつ未契約', scope: 'friends', conditionFormat: 'segment_v1',
           conditions: { version: 1, condition: { operator: 'AND', rules: [{ type: 'tag_exists', value: 'tag-vip' }, { type: 'tag_not_exists', value: 'tag-trial' }], groups: [] } },
-          createdBy: '河野 健太', lineAccountId: 'visual-qa-account', isShared: true,
+          createdBy: '見本 太郎', lineAccountId: 'visual-qa-account', isShared: true,
           displayOrder: 1, createdAt: '2026-08-10T00:00:00.000Z',
           usedIn: [{ kind: 'broadcast', count: 2 }, { kind: 'automation', count: 1 }],
         },
         {
           id: 'sp-2', name: '誕生日30日前', scope: 'friends', conditionFormat: 'segment_v1',
           conditions: { version: 1, condition: { operator: 'AND', rules: [{ type: 'registered_at', value: { from: '2026-07-25', to: '' } }], groups: [] } },
-          createdBy: '河野 健太', lineAccountId: 'visual-qa-account', isShared: false,
+          createdBy: '見本 太郎', lineAccountId: 'visual-qa-account', isShared: false,
           displayOrder: 2, createdAt: '2026-08-18T00:00:00.000Z',
           usedIn: [{ kind: 'other', count: 1 }],
         },
@@ -6544,15 +6464,13 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/friend-fields-stats') {
     /*
       友だち情報欄の帯。**口が無いと既定の器（`{items,total,page,limit}`）が返り、
-      `summary.inUse` が `undefined` になって画面に「使用中 undefined件」と出ていた。**
-      設計 `HBTk0` と文字を並べて初めて分かった。
-      画面側も `undefined` を出さないよう直したが、正しい返事もここに置く。
+      `summary.inUse` が `undefined` になり画面に「使用中 undefined件」と出る。**
     */
     return { success: true, data: { total: 12, inUse: 9, registeredFriends: 187, formLinks: 6, updatedThisMonth: 3 } }
   }
   if (pathname === '/api/friends') {
     /*
-     * 点検 #496-23：絞り・検索・ページ送りを無視した固定231件だと、
+     * 絞り・検索・ページ送りを無視した固定231件だと、
      * 画面確認で絞りが効いて見えて実機差異に気づけない。
      * クエリに連動させる。絞り無しの既定は従来どおり（全件・total 231）で、
      * 既定の撮影が変わらないようにする。
@@ -6591,7 +6509,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
 /*
  * 長いデータ（VISUAL_QA_LONG=1 のときだけ。既定では何も変えない）。
  * 本番の長い名前・長い題・長い URL・タグの多い人で、画面が崩れないかを見るため
- * （V8 の積み替えの見張り。2026-10-01、試験用データが短く崩れが隠れていた）。
+ * （試験用データが短いと崩れが隠れるため）。
  * 名前・題・説明・本文の短い文字に長い名前を足し、タグを10個に増やし、URL を長くする。
  * id・状態・種類などの値には触らない（画面の分岐を変えないため）。
  */
@@ -6639,7 +6557,6 @@ const server = createServer((req, res) => {
     res.writeHead(204).end()
     return
   }
-
   /* ③-2 第2弾（繰り返し・同伴・行き先を分ける）の見本。送られた回数・間隔から返す。保存はしない。 */
   if (/^\/api\/booking\/admin\/(series|bookings\/[^/]+\/group)/.test(url.pathname)) {
     let raw = ''
@@ -6657,11 +6574,7 @@ const server = createServer((req, res) => {
   /*
     **いま動いているモックが、いまのファイルかを言う。**
 
-    直したはずの返事が反映されず、しかもどこにも出ない、というのを
-    何度かやった。直近では `/api/friend-fields-stats` を足したのに
-    古いモックが動いたままで、画面に `undefined` が出続けた。
-    さらに前には、口が足りない古いモックのせいで7画面が
-    「画面を表示できませんでした」で落ち、実装の不具合に見えていた。
+    古いモックが動くと応答の不一致が実装の不具合に見えてしまう。
 
     ここが自分の中身の指紋を返し、`capture-screens.mjs` が
     ディスク上のファイルと突き合わせて、違えば撮影に入る前に止まる。
@@ -6860,7 +6773,7 @@ const server = createServer((req, res) => {
     res.writeHead(200).end(jpeg)
     return
   }
-
+  if (photoSafetyPreviewMock(method, url, res)) return
   // 一覧は配信URLではなく認証付きの内容取得口を読む。同じ見本画像を返す。
   const mediaContent = /^\/api\/media\/([^/]+)\/content$/.exec(url.pathname)
   if (method === 'GET' && mediaContent) {
@@ -6896,7 +6809,7 @@ const server = createServer((req, res) => {
   }
 
   if (method === 'GET' && url.pathname === '/api/qr') {
-    const data = url.searchParams.get('data') || 'https://nen.musubo.jp/r/summer-ig'
+    const data = url.searchParams.get('data') || 'https://example.com/r/summer-ig'
     const width = Number(url.searchParams.get('size')?.split('x')[0]) || 320
     QRCode.toBuffer(data, { type: 'png', width: Math.max(64, Math.min(width, 1024)), margin: 2 }, (error, png) => {
       if (error) { res.writeHead(400).end(); return }
@@ -7294,7 +7207,7 @@ const server = createServer((req, res) => {
       return
     }
     /*
-     * 一覧の「編集する」「複製する」・稼働切替・保管（#942 N-352）。
+     * 一覧の「編集する」「複製する」・稼働切替・保管。
      * 本番（`apps/worker/src/routes/automations.ts`）と同じ器で返す。
      * 無いと一覧で405になり、赤い帯「編集用の下書きを作れませんでした」
      * が出ていた（1920px見直し③）。DBへは書かない。
@@ -7534,7 +7447,7 @@ const server = createServer((req, res) => {
       return
     }
     /*
-      共通情報の差し替え（PR #1131）。候補取得・影響確認・実行完了を
+      共通情報の差し替え。候補取得・影響確認・実行完了を
       同じPOSTの入力で分けるが、モックは保存せず固定結果だけ返す。
     */
     /* 板 `xxKtW`：「電話番号」の差し替え候補（問い合わせ先が先頭）と、差し替えたときの影響。 */
@@ -7672,7 +7585,7 @@ const server = createServer((req, res) => {
       res.writeHead(201).end(JSON.stringify({ success: true, data: FRIEND_SAVED_VIEWS.items[0] }))
       return
     }
-    // #518 中5: 目視 QA で確認窓・復旧フローが検証できるよう、停止・復旧・
+    // 目視 QA で確認窓・復旧フローが検証できるよう、停止・復旧・
     // 手動チェックの POST に本物と同じ形の成功応答を返す(DBへは書かない)。
     if (method === 'POST' && url.pathname === '/api/operations/health/runs') {
       res.writeHead(200).end(JSON.stringify({ success: true, duplicate: false, data: OPERATION_HEALTH }))
@@ -7724,7 +7637,7 @@ const server = createServer((req, res) => {
       return
     }
     /*
-      リッチメニューの書き込み系 (#502中)。DBへは書かず、本番契約と同じ
+      リッチメニューの書き込み系。DBへは書かず、本番契約と同じ
       HTTP状態と器を返す。編集・公開・予約・適用・削除の画面検証用。
       409/400 の代表例つき (削除ブロック・冪等キーなし・順序の形違い)。
     */
@@ -7893,6 +7806,7 @@ const server = createServer((req, res) => {
       res.writeHead(200).end(JSON.stringify({ success: true, data: RESTAURANT_CLOSURE_PREVIEW }))
       return
     }
+    if (gettingStartedGuideWrite(method, url, req, res)) return
     res.writeHead(405).end(
       JSON.stringify({ success: false, error: '画面確認用のため、更新はできません' }),
     )
@@ -7937,7 +7851,6 @@ const server = createServer((req, res) => {
  *
  * 画像比較は24件を並べて走らせるので、途中で1回でも落ちると、そこから先の
  * 画面が全部ログインへ飛ぶ。そして「ログイン画面を撮って通過」になる。
- * 実際に一度そうなった（2026-08-26）。
  */
 server.on('clientError', (_error, socket) => {
   if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')
@@ -7947,7 +7860,7 @@ server.on('error', (error) => {
    * **ポートが埋まっているときは止まる。**
    *
    * ここで握ると、古いモックが動いたまま新しいほうが「起動した」顔をする。
-   * 直したはずの中身が反映されず、しかもどこにも出ない。一度そうなった。
+   * そのままでは変更が反映されず、不具合を見落とす。
    */
   if (error.code === 'EADDRINUSE') {
     console.error(`[visual-qa] ${HOST}:${PORT} は使用中。先に動いているモックを止める。`)

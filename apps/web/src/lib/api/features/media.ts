@@ -102,7 +102,7 @@ export const mediaMethods = {
       { method: 'POST', body: JSON.stringify(data) },
     ),
     update: (id: string, accountId: string, data: {
-      expectedRevision?: number
+      expectedRevision: number
       filename?: string
       folderId?: string | null
       /** 既知の利用期限（YYYY-MM-DD）。null で記録を消して「不明」へ戻す。 */
@@ -112,7 +112,7 @@ export const mediaMethods = {
     }) =>
       fetchApi<ApiResponse<MediaItem>>(`/api/media/${id}?accountId=${encodeURIComponent(accountId)}`, {
         method: 'PATCH',
-        headers: data.expectedRevision === undefined ? undefined : { 'If-Match': String(data.expectedRevision) },
+        headers: { 'If-Match': String(data.expectedRevision) },
         body: JSON.stringify(data),
       }),
     /** 削除確認を開くたびに、現在の使用先と削除可否を読み直す。 */
@@ -207,14 +207,14 @@ export const mediaMethods = {
         `/api/file-scans/${encodeURIComponent(id)}/retry`,
         { method: 'POST', body: JSON.stringify({ accountId }) },
       ),
-    release: (id: string, accountId: string, reason: string) =>
+    release: (id: string, accountId: string, reason: string, expectedConfirmationRevision?: number) =>
       fetchApi<ApiResponse<{ id: string; status: string }>>(
         `/api/file-scans/${encodeURIComponent(id)}/release`,
-        { method: 'POST', body: JSON.stringify({ accountId, reason }) },
+        { method: 'POST', body: JSON.stringify({ accountId, reason, expectedConfirmationRevision }) },
       ),
-    remove: (id: string, accountId: string) =>
+    remove: (id: string, accountId: string, expectedConfirmationRevision?: number) =>
       fetchApi<ApiResponse<{ id: string }>>(
-        `/api/file-scans/${encodeURIComponent(id)}?accountId=${encodeURIComponent(accountId)}`,
+        `/api/file-scans/${encodeURIComponent(id)}?accountId=${encodeURIComponent(accountId)}${expectedConfirmationRevision === undefined ? '' : `&expectedConfirmationRevision=${encodeURIComponent(expectedConfirmationRevision)}`}`,
         { method: 'DELETE' },
       ),
     getConfig: (accountId: string) =>
@@ -228,6 +228,7 @@ export const mediaMethods = {
       externalTimeoutMs?: number
       maxBytesOverride?: number | null
       maxPixelsOverride?: number | null
+      expectedConfirmationRevision?: number
     }) =>
       fetchApi<ApiResponse<{ lineAccountId: string }>>(
         '/api/file-scans/config',

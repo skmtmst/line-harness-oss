@@ -1,7 +1,6 @@
 import { starterCatalogRuntime } from './style-starter-runtime.js';
 import { UnexpectedRouteError } from '../lib/unhandled-error.js';
 import { readLineAccountListMetadata } from '../services/line-account-list-metadata.js';
-import { jstDateOffset as japanDateOffset } from '@line-crm/shared';
 import { logger, tracedFetch as fetch } from '@line-crm/shared/server';
 import { verifyLineMessagingIdentity } from '../services/line-messaging-identity.js';
 import { expectedWebhookUrl as accountWebhookUrl } from '../lib/webhook-endpoint.js';
@@ -14,65 +13,32 @@ import { inputError, inputJsonBoundary } from '../lib/input-errors.js';
 import { validateRegistrationOptions, applyRegistrationOptions, RegistrationOptionsError } from '../services/connect-registration.js';
 import { Hono, type Context } from 'hono';
 import { LineClient } from '@line-crm/line-sdk';
-import { getStaffById, getLineAccountListStats, getLineAccountTag, getLineAccountsByIds, getLineAccountScopeEntries, getLineAccountById, getLineAccountCredentialHealth, createLineAccount, listLineAccountTags, updateLineAccount, updateLineAccountFields, updateLineAccountOrder, deleteUncommittedLineAccount, getLineAccountArchiveBlockers, setDefaultLineAccount, archiveLineAccount, restoreLineAccount, deactivateLineAccount, activateLineAccount, listSkippedDeliveries, getLineAccountConnectionChecksByIdempotencyKey, saveLineAccountConnectionChecks, LineAccountRevisionConflictError, jstNow, LineAccountLifecycleError } from '@line-crm/db';
-import type { LineAccount as DbLineAccount, LineAccountConnectionCheck } from '@line-crm/db';
+import { getLineAccountListStats, getLineAccountTag, getLineAccountsByIds, getLineAccountScopeEntries, getLineAccountById, getLineAccountCredentialHealth, createLineAccount, listLineAccountTags, updateLineAccount, updateLineAccountFields, updateLineAccountOrder, deleteUncommittedLineAccount, getLineAccountArchiveBlockers, getMusuboTenantBilling, setDefaultLineAccount, archiveLineAccount, restoreLineAccount, deactivateLineAccount, activateLineAccount, listSkippedDeliveries, getLineAccountConnectionChecksByIdempotencyKey, saveLineAccountConnectionChecks, LineAccountRevisionConflictError, jstNow } from '@line-crm/db';
+import type { LineAccount as DbLineAccount } from '@line-crm/db';
 import { CredentialEncryptionKeyError } from '@line-crm/db';
 import { denyReadOnly, requireRole } from '../middleware/role-guard.js';
 import { sensitiveStepUpSatisfied, stepUpRequiredResponse } from '../lib/step-up.js';
 import { auditLog } from '../lib/audit-log.js';
-import { fetchBotProfile, type BotProfile } from '../lib/bot-profile.js';
+import { fetchBotProfile } from '../lib/bot-profile.js';
 import { detectFollowerImportCapability, getFollowerImportState, processFollowerImportStep, scheduleInitialFollowerImport, startFollowerImport } from '../services/follower-import.js';
 import type { FollowerImportClient } from '../services/follower-import-state.js';
 import { canAccessAllLineAccounts, getVisibleLineAccountScope, validateAccountHierarchy } from '../services/account-access.js';
 import { copyLineAccountSettings, normalizeCopyItems } from '../services/account-copy.js';
 import { IDENTITY_KEY_SQL } from '../lib/identity-key.js';
-import { fetchLineMonthlyPlan } from '../services/line-monthly-plan.js';
-import { fetchWebhookEndpointState } from '../services/line-webhook-state.js';
 import { lineConnectStep, prepareLineConnection, type LineConnectStep } from '../services/line-account-connect.js';
-import { getLineRegistrationReceipt } from '../services/line-registration-receipt.js';
+import { lineRegistration } from './line-registration.js';
+import { issuedLineTokenExpiry, issueLineAccessToken, LineTokenIssueError, type TokenResponse } from '../services/token-refresh.js';
 import { getAuthorizedLineAccount, getVisibleLineAccountEntry } from './line-account-access.js';
 import type { Env } from '../worker-env.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenant.js';
-
+import { LINE_LIVE_ACCOUNT_CONCURRENCY, hasTenantWideLineAccountScope, lifecycleConflict, mapWithConcurrency, musuboFirstLineGate, startFirstMusuboLine, startReservedMusuboLine } from './line-accounts-support.js';
 import { readCapacity, normalizeOptionalString, validateLoginChannelPair, readConnectBody, type ConnectBody } from './line-accounts-input.js';
 import { serializeLineAccount, serializeLineAccountFull } from './line-accounts-view.js';
+import { fetchPreConnectFollowerTotal, fetchPreConnectFollowerInsight } from '../services/musubo-large-line-consultation.js';
+import { acceptedWebhookUrls, collectConnectionChecks, publicAccountUrls,
+  connectionCheckResponse, readLiveAccountConnection, verifyConnection } from './line-accounts-connection-view.js';
 
 const lineAccounts = new Hono<Env>();
-
-async function hasTenantWideLineAccountScope(c: Context<Env>): Promise<boolean> {
-  const actor = c.get('staff');
-  if (actor.id === 'env-owner') return true;
-  const member = await getStaffById(c.env.DB, actor.id);
-  return Boolean(member?.is_active && member.account_scope === 'all');
-}
-
-function lifecycleConflict(error: unknown): { success: false; error: string } | null {
-  if (!(error instanceof LineAccountLifecycleError)) return null;
-  return { success: false, error: error.code };
-}
-
-const LINE_LIVE_ACCOUNT_CONCURRENCY = 2;
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  mapper: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-  const workers = Array.from(
-    { length: Math.min(concurrency, items.length) },
-    async () => {
-      while (nextIndex < items.length) {
-        const index = nextIndex;
-        nextIndex += 1;
-        results[index] = await mapper(items[index]!);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return results;
-}
 
 // LINE の実データ取得は重いため、live=1 の明示要求時だけにする。
 lineAccounts.get('/api/line-accounts', async (c) => {
@@ -95,18 +61,17 @@ lineAccounts.get('/api/line-accounts', async (c) => {
     );
     const serializeWithStats = (item: DbLineAccount) => {
       const overview = statsByAccount[item.id];
+      const stats = overview && [overview.friendCount,overview.activeScenarios,overview.messagesThisMonth,overview.staffCount]
+        .every(count => Number.isSafeInteger(count) && count >= 0)
+        ? {friendCount:overview.friendCount,activeScenarios:overview.activeScenarios,messagesThisMonth:overview.messagesThisMonth,staffCount:overview.staffCount}
+        : undefined;
       return {
         ...serializeLineAccount(item),
         emailInboxEnabled: emailInboxAccountIds.has(item.id),
         tags: tagsByAccount[item.id] ?? [],
         folderId: foldersByAccount[item.id]?.id ?? null,
         folder: foldersByAccount[item.id] ?? null,
-        stats: {
-          friendCount: overview?.friendCount ?? 0,
-          activeScenarios: overview?.activeScenarios ?? 0,
-          messagesThisMonth: overview?.messagesThisMonth ?? 0,
-          staffCount: overview?.staffCount ?? 0,
-        },
+        stats,
         connection: overview?.connection ?? { status: 'unknown' as const, checkedAt: null, tokenExpired: false, issues: [] },
       };
     };
@@ -124,22 +89,7 @@ lineAccounts.get('/api/line-accounts', async (c) => {
     const results = await mapWithConcurrency(
       items,
       LINE_LIVE_ACCOUNT_CONCURRENCY,
-      async (item) => {
-        const [profile, webhook, plan] = await Promise.all([
-          fetchBotProfile(item.channel_access_token),
-          fetchWebhookEndpointState(item.channel_access_token, accountWebhookUrl(base, item.channel_id), [...acceptedWebhookUrls(c.env, accountWebhookUrl(base, item.channel_id)), ...acceptedWebhookUrls(c.env, `${base}/webhook`)]),
-          fetchLineMonthlyPlan(item.channel_access_token),
-        ]);
-
-        return {
-          ...serializeWithStats(item),
-          displayName: profile.displayName || item.name,
-          pictureUrl: profile.pictureUrl || null,
-          basicId: profile.basicId || null,
-          webhook,
-          plan,
-        };
-      },
+      async (item) => ({ ...serializeWithStats(item), ...await readLiveAccountConnection(c.env, base, item) }),
     );
     return c.json({ success: true, data: results });
   } catch (err) {
@@ -188,247 +138,6 @@ lineAccounts.get('/api/line-accounts/summary', async (c) => {
     throw err;
   }
 });
-
-type ConnectionVerification = {
-  messagingApi: boolean;
-  webhook: boolean;
-  lineLogin: boolean;
-  liff: boolean;
-  webhookUrl: string | null;
-  botProfile: BotProfile | null;
-  errors: string[];
-};
-
-type ConnectionCheckDraft = {
-  kind: 'bot_info' | 'webhook_endpoint' | 'webhook_test' | 'liff_config';
-  result: 'matched' | 'mismatched' | 'unconfigured' | 'unknown' | 'ok' | 'failed';
-  expectedUrl?: string | null;
-  registeredUrl?: string | null;
-  webhookActive?: boolean | null;
-  httpStatus?: number | null;
-};
-
-function trimTrailingSlash(value: string): string {
-  return value.trim().replace(/\/+$/, '');
-}
-
-/** 正規 URL と WORKER_URL・設定済みの別名は同じ Worker を指すため、いずれに LINE が登録されていても不一致としない。 */
-export function acceptedWebhookUrls(
-  env: Pick<Env['Bindings'], 'WORKER_PUBLIC_URL' | 'WORKER_URL' | 'WORKER_ALIAS_URLS'>,
-  canonicalWebhookUrl: string,
-): string[] {
-  const origins = [
-    env.WORKER_PUBLIC_URL,
-    env.WORKER_URL,
-    ...(env.WORKER_ALIAS_URLS ?? '').split(','),
-  ]
-    .map((value) => (value ? trimTrailingSlash(value) : ''))
-    .filter((value) => /^https:\/\/[^/]+$/.test(value));
-  const path = new URL(canonicalWebhookUrl).pathname.replace(/\/+$/, '');
-  const urls = [trimTrailingSlash(canonicalWebhookUrl), ...origins.map((origin) => `${origin}${path}`)];
-  return [...new Set(urls)];
-}
-
-function isAcceptedWebhookUrl(registeredUrl: string | null | undefined, accepted: readonly string[]): boolean {
-  if (!registeredUrl) return false;
-  return accepted.includes(trimTrailingSlash(registeredUrl));
-}
-
-function publicAccountUrls(c: Context<Env>, liffId: string | null, channelId: string) {
-  const base = (c.env.WORKER_PUBLIC_URL || c.env.WORKER_URL || new URL(c.req.url).origin).replace(/\/$/, '');
-  return {
-    webhook: accountWebhookUrl(base, channelId),
-    webhookAccepted: [...acceptedWebhookUrls(c.env, accountWebhookUrl(base, channelId)), ...acceptedWebhookUrls(c.env, `${base}/webhook`)],
-    callback: `${base}/auth/callback`,
-    liffEndpoint: liffId ? `${base}?liffId=${encodeURIComponent(liffId)}` : null,
-  };
-}
-
-function serializeConnectionCheck(row: LineAccountConnectionCheck) {
-  return {
-    kind: row.check_kind,
-    result: row.result,
-    expectedUrl: row.expected_url,
-    registeredUrl: row.registered_url,
-    webhookActive: row.webhook_active == null ? null : Boolean(row.webhook_active),
-    httpStatus: row.http_status,
-  };
-}
-
-function connectionCheckResponse(
-  account: DbLineAccount,
-  rows: LineAccountConnectionCheck[],
-  urls: ReturnType<typeof publicAccountUrls>,
-) {
-  const first = rows[0];
-  return {
-    accountId: account.id,
-    revision: first?.account_revision ?? account.revision ?? 1,
-    checkedAt: first?.checked_at ?? null,
-    correlationId: first?.correlation_id ?? null,
-    expectedUrls: urls,
-    checks: rows.map(serializeConnectionCheck),
-  };
-}
-
-async function collectConnectionChecks(
-  account: DbLineAccount,
-  expectedWebhookUrl: string,
-  expectedLiffEndpointUrl: string | null,
-  acceptedWebhook: readonly string[] = [expectedWebhookUrl],
-): Promise<{ checks: ConnectionCheckDraft[]; botProfile: BotProfile | null }> {
-  const checks: ConnectionCheckDraft[] = [];
-  const headers = { Authorization: `Bearer ${account.channel_access_token}` };
-  let botOk = false;
-  let botProfile: BotProfile | null = null;
-  try {
-    const response = await fetch('https://api.line.me/v2/bot/info', { headers });
-    botOk = response.ok;
-    if (response.ok) botProfile = await response.json<BotProfile>();
-    checks.push({ kind: 'bot_info', result: response.ok ? 'ok' : 'failed', httpStatus: response.status });
-  } catch {
-    checks.push({ kind: 'bot_info', result: 'failed', httpStatus: null });
-  }
-
-  let endpointResult: ConnectionCheckDraft = {
-    kind: 'webhook_endpoint',
-    result: 'unknown',
-    expectedUrl: expectedWebhookUrl,
-    registeredUrl: null,
-    webhookActive: null,
-    httpStatus: null,
-  };
-  let mayTestWebhook = false;
-  if (botOk) {
-    try {
-      const response = await fetch('https://api.line.me/v2/bot/channel/webhook/endpoint', { headers });
-      if (response.ok) {
-        const payload = await response.json<{ endpoint?: string; active?: boolean }>();
-        const registeredUrl = payload.endpoint?.trim() || null;
-        const active = payload.active === true;
-        endpointResult = {
-          kind: 'webhook_endpoint',
-          result: !registeredUrl
-            ? 'unconfigured'
-            : isAcceptedWebhookUrl(registeredUrl, acceptedWebhook) && active
-              ? 'matched'
-              : 'mismatched',
-          expectedUrl: expectedWebhookUrl,
-          registeredUrl,
-          webhookActive: payload.active == null ? null : active,
-          httpStatus: response.status,
-        };
-        mayTestWebhook = endpointResult.result === 'matched';
-      } else {
-        endpointResult.httpStatus = response.status;
-      }
-    } catch {
-      // The canonical unknown state intentionally stores null for unavailable values.
-    }
-  }
-  checks.push(endpointResult);
-
-  if (mayTestWebhook) {
-    try {
-      const response = await fetch('https://api.line.me/v2/bot/channel/webhook/test', {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      const payload = response.ok ? await response.json<{ success?: boolean }>() : null;
-      checks.push({
-        kind: 'webhook_test',
-        result: response.ok && payload?.success === true ? 'ok' : 'failed',
-        expectedUrl: expectedWebhookUrl,
-        httpStatus: response.status,
-      });
-    } catch {
-      checks.push({ kind: 'webhook_test', result: 'unknown', expectedUrl: expectedWebhookUrl });
-    }
-  } else {
-    checks.push({ kind: 'webhook_test', result: 'unknown', expectedUrl: expectedWebhookUrl });
-  }
-
-  const loginMatchesLiff = Boolean(
-    account.login_channel_id &&
-    account.login_channel_secret &&
-    account.liff_id &&
-    /^\d+$/.test(account.login_channel_id) &&
-    /^\d+-[A-Za-z0-9]+$/.test(account.liff_id) &&
-    account.liff_id.startsWith(`${account.login_channel_id}-`),
-  );
-  checks.push({
-    kind: 'liff_config',
-    // LINE は登録済み Webhook URL の読取 API を公開しないため、ローカルの組合せが正しくても一致と断定せず不明にする。
-    result: loginMatchesLiff ? 'unknown' : 'failed',
-    expectedUrl: expectedLiffEndpointUrl,
-    registeredUrl: null,
-  });
-  return { checks, botProfile };
-}
-
-async function verifyConnection(input: {
-  channelAccessToken: string;
-  loginChannelId: string;
-  loginChannelSecret: string;
-  liffId: string;
-  expectedWebhookUrl: string | null;
-  acceptedWebhookUrls?: readonly string[];
-}): Promise<ConnectionVerification> {
-  const result: ConnectionVerification = {
-    messagingApi: false,
-    webhook: false,
-    lineLogin: /^\d+$/.test(input.loginChannelId),
-    liff: /^\d+-[A-Za-z0-9]+$/.test(input.liffId),
-    webhookUrl: null,
-    botProfile: null,
-    errors: [],
-  };
-  if (!input.loginChannelSecret.trim()) result.lineLogin = false;
-  if (!result.lineLogin) result.errors.push('LINE LoginのChannel IDまたはChannel Secretを確認してください');
-  if (!result.liff) result.errors.push('LIFF IDの形式を確認してください');
-
-  const headers = { Authorization: `Bearer ${input.channelAccessToken}` };
-  try {
-    const botResponse = await fetch('https://api.line.me/v2/bot/info', { headers });
-    result.messagingApi = botResponse.ok;
-    if (botResponse.ok) result.botProfile = await botResponse.json<BotProfile>();
-    if (!botResponse.ok) result.errors.push('Messaging APIのChannel Access Tokenを確認してください');
-  } catch {
-    result.errors.push('Messaging APIへ接続できませんでした');
-  }
-
-  if (result.messagingApi) {
-    try {
-      const endpointResponse = await fetch('https://api.line.me/v2/bot/channel/webhook/endpoint', {
-        headers: { ...headers, 'Content-Type': 'application/json' },
-      });
-      if (endpointResponse.ok) {
-        const endpoint = await endpointResponse.json<{ endpoint?: string; active?: boolean }>();
-        result.webhookUrl = endpoint.endpoint ?? null;
-        const sameEndpoint = !input.expectedWebhookUrl
-          || isAcceptedWebhookUrl(endpoint.endpoint, input.acceptedWebhookUrls ?? [input.expectedWebhookUrl]);
-        if (endpoint.active && sameEndpoint) {
-          const testResponse = await fetch('https://api.line.me/v2/bot/channel/webhook/test', {
-            method: 'POST',
-            headers: { ...headers, 'Content-Type': 'application/json' },
-            body: '{}',
-          });
-          if (testResponse.ok) {
-            const tested = await testResponse.json<{ success?: boolean }>();
-            result.webhook = tested.success === true;
-          }
-        }
-      }
-      if (!result.webhook) {
-        result.errors.push('Webhook URLの一致・利用設定・接続テストを確認してください');
-      }
-    } catch {
-      result.errors.push('Webhookの接続確認に失敗しました');
-    }
-  }
-  return result;
-}
 
 // 保存前の接続確認。成功してもDBには一切書き込まない。
 lineAccounts.post(
@@ -569,6 +278,14 @@ async function archiveAccountResponse(
   if (account.archived_at) {
     return c.json({ success: false, error: 'ACCOUNT_ARCHIVED' }, 409);
   }
+  const musuboBilling = await getMusuboTenantBilling(c.env.DB, account.tenant_id ?? DEFAULT_TENANT_ID);
+  if (musuboBilling && musuboBilling.status !== 'ended') {
+    const usage = await c.env.DB.prepare(`SELECT status FROM musubo_line_usage
+      WHERE line_account_id=? AND tenant_id=? AND status IN ('pending','active','ending')`)
+      .bind(id, account.tenant_id ?? DEFAULT_TENANT_ID).first<{ status: string }>();
+    if (usage) return c.json({ success: false, code: 'MUSUBO_BILLING_LINE_ACTIVE',
+      error: '利用中のLINEは請求画面で利用終了日と料金を確認してから終了してください' }, 409);
+  }
   const blockers = await getLineAccountArchiveBlockers(c.env.DB, id);
   if (blockers.length > 0) {
     return c.json({
@@ -604,7 +321,7 @@ lineAccounts.post('/api/line-accounts/:id/archive', requireRole('owner'), inputJ
   }
 });
 
-lineAccounts.post('/api/line-accounts/:id/restore', requireRole('owner'), inputJsonBoundary(), async (c) => {
+lineAccounts.post('/api/line-accounts/:id/restore', requireRole('owner'), inputJsonBoundary({}, { allowEmpty: true }), async (c) => {
   if (!await hasTenantWideLineAccountScope(c)) return c.json({ success: false, error: '統括の権限が必要です' }, 403);
   try {
     // 止めたアカウントの再有効化は接続の変更（V）。停止・削除と同じ確認を求める。
@@ -684,6 +401,13 @@ lineAccounts.post('/api/line-accounts/:id/activate', requireRole('owner', 'admin
     if (!account) return fail(c, 404, 'LINE_ACCOUNT_NOT_FOUND');
     if (account.archived_at) {
       return c.json({ success: false, error: 'ACCOUNT_ARCHIVED' }, 409);
+    }
+    const musuboBilling = await getMusuboTenantBilling(c.env.DB, account.tenant_id ?? DEFAULT_TENANT_ID);
+    if (musuboBilling && (musuboBilling.status === 'ended'
+      || (musuboBilling.termination_effective_at
+        && musuboBilling.termination_effective_at <= new Date().toISOString()))) {
+      return c.json({ success: false,
+        error: '利用終了したLINEはこの画面から再開できません。請求画面から再開手続きをしてください' }, 409);
     }
 
     const body = await c.req
@@ -771,13 +495,7 @@ lineAccounts.get(
   },
 );
 
-// 登録アカウントの署名付き受信記録だけで、設定の完了を確認する。
-lineAccounts.get('/api/line-accounts/:id/registration-receipt', requireRole('owner', 'admin'), async (c) => {
-  c.header('Cache-Control', 'no-store');
-  const account = await getAuthorizedLineAccount(c, c.req.param('id'));
-  if (!account || account.archived_at) return fail(c, 404, 'LINE_ACCOUNT_NOT_FOUND');
-  return c.json({ success: true, data: await getLineRegistrationReceipt(c.env.DB, account.id) });
-});
+lineAccounts.route('/', lineRegistration);
 
 // GET /api/line-accounts/:id - get single without persisted secret values
 lineAccounts.get('/api/line-accounts/:id', async (c) => {
@@ -850,14 +568,6 @@ lineAccounts.get('/api/line-accounts/:id/follower-insight', async (c) => {
 });
 
 // 既存友だちの移行は、明示的な一度限りのジョブとして保存する。D1 のカーソルを正本とし、ブラウザを閉じても cron が同じロックで継続する。1ページで止めず、時間と問い合わせ予算の範囲で進める。
-lineAccounts.get('/api/line-accounts/:id/follower-import', async (c) => {
-  const id = c.req.param('id')!;
-  if (!await canAccessAllLineAccounts(c.env.DB, c.get('staff'), [id])) {
-    return fail(c, 404, 'LINE_ACCOUNT_NOT_FOUND');
-  }
-  const state = await getFollowerImportState(c.env.DB, id);
-  return c.json({ success: true, data: state });
-});
 
 lineAccounts.post(
   '/api/line-accounts/:id/follower-import/detect',
@@ -911,9 +621,8 @@ lineAccounts.post(
   inputJsonBoundary(), async (c) => {
     const account = await getAuthorizedLineAccount(c, c.req.param('id')!);
     if (!account) return fail(c, 404, 'LINE_ACCOUNT_NOT_FOUND');
-    if (account.archived_at) {
-      return c.json({ success: false, error: 'ACCOUNT_ARCHIVED' }, 409);
-    }
+    if (account.archived_at) return c.json({ success: false, error: 'ACCOUNT_ARCHIVED' }, 409);
+    if (!account.is_active) return fail(c, 409, 'LINEアカウントが停止中です。', { code: 'LINE_ACCOUNT_INACTIVE' });
     const client = new LineClient(account.channel_access_token);
     /* 画面を閉じられても、この 1 回ぶんは走り切らせる。途中で切られると進んだ分は
      * D1 に残るがロックだけ取られた状態になり、続きを拾えるまで待たされる。 */
@@ -1022,24 +731,6 @@ function stepPassed(steps: LineConnectStep[], order: LineConnectStep['order']): 
   return steps.some((item) => item.order === order && item.state === 'passed');
 }
 
-/* 友だち数の統計は前日分しか無い。日本時間の昨日を yyyyMMdd で返す。 */
-export function insightDateJst(now: Date = new Date()): string {
-  return japanDateOffset(-1, now).replaceAll('-', '');
-}
-
-/*
- * 登録前の友だち総数。V8 ④の結果窓（``）のボット情報に出す。
- * 取れなければ null（表示は名前だけにする）。検査の合否には使わない。
- */
-export async function fetchPreConnectFollowerTotal(channelAccessToken: string): Promise<number | null> {
-  try {
-    const insight = await new LineClient(channelAccessToken).getFollowersInsight(insightDateJst());
-    return typeof insight.followers === 'number' ? insight.followers : null;
-  } catch {
-    return null;
-  }
-}
-
 function publicConnectData(
   prepared: Awaited<ReturnType<typeof prepareLineConnection>>,
   steps: LineConnectStep[],
@@ -1065,9 +756,8 @@ function publicConnectData(
     basicId: prepared.bot?.basicId ?? null,
     liffId: prepared.liffId,
     followerImport,
-    // 「チャット」オンでもWebhookは届く（LINEは2022-11-30から併用を
-    // サポート）。残す案内は自動返信の重複だけにする。チャットのまま
-    // 運用している店舗にオフを求めない。
+    // LINE はチャットと Webhook の併用に対応している。チャットのオフは求めず、
+    // 自動返信の重複だけを案内する。
     remainingActions: prepared.bot?.chatMode === 'chat'
       ? ['LINE公式アカウントの「チャット」がオンです。メッセージの受信はそのまま動きます。自動返信が二重に届かないよう、LINE Official Account Managerの「あいさつメッセージ」「応答メッセージ」はオフにしてください']
       : [],
@@ -1117,8 +807,10 @@ lineAccounts.post('/api/line-accounts/connect/check', requireRole('owner', 'admi
 // UI用の自動接続・保存。5段目が完了しなければ作成途中の行を必ず巻き戻す。
 lineAccounts.post('/api/line-accounts/connect', requireRole('owner', 'admin'), denyReadOnly(), inputJsonBoundary(), async (c) => {
   if (!await hasTenantWideLineAccountScope(c)) return c.json({ success: false, error: '統括の権限が必要です' }, 403);
-  // LINE の接続（新しいアカウントの接続）は大事な操作（V）。
-  if (!await sensitiveStepUpSatisfied(c, 'line_account.connect')) {
+  const musuboGate = await musuboFirstLineGate(c);
+  if (musuboGate instanceof Response) return musuboGate;
+  // 追加料金を予約した接続は、決済・有効化へ進む前に本人確認する。
+  if (musuboGate === 'reserved_addition' && !await sensitiveStepUpSatisfied(c, 'line_account.connect')) {
     return stepUpRequiredResponse(c, 'LINEの接続には本人確認が必要です');
   }
   const parsed = await readConnectRequest(c);
@@ -1138,6 +830,14 @@ lineAccounts.post('/api/line-accounts/connect', requireRole('owner', 'admin'), d
       data: publicConnectData(prepared, prepared.steps, { capability: 'unknown', phase: 'not_started' }),
     }, 400, []);
   }
+  const musuboInsight = musuboGate === 'first' || musuboGate === 'reserved_addition'
+    ? await fetchPreConnectFollowerInsight(prepared.channelAccessToken) : null;
+  if ((musuboGate === 'first' || musuboGate === 'reserved_addition') && !musuboInsight)
+    return c.json({ success: false, code: 'MUSUBO_LINE_INSIGHT_UNAVAILABLE',
+      error: 'LINEの前日分の友だち数を確認できませんでした。統計が確定してから再度お試しください' }, 503);
+  if (musuboInsight && musuboInsight.followers > 500_000)
+    return c.json({ success: false, code: 'MUSUBO_LARGE_LINE_CONSULTATION',
+      error: 'このLINEは友だちの累計が50万人を超えています。接続前に運営へご相談ください' }, 409);
 
   const duplicate = await checkUniqueLoginAndLiff(c.env.DB, {
     loginChannelId: parsed.value.loginChannelId,
@@ -1149,6 +849,7 @@ lineAccounts.post('/api/line-accounts/connect', requireRole('owner', 'admin'), d
   let savingStyle = false;
   try {
     account = await createLineAccount(c.env.DB, {
+      initialActive: musuboGate !== 'reserved_addition',
       createdByStaffId: c.get('staff').id,
       channelId: parsed.value.channelId,
       name: parsed.value.name || prepared.bot.displayName,
@@ -1207,17 +908,30 @@ lineAccounts.post('/api/line-accounts/connect', requireRole('owner', 'admin'), d
     const started = parsed.value.importFriends && followerState.capability === 'available' ? await startFollowerImport(c.env.DB,account.id) : followerState;
     savingStyle = true;
     await initializeAccountStyle(c.env.DB,account.id,account.tenant_id??DEFAULT_TENANT_ID,c.get('staff').id,parsed.value.style,starterCatalogRuntime(c));
-    savingStyle = false; try { if (parsed.value.importFriends) scheduleInitialFollowerImport(c.executionCtx, c.env.DB, new LineClient(prepared.channelAccessToken) as unknown as FollowerImportClient, account.id, started, () => logger.error('line_accounts.initial_follower_import_failed')); } catch { /* 単体試験は executionCtx を持たない */ }
+    savingStyle = false;
+    if (musuboGate === 'first') await startFirstMusuboLine(c, account.id, musuboInsight!);
+    const additionState = musuboGate === 'reserved_addition'
+      ? await startReservedMusuboLine(c, account.id, musuboInsight!) : null;
+    try { if (parsed.value.importFriends && (!additionState || additionState === 'active')) scheduleInitialFollowerImport(c.executionCtx, c.env.DB, new LineClient(prepared.channelAccessToken) as unknown as FollowerImportClient, account.id, started, () => logger.error('line_accounts.initial_follower_import_failed')); } catch { /* 単体試験は executionCtx を持たない */ }
     const steps = [...prepared.steps.slice(0, 4), lineConnectStep(5, 'passed', parsed.value.importFriends ? undefined : '友だちは引き継ぎません。')];
     return c.json({
       success: true,
-      data: publicConnectData(prepared, steps, {
+      data: { ...publicConnectData(prepared, steps, {
         capability: started.capability,
         phase: started.phase,
-      }, account.id),
-    }, 201);
+      }, account.id), additionState },
+    }, additionState === 'pending_payment' || additionState === 'pending_reconciliation' ? 202 : 201);
   } catch (error) {
+    if (account && savingStyle && musuboGate === 'reserved_addition') {
+      await deleteUncommittedLineAccount(c.env.DB, account.id);
+      return c.json({ success: false, error: 'LINEの設定を保存できませんでした。料金の確認画面から接続をやり直してください' }, 502);
+    }
     if (account && savingStyle) return c.json({ success: false, error: 'style_save_failed', data: { accountId: account.id, style: parsed.value.style ?? null, styleSaved: false, retryAt: `/api/dashboard/style?account_id=${encodeURIComponent(account.id)}`, starterRetryAt: `/api/dashboard/style/starter-items/ensure?account_id=${encodeURIComponent(account.id)}` } }, 502);
+    if (account && musuboGate === 'reserved_addition') {
+      return c.json({ success: false, code: 'MUSUBO_ADDITION_PENDING_RECONCILIATION',
+        error: '接続情報を保存しました。追加分の料金を確認しています。既存のLINEはそのまま利用できます',
+        data: { accountId: account.id } }, 202);
+    }
     if (account) await deleteUncommittedLineAccount(c.env.DB, account.id);
     if (error instanceof RegistrationOptionsError) return inputError(c, {success:false,error:'登録中にタグ・親・担当範囲が変わりました。選び直してください',code:error.code}, error.status, []);
     if (error instanceof CredentialEncryptionKeyError) {
@@ -1243,6 +957,10 @@ lineAccounts.post('/api/line-accounts/connect', requireRole('owner', 'admin'), d
 // POST /api/line-accounts - create
 lineAccounts.post('/api/line-accounts', requireRole('owner', 'admin'), denyReadOnly(), inputJsonBoundary(), async (c) => {
   if (!await hasTenantWideLineAccountScope(c)) return c.json({ success: false, error: '統括の権限が必要です' }, 403);
+  const musuboGate = await musuboFirstLineGate(c);
+  if (musuboGate instanceof Response) return musuboGate;
+  if (musuboGate === 'reserved_addition') return c.json({ success: false,
+    error: '料金を確認したLINE追加は接続ウィザードから完了してください' }, 409);
   // LINE の接続の追加は大事な操作（V）。
   if (!await sensitiveStepUpSatisfied(c, 'line_account.connect')) {
     return stepUpRequiredResponse(c, 'LINEの接続には本人確認が必要です');
@@ -1366,17 +1084,27 @@ lineAccounts.post('/api/line-accounts', requireRole('owner', 'admin'), denyReadO
     }
 
     const base = (c.env.WORKER_PUBLIC_URL || c.env.WORKER_URL || new URL(c.req.url).origin).replace(/\/$/, '');
+    const expectedWebhookUrl = accountWebhookUrl(base, body.channelId.trim());
     const verification = await verifyConnection({
       channelAccessToken: body.channelAccessToken.trim(),
       loginChannelId,
       loginChannelSecret,
       liffId,
-      expectedWebhookUrl: accountWebhookUrl(base, body.channelId.trim()),
-      acceptedWebhookUrls: [...acceptedWebhookUrls(c.env, accountWebhookUrl(base, body.channelId.trim())), ...acceptedWebhookUrls(c.env, `${base}/webhook`)],
+      expectedWebhookUrl,
+      acceptedWebhookUrls: [...acceptedWebhookUrls(c.env, expectedWebhookUrl), ...acceptedWebhookUrls(c.env, `${base}/webhook`)],
     });
     if (!verification.messagingApi || !verification.webhook || !verification.lineLogin || !verification.liff) {
       return inputError(c, { success: false, error: 'すべての接続確認を完了してください', details: { connection: verification.errors } }, 400, ["channelAccessToken"]);
     }
+
+    const musuboInsight = musuboGate === 'first'
+      ? await fetchPreConnectFollowerInsight(body.channelAccessToken.trim()) : null;
+    if (musuboGate === 'first' && !musuboInsight)
+      return c.json({ success: false, code: 'MUSUBO_LINE_INSIGHT_UNAVAILABLE',
+        error: 'LINEの前日分の友だち数を確認できませんでした。統計が確定してから再度お試しください' }, 503);
+    if (musuboInsight && musuboInsight.followers > 500_000)
+      return c.json({ success: false, code: 'MUSUBO_LARGE_LINE_CONSULTATION',
+        error: 'このLINEは友だちの累計が50万人を超えています。接続前に運営へご相談ください' }, 409);
 
     if (!await verifyLineMessagingIdentity({ channelId: body.channelId.trim(), channelSecret: body.channelSecret.trim(), channelAccessToken: body.channelAccessToken.trim() })) {
       return inputError(c, { success: false, error: '同じMessaging APIチャネルのID・シークレット・アクセストークンを指定してください' }, 422, ['channelId', 'channelSecret', 'channelAccessToken']);
@@ -1406,6 +1134,26 @@ lineAccounts.post('/api/line-accounts', requireRole('owner', 'admin'), denyReadO
       lineProfileSyncedAt: verification.botProfile ? jstNow() : null,
     }, c.env.LINE_CREDENTIAL_ENCRYPTION_KEY);
 
+    const expectedRevision = account.revision ?? 1;
+    try {
+      await saveLineAccountConnectionChecks(c.env.DB, {
+        lineAccountId: account.id,
+        expectedRevision,
+        checkedBy: currentStaff.id,
+        checkedAt: jstNow(),
+        correlationId: crypto.randomUUID(),
+        idempotencyKey: `manual-connect-${crypto.randomUUID()}`,
+        checks: [
+          { kind: 'bot_info', result: 'ok', httpStatus: 200 },
+          { kind: 'webhook_endpoint', result: 'matched', expectedUrl: expectedWebhookUrl, registeredUrl: verification.webhookUrl, webhookActive: true, httpStatus: 200 },
+          { kind: 'webhook_test', result: 'ok', httpStatus: 200 },
+        ],
+      });
+    } catch {
+      await deleteUncommittedLineAccount(c.env.DB, account.id);
+      throw new UnexpectedRouteError(c, { success: false, error: '接続確認を保存できなかったため、アカウントは追加していません' });
+    }
+
     if (copyFromAccountId && copyItems.length > 0) {
       try {
         await copyLineAccountSettings(c.env.DB, copyFromAccountId, account.id, copyItems);
@@ -1426,12 +1174,20 @@ lineAccounts.post('/api/line-accounts', requireRole('owner', 'admin'), denyReadO
       logger.error("line_accounts.create_failed");
     }
 
+    if (musuboGate === 'first') {
+      try {
+        await startFirstMusuboLine(c, account.id, musuboInsight!);
+      } catch {
+        await deleteUncommittedLineAccount(c.env.DB, account.id);
+        return c.json({ success: false, error: 'LINEの利用開始を確定できませんでした。時間をおいて再度お試しください' }, 409);
+      }
+    }
     try {
       await initializeAccountStyle(c.env.DB,account.id,account.tenant_id??DEFAULT_TENANT_ID,c.get('staff').id,body.style,starterCatalogRuntime(c));
     } catch {
       return c.json({ success: false, error: 'style_save_failed', data: { accountId: account.id, style: body.style ?? null, styleSaved: false, retryAt: `/api/dashboard/style?account_id=${encodeURIComponent(account.id)}`, starterRetryAt: `/api/dashboard/style/starter-items/ensure?account_id=${encodeURIComponent(account.id)}` } }, 502);
     }
-    return c.json({ success: true, data: serializeLineAccountFull(account) }, 201);
+    return c.json({ success: true, data: serializeLineAccountFull({ ...account, revision: expectedRevision + 1 }) }, 201);
   } catch (err) {
     if (err instanceof CredentialEncryptionKeyError) {
       return c.json({ success: false, error: 'LINE資格情報の暗号鍵が未設定です' }, 503);
@@ -1750,6 +1506,9 @@ lineAccounts.put('/api/line-accounts/:id', requireRole('owner'), inputJsonBounda
       ogDefaultDescription?: string | null;
       officialProfileUrl?: string | null;
     }>();
+    if (body.channelAccessToken !== undefined) {
+      return inputError(c, { success: false, error: 'チャネルアクセストークンはmusuboが自動更新します。' }, 422, ['channelAccessToken']);
+    }
     // 送受信の停止・再開は理由が必須（X-1）。この窓口では受けない。
     if (body.isActive !== undefined && Boolean(currentAccount.is_active) !== body.isActive) {
       return inputError(c, {
@@ -1799,7 +1558,6 @@ lineAccounts.put('/api/line-accounts/:id', requireRole('owner'), inputJsonBounda
     // 表示項目と資格情報は別関数で更新する。不要な updated_at の変更を防ぐため、対象のない側は呼ばない。
     const credentialsTouched =
       body.name !== undefined ||
-      body.channelAccessToken !== undefined ||
       body.channelSecret !== undefined ||
       loginChannelId !== undefined ||
       loginChannelSecret !== undefined ||
@@ -1812,19 +1570,28 @@ lineAccounts.put('/api/line-accounts/:id', requireRole('owner'), inputJsonBounda
       return stepUpRequiredResponse(c, '接続情報の変更には本人確認が必要です');
     }
 
-    if ((body.channelAccessToken !== undefined || body.channelSecret !== undefined) && !await verifyLineMessagingIdentity({
-      channelId: currentAccount.channel_id,
-      channelSecret: body.channelSecret ?? currentAccount.channel_secret,
-      channelAccessToken: body.channelAccessToken ?? currentAccount.channel_access_token,
-    })) {
-      return inputError(c, { success: false, error: '同じMessaging APIチャネルのシークレット・アクセストークンを指定してください' }, 422, ['channelSecret', 'channelAccessToken']);
+    const channelSecret = body.channelSecret?.trim();
+    let issuedToken: TokenResponse | undefined;
+    if (body.channelSecret !== undefined) {
+      const secretError = 'Messaging APIのチャネルシークレットを確認してください。';
+      if (!channelSecret) return inputError(c, { success: false, error: secretError }, 422, ['channelSecret']);
+      try {
+        issuedToken = await issueLineAccessToken(currentAccount.channel_id, channelSecret);
+      } catch (error) {
+        if (!(error instanceof LineTokenIssueError)) throw error;
+        if (error.reason === 'credentials') return inputError(c, { success: false, error: secretError }, 422, ['channelSecret']);
+        return c.json({ success: false, error: 'LINEに一時的に接続できません。時間をおいて、もう一度お試しください。' }, 503);
+      }
+      const profile = await fetchBotProfile(issuedToken.access_token);
+      if (!profile.displayName) return c.json({ success: false, error: 'LINE公式アカウント情報を取得できませんでした。' }, 503);
     }
 
     let updated = credentialsTouched
       ? await updateLineAccount(c.env.DB, id, {
           name: body.name,
-          channel_access_token: body.channelAccessToken,
-          channel_secret: body.channelSecret,
+          channel_access_token: issuedToken?.access_token,
+          token_expires_at: issuedToken ? issuedLineTokenExpiry(issuedToken.expires_in) : undefined,
+          channel_secret: channelSecret,
           login_channel_id: loginChannelId,
           login_channel_secret: loginChannelSecret,
           liff_id: liffId,

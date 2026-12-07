@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import type Database from 'better-sqlite3';
 import type { Env } from '../worker-env.js';
 import { createTestD1, insertFriend, type SqliteD1 } from '../test-utils/d1-sqlite.js';
+import { useSqliteClock } from '../test-utils/sqlite-clock.js';
 import { publishScenarioVersion } from '@line-crm/db';
 import { isFriendAddResendSuppressed } from '../features/friends/friend-add-routing.js';
 
@@ -706,6 +707,36 @@ describe('POST /webhook — クーポン本文の送信も直前の関門をく�
     ).length;
   }
 
+  test('クーポン本文の未解決の共通情報は送らず失敗に残す', async () => {
+    vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-18T01:00:00Z'));useSqliteClock(raw,()=>new Date());
+    try {
+      enableCoupon();
+      raw.prepare("UPDATE account_settings SET value=json_set(value,'$.messageTemplate',?) WHERE key='nen.friend_add_coupon'")
+        .run('案内 {{var.hours}} コード {coupon_code} 期限 {expires_on}');
+      eccubeMocks.createEccubeCoupon.mockResolvedValue(undefined);
+      await postFollow('coupon-var-missing',db,EC_ENV);
+      expect(lineClientMocks.pushMessage.mock.calls.some(call=>JSON.stringify(call[1]).includes('コード'))).toBe(false);
+      expect(raw.prepare("SELECT source_kind,source_id,var_key,reason FROM common_var_resolution_failures WHERE source_id='friend_add_coupon'").all())
+        .toEqual([{source_kind:'notification',source_id:'friend_add_coupon',var_key:'hours',reason:'missing'}]);
+    } finally {vi.useRealTimers();}
+  });
+
+  test('クーポン本文の共通情報を現在の値に置き換えて送る', async () => {
+    vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-18T01:00:00Z'));useSqliteClock(raw,()=>new Date());
+    try {
+      enableCoupon();
+      raw.prepare("UPDATE account_settings SET value=json_set(value,'$.messageTemplate',?) WHERE key='nen.friend_add_coupon'")
+        .run('案内 {{var.hours}} コード {coupon_code} 期限 {expires_on}');
+      raw.prepare("INSERT INTO common_vars(id,line_account_id,name,var_key,type,value) VALUES('hours','account-1','営業時間','hours','text','10時')").run();
+      eccubeMocks.createEccubeCoupon.mockResolvedValue(undefined);
+      await postFollow('coupon-var-success',db,EC_ENV);
+      const sends=lineClientMocks.pushMessage.mock.calls.filter(call=>JSON.stringify(call[1]).includes('案内 10時'));
+      expect(sends).toHaveLength(1);
+      expect(JSON.stringify(sends[0][1])).not.toContain('{{var.');
+      expect(raw.prepare("SELECT status FROM nen_friend_add_coupon_issues WHERE friend_id='friend-1'").get()).toEqual({status:'sent'});
+    } finally {vi.useRealTimers();}
+  });
+
   test('クーポン作成中に予約を奪われたら、本文を送らない', async () => {
     enableCoupon();
     // 作成（外部API）の最中に、別の実行が予約を奪う。
@@ -916,6 +947,18 @@ describe('POST /webhook — 流入リンクの案内の共通情報 (N-189)', ()
 });
 
 
+test('初回テキストに未解決の共通情報があれば送らない', async () => {
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-18T01:00:00Z'));useSqliteClock(raw,()=>new Date());
+  try {
+    raw.prepare("UPDATE friend_add_rule_versions SET status='draft' WHERE id='version-1'").run();
+    raw.prepare(`INSERT INTO friend_add_rule_versions(id,rule_id,version_number,definition_snapshot,status) SELECT 'text-version','rule-1',2,json_set(definition_snapshot,'$.messageType','text','$.messageText','こんにちは {{var.shop}}','$.scenarioId',NULL),'published' FROM friend_add_rule_versions WHERE id='version-1'`).run();
+    raw.prepare("UPDATE friend_add_rules SET current_version_id='text-version' WHERE id='rule-1'").run();
+    await postFollow('direct-var-missing');
+    expect(lineClientMocks.pushMessage).not.toHaveBeenCalled();
+    expect(raw.prepare("SELECT var_key,reason FROM common_var_resolution_failures").all()).toEqual([{var_key:'shop',reason:'missing'}]);
+  } finally {vi.useRealTimers();}
+});
+
 test('公開した初回のテキストを共通情報を解決して1回だけ送り、送信履歴を残す', async () => {
   raw.prepare(`UPDATE friend_add_rule_versions SET status='draft' WHERE id='version-1'`).run();
   raw.prepare(`INSERT INTO friend_add_rule_versions(id,rule_id,version_number,definition_snapshot,status) SELECT 'text-version','rule-1',2,json_set(definition_snapshot,'$.messageType','text','$.messageText','こんにちは {{var.shop}}','$.scenarioId',NULL),'published' FROM friend_add_rule_versions WHERE id='version-1'`).run();
@@ -934,12 +977,12 @@ describe('クーポンQRからの初回追加', () => {
     raw.prepare(`INSERT INTO broadcast_message_assets(id,line_account_id,kind,name,payload_json,published_version,created_at,updated_at)
       VALUES('entry-coupon','account-1','coupon','店頭10%オフ',?,1,'2026-10-01','2026-10-01')`)
       .run(JSON.stringify({ description: '10%オフ', startsAt: '2020-01-01', endsAt: '2099-01-01', oncePerFriend: true }));
-    raw.exec("UPDATE entry_routes SET coupon_enabled=1,coupon_asset_id='entry-coupon' WHERE id='route-1'");
+    raw.exec("UPDATE entry_routes SET coupon_enabled=1,coupon_asset_id='entry-coupon' WHERE id='route-1'; UPDATE line_accounts SET liff_id='liff-1' WHERE id='account-1'");
   }
   test('追加時にこの経路のクーポンを送る。別IDのfollowが再び届いても2枚目は送らない', async () => {
     seedEntryCoupon();
     await postFollow('coupon-follow');
-    const coupons = () => lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('coupon_use:entry-coupon:'));
+    const coupons = () => lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('https://liff.line.me/liff-1/?page=coupons&couponId=entry-coupon'));
     expect(coupons()).toHaveLength(1);
     const receipt = raw.prepare('SELECT id,status FROM entry_route_coupon_receipts').get() as { id: string; status: string };
     expect(receipt.status).toBe('sent');
@@ -952,7 +995,7 @@ describe('クーポンQRからの初回追加', () => {
     if (kind === 'draft') raw.exec("UPDATE broadcast_message_assets SET published_version=0 WHERE id='entry-coupon'");
     else raw.exec("UPDATE friends SET unfollow_count=1 WHERE id='friend-1'");
     await postFollow('coupon-blocked');
-    expect(lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('coupon_use:entry-coupon:'))).toHaveLength(0);
+    expect(lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('https://liff.line.me/liff-1/?page=coupons&couponId=entry-coupon'))).toHaveLength(0);
     expect(raw.prepare('SELECT COUNT(*) AS n FROM entry_route_coupon_receipts').get()).toEqual({ n: 0 });
   });
   test('追加イベントの到着が遅れ、送信時に期限切れなら発行しない', async () => {
@@ -960,7 +1003,7 @@ describe('クーポンQRからの初回追加', () => {
     raw.prepare("UPDATE broadcast_message_assets SET payload_json=? WHERE id='entry-coupon'")
       .run(JSON.stringify({ description: '10%オフ', startsAt: '2020-01-01', endsAt: new Date(Date.now() - 60_000).toISOString(), oncePerFriend: true }));
     await postFollow('coupon-delayed', db, {}, Date.now() - 120_000);
-    expect(lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('coupon_use:entry-coupon:'))).toHaveLength(0);
+    expect(lineClientMocks.pushMessage.mock.calls.filter((call) => JSON.stringify(call).includes('https://liff.line.me/liff-1/?page=coupons&couponId=entry-coupon'))).toHaveLength(0);
     expect(raw.prepare('SELECT COUNT(*) AS n FROM entry_route_coupon_receipts').get()).toEqual({ n: 0 });
   });
 });

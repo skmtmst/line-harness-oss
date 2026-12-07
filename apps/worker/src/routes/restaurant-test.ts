@@ -1,8 +1,10 @@
 import { getRestaurantReservationForm,putRestaurantReservationForm } from './restaurant-reservation-form.js';
+import { restaurantTableAutomationResponse } from './restaurant-table-automation.js';
+import { stopRestaurantTable } from './restaurant-table-stop.js';
 import { registerRestaurantSetupProgressRoutes } from './restaurant-setup-progress.js';
 import { getRestaurantFollowupEngines,initializeRestaurantFollowupEngines,saveRestaurantFollowupEngine,testRestaurantFollowupEngineHandler,startRestaurantFollowupEngineHandler } from './restaurant-followup-engine.js';
 import { inputError, inputJsonBoundary } from '../lib/input-errors.js';
-import { validateClosure, publicClosure, closurePreview, type ClosureRow } from '../services/restaurant-closures.js';
+import { validateClosure, publicClosure, closurePreview, restaurantClosureSnapshotQuery, type ClosureRow } from '../services/restaurant-closures.js';
 
 import { readCloseNotificationSettings, saveCloseNotificationSettings } from '../services/restaurant-close-settings.js';
 import { StampError } from '../services/visit-stamps.js';
@@ -24,7 +26,7 @@ import { post__api_restaurant_test_inbound_emails_id_manual_import_1, patch__api
 import { acquireLock, releaseLock, insertSeatWaitlistEntry } from './restaurant-test-definition.js';
 import { put__api_restaurant_test_tables_layout_1, post__api_restaurant_test_tables_2, post__api_restaurant_test_memberships_3, patch__api_restaurant_test_tables_id_4, delete__api_restaurant_test_tables_id, patch__api_restaurant_test_memberships_id_5, put__api_restaurant_test_inventory_allocation_6, put__api_restaurant_test_inventory_id_7, get__api_restaurant_test_opening_hours_8, put__api_restaurant_test_opening_hours_9, post__api_restaurant_test_menu_10, get__api_restaurant_test_menus_11, delete__api_restaurant_test_menus_id_12, post__api_restaurant_test_gbp_posts_13, put__api_restaurant_test_gbp_reviews_id_draft_14, put__api_restaurant_test_followups_storeId_steps_stepId_messages_16, delete__api_restaurant_test_followups_storeId_bindings_stepId_17, post__api_restaurant_test_followups_storeId_request_start_18, post__api_restaurant_test_followups_storeId_stop_19, get__api_restaurant_test_reservations_id_confirmations_20, get__api_restaurant_test_followups_storeId_review_history_21, put__api_restaurant_test_line_flows_id_22, post__api_restaurant_test_reservations_holds_23, get__api_restaurant_test_reservations_day_24, get__api_restaurant_test_customers_history_25, get__api_restaurant_test_customers_search_26, get__api_restaurant_test_inventory_day_27 } from './restaurant-test-store-resources-handlers.js';
 import { updateRestaurantMenu } from './restaurant-test-definition.js';
-import { post__api_restaurant_test_inventory_generate_1, get__api_restaurant_test_login_members_2, put__api_restaurant_test_memberships_id_login_3, get__api_restaurant_test_inventory_rules_4, put__api_restaurant_test_inventory_rules_5, get__api_restaurant_test_channel_close_tasks_6, post__api_restaurant_test_channel_close_tasks_id_opened_7, post__api_restaurant_test_channel_close_tasks_id_done_8, get__api_restaurant_test_media_9, post__api_restaurant_test_media_10, get__api_restaurant_test_media_links_11, put__api_restaurant_test_media_links_code_12, post__api_restaurant_test_reservation_link_13, get__api_restaurant_test_closures_14, delete__api_restaurant_test_closures_id_15, get__api_restaurant_test_availability_16, get__api_restaurant_test_closures_id_contact_status_17, get__api_restaurant_test_board_18, post__api_restaurant_test_floors_19, get__api_restaurant_test_floors_20, put__api_restaurant_test_floors_id_21, delete__api_restaurant_test_floors_id, get__api_restaurant_test_rotation_22, get__api_restaurant_test_reservations_id_23, get__api_restaurant_test_store_groups_24, post__api_restaurant_test_store_groups_25, patch__api_restaurant_test_store_groups_id_members_storeId_26, put__api_restaurant_test_stores_id_referral_location_27 } from './restaurant-test-inventory-handlers.js';
+import { post__api_restaurant_test_inventory_generate_1, get__api_restaurant_test_login_members_2, put__api_restaurant_test_memberships_id_login_3, get__api_restaurant_test_inventory_rules_4, put__api_restaurant_test_inventory_rules_5, get__api_restaurant_test_channel_close_tasks_6, post__api_restaurant_test_channel_close_tasks_id_opened_7, post__api_restaurant_test_channel_close_tasks_id_done_8, get__api_restaurant_test_media_9, post__api_restaurant_test_media_10, get__api_restaurant_test_media_links_11, put__api_restaurant_test_media_links_code_12, post__api_restaurant_test_reservation_link_13, get__api_restaurant_test_closures_14, delete__api_restaurant_test_closures_id_15, get__api_restaurant_test_availability_16, get__api_restaurant_test_closures_id_contact_status_17, get__api_restaurant_test_board_18, post__api_restaurant_test_floors_19, get__api_restaurant_test_floors_20, put__api_restaurant_test_floors_order, put__api_restaurant_test_floors_id_21, delete__api_restaurant_test_floors_id, get__api_restaurant_test_rotation_22, get__api_restaurant_test_reservations_id_23, get__api_restaurant_test_store_groups_24, post__api_restaurant_test_store_groups_25, patch__api_restaurant_test_store_groups_id_members_storeId_26, put__api_restaurant_test_stores_id_referral_location_27 } from './restaurant-test-inventory-handlers.js';
 
 /**
  * 飲食店向け（テスト）の専用API。
@@ -47,6 +49,9 @@ restaurantTest.use('/api/restaurant-test/*', use__api_restaurant_test__4);
 restaurantTest.get('/api/restaurant-test/assignment-settings', requireRole('owner', 'admin', 'staff'), get__api_restaurant_test_assignment_settings_5);
 
 restaurantTest.put('/api/restaurant-test/assignment-settings', requireRole('owner', 'admin', 'staff'), requirePermission(BOOKING_SETTINGS_KEY), inputJsonBoundary(), put__api_restaurant_test_assignment_settings_6);
+
+restaurantTest.get('/api/restaurant-test/table-auto-assignment-settings', requireRole('owner', 'admin', 'staff'), restaurantTableAutomationResponse);
+restaurantTest.put('/api/restaurant-test/table-auto-assignment-settings', requireRole('owner', 'admin', 'staff'), requirePermission(BOOKING_SETTINGS_KEY), inputJsonBoundary(), restaurantTableAutomationResponse);
 
 registerRestaurantSetupProgressRoutes(restaurantTest);
 
@@ -135,12 +140,13 @@ restaurantTest.post('/api/restaurant-test/memberships', requireRole('owner', 'ad
 restaurantTest.delete('/api/restaurant-test/tables/:id', requireRole('owner', 'admin'), delete__api_restaurant_test_tables_id);
 
 restaurantTest.patch('/api/restaurant-test/tables/:id', requireRole('owner', 'admin'), inputJsonBoundary({"code":["string"],"label":["string"],"seatType":["string"],"minCapacity":["number"],"maxCapacity":["number"],"isActive":["boolean"],"floorX":["number"],"floorY":["number"],"joinGroup":["null","string"]}), patch__api_restaurant_test_tables_id_4);
+restaurantTest.post('/api/restaurant-test/tables/:id/stop', requireRole('owner', 'admin'), inputJsonBoundary(), stopRestaurantTable);
 
 restaurantTest.patch('/api/restaurant-test/memberships/:id', requireRole('owner', 'admin'), inputJsonBoundary({"storeId":["null","string"],"staffName":["string"],"email":["null","string"],"role":["string"],"lineUid":["null","string"],"googleEmail":["null","string"],"status":["string"],"expectedPolicyVersion":["number"],"idempotencyKey":["string"]}), patch__api_restaurant_test_memberships_id_5);
 
-restaurantTest.patch('/api/restaurant-test/menu/:id', requireRole('owner', 'admin'), inputJsonBoundary({"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"effectiveAt":["null","string"],"description":["null","string"],"imageMediaId":["null","string"]}), updateRestaurantMenu);
+restaurantTest.patch('/api/restaurant-test/menu/:id', requireRole('owner', 'admin'), inputJsonBoundary({"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"effectiveAt":["null","string"],"description":["null","string"],"imageMediaId":["null","string"],"photos":["array"]}), updateRestaurantMenu);
 
-restaurantTest.patch('/api/restaurant-test/menus/:id', requireRole('owner', 'admin'), inputJsonBoundary({"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"effectiveAt":["null","string"],"description":["null","string"],"imageMediaId":["null","string"]}), updateRestaurantMenu);
+restaurantTest.patch('/api/restaurant-test/menus/:id', requireRole('owner', 'admin'), inputJsonBoundary({"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"effectiveAt":["null","string"],"description":["null","string"],"imageMediaId":["null","string"],"photos":["array"]}), updateRestaurantMenu);
 
 // 飲食の既存の統括/店/機能の境界を先に通す。
 for (const method of ['get','put'] as const) {
@@ -168,7 +174,7 @@ restaurantTest.get('/api/restaurant-test/opening-hours', requireRole('owner', 'a
 
 restaurantTest.put('/api/restaurant-test/opening-hours', requireRole('owner', 'admin'), inputJsonBoundary(), put__api_restaurant_test_opening_hours_9);
 
-restaurantTest.post('/api/restaurant-test/menu', requireRole('owner', 'admin'), inputJsonBoundary({"storeId":["string"],"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"description":["null","string"],"imageMediaId":["null","string"]}), post__api_restaurant_test_menu_10);
+restaurantTest.post('/api/restaurant-test/menu', requireRole('owner', 'admin'), inputJsonBoundary({"storeId":["string"],"kind":["string"],"name":["string"],"price":["number"],"allergens":["array"],"servicePeriods":["array"],"status":["string"],"description":["null","string"],"imageMediaId":["null","string"],"photos":["array"]}), post__api_restaurant_test_menu_10);
 
 restaurantTest.get('/api/restaurant-test/menus', requireRole('owner', 'admin', 'staff'), get__api_restaurant_test_menus_11);
 
@@ -280,16 +286,43 @@ for(const action of ['preview','create','patch'] as const) {
    }
    const preview=await closurePreview(db,input,periods,current?.id??excluded??null);
    if(preview.conflicts.length)return c.json({success:false,error:'休業・貸切が重なっています',code:'closure_overlap',data:preview},409);
-   if(action==='preview')return c.json({success:true,data:preview});
+   if(action==='preview') {
+    const rows=JSON.stringify(preview.reservations.map(r=>({id:r.id,revision:r.confirmationRevision})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0));
+    return c.json({success:true,data:{...preview,confirmationSnapshot:JSON.stringify({input,periods,rows})}});
+   }
+   let expectedRows: string | undefined;
+   if(b.expectedSnapshot!==undefined){
+    if(typeof b.expectedSnapshot!=='string'||b.expectedSnapshot.length>90000)return inputError(c,{success:false,error:'invalid_confirmation'},400,['expectedSnapshot']);
+    let expected: { input: unknown; periods: unknown; rows: unknown };
+    try{expected=JSON.parse(b.expectedSnapshot);}catch{return inputError(c,{success:false,error:'invalid_confirmation'},400,['expectedSnapshot']);}
+    if(!expected||typeof expected.rows!=='string'||JSON.stringify(expected.input)!==JSON.stringify(input)||JSON.stringify(expected.periods)!==JSON.stringify(periods))
+      return c.json({success:false,error:'confirmation_changed',code:'confirmation_changed',data:{count:preview.reservations.length}},409);
+    expectedRows=expected.rows;
+   }
    const values=[input.startDate,input.endDate,Number(input.allDay),input.startTime,input.endTime,input.kind,input.memo,JSON.stringify(input.tableIds),JSON.stringify(periods),Number(input.notifyMedia)];
    try {
     if(action==='patch'){
-     const saved=await db.prepare(`UPDATE rt_closures SET start_date=?,end_date=?,all_day=?,start_time=?,end_time=?,kind=?,memo=?,table_ids_json=?,periods_json=?,notify_media=?,version=version+1,updated_at=datetime('now')
-     WHERE id=? AND store_id=? AND version=? AND archived_at IS NULL`).bind(...values,id,input.storeId,b.expectedVersion).run();
+     const write=db.prepare(`UPDATE rt_closures SET start_date=?,end_date=?,all_day=?,start_time=?,end_time=?,kind=?,memo=?,table_ids_json=?,periods_json=?,notify_media=?,version=version+1,updated_at=datetime('now')
+     WHERE id=? AND store_id=? AND version=? AND archived_at IS NULL`).bind(...values,id,input.storeId,b.expectedVersion);
+     let saved: D1Result;
+     if(expectedRows===undefined) saved=await write.run();
+     else {
+      const snapshot=restaurantClosureSnapshotQuery(input,periods);
+      const results=await db.batch([db.prepare(`SELECT json(CASE WHEN (${snapshot.sql})=? THEN '{}' ELSE 'CLOSURE_CONFIRMATION_CHANGED' END)`).bind(...snapshot.binds,expectedRows),write]);
+      saved=results[1];
+     }
      if(!saved.meta.changes)return c.json({success:false,error:'version_conflict'},409);
-    }else await db.prepare(`INSERT INTO rt_closures(start_date,end_date,all_day,start_time,end_time,kind,memo,table_ids_json,periods_json,notify_media,id,store_id,created_by,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(...values,id,input.storeId,c.get('staff')?.id??null,c.get('staff')?.name??null).run();
-   }catch(error){if(String(error).includes('closure_overlap'))return c.json({success:false,error:'休業・貸切が重なっています',code:'closure_overlap',data:await closurePreview(db,input,periods,current?.id??excluded??null)},409);throw error;}
+    }else {
+     const write=db.prepare(`INSERT INTO rt_closures(start_date,end_date,all_day,start_time,end_time,kind,memo,table_ids_json,periods_json,notify_media,id,store_id,created_by,created_by_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(...values,id,input.storeId,c.get('staff')?.id??null,c.get('staff')?.name??null);
+     if(expectedRows===undefined) await write.run();
+     else {
+      const snapshot=restaurantClosureSnapshotQuery(input,periods);
+      await db.batch([db.prepare(`SELECT json(CASE WHEN (${snapshot.sql})=? THEN '{}' ELSE 'CLOSURE_CONFIRMATION_CHANGED' END)`).bind(...snapshot.binds,expectedRows),write]);
+     }
+    }
+   }catch(error){if(String(error).includes('closure_overlap'))return c.json({success:false,error:'休業・貸切が重なっています',code:'closure_overlap',data:await closurePreview(db,input,periods,current?.id??excluded??null)},409);
+    if(expectedRows!==undefined&&String(error).includes('malformed JSON'))return c.json({success:false,error:'confirmation_changed',code:'confirmation_changed',data:{count:(await closurePreview(db,input,periods,current?.id??excluded??null)).reservations.length}},409);throw error;}
    const row=(await db.prepare('SELECT * FROM rt_closures WHERE id=?').bind(id).first<ClosureRow>())!;
    return c.json({success:true,data:{closure:publicClosure(row),...await closurePreview(db,input,periods,id)}},action==='create'?201:200);
   }finally {if(action!=='preview')await releaseLock(db,key,owner);}
@@ -315,6 +348,8 @@ restaurantTest.get('/api/restaurant-test/board',requireRole('owner','admin','sta
 restaurantTest.post('/api/restaurant-test/floors',requireRole('owner','admin'),inputJsonBoundary(),post__api_restaurant_test_floors_19);
 
 restaurantTest.get('/api/restaurant-test/floors',requireRole('owner','admin','staff'),get__api_restaurant_test_floors_20);
+
+restaurantTest.put('/api/restaurant-test/floors/order',requireRole('owner','admin'),inputJsonBoundary(),put__api_restaurant_test_floors_order);
 
 restaurantTest.put('/api/restaurant-test/floors/:id',requireRole('owner','admin'),inputJsonBoundary(),put__api_restaurant_test_floors_id_21);
 restaurantTest.delete('/api/restaurant-test/floors/:id',requireRole('owner','admin'),inputJsonBoundary(),delete__api_restaurant_test_floors_id);

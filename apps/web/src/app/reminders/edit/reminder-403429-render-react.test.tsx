@@ -100,7 +100,8 @@ describe('D015 リマインダ編集の取得失敗（実描画）', () => {
     render(<ReminderEditV8 stage="messages" reminderId="r-1" />)
     const alert = (await screen.findByText(/リマインダを見る権限がありません|混み合っています/)).closest('[data-list-state="error"]') as HTMLElement
     expect(within(alert).getByText('リマインダを見る権限がありません')).not.toBeNull()
-    expect(within(alert).getByText(/オーナーか管理者に頼んでください/)).not.toBeNull()
+    expect(within(alert).getByText(/権限や対象範囲を確認してください/)).not.toBeNull()
+    expect(within(alert).queryByText(/オーナーか管理者に頼んでください/)).toBeNull()
     // 権限の案内を保ち、権限変更後に読み直せる。保存の口はない。
     expect(within(alert).queryByRole('button')).toBeTruthy()
     expect(screen.queryByText('リマインダを読み込めませんでした')).toBeNull()
@@ -115,6 +116,14 @@ describe('D015 リマインダ編集の取得失敗（実描画）', () => {
     expect(within(alert).getByRole('button', { name: 'もう一度読み込む' })).not.toBeNull()
   })
 
+  it('その他の失敗は下書き固有の案内を出す', async () => {
+    fixture.getDraft.mockRejectedValue(new TestApiError(500, 'secret internal'))
+    render(<ReminderEditV8 stage="messages" reminderId="r-1" />)
+    expect(await screen.findByText('下書きを読み込めませんでした')).toBeTruthy()
+    expect(document.body.textContent).toContain('下書きを読み込めませんでした。')
+    expect(document.body.textContent).not.toContain('secret internal')
+  })
+
   it('429から読み直すと直り、古い失敗文は消える', async () => {
     fixture.getDraft.mockRejectedValueOnce(new TestApiError(429, 'API error: 429'))
     fixture.getDraft.mockResolvedValue(draftResponse())
@@ -127,6 +136,7 @@ describe('D015 リマインダ編集の取得失敗（実描画）', () => {
     })
     expect(fixture.getDraft).toHaveBeenCalledTimes(2)
     // 下書きが描かれる（通知ステップの1通目の本文が複数箇所に出る）。
-    expect(screen.getAllByText('前日のお知らせ本文').length).toBeGreaterThanOrEqual(1)
+    await waitFor(() => expect(screen.getAllByText('前日のお知らせ本文').length).toBeGreaterThanOrEqual(1))
+    expect(document.body.textContent).not.toContain('読み込めませんでした')
   })
 })

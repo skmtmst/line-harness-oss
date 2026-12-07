@@ -32,7 +32,7 @@ import { completeReorder } from '@/lib/complete-reorder';
 import { useAccount } from '@/contexts/account-context';
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome';
 import { ROLE_LABELS } from '@/lib/hq-members';
-import { describeApiFailure, isForbidden } from '@/components/shared/api-error-message';
+import { describeApiFailure, isForbidden, isForbiddenOrRateLimited } from '@/components/shared/api-error-message';
 import { NoPermissionBoard } from '@/v8/no-permission/index'
 import { useNarrowViewport } from '@/lib/use-narrow-viewport';
 import { formatNumber } from '@/lib/format';
@@ -87,9 +87,8 @@ import ListState from '@/components/shared/list-state'
  * ★V8 シナリオ配信の一覧（Pencil「★V8 画面の地図」のシナリオ配信の行：
  * 一覧 ・狭い板 ・閲覧のみ ・複製の窓 、状態の板は ）。
  *
- * 2026-10-06 オーナー決定で src/v8 に一から書いた。データの口・保存・権限・
- * 失敗時の扱いは今までの一覧（app/scenarios/list-v8.tsx）と同じ。違いは見せ方だけ——
- * 型（ListPage）の枠に、数の帯・フォルダの列・案内の帯・道具の段・表を渡す。
+ * データの口・保存・権限・失敗時の扱いは旧一覧（app/scenarios/list-v8.tsx）と同じ判定のため、
+ * 変えるときは両方を同じに変える。型（ListPage）の枠に、数の帯・フォルダの列・案内の帯・道具の段・表を渡す。
  * 「シナリオを作る」は左のフォルダの列の上、行の右端は「…」（複製・配信結果・削除）、
  * 行の左の □ を選ぶと表の下にまとめての帯（止める・再開・フォルダへ移す）。
  */
@@ -194,6 +193,8 @@ export default function ScenariosListV8() {
 
   /* 削除の確認窓。 */
   const [deleteTarget, setDeleteTarget] = useState<ScenarioRow | null>(null)
+  const [deleteSnapshot, setDeleteSnapshot] = useState<import('@/lib/api/types/scenarios').ScenarioConfirmation | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
@@ -378,6 +379,10 @@ export default function ScenariosListV8() {
    * ページ・絞り込みが変わったら重ねは捨てる（違う一覧に貼らない）。
    */
   const [optimisticRows, setOptimisticRows] = useState<{ key: string; rows: ScenarioRow[] } | null>(null)
+  const [reorderOverlay, setReorderOverlay] = useState<{ key: string; ids: string[]; refreshed: boolean } | null>(null)
+  const reorderTicket = useRef<object | null>(null)
+  const [reorderBusy, setReorderBusy] = useState(false)
+  useEffect(() => { reorderTicket.current = null; setReorderBusy(false); setReorderOverlay(null) }, [selectedAccountId])
   const listContextKey = JSON.stringify({
     account: selectedAccountId ?? '',
     query: serverQuery,
@@ -388,10 +393,14 @@ export default function ScenariosListV8() {
   })
   /* 取り消し待ちの削除（5秒）の行は一覧から外して描く（動きの点検 17 番）。 */
   const shownRows = optimisticRows && optimisticRows.key === listContextKey ? optimisticRows.rows : scenarioList.items
-  const scenarios = useMemo(
-    () => shownRows,
-    [shownRows],
-  )
+  const scenarios = useMemo(() => {
+    if (!reorderOverlay || reorderOverlay.key !== listContextKey) return shownRows
+    const position = new Map(reorderOverlay.ids.map((id, index) => [id, index]))
+    return [...shownRows].sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity))
+  }, [shownRows, reorderOverlay, listContextKey])
+  useEffect(() => {
+    if (!optimisticRows && reorderOverlay?.refreshed) setReorderOverlay(current => current === reorderOverlay ? null : current)
+  }, [optimisticRows, reorderOverlay])
   /* 戻ってきたら前のスクロール位置へ（中身が描けてから）。 */
   useListScrollMemory(scenarioList.loaded)
   const loadScenarios = scenarioList.retry
@@ -427,10 +436,7 @@ export default function ScenariosListV8() {
   }
   const scenarioFilterActive = Boolean(serverQuery || activeParam !== undefined || createdThisMonthOnly || folderFilter)
 
-  /*
-   * 掴んで入れ替えた並びを先に描き換え、裏で保存する（★V8 サクサク感 B）。
-   * 5秒のあいだは知らせの「元に戻す」で送らずに戻せる。
-   */
+  /* 並びを先に描き換え、裏で保存する。 */
   const handleReorder = (ids: string[]) => {
     if (!requireWrite()) return
     setActionError('')
@@ -441,7 +447,13 @@ export default function ScenariosListV8() {
       void loadScenarios()
       return
     }
-    setOptimisticRows({ key, rows: nextRows })
+    if (reorderTicket.current) return
+    const ticket = {}
+    reorderTicket.current = ticket
+    setReorderBusy(true)
+    const before = reorderOverlay?.key === key ? reorderOverlay : { key, ids: scenarios.map(row => row.id), refreshed: false }
+    const optimistic = { key, ids: nextRows.map(row => row.id), refreshed: false }
+    setReorderOverlay(optimistic)
     runUndoable({
       message: '並び順を変えました',
       commit: async () => {
@@ -453,20 +465,29 @@ export default function ScenariosListV8() {
         const res = await api.scenarios.reorder(fullOrder)
         if (!res.success) throw new Error(res.error)
       },
-      undo: () => { if (currentScope()) setOptimisticRows(null) },
-      failureMessage: '並び順を保存できませんでした。',
-      onCommitted: () => {
+      undo: () => {
+        if (reorderTicket.current === ticket) { reorderTicket.current = null; setReorderBusy(false) }
         if (!currentScope()) return
-        setOptimisticRows(null)
-        void loadScenarios()
+        setReorderOverlay(current => current === optimistic ? before : current)
+        if (before) void scenarioList.retryAndWait().then(refreshed => {
+          if (refreshed && currentScope()) setReorderOverlay(current => current === before ? { ...current, refreshed: true } : current)
+        })
+      },
+      failureMessage: '並び順を保存できませんでした。',
+      onCommitted: async () => {
+        if (!currentScope()) return
+        if (reorderTicket.current === ticket) { reorderTicket.current = null; setReorderBusy(false) }
+        const refreshed = await scenarioList.retryAndWait()
+        if (refreshed && currentScope()) setReorderOverlay(current => current === optimistic ? { ...current, refreshed: true } : current)
       },
     })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (target: ScenarioRow) => {
     if (!requireWrite()) throw new Error(stoppedMessage())
+    if (!deleteSnapshot) throw new Error('シナリオの対象を確認できません。')
     try {
-      const res = await api.scenarios.delete(id)
+      const res = await api.scenarios.delete(target.id, deleteSnapshot)
       if (!res.success) throw new Error(res.error)
       if (!currentScope()) return
       void loadScenarios()
@@ -479,7 +500,17 @@ export default function ScenariosListV8() {
   }
 
   /* 削除は、利用状況にかかわらず確認してから実行する。 */
-  const requestDelete = (s: ScenarioRow) => { if (!requireWrite()) return; deleteWindow.current = {}; deleteWindowScope.current = renderedScope; setDeleteError(''); setDeleteTarget(s) }
+  const requestDelete = async (s: ScenarioRow) => {
+    if (!requireWrite()) return
+    const ticket = {}; deleteWindow.current = ticket; deleteWindowScope.current = renderedScope
+    setDeleteError(''); setDeleteSnapshot(null); setDeleteLoading(true); setDeleteTarget(s)
+    try {
+      const result = await api.scenarios.confirmation(s.id, 'delete')
+      if (!result.success || !result.data || !Array.isArray(result.data.referrers) || ![result.data.contentRevision, result.data.activeCount, result.data.rowIdSum, result.data.rowIdSquareSum, result.data.totalCount, result.data.totalRowIdSum, result.data.totalRowIdSquareSum].every(Number.isSafeInteger)) throw new Error('確認できません')
+      if (deleteWindow.current === ticket && currentScope()) setDeleteSnapshot(result.data)
+    } catch { if (deleteWindow.current === ticket && currentScope()) setDeleteError('削除対象を確認できません。閉じてもう一度お試しください。') }
+    finally { if (deleteWindow.current === ticket && currentScope()) setDeleteLoading(false) }
+  }
 
   /* ===== まとめて「止める／再開」 ===== */
 
@@ -518,11 +549,7 @@ export default function ScenariosListV8() {
     })
   }
 
-  /*
-   * まとめて「止める／再開」は押した瞬間に描き換え、裏で保存する
-   * （★V8 サクサク感 B）。確認の窓は出さず、5秒のあいだ知らせの
-   * 「元に戻す」で送らずに戻せる。1本ずつの開始前チェックは詳細画面で行う。
-   */
+  /* まとめて「止める／再開」も先に描き換え、裏で保存する。 */
   const runBulkToggle = (next: boolean, ids: string[]) => {
     if (!requireWrite('publish')) return
     if (ids.length === 0 || toggleBusyRef.current) return
@@ -566,33 +593,48 @@ export default function ScenariosListV8() {
 
   /* ===== フォルダ移動の窓 ===== */
 
-  const confirmedStops = useRef<{ ids: string[] | null; done: Set<string> }>({ ids: null, done: new Set() })
+  const confirmedStops = useRef<Array<{ id: string; revision: number; activeCount: number; rowIdSum: number; rowIdSquareSum: number }> | null>(null)
+  const [stopLoading, setStopLoading] = useState(false)
+  const [stopPeople, setStopPeople] = useState<number | null>(null)
   const [stopBusy, setStopBusy] = useState(false)
   const [stopError, setStopError] = useState('')
   useEffect(() => { setStopError('') }, [pendingStop])
+  const openConfirmedStop = async (ids: string[], rows: ScenarioRow[]) => {
+    if (stopLoading) return
+    const ticket = {}; stopWindow.current = ticket; stopWindowScope.current = renderedScope
+    confirmedStops.current = null; setStopPeople(null); setStopLoading(true); setStopError('')
+    setStopAccountTargets(scenarioAccountTargets(ids, rows)); setPendingStop(ids)
+    try {
+      const snapshots = await Promise.all(ids.map(async id => {
+        const response = await api.scenarios.confirmation(id, 'stop')
+        if (!response.success || !response.data) throw new Error('確認できませんでした')
+        const { contentRevision, activeCount, rowIdSum, rowIdSquareSum } = response.data
+        if (![contentRevision, activeCount, rowIdSum, rowIdSquareSum].every(Number.isSafeInteger)) throw new Error('確認できませんでした')
+        return { id, revision: contentRevision, activeCount, rowIdSum, rowIdSquareSum }
+      }))
+      if (stopWindow.current !== ticket || stopWindowScope.current !== renderedScope || !currentScope()) return
+      confirmedStops.current = snapshots; setStopPeople(snapshots.reduce((sum, item) => sum + item.activeCount, 0))
+    } catch {
+      if (stopWindow.current === ticket && currentScope()) setStopError('停止する対象を確認できません。閉じてもう一度お試しください。')
+    } finally { if (stopWindow.current === ticket && currentScope()) setStopLoading(false) }
+  }
   const runConfirmedStop = async () => {
     const ids = pendingStop
     if (!ids?.length || stopWindow.current !== renderedStopWindow || stopWindowScope.current !== renderedScope || !requireWrite('publish') || toggleBusyRef.current) return
-    if (confirmedStops.current.ids !== ids) confirmedStops.current = { ids, done: new Set() }
     const attempt = confirmedStops.current
+    if (!attempt || attempt.length !== ids.length) { setStopError('停止できませんでした。'); return false }
     const current = () => currentScope() && stopWindow.current === renderedStopWindow && confirmedStops.current === attempt
     toggleBusyRef.current = true; setStopBusy(true); setStopError('')
     try {
-      for (const id of ids) {
-        if (attempt.done.has(id)) continue
-        if (!current()) return
-        if (!canWriteHere('publish')) { setStopError(stoppedMessage(attempt.done.size, ids.length)); return false }
-        try {
-          const response = await api.scenarios.update(id, { isActive: false })
-          if (!response.success) throw new Error(response.error)
-          attempt.done.add(id)
-        } catch (failure) {
-          if (!current()) return
-          saveErrors.capture(failure)
-          const saved = attempt.done.size
-          setStopError(`全 ${formatNumber(ids.length)} 件中 ${formatNumber(saved)} 件の保存を確認しました。${formatNumber(saved + 1)} 件目で止めました。未送信は ${formatNumber(ids.length - saved - 1)} 件です。理由：${describeApiFailure(failure, '停止')}`)
-          return false
-        }
+      if (!canWriteHere('publish')) { setStopError(stoppedMessage(0, ids.length)); return false }
+      try {
+        const response = await api.scenarios.bulkStop(attempt)
+        if (!response.success) throw new Error(response.error)
+      } catch (failure) {
+        if (!current()) return false
+        saveErrors.capture(failure)
+        setStopError(describeApiFailure(failure, '停止'))
+        return false
       }
       if (!current()) return
       setSelectedIds(new Set()); setOptimisticRows(null)
@@ -692,7 +734,7 @@ export default function ScenariosListV8() {
     setDeleting(true)
     setDeleteError('')
     try {
-      await handleDelete(deleteTarget.id)
+      await handleDelete(deleteTarget)
       if (!currentScope() || deleteRun.current !== ticket) return
       setDeleteTarget(null)
       if (!canWriteHere()) notifyToast('削除しました。変更後の権限で一覧を確認してください。', { tone: 'success' })
@@ -747,7 +789,7 @@ export default function ScenariosListV8() {
    * 動かせるのは絞り込みが無く、全件が1ページに出ているときだけ（リマインダ・リッチメニューと同じ決まり）。
    * 保存は渡した行に 0 から番号を振り直すため、一部の行だけで保存すると隠れた行と番号がぶつかる。
    */
-  const reorderDisabledReason = serverQuery || activeParam !== undefined || createdThisMonthOnly || folderFilter
+  const reorderDisabledReason = reorderBusy ? '並び順を保存しています' : serverQuery || activeParam !== undefined || createdThisMonthOnly || folderFilter
     ? '絞り込みを外すと動かせます' : null
   const canReorder = !editDisabled && reorderDisabledReason === null
 
@@ -1011,9 +1053,9 @@ export default function ScenariosListV8() {
       </div>
     ) : scenarioList.error ? (
       /* 板 「読み込めなかった」。数の帯は「—」のまま。 */
-      <ListState kind="error" title="シナリオを読み込めませんでした" description="作ったシナリオは消えていません。通信を確かめて、もう一度試してください。" data-design-node="BxGhV" action={<><Button type="button" onClick={() => void loadScenarios()}>もう一度読み込む</Button></>} />
+      <ListState kind="error" error={scenarioList.error} title="シナリオを読み込めませんでした" description={isForbiddenOrRateLimited(scenarioList.error) ? undefined : '作ったシナリオは消えていません。通信を確かめて、もう一度試してください。'} data-design-node="BxGhV" onRetry={() => scenarioList.retryAndWait()} />
     ) : scenarios.length === 0 ? (
-      /* 修正案 D-2（2026-10-07 採用）：空の一覧は次の一歩へ導く。 */
+      /* 空の一覧は次の一歩へ導く案内を出す。 */
       <EmptyList
         data-design-node="BxGhV"
         icon={<ListVideo aria-hidden="true" />}
@@ -1178,7 +1220,7 @@ export default function ScenariosListV8() {
               disabled={!publishAccess.allowed || !scenarioList.loaded || stoppableIds.length === 0}
               lockedReason={publishAccess.reason}
               disabledReason={publishAccess.allowed && stoppableIds.length === 0 ? '有効のシナリオが選ばれていません' : undefined}
-              onClick={() => { if (requireWrite('publish')) { stopWindow.current = {}; stopWindowScope.current = renderedScope; setStopAccountTargets(scenarioAccountTargets(stoppableIds, [...selectionRows, ...scenarios])); setPendingStop(stoppableIds) } }}
+              onClick={() => { if (requireWrite('publish')) return openConfirmedStop(stoppableIds, [...scenarios, ...selectionRows]) }}
             >
               <Square size={16} aria-hidden="true" />
               止める
@@ -1306,7 +1348,7 @@ export default function ScenariosListV8() {
     return (
       <SaveErrorScope errors={saveErrors}><NoPermissionBoard
         featureName="シナリオ配信"
-        roleLabel={staffRole && staffRole in ROLE_LABELS ? ROLE_LABELS[staffRole as keyof typeof ROLE_LABELS] : null}
+        roleLabel={staffRole && Object.prototype.hasOwnProperty.call(ROLE_LABELS, staffRole) ? ROLE_LABELS[staffRole as keyof typeof ROLE_LABELS] : null}
         capabilitiesHref="/staff"
       /></SaveErrorScope>
     )
@@ -1324,7 +1366,7 @@ export default function ScenariosListV8() {
       explanationKey="scenarios"
       explanation="作っただけでは送られません。「開始のきっかけ」を決めて、テストを送ってから配信を始めます。"
 
-      help={<>{"きっかけ（友だち追加・タグ・予約など）から、決めた順と日時でメッセージを送り続けます。"}{"左の □ で選ぶと、下に「まとめて止める・再開・フォルダへ移す」の帯が出ます。行を押すと編集、「…」に複製・配信結果・削除。"}</>}
+      help={<>{"きっかけ（友だち追加・タグ・予約など）から、決めた順と日時でメッセージを送り続けます。"}{canEdit ? "左の □ で選ぶと、下に「まとめて止める・再開・フォルダへ移す」の帯が出ます。行を押すと編集、「…」に複製・配信結果・削除。" : "行を押すと詳細、「…」から配信結果を確認できます。"}</>}
       stats={<>
         {/* 板 `X0QrW0`：閲覧のみの帯。数の帯の上。 */}
         {editAccess.reason ? (
@@ -1394,7 +1436,7 @@ menuItems: [...(rowMenuItems(panelRow).filter(item => item.id !== 'results').map
                 value={panelRow.name}
                 label="シナリオ名"
                 onSave={(next) => renameScenario(panelRow.id, next)}
-                maxLength={80}
+                maxLength={60}
                 disabled={editDisabled}
                 lockedReason={editAccess.reason}
                 canSaveNow={canWriteHere}
@@ -1424,20 +1466,21 @@ menuItems: [...(rowMenuItems(panelRow).filter(item => item.id !== 'results').map
           target={deleteTarget}
           busy={deleting}
           error={deleteError}
-          disabled={editDisabled}
+          disabled={editDisabled || deleteLoading || !deleteSnapshot}
+          summary={deleteSnapshot}
           targetStillListed={targetStillListed}
           sameScope={deleteWindowScope.current === renderedScope}
           lockedReason={editAccess.reason}
           countLabel={scenarioCountLabel}
           onConfirm={() => { void runDelete() }}
-          onCancel={() => { if (!deleting) { setDeleteTarget(null); setDeleteError('') } }}
+          onCancel={() => { if (!deleting) { deleteWindow.current = {}; setDeleteTarget(null); setDeleteSnapshot(null); setDeleteError('') } }}
         />
 
         {/* 複製の窓（★V8 `Al4Ek`：新しい名前・引き継ぐもの・引き継がないもの・停止中で作られる）。題の左に印は置かない（絵どおり）。 */}
         <></>
       </>}
       folders={<>
-        <ConfirmDialog open={pendingStop !== null && stopWindowScope.current === renderedScope} title="選んだシナリオを停止しますか？" description="これから送る予定のシナリオ配信が止まります。" confirmLabel="停止する" confirmDisabled={!publishAccess.allowed || !scenarioList.loaded} confirmLockedReason={publishAccess.reason} onCancel={() => { stopWindow.current = {}; setPendingStop(null) }} busy={stopBusy} error={stopError || undefined} onSuccess={() => { stopWindow.current = {}; setPendingStop(null) }} onConfirm={() => runConfirmedStop()} ><OperationTargetSummary accounts={stopAccountTargets.accounts} allAccounts={stopAccountTargets.allAccounts} /></ConfirmDialog>
+        <ConfirmDialog open={pendingStop !== null && stopWindowScope.current === renderedScope} title="選んだシナリオを停止しますか？" description="これから送る予定のシナリオ配信が止まります。" confirmLabel="停止する" confirmDisabled={!publishAccess.allowed || !scenarioList.loaded || stopLoading || stopPeople === null} confirmLockedReason={publishAccess.reason} onCancel={() => { stopWindow.current = {}; setPendingStop(null) }} busy={stopBusy} error={stopError || undefined} onSuccess={() => { stopWindow.current = {}; setPendingStop(null) }} onConfirm={() => runConfirmedStop()} ><OperationTargetSummary accounts={stopAccountTargets.accounts} allAccounts={stopAccountTargets.allAccounts} /><p className="text-body">{stopLoading ? '対象を確認しています。' : stopPeople === null ? '対象を確認できません。' : `配信中・配信処理中の購読 ${formatNumber(stopPeople)} 件`}</p></ConfirmDialog>
         {folderPanel}
       </>}
       collapsedFolders={<>{createButton(false)}{folderSelect}</>}

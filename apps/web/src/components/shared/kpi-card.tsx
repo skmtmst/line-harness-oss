@@ -122,8 +122,11 @@ export type KpiCardProps = {
   onRetry?: () => void
   retryLabel?: string
   badge?: string
+  badgeAction?: () => void
   /** warning は「見ておくとよい」。止まっている・壊れている（danger）ほど強くない注意に使う。 */
   badgeTone?: 'accent' | 'neutral' | 'warning' | 'danger'
+  /** 押せる札（badgeAction あり）を置く場所。value-row は数の行の右（行き先のリンクの代わり）。省略時は数の下の行。 */
+  badgePlacement?: 'below' | 'value-row'
   /** 行き先を数の行の右に置く。省略時・cards型の帯では補足の行（detail）を使う。 */
   actionPlacement?: 'detail' | 'value-row'
   action?: { label: string; href: string; onClick?: never } | { label: string; onClick: () => void; href?: never }
@@ -153,8 +156,8 @@ export type SummaryCardProps = KpiCardProps
  * 現在のV8の数のカード。画面ごとの形はpresentationとdensityで指定する。
  *
  * 取れないときの出し方（★管理画面 `x63W5x`）。**0 とは別物。**
- * - 読み込み中：`loading` を渡す。数値は骨組み、3段目（`detail`）に
- *   「読み込んでいます」と書く。
+ * - 読み込み中：`loading` を渡す。数値は骨組み、3段目（`detail`）は部品が
+ *   数字を含む補足を出さない（まだ確かでない「0件」を見せない）。言葉は画面が渡す。
  * - 取得失敗：`value`（または `valueText`）を `null` にして「—」を出し、
  *   3段目に「読み込めませんでした」と書く。やり直せるときは `onRetry` も渡す。
  */
@@ -169,7 +172,7 @@ export default function KpiCard({
   unit,
   unitSpacing = 'normal',
   signed = false,
-  detail,
+  detail: detailProp,
   detailLayout,
   description,
   descriptionLabel,
@@ -181,7 +184,9 @@ export default function KpiCard({
   onRetry,
   retryLabel,
   badge,
+  badgeAction,
   badgeTone = 'accent',
+  badgePlacement = 'below',
   action,
   actionPlacement = 'detail',
   loading = false,
@@ -197,6 +202,9 @@ export default function KpiCard({
   sparkline,
   ...cardProps
 }: KpiCardProps) {
+  // 読み込み中は、数字を含む補足（「0件」など、まだ確かでない数）を出さない。数字の無い補足はそのまま出す
+  // （読み込み中に文字を足さず骨組みだけにする画面があるため、決まった一言には置き換えない）。
+  const detail: ReactNode = loading && /[0-9０-９]/u.test(detailText(detailProp)) ? '' : detailProp
   const valueRef = React.useRef<HTMLButtonElement>(null)
   const classes = [styles.card, className].filter(Boolean).join(' ')
 
@@ -232,6 +240,7 @@ export default function KpiCard({
   const toneBadge = !loading && (valueTone === 'warning' || valueTone === 'danger') ? valueTone : null
   const shownBadge = badge ?? (toneBadge === 'warning' ? '要確認' : toneBadge === 'danger' ? '要対応' : undefined)
   const shownBadgeTone = badge ? badgeTone : toneBadge ?? badgeTone
+  const badgeButton = shownBadge && badgeAction ? <button type="button" onClick={badgeAction} aria-label={`${title}：${shownBadge}を開く`} data-kpi-badge={shownBadgeTone} className={[styles.badge, ({ neutral: styles.badgeNeutral, warning: styles.badgeWarning, danger: styles.badgeDanger, accent: undefined })[shownBadgeTone]].filter(Boolean).join(' ')}>{shownBadge}</button> : null
   const numberAndUnit = primaryText !== undefined ? (
     <span data-kpi-text-value className={styles.textValue} title={primaryText}>{primaryText || '—'}</span>
   ) : <>
@@ -288,7 +297,7 @@ export default function KpiCard({
           ) : null}
         </p>
         {menu && !menuDescription ? <span className={styles.menu}>{menu}</span> : null}
-        {shownBadge ? (
+        {shownBadge && !badgeAction ? (
           <span data-kpi-badge={shownBadgeTone} className={[styles.badge, ({ neutral: styles.badgeNeutral, warning: styles.badgeWarning, danger: styles.badgeDanger, accent: undefined })[shownBadgeTone]].filter(Boolean).join(' ')}>{shownBadge}</span>
         ) : null}
       </div>
@@ -322,7 +331,10 @@ export default function KpiCard({
       {statusText && !loading ? <StatusBadge>{statusText}</StatusBadge> : null}
       {delta ? <span className={styles.delta} data-kpi-delta-slot>{delta}</span> : null}
       {actionPlacement === 'value-row' && actionNode ? <span className={styles.valueActionSlot} data-kpi-action-slot>{actionNode}</span> : null}
+      {shownBadge && badgeAction && badgePlacement === 'value-row' ? <span className={styles.valueActionSlot} data-kpi-action-slot>{badgeButton}</span> : null}
       </div>
+
+      {shownBadge && badgeAction && badgePlacement !== 'value-row' ? <div className={styles.badgeActionRow}>{badgeButton}</div> : null}
 
       {sparkline && sparkline.length > 1 && !loading ? <Sparkline values={sparkline} /> : null}
       {meter && !loading ? <ProgressBar appearance="quota" tone={meter.tone} value={meter.value} label={meter.label} className={styles.meter} /> : null}

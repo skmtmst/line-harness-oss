@@ -4,7 +4,7 @@
  * - 検索は「メニュー名・ボタン名」で探し、道具の段は検索→絞り込み→並び順・件数の順
  * - 読み込み・並び替え・削除・取り下げ・LINEからの削除・取り込みの失敗は、内部の文を出さず操作ごとの文にする
  * - 並び替えは隠れている行も含めて1回で送る
- * - 複製は二重に送らず、取り直した一覧で元の行のすぐ下に出す
+ * - 複製は二重に送らず、再取得した一覧で元の行のすぐ下に出す
  * - 板の印（広い・狭い・閲覧のみ）と、狭い板でフォルダの列を畳む
  * - 消せない窓は「閉じる」だけで、外す順の番号つきの並び
  */
@@ -60,7 +60,7 @@ vi.mock('@/lib/api', async (importOriginal: () => Promise<typeof import('@/lib/a
         duplicate: (...args: unknown[]) => mocks.duplicate(...args),
         external: () => Promise.resolve({
           success: true,
-          data: { currentDefault: null, lineMenus: [{ richMenuId: 'line-only', name: '外部メニュー', areasCount: 1, size: { width: 2500, height: 843 }, adminManaged: false }] },
+          data: { currentDefault: null, lineMenus: [{ richMenuId: 'line-only', name: '外部メニュー', areasCount: 1, areas: [{ bounds: { x: 0, y: 0, width: 2500, height: 843 }, action: { type: 'uri', label: null, url: 'https://example.com', text: null, displayText: null, richMenuAliasId: null, supported: true, unsupportedReason: null } }], size: { width: 2500, height: 843 }, adminManaged: false }] },
         }),
         tapStats: () => Promise.resolve({ success: true, data: { from: '2026-10-01', to: '2026-11-01', total: 0, byGroup: [], byArea: [] } }),
         deleteImpact: (...args: unknown[]) => mocks.deleteImpact(...args),
@@ -91,6 +91,7 @@ const group = (id: string, name: string, extra: Record<string, unknown> = {}) =>
   defaultPageId: null,
   isDefaultForAll: false,
   status: 'draft',
+  version: 7,
   publishingAt: null,
   targetingCondition: { operator: 'AND', rules: [] },
   targetingPriority: 0,
@@ -116,12 +117,12 @@ function listResult(items: unknown[], total = items.length) {
 
 function impact(groupId: string, status: string, extra: Record<string, unknown> = {}) {
   return {
-    group: { id: groupId, accountId: 'account-a', name: 'x', status },
+    group: { id: groupId, accountId: 'account-a', name: groupId === 'g-pub' ? '通常メニュー' : 'x', status, version:1, publishingGeneration:0 },
     currentAudience: { value: 0, state: 'available', reason: null },
     nextDisplay: { guaranteedGroupId: null, reason: 'no_fallback', candidates: [] },
     incomingSwitches: [],
     operationalReferences: [],
-    lineResources: { pageCount: 1, pagesWithLineRichMenuId: 0, isDefaultForAll: false, publishing: false },
+    lineResources: { pageCount: 1, pagesWithLineRichMenuId: 0, isDefaultForAll: false, publishing: false, pages:[{id:'page-1',orderIndex:0,lineRichMenuId:'line-1'}] },
     blockers: [],
     canDelete: true,
     recommendedAction: status === 'published' ? 'unpublish' : 'delete',
@@ -250,7 +251,7 @@ describe('失敗の文', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: '削除する' }))
     await waitFor(() => expect(dialog.textContent).toContain(richMenuError(new ApiError(409, 'Conflict'), 'delete')))
     expect(dialog.textContent).toContain('使用中のため削除できませんでした')
-    expect(mocks.remove).toHaveBeenCalledWith('g-1')
+    expect(mocks.remove).toHaveBeenCalledWith('g-1', 7)
     expect(mocks.unpublish).not.toHaveBeenCalled()
     expect(document.body.textContent).not.toContain('D1_ERROR')
   })
@@ -262,9 +263,30 @@ describe('失敗の文', () => {
     const dialog = await openDialog()
     fireEvent.click(await within(dialog).findByRole('button', { name: /LINEから取り下げる/ }))
     await waitFor(() => expect(dialog.textContent).toContain(richMenuError(new Error('x'), 'unpublish')))
-    expect(mocks.unpublish).toHaveBeenCalledWith('g-pub')
+    expect(mocks.unpublish).toHaveBeenCalledWith('g-pub',{expectedVersion:1,expectedPublishGeneration:0,expectedIsDefaultForAll:false,expectedPages:[{id:'page-1',orderIndex:0,lineRichMenuId:'line-1'}]})
     expect(mocks.remove).not.toHaveBeenCalled()
     expect(document.body.textContent).not.toContain('D1_ERROR')
+  })
+
+  test('公開内容が変わった409では確認を閉じ、途中まで進んだ可能性を知らせる',async()=>{
+    mocks.unpublish.mockRejectedValue(new ApiError(409,'changed','RICH_MENU_CONFIRMATION_CHANGED',{partial:true}))
+    const view=renderList()
+    await pick(view,'通常メニュー','取り下げ・削除する')
+    const dialog=await openDialog()
+    fireEvent.click(await within(dialog).findByRole('button',{name:/LINEから取り下げる/}))
+    await waitFor(()=>expect(document.body.textContent).toContain('一部の取り下げが進んだ可能性があります'))
+    expect(document.body.contains(dialog)).toBe(false)
+    expect(mocks.unpublish).toHaveBeenCalledTimes(1)
+  })
+
+  test('LINEに触れる前の409は途中まで進んだと案内しない',async()=>{
+    mocks.unpublish.mockRejectedValue(new ApiError(409,'changed','RICH_MENU_CONFIRMATION_CHANGED',{partial:false}))
+    const view=renderList()
+    await pick(view,'通常メニュー','取り下げ・削除する')
+    const dialog=await openDialog()
+    fireEvent.click(await within(dialog).findByRole('button',{name:/LINEから取り下げる/}))
+    await waitFor(()=>expect(document.body.textContent).toContain('公開内容が変わりました。最新の状態を確認してください。'))
+    expect(document.body.textContent).not.toContain('一部の取り下げが進んだ可能性があります')
   })
 
   test('LINEからの削除と取り込みの失敗は、それぞれの文にする', async () => {
@@ -300,7 +322,7 @@ describe('並び替えと複製', () => {
     expect(mocks.reorder).toHaveBeenCalledWith('account-a', ['g-2', 'g-1', 'g-pub'])
   })
 
-  test('複製は待っている間に押し直しても1回だけ送り、取り直した一覧で元の行のすぐ下に出す', async () => {
+  test('複製は待っている間に再度押しても1回だけ送り、再取得した一覧で元の行のすぐ下に出す', async () => {
     let finish!: (value: unknown) => void
     mocks.duplicate.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
     const view = renderList()

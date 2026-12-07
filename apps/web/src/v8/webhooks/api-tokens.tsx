@@ -1,4 +1,5 @@
 'use client'
+import { knownValue } from '@/lib/known-value'
 
 import Button from '@/components/shared/button'
 import Checkbox from '@/components/shared/checkbox'
@@ -23,6 +24,7 @@ import { TextField } from '@/components/shared/text-field'
 import StepUpPrompt from '@/components/step-up-prompt'
 import { ListPage } from '@/components/templates'
 import { KeyRound,LayoutTemplate,Plus } from 'lucide-react'
+import { classifyApiFailure } from '@/components/shared/api-error-message'
 import { SCOPES } from './api-token-words'
 import { formatDate as polishFormatDate } from '@/lib/format'
 import styles from './api-tokens.module.css'
@@ -52,7 +54,7 @@ const SCOPE_LABELS: Record<string, string> = {
 }
 
 export function scopeLabel(scope: string): string {
-  return SCOPE_LABELS[scope] ?? scope
+  return knownValue(SCOPE_LABELS, scope, scope)
 }
 
 /** 作った日は「2026/06/02」、最後に使ったは「9/30 10:02」（絵の書き方）。読めない日時は「—」。 */
@@ -66,7 +68,7 @@ export function tokenUsedAt(value: string | null): string {
 
 export default function WebhooksApiTokensV8() {
   const management = useWebhookWriteAccess()
-  const { saveErrors, ownership, canManage, overview, tokens, status, loadError, actionError, createOpen, setCreateOpen, name, setName, nameError, scopesError, scopes, creating, createError, issued, setIssued, rotateTarget, setRotateTarget, revokeTarget, setRevokeTarget, targetAccountId, mutating, dialogError, setDialogError, stepUp, setStepUp, menuId, setMenuId, setCtxId, ctxToken, revokeMenuItemsFor, load, toggleScope, openCreate, handleCreate, handleRotate, handleRevoke } = useApiTokens()
+  const { saveErrors, ownership, canManage, overview, tokens, status, loadError, loadErrorCause, actionError, createOpen, setCreateOpen, name, setName, nameError, scopesError, scopes, creating, createError, issued, setIssued, rotateTarget, setRotateTarget, revokeTarget, setRevokeTarget, targetAccountId, mutating, dialogError, setDialogError, stepUp, setStepUp, menuId, setMenuId, setCtxId, ctxToken, revokeMenuItemsFor, load, toggleScope, openCreate, handleCreate, handleRotate, handleRevoke } = useApiTokens()
   return (
     <SaveErrorScope errors={saveErrors}><ListPage
       help={<>{WEBHOOKS_DESCRIPTION}{"行の「…」から入れ替える・止める。止めても、すでに付けたタグは残ります。"}</>}
@@ -217,9 +219,10 @@ export default function WebhooksApiTokensV8() {
         {status === 'error' ? (
           <ListState
             kind="error"
+            error={loadErrorCause}
             title="鍵を読み込めませんでした"
-            description={loadError}
-            onRetry={() => void load()}
+            description={classifyApiFailure(loadErrorCause) === 'rateLimited' ? undefined : loadError}
+            onRetry={() => load({ userInitiated: true })}
           />
         ) : null}
         {status === 'forbidden' ? (
@@ -262,8 +265,9 @@ export default function WebhooksApiTokensV8() {
               <DataTable aria-label="API 接続の鍵" columnSizing="content">
                 <thead>
                   <TableHeadRow>
-                  <Th grow>名前</Th>
-                  <Th>できること</Th>
+                  {/* 名前とできることで残りの幅を分け合う（MCP の表と同じ考え方）。日付と状態は中身の幅のまま。 */}
+                  <Th grow weight={2}>名前</Th>
+                  <Th grow weight={1}>できること</Th>
                   <Th>作った日</Th>
                   <Th>最後に使った</Th>
                   <Th>状態</Th>
@@ -275,8 +279,8 @@ export default function WebhooksApiTokensV8() {
                   const scopeText = token.scopes.map(scopeLabel).join('・')
                   return (
                     <Tr data-row-id={token.id} key={token.id} data-ctx-row={token.id}>
-                      <Td grow title={token.name}><FolderDotName>{token.name}</FolderDotName></Td>
-                      <Td title={scopeText}><TruncatedText value={scopeText} /></Td>
+                      <Td grow weight={2} title={token.name}><FolderDotName>{token.name}</FolderDotName></Td>
+                      <Td grow weight={1} title={scopeText}><TruncatedText value={scopeText} /></Td>
                       <Td>{tokenDate(token.createdAt)}</Td>
                       <Td>{tokenUsedAt(token.lastUsedAt)}</Td>
                       <Td>

@@ -6,7 +6,7 @@
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { readUiSource as readFileSync } from '../../../../scripts/test-ui-source.mjs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -68,8 +68,8 @@ vi.mock('@/components/shell/page-chrome', async () => ({ ...(await import('@/tes
 
 import HandoverV8 from '@/v8/accounts-detail/handover'
 
+// happy-dom ではCSSモジュールの色直書き・box-shadowを計測できないためCSSのみ静的確認を残す。
 const v8css = readFileSync(join(process.cwd(), 'src/v8/accounts-detail/handover.module.css'), 'utf8')
-const v8tsx = readFileSync(join(process.cwd(), 'src/v8/accounts-detail/handover.tsx'), 'utf8')
 
 function buttonByText(text: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined
@@ -82,6 +82,7 @@ function dialog(): HTMLElement | null {
 function handoverDetail(over: Record<string, unknown> = {}) {
   return {
     id: 'h1',
+    confirmationRevision: 3,
     status: 'previewed',
     code: 'ABC123',
     fromAccountId: 'acc-1',
@@ -96,7 +97,7 @@ function handoverDetail(over: Record<string, unknown> = {}) {
         decision: 'link',
         bucket: 'review',
         note: null,
-        sourceName: '高橋 直人',
+        sourceName: '見本 16',
         candidateName: '高橋 なおと',
         evidenceLabel: '電話番号が同じ',
       },
@@ -107,7 +108,7 @@ function handoverDetail(over: Record<string, unknown> = {}) {
         decision: 'new',
         bucket: 'review',
         note: null,
-        sourceName: '森 涼太',
+        sourceName: '見本 157',
         candidateName: null,
         evidenceLabel: '候補なし',
       },
@@ -205,11 +206,11 @@ describe('V8-B 乗り換え（x2dSNv）', () => {
     expect(document.querySelector('table[data-table-presentation="account-handover"]'), '共通の表で判断を出す').toBeTruthy()
     expect(document.querySelector('[data-shared-part="sticky-bar"][data-presentation="account-handover"]'), '共通の下の帯').toBeTruthy()
     expect(v8css).not.toMatch(/#[0-9a-fA-F]{3,8}/)
-    // 影は共通のカードの影だけ（2026-10-09 オーナー採用 ）。ほかの影は直書きしない。
+    // 影は共通のカードの影だけを使い、ほかの影は直書きしない。
     expect(v8css.replace(/box-shadow:\s*var\(--card-shadow\)/g, '')).not.toMatch(/box-shadow\s*:/)
-    expect(v8tsx).not.toContain('準備中')
-    // 押しても何も起きない「本実行へ進む」を戻さない（入口は確認窓を開く。下の試験で押して確かめる）。
-    expect(v8tsx).not.toMatch(/<Button[^>]*>\s*本実行へ進む\s*<\/Button>/)
+    expect(document.body.textContent).not.toContain('準備中')
+    // 押しても何も起きない「本実行へ進む」ボタンを置かない。
+    expect(buttonByText('本実行へ進む')).toBeUndefined()
   })
 
   it('取得した人数の合計が合うときだけ、事前確認の数を出す', async () => {
@@ -263,7 +264,7 @@ describe('V8-B 乗り換え（x2dSNv）', () => {
     const confirm = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === '本実行する') as HTMLButtonElement
     await act(async () => { confirm.click() })
     await flush()
-    expect(handoversExecute).toHaveBeenCalledWith('h1', 'token')
+    expect(handoversExecute).toHaveBeenCalledWith('h1', 'token', 3)
     expect(toast).toHaveBeenCalledWith('本実行が終わりました。12 人を移しました。')
   })
 
