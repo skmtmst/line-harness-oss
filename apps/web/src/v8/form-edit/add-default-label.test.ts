@@ -1,6 +1,7 @@
 /*
- * 足す欄（ADD_GROUPS）：メール・住所・日付・時刻・ファイルは、足したときに質問文にその名前が入っている
- * （オーナー 2026-10-08）。ほかの入力は今どおり空（質問の文を書いてもらう）。
+ * 追加パネル（ADD_GROUPS）の既定ラベル検証。
+ * メール・住所・日付・時刻・ファイルは追加時に質問文へ初期ラベルを入れ、
+ * それ以外の入力欄は利用者が自由に書けるよう空のままにする。
  */
 import { describe, expect, it } from 'vitest'
 import { ADD_GROUPS } from './model'
@@ -39,7 +40,7 @@ describe('足したときの質問文', () => {
 
 describe('足したときの参考の文字', () => {
   it('メールと電話だけに初期の見本を入れる', () => {
-    for (const [key, expected] of [['contact', '例：sample@example.com'], ['tel', '例：090-1234-5678'], ['address', ''], ['text', ''], ['textarea', ''], ['date', ''], ['time', '']]) {
+    for (const [key, expected] of [['contact', '例：sample@example.com'], ['tel', '例：090-0000-5678'], ['address', ''], ['text', ''], ['textarea', ''], ['date', ''], ['time', '']]) {
       const block = card(key).make(0)
       expect(block.kind === 'input' ? block.placeholder ?? '' : null).toBe(expected)
     }

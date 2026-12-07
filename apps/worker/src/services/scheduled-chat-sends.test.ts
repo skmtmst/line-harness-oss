@@ -150,7 +150,7 @@ describe('送信予約の重複登録の拒否(#977)', () => {
   });
 });
 
-describe('送信予約のdispatcher(N-025)', () => {
+describe('期限の来た送信予約を処理し失敗や再試行を記録する', () => {
   test('停止中に期限を過ぎた予約は未送信のまま取消し、復帰後も自動送信しない', async () => {
     await schedule({ id: 's-stopped', key: '00000000-2222-4333-8444-555555555555', at: '2026-01-09T23:00:00.000Z' });
     sqlite.raw.prepare(`UPDATE tenants SET status = 'suspended' WHERE id = 'tenant-1'`).run();
@@ -289,6 +289,16 @@ describe('送信予約のdispatcher(N-025)', () => {
       `SELECT COUNT(*) AS n FROM messages_log WHERE friend_id = 'fr-1'`,
     ).get() as { n: number };
     expect(logged.n).toBe(0);
+  });
+
+  test('存在しない共通情報を含む予約は送らず失敗の出所を残す', async () => {
+    await schedule({ id: 's-var-missing', key: '99999999-2222-4333-8444-555555555557', at: '2026-01-09T23:00:00.000Z', content: '案内: {{var.missing}}' });
+    await processDueScheduledChatSends(env(), { now: NOW });
+    expect(pushMessage).not.toHaveBeenCalled();
+    expect(row('s-var-missing').status).toBe('scheduled');
+    expect(sqlite.raw.prepare('SELECT source_kind, source_id, var_key FROM common_var_resolution_failures').all()).toEqual([
+      { source_kind: 'chat', source_id: 's-var-missing', var_key: 'missing' },
+    ]);
   });
 
   // 直しても上限回数を超えたら failed へ確定する(無限再試行はしない)。

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 /*
- * 保存した分析の定期レポートを StrictMode の下で読み直す（WEB132 と同じ形の取り残し）。
+ * 保存した分析の定期レポートを StrictMode の下で再取得できることを確かめる。
  *
- * 開発時の StrictMode は Effect を「付ける→外す→付ける」と1回多く回す。
- * 「生きている」印を外すときだけ false にすると、付いているのに false が残り、
- * 「もう一度確認」で読み直した結果を捨てて「確認中」のまま止まる。
+ * 開発時の StrictMode は Effect を「マウント→アンマウント→再マウント」と実行するため、
+ * アンマウント時だけ生存フラグを false にすると再マウント後も false のまま残り、
+ * 「もう一度確認」で再取得した結果が破棄されて「確認中」のまま止まってしまう。
  */
 import React, { StrictMode } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
@@ -34,6 +34,16 @@ afterEach(() => { cleanup(); scheduleList.mockReset() })
 const flush = async () => {
   for (let i = 0; i < 4; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 }
+
+it('定期レポートの取得中は内訳を0と表示せず、取得後は実数を表示する', async () => {
+  let resolve!: (value: unknown) => void
+  scheduleList.mockReturnValue(new Promise((done) => { resolve = done }))
+  render(<SavedV8 accountId="acc-1" canManage />)
+  expect(document.body.textContent).not.toContain('動いている 0')
+  await act(async () => { resolve({ success: true, data: { items: [], recentOneTime: [] } }) })
+  await flush()
+  expect(document.body.textContent).toContain('動いている 0')
+})
 
 it('StrictMode の下でも「もう一度確認」の結果を出し、「確認中」を解く', async () => {
   document.documentElement.dataset.theme = 'v8'

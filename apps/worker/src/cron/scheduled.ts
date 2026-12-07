@@ -37,9 +37,12 @@ import { runScheduledOperationHealthChecks } from '../services/operations-health
 import { observeOperationDispatcher } from '../services/operation-dispatch-health.js';
 import { processOperationNotificationOutbox } from '../services/operation-notifications.js';
 import { processOperationAlertNotificationOutbox } from '../services/operation-alert-notifications.js';
+import { sweepBillingFailureNotices, sweepBillingRecoveryNotices } from '../services/billing-invoice-notifications.js';
 import { OPERATOR_NOTIFICATION_SWEEP_LIMIT, sweepOperatorNotifications } from '../services/operator-notification-dispatch.js';
 
-import { runIsolatedScheduledJobs, scheduledLane } from '../services/scheduled-job-isolation.js';
+import { runIsolatedScheduledJobs, scheduledLane, STAGING_BANNER_GENERATION_CRON, STAGING_LINE_TOKEN_REFRESH_CRON } from '../services/scheduled-job-isolation.js';
+import { qaEnvironment, qaOutboundStopped } from '../services/staging-qa-safety.js';
+import { photoPublicPipelineEnabled } from '../lib/photo-public-pipeline.js';
 
 import { runFrequentHeavyJobs } from './frequent.js';
 import { runSixHourlyHeavyJobs } from './six-hourly.js';
@@ -52,7 +55,24 @@ export async function scheduled(
 ): Promise<void> {
   // 通知・配信と、再実行できる重い集計・走査を別のCron invocationへ分ける。
   // 重い処理は次の専用tickで処理単位ごとに再試行され、通知tickを占有しない。
+  if (event.cron === STAGING_LINE_TOKEN_REFRESH_CRON) {
+    if (qaEnvironment(env)) {
+      await refreshLineAccessTokens(env.DB, {
+        credentialEncryptionKey: env.LINE_CREDENTIAL_ENCRYPTION_KEY,
+        syncProfiles: false,
+      });
+    }
+    return;
+  }
+  if (event.cron === STAGING_BANNER_GENERATION_CRON) {
+    if (qaEnvironment(env) && !qaOutboundStopped(env)) {
+      const { processDueBannerGenerations } = await import('../services/banner-jobs.js');
+      await processDueBannerGenerations(env, { stagingOnly: true });
+    }
+    return;
+  }
   const lane = scheduledLane(event.cron);
+  if (lane === 'delivery' && (env.DEPLOY_ENV === 'staging' || env.WORKER_NAME === 'nen-line-stg')) return;
   if (lane === 'restaurantMinute') {
     await runIsolatedScheduledJobs([
       {name:'restaurant events',run:()=>processRestaurantEvents(env)},
@@ -71,7 +91,7 @@ export async function scheduled(
       {name:'pass notice simulations',run:async()=>{const {processPassNotices}=await import('../features/booking/booking-pass-notices/index.js');await processPassNotices(env.DB,new Date(event.scheduledTime));}},
       {name:'pass billing grace',run:async()=>{const {expirePassGrace}=await import('../features/booking/booking-pass-billing/index.js');await expirePassGrace(env.DB,new Date(event.scheduledTime));}},
       {name:'comparison CSV jobs',run:async()=>{const {processComparisonExports}=await import('../services/store-comparison-export.js');await processComparisonExports(env.DB,new Date(event.scheduledTime));}},
-      {name:'rank notice simulations',run:async()=>{const {processRankNotices}=await import('../services/member-ranks.js');await processRankNotices(env.DB,new Date(event.scheduledTime));}},
+      {name:'rank notice simulations',run:async()=>{if(env.DEPLOY_ENV==='staging'&&env.RANK_NOTICE_STAGING_DELIVERY_ENABLED==='true'){const {processStagingRankNotices}=await import('../services/member-rank-live-notices.js');await processStagingRankNotices(env,new Date());}else{const {processRankNotices}=await import('../services/member-ranks.js');await processRankNotices(env.DB,new Date(event.scheduledTime));}}},
       {name:'EC automatic LINE simulation',run:async()=>{
         const {processAutoLineMock}=await import('../features/ec-commerce/ec-auto-line/index.js');
         await processAutoLineMock(env.DB,new Date(event.scheduledTime));
@@ -96,7 +116,7 @@ export async function scheduled(
   // 接続の運用確認とリマインドより先にトークンを取り替える (失効直後トークンでの 401 送信を防ぐ。
   // 送信前に有効なトークンを準備する)。
   try {
-    await refreshLineAccessTokens(env.DB);
+    await refreshLineAccessTokens(env.DB, { credentialEncryptionKey: env.LINE_CREDENTIAL_ENCRYPTION_KEY });
   } catch (e) {
     logger.error("src_index_failed");
   }
@@ -122,6 +142,116 @@ export async function scheduled(
     await processOperationAlertNotificationOutbox(env);
   } catch (error) {
     logger.error("src_index_failed");
+  }
+
+  try {
+    const result = await sweepBillingFailureNotices(env, new Date(event.scheduledTime));
+    if (result.failed > 0) logger.error('billing_invoice_notification_sweep_failed');
+  } catch {
+    logger.error('billing_invoice_notification_sweep_failed');
+  }
+
+  try {
+    const result = await sweepBillingRecoveryNotices(env, new Date(event.scheduledTime));
+    if (result.failed > 0) logger.error('billing_recovery_notification_sweep_failed');
+  } catch {
+    logger.error('billing_recovery_notification_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboContracts } = await import('../services/musubo-core-subscription.js');
+    const result = await sweepMusuboContracts(env);
+    if (result.failed > 0) logger.error('musubo_contract_sweep_failed');
+  } catch {
+    logger.error('musubo_contract_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboLineAdditions } = await import('../services/musubo-line-addition.js');
+    const result = await sweepMusuboLineAdditions(env);
+    if (result.failed > 0) logger.error('musubo_line_addition_sweep_failed');
+  } catch {
+    logger.error('musubo_line_addition_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboLineAdditionNotices } = await import('../services/musubo-line-addition-notification.js');
+    const result = await sweepMusuboLineAdditionNotices(env);
+    if (result.failed > 0) logger.error('musubo_line_addition_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_line_addition_notice_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboRecurringPrices } = await import('../services/musubo-recurring-prices.js');
+    const result = await sweepMusuboRecurringPrices(env);
+    if (result.failed > 0) logger.error('musubo_recurring_prices_sweep_failed');
+  } catch {
+    logger.error('musubo_recurring_prices_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboTrialNotices } = await import('../services/musubo-trial-notification.js');
+    const result = await sweepMusuboTrialNotices(env, new Date(event.scheduledTime));
+    if (result.failed > 0) logger.error('musubo_trial_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_trial_notice_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboLineRemovals } = await import('../services/musubo-line-removal.js');
+    const result = await sweepMusuboLineRemovals(env, new Date(event.scheduledTime).toISOString());
+    if (result.failed > 0) logger.error('musubo_line_removal_sweep_failed');
+  } catch {
+    logger.error('musubo_line_removal_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboLineRemovalNotices } = await import('../services/musubo-line-removal-notification.js');
+    const result = await sweepMusuboLineRemovalNotices(env);
+    if (result.failed > 0) logger.error('musubo_line_removal_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_line_removal_notice_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboAnnualRenewalNotices } = await import('../services/musubo-annual-renewal-notification.js');
+    const result = await sweepMusuboAnnualRenewalNotices(env, new Date(event.scheduledTime).toISOString());
+    if (result.failed > 0) logger.error('musubo_annual_renewal_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_annual_renewal_notice_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboFinalLineEnds } = await import('../services/musubo-final-line-end.js');
+    const result = await sweepMusuboFinalLineEnds(env, new Date(event.scheduledTime).toISOString());
+    if (result.failed > 0) logger.error('musubo_final_line_end_sweep_failed');
+  } catch {
+    logger.error('musubo_final_line_end_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboFinalLineNotices } = await import('../services/musubo-final-line-notification.js');
+    const result = await sweepMusuboFinalLineNotices(env);
+    if (result.failed > 0) logger.error('musubo_final_line_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_final_line_notice_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboLineResumptions } = await import('../services/musubo-line-resumption.js');
+    const result = await sweepMusuboLineResumptions(env, new Date(event.scheduledTime));
+    if (result.failed > 0) logger.error('musubo_line_resumption_sweep_failed');
+  } catch {
+    logger.error('musubo_line_resumption_sweep_failed');
+  }
+
+  try {
+    const { sweepMusuboResumptionNotices } = await import('../services/musubo-resumption-notification.js');
+    const result = await sweepMusuboResumptionNotices(env, new Date(event.scheduledTime));
+    if (result.failed > 0) logger.error('musubo_resumption_notice_sweep_failed');
+  } catch {
+    logger.error('musubo_resumption_notice_sweep_failed');
   }
 
   //  公開済み運用者通知ルールの送り残しを回収する。
@@ -376,17 +506,21 @@ export async function scheduled(
       /*
        * 採用写真のポイント付与outboxの日次回収。
        * 採用直後・手動の再試行で届かなかった分を、期限の来た順に届け直す。
-       * EC接続が未設定の環境では何もしない（行は「要対応」として一覧に残る）。
+       * EC接続が未設定の環境、または写真の公開経路の一時停止中は何もしない。
        */
-      const { processDuePhotoRewards, processDuePhotoPublicationRewards, ecPhotoPointClientFromEnv } = await import('../services/photo-reward-sync.js');
-      const photoRewards = await processDuePhotoRewards(
-        env.DB,
-        ecPhotoPointClientFromEnv(env),
-        { now: new Date() },
-      );
-      const publicationRewards = await processDuePhotoPublicationRewards(
-        env.DB, ecPhotoPointClientFromEnv(env), { now: new Date() },
-      );
+      let photoRewards = { claimed: 0, synced: 0, failed: 0, skipped: 0 };
+      let publicationRewards = { claimed: 0, synced: 0, failed: 0, skipped: 0 };
+      if (photoPublicPipelineEnabled(env)) {
+        const { processDuePhotoRewards, processDuePhotoPublicationRewards, ecPhotoPointClientFromEnv } = await import('../services/photo-reward-sync.js');
+        photoRewards = await processDuePhotoRewards(
+          env.DB,
+          ecPhotoPointClientFromEnv(env),
+          { now: new Date() },
+        );
+        publicationRewards = await processDuePhotoPublicationRewards(
+          env.DB, ecPhotoPointClientFromEnv(env), { now: new Date() },
+        );
+      }
       if (birthday.queued + birthday.failed + result.sent + result.failed + result.skipped
         + result.deferred + photoRewards.synced + photoRewards.failed + photoRewards.skipped
         + publicationRewards.synced + publicationRewards.failed > 0) {

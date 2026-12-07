@@ -8,6 +8,7 @@ import type { AuthenticatedStaff } from './auth/principal/auth.js';
 import { getVisibleLineAccountScope, restrictVisibleLineAccountScope } from '../services/account-access.js';
 import { dbFor } from '../services/db-router.js';
 import { accountFeatureAvailability, createFeatureAvailabilityRequestContext, type FeatureAvailability } from '../services/feature-enforcement.js';
+import { restaurantAccessMode, hasPastRestaurantAccess, isPastRestaurantReservationRoute } from '../services/tenant-features.js';
 
 export type RouteClassification =
   | { kind: 'feature'; featureId: FeatureId }
@@ -50,6 +51,7 @@ const exempt = (
  * `feature-route-manifest.test.ts` が実際に mount された全 route を照合する。
  */
 export const FEATURE_ROUTE_MANIFEST: readonly FeatureRouteMetadata[] = [
+  exempt('/internal/staging-counts', 'system', 'Staging-only fixed counts with dedicated bearer authentication'),
   feature('/api/friends/support-mark', 'support_marks'),
   feature('/api/friends/saved-searches', 'saved_searches'),
   feature('/api/friends/saved-views', 'saved_searches'),
@@ -68,6 +70,8 @@ export const FEATURE_ROUTE_MANIFEST: readonly FeatureRouteMetadata[] = [
   feature('/api/scenario-subscriptions', 'scenarios'),
   feature('/api/broadcasts', 'broadcasts'),
   feature('/api/broadcast-message-assets', 'broadcasts'),
+  // クーポンの数・履歴・停止。クーポンの本体（素材）と同じ鍵で開閉する。
+  feature('/api/coupons', 'broadcasts'),
   feature('/api/dedup-preview', 'broadcasts'),
   feature('/api/segments', 'broadcasts'),
   feature('/api/templates', 'templates'),
@@ -203,6 +207,8 @@ export const FEATURE_ROUTE_MANIFEST: readonly FeatureRouteMetadata[] = [
   exempt('/api/getting-started', 'core', '初期設定'),
   exempt('/api/hq/banners', 'core', '統括バナー生成。ルート内でtenantと統括編集権限を検証'),
   exempt('/api/hq/billing', 'core', '統括の契約・課金基盤。管理APIはtenant境界と役割、WebhookはStripe署名を検証'),
+  exempt('/api/hq/onboarding/quotes', 'core', '個別見積もりの閲覧・同意。ルート内でtenant境界とowner/admin権限を検証'),
+  exempt('/api/hq/onboarding/pricing', 'core', '利用開始前の料金確認・同意。ルート内でtenant境界とowner/admin権限を検証'),
   exempt('/api/hq/support', 'core', '統括利用者から運営への問い合わせ。ルート内でtenant境界と役割を検証'),
   exempt('/api/hq/notices', 'core', '運営からのお知らせと契約者専用LINEの登録案内。ルート内で staff.tenantId に絞る'),
   exempt('/api/hq/broadcasts', 'core', '統括全体のowner/adminだけ。店舗の配信停止は通常配信でも検証'),
@@ -258,6 +264,12 @@ export const FEATURE_ROUTE_MANIFEST: readonly FeatureRouteMetadata[] = [
 /** 同じ prefix 内で公開経路と管理経路が分かれる例外。 */
 export const FEATURE_ROUTE_PATTERN_MANIFEST: readonly FeatureRoutePatternMetadata[] = [
   {
+    pattern: /^\/api\/(?:instagram|restaurant-test\/google)\/connections$/,
+    methods: ['GET'],
+    accountResolver: 'none',
+    classification: { kind: 'core', reason: 'SNS連携設定のGoogle・Instagram接続一覧。機能停止中も既存接続を管理でき、routeで認証と所属を確認する' },
+  },
+  {
     pattern: /^\/api\/instagram\/(?:connection|oauth\/start|oauth\/callback|refresh)$/,
     methods: ['GET', 'POST', 'DELETE'],
     accountResolver: 'none',
@@ -268,6 +280,12 @@ export const FEATURE_ROUTE_PATTERN_MANIFEST: readonly FeatureRoutePatternMetadat
     methods: ['GET', 'POST'],
     accountResolver: 'none',
     classification: { kind: 'core', reason: 'SNS連携設定のGoogle接続管理は、機能停止中も行える。Googleの利用と店舗所属・接続権限はrouteで確認する' },
+  },
+  {
+    pattern: /^\/api\/restaurant-test\/google\/(?:profile(?:\/sync)?|hours\/(?:workspace|review|propose)|holidays|changes(?:\/[^/]+(?:\/(?:send|cancel))?)?)$/,
+    methods: ['GET', 'POST', 'PUT'],
+    accountResolver: 'none',
+    classification: { kind: 'core', reason: 'Googleの営業時間は全業種の共通設定。Google接続・所属・操作権限はrouteで検査する' },
   },
   {
     pattern: /^\/api\/hq\/style(?:\*|-template-samples|-starter-sets(?:\/[^/]+)?|-attention)$/,
@@ -423,6 +441,7 @@ const RESOURCE_ACCOUNT_LOOKUPS: ReadonlyArray<{
   { pattern: /^\/api\/scenarios\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM scenarios WHERE id = ?' },
   { pattern: /^\/api\/broadcasts\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM broadcasts WHERE id = ?' },
   { pattern: /^\/api\/broadcast-message-assets\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM broadcast_message_assets WHERE id = ?' },
+  { pattern: /^\/api\/coupons\/([^/]+)/, sql: "SELECT line_account_id AS account_id FROM broadcast_message_assets WHERE id = ? AND kind = 'coupon'" },
   { pattern: /^\/api\/reminders\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM reminders WHERE id = ?' },
   // friend_reminders 表に所属列は無い。友だちの所属で判定する。
   { pattern: /^\/api\/friend-reminders\/([^/]+)/, sql: 'SELECT f.line_account_id AS account_id FROM friend_reminders fr JOIN friends f ON f.id = fr.friend_id WHERE fr.id = ?' },
@@ -445,6 +464,7 @@ const RESOURCE_ACCOUNT_LOOKUPS: ReadonlyArray<{
   { pattern: /^\/api\/conversions\/(?:definitions|points)\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM conversion_points WHERE id = ?' },
   // 成果の所属は地点表が持つ。イベント表に列は無いので結合して引く。
   { pattern: /^\/api\/conversions\/events\/([^/]+)/, sql: 'SELECT cp.line_account_id AS account_id FROM conversion_events ce JOIN conversion_points cp ON cp.id = ce.conversion_point_id WHERE ce.id = ?' },
+  { pattern: /^\/api\/affiliate-offers\/([^/]+)(?:\/|$)/, sql: 'SELECT line_account_id AS account_id FROM affiliate_offers WHERE id = ?' },
   { pattern: /^\/api\/events\/admin\/events\/([^/]+)/, sql: 'SELECT line_account_id AS account_id FROM events WHERE id = ?' },
   // たまる決めごとの停止・再開・削除は payload に account を載せない。
   // 照合が無いと PUT/DELETE /api/mileage/rules/:id が全部 LINE_ACCOUNT_REQUIRED で止まる。
@@ -937,6 +957,17 @@ async function enforceAccounts(
   ));
   if (states.every((availability) => availabilityAllowsOperation(availability, c.req.method))) {
     return next();
+  }
+  const selectedAccount = c.req.query('account_id');
+  if (classification.featureId === 'restaurant_test' && staff && selectedAccount
+    && accountIds.length === 1 && accountIds[0] === selectedAccount && states[0]?.reason === 'company_disabled'
+    && /^\/api\/restaurant-test\/(?!delivery(?:\/|$)|google(?:\/|$)|external-links(?:\/|$))/.test(c.req.path)) {
+    const mode = await restaurantAccessMode(c, selectedAccount);
+    if (mode === 'account' || (mode === null && isPastRestaurantReservationRoute(c.req.path, c.req.method)
+      && await hasPastRestaurantAccess(c, selectedAccount))) {
+      // 飲食店の基本機能と過去予約を、古い会社設定のオフで止めない。
+      return next();
+    }
   }
   return unavailableResponse(
     c,

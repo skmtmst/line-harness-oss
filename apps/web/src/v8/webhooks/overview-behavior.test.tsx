@@ -39,9 +39,9 @@ import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 const SUMMARY = { total: 10, outgoing: 8, incoming: 2, succeeded: 10, failed: 0, resultUnknown: 0, outgoingFailed: 0, retryable: 0, averageDurationMs: 400 }
-const inlet = (id: string, name: string) => ({ id, name, sourceType: 'form', hasSecret: true, isActive: true, createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' })
+const inlet = (id: string, name: string) => ({ id, name, confirmationRevision: 5, sourceType: 'form', hasSecret: true, isActive: true, createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' })
 const destination = (id: string, name: string, url = 'https://crm.example.com/line/hook?token=secret-path') => ({
-  id, name, url, eventTypes: ['friend_add'], isActive: true, hasSecret: true, folderId: null,
+  id, name, url, eventTypes: ['friend_add'], isActive: true, hasSecret: true, folderId: null, version: 3, confirmationRevision: 4,
   deliverySummary: { total: 0, failed: 0, pending: 0, canRetry: false, lastResult: null },
 })
 
@@ -146,7 +146,7 @@ describe('削除は共通の確認窓を通し、対象アカウントで削除�
     await vi.waitFor(() => expect(box.textContent).toContain('本店'))
     expect(box.textContent).not.toContain('支店')
     await act(async () => { confirmButton('削除する').click() })
-    expect(deletes().map((call) => call.url)).toEqual([`${process.env.NEXT_PUBLIC_API_URL}/api/webhooks/outgoing/out-1?lineAccountId=account-a`])
+    expect(deletes().map((call) => call.url)).toEqual([`${process.env.NEXT_PUBLIC_API_URL}/api/webhooks/outgoing/out-1?lineAccountId=account-a&expectedConfirmationRevision=4`])
     await vi.waitFor(() => expect(dialog()).toBeNull())
   })
 
@@ -166,7 +166,7 @@ describe('削除は共通の確認窓を通し、対象アカウントで削除�
     expect(box.textContent).toContain('すでに受け取った記録は残ります。')
     expect(box.textContent).toContain('この操作は取り消せません。')
     await act(async () => { confirmButton('削除する').click() })
-    expect(deletes().map((call) => call.url)).toEqual([`${process.env.NEXT_PUBLIC_API_URL}/api/webhooks/incoming/in-1?lineAccountId=account-a`])
+    expect(deletes().map((call) => call.url)).toEqual([`${process.env.NEXT_PUBLIC_API_URL}/api/webhooks/incoming/in-1?lineAccountId=account-a&expectedConfirmationRevision=5`])
     await vi.waitFor(() => expect(dialog()).toBeNull())
   })
 
@@ -196,13 +196,14 @@ describe('削除は共通の確認窓を通し、対象アカウントで削除�
       expect(confirmButton('削除する').disabled).toBe(false)
     })
 
-    it(`${side}：権限が無くて断られたら、統括に頼む言葉を出す`, async () => {
+    it(`${side}：権限が無くて断られたら、役割に合った言葉を出す`, async () => {
       route = (_url, method) => method === 'DELETE' ? json({ success: false, error: 'forbidden' }, 403) : undefined
       await render(side === 'outgoing' ? outgoingScreen() : <WebhooksIncomingV8 />)
       if (side === 'outgoing') await askDeleteOutgoing()
       else await askDeleteIncoming()
       await act(async () => { confirmButton('削除する').click() })
-      expect(dialog()?.textContent).toContain('オーナー')
+      expect(dialog()?.textContent).toContain('権限や対象範囲を確認してください')
+      expect(dialog()?.textContent).not.toContain('オーナーか管理者に頼んでください')
       expect(dialog()?.textContent).not.toContain('状態を読み直してから')
     })
   }
@@ -290,12 +291,17 @@ describe('アカウントを替えたら、前のアカウントの応答・窓�
       ? new Promise<Response>(() => {})
       : undefined
     await render(<WebhooksIncomingV8 />)
-    accountId = 'account-b'
-    await render(<WebhooksIncomingV8 />)
-    // 前のアカウントの口は、新しい一覧が届くまで画面に残っている。
     const toggle = host.querySelector('[role="switch"]') as HTMLElement
     expect(toggle).not.toBeNull()
-    await act(async () => { toggle.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    const key = Object.keys(toggle).find(item => item.startsWith('__reactProps$'))!
+    const handler = (toggle as unknown as Record<string, { onClick: (event: unknown) => unknown }>)[key].onClick
+    accountId = 'account-b'
+    await render(<WebhooksIncomingV8 />)
+    // 新しいアカウントの一覧を待つ間、前のアカウントの口を表示しない。
+    expect(host.querySelector('[role="switch"]')).toBeNull()
+    expect(host.querySelector('[aria-label="受け取り口「申込フォーム」を見る"]')).toBeNull()
+    // 表示が外れる前に持たれた古い操作も、送信されない。
+    await act(async () => { await handler({ defaultPrevented: false, preventDefault() {}, stopPropagation() {}, currentTarget: toggle, target: toggle }) })
     expect(host.textContent).toContain('LINEアカウントの一覧を読み直してください')
     expect(writes()).toHaveLength(0)
   })
@@ -412,7 +418,8 @@ describe('権限と失敗の言葉', () => {
     })
     await act(async () => { confirmButton('作る').click() })
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
-    expect(dialog()?.textContent).toContain('オーナー')
+    expect(dialog()?.textContent).toContain('権限や対象範囲を確認してください')
+    expect(dialog()?.textContent).not.toContain('オーナーか管理者に頼んでください')
     expect(dialog()?.textContent).not.toContain('通信を確かめて')
   })
 
@@ -445,7 +452,8 @@ describe('権限と失敗の言葉', () => {
     await act(async () => { confirmButton('自動生成').click() })
     await act(async () => { confirmButton('保存する').click() })
     expect(writes()).toHaveLength(1)
-    expect(dialog()?.textContent).toContain('オーナー')
+    expect(dialog()?.textContent).toContain('権限や対象範囲を確認してください')
+    expect(dialog()?.textContent).not.toContain('オーナーか管理者に頼んでください')
     expect(dialog()?.textContent).not.toContain('通信を確かめて')
   })
 })
@@ -500,6 +508,7 @@ describe('試し送信は送り先を確かめてから送る', () => {
     route = (url, method) => method === 'POST' && url.includes('/test') ? json({ success: true, data: { delivered: true, responseStatus: 200 } }) : undefined
     await act(async () => { confirmButton('この送り先へ送る').click() })
     expect(writes().map((call) => call.url)).toEqual([`${process.env.NEXT_PUBLIC_API_URL}/api/webhooks/outgoing/out-1/test?lineAccountId=account-a`])
+    expect(writes()[0].body).toEqual({ expectedVersion: 3, expectedConfirmationRevision: 4 })
   })
 })
 

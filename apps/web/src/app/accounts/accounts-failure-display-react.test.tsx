@@ -49,6 +49,7 @@ const ACCOUNTS = [
     createdAt: '', updatedAt: '', country: null, role: null, displayOrder: 0,
     ogSiteName: null, ogDefaultDescription: null, ogDefaultImageUrl: null,
     parentLineAccountId: null,
+    stats: { friendCount: 0, activeScenarios: 0, messagesThisMonth: 0 },
     webhook: { expectedUrl: 'https://example.test/hook', actualUrl: null, active: null, status: 'unknown' },
   },
 ]
@@ -64,6 +65,10 @@ function stubFetch() {
     if (url.includes('/api/line-accounts') && net.down) throw new TypeError('fetch failed')
     if (url.includes('/api/line-accounts')) {
       return new Response(JSON.stringify({ success: true, data: ACCOUNTS }), { status: 200 })
+    }
+    // スタイルの入口は不正な応答だと自分の再読み込みを出すので、本物の形で返す。
+    if (url.includes('/api/dashboard/style')) {
+      return new Response(JSON.stringify({ success: true, data: { style: 'restaurant', styleSelected: true } }), { status: 200 })
     }
     return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 })
   }) as typeof globalThis.fetch

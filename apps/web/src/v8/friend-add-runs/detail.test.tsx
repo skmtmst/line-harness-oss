@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /*
- * V8 友だち追加時の配信の実行の詳細（src/v8・）の動きの試験。BEHAVIOR.md の主な動きを守る。
- * 失敗の帯は「何つ目で止まったか」／処理の名前は設定の言葉（種類が合うときだけ）／
+ * 友だち追加時の配信の実行詳細の動作検証。
+ * 失敗の帯は「何つ目で止まったか」／処理の名称は設定の言葉（種類が合うときだけ）／
  * もう一度実行は失敗の処理だけ／閲覧のみには出さない／顧客名が隠された記録はトークへ進ませない／戻り先に絞り込みを残す。
  */
 import { act } from 'react'
@@ -66,7 +66,7 @@ beforeEach(() => {
   retried = 0
   detail = {
     id: 'run-4', receivedAt: '2026-09-07T01:14:01.000Z', processedAt: '2026-09-07T01:14:02.000Z',
-    friend: { id: 'friend-4', displayName: '山田 太郎', redacted: false }, friendKind: 'first_time',
+    friend: { id: 'friend-4', displayName: '見本 141', redacted: false }, friendKind: 'first_time',
     attribution: { status: 'unavailable', routeId: null, routeName: null, reason: null },
     rule: { id: 'rule-fallback', name: '経路が分からなかった人', versionId: 'v1', versionNumber: 1 },
     configuredActions: configured,
@@ -127,10 +127,18 @@ describe('処理の名前', () => {
 })
 
 describe('実行の詳細の画面（N43uVX）', () => {
+  it.each(['toString', 'constructor', '__proto__'])('未知の処理 %s があっても実行結果を表示する', async (type) => {
+    detail.actionRuns = [actionRun({ type: type as ActionRun['type'], status: 'failed', errorCode: 'action_failed', completedAt: null })]
+    await render()
+    expect(host.textContent).toContain('処理のところで止まりました。')
+    expect(host.textContent).toContain('処理')
+    expect(host.textContent).not.toContain('[native code]')
+  })
+
   it('失敗の帯は何つ目で止まったかを出し、行ったことを順に並べる', async () => {
     await render()
     expect(host.querySelector('[data-design-node="N43uVX"]')).toBeTruthy()
-    expect(host.textContent).toContain('山田 太郎さんの友だち追加')
+    expect(host.textContent).toContain('見本 141さんの友だち追加')
     await act(async () => { (host.querySelector('button[aria-label$="の説明"]') as HTMLButtonElement)?.click() })
     expect(host.textContent).toContain('9月7日（月）10:14 に追加・はじめて')
     expect(host.textContent).toContain('3つ目の処理を完了できませんでした')
@@ -140,7 +148,7 @@ describe('実行の詳細の画面（N43uVX）', () => {
     expect(host.textContent).toContain('9/7 10:14:01')
   })
 
-  it('戻るは上の帯のパンくずで、一覧の絞り込みとページを残す（板の頭の「← 実行結果へ」は 2026-10-08 に無くした）', async () => {
+  it('戻るは上の帯のパンくずで行い、一覧の絞り込みとページを残す', async () => {
     await render()
     expect(Array.from(host.querySelectorAll('a')).some((link) => link.textContent?.includes('実行結果へ'))).toBe(false)
     expect(chrome.crumbs?.find((crumb) => crumb.label === '実行結果')?.href).toBe('/friend-add-settings/runs?status=failed&pages=c2')
@@ -171,7 +179,7 @@ describe('実行の詳細の画面（N43uVX）', () => {
     const text = host.querySelector('pre')?.textContent ?? ''
     expect(text).toContain('"id": "run-4"')
     expect(text).toContain('"errorCode": "action_failed"')
-    for (const leak of ['山田 太郎', 'friend-4', '共通のあいさつ']) expect(text).not.toContain(leak)
+    for (const leak of ['見本 141', 'friend-4', '共通のあいさつ']) expect(text).not.toContain(leak)
     await act(async () => { buttonByText('JSON をコピー')!.click() })
     expect(writeText).toHaveBeenLastCalledWith(text)
   })
@@ -191,4 +199,20 @@ describe('実行の詳細の画面（N43uVX）', () => {
     expect(host.textContent).not.toContain('トークを開く')
     expect(host.querySelector('a[href^="/chats"]')).toBeNull()
   })
+})
+
+
+it.each(['constructor', 'toString', '__proto__', 'future'])('未知の処理 %s も詳細画面に安全な言葉で表示する', async value => {
+  detail.actionRuns = [actionRun({ id: 'unknown', stableId: 'v1:0', type: value, status: 'failed', errorCode: 'action_failed', completedAt: null })]
+  expect(actionTitle(detail.actionRuns[0], undefined)).toBe('処理')
+  await render()
+  expect(host.textContent).toContain('処理のところで止まりました。')
+  expect(host.textContent).not.toContain('function Object')
+})
+
+it.each(['constructor', 'toString', '__proto__', 'future'])('未知の案内種類 %s も詳細画面に表示する', async value => {
+  detail.rule = { ...detail.rule!, definition: { messageType: value } as NonNullable<FriendAddRunDetail['rule']>['definition'] }
+  await render()
+  expect(host.textContent).toContain('案内（案内）を送った')
+  expect(host.textContent).not.toContain('function Object')
 })

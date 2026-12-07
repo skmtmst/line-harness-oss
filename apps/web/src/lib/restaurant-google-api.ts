@@ -8,6 +8,8 @@ export type GoogleConnectionStatus = 'pending_location' | 'connected' | 'expired
 export type GoogleReplyStatus = 'unreplied' | 'draft' | 'pending_confirm' | 'replied' | 'published'
 
 export type GoogleConnection = {
+  id?: string
+  confirmationRevision?: number
   status: GoogleConnectionStatus
   googleAccountEmail?: string | null
   locationName?: string | null
@@ -36,6 +38,13 @@ export type GoogleConnectionData = {
   oauthConfigured: boolean
   aiAvailable: boolean
   permissions: { canManageConnection: boolean; canPublishReply: boolean }
+}
+
+/** 接続一覧の返事。接続が複数あっても全件入る。先頭が「宛先を付けないときに操作される接続」。 */
+export type GoogleConnectionsData = {
+  success: true
+  store: { id: string; name: string; lineAccountId: string }
+  connections: GoogleConnection[]
 }
 
 export type GoogleReview = {
@@ -202,6 +211,7 @@ export type GooglePostInstagram = {
 
 export type GooglePost = {
   id: string
+  confirmationRevision?: number
   kind: GooglePostKind
   origin: GooglePostOrigin
   summary: string
@@ -275,17 +285,37 @@ const base = '/api/restaurant-test/google'
 
 export const restaurantGoogleApi = {
   connection: (accountId: string) => fetchApi<GoogleConnectionData>(withAccount(`${base}/connection`, accountId)),
-  connectStart: (accountId: string) =>
-    fetchApi<{ success: true; mode: 'connect' | 'reconnect'; authorizeUrl: string }>(withAccount(`${base}/connect/start`, accountId), { method: 'POST', body: '{}' }),
+  // 一覧の行の元。connection が返す1件ぶんの欄（まとめ・候補・権限）はこちらには入らないので、
+  // 画面は両方を読む。
+  connections: (accountId: string) => fetchApi<GoogleConnectionsData>(withAccount(`${base}/connections`, accountId)),
+  // connection_id はつなぎ直す接続そのものの id。`add` は接続を増やすとき（宛先なし）。
+  // どちらも付けないと、サーバーは接続が1件だけのときその1件を相手にする。
+  // `'hours'`（= `{ source: 'hours' }`）は営業時間の画面から始めた合図。認可のあとは営業時間へ戻る。
+  connectStart: (accountId: string, target?: { connectionId?: string | null; add?: boolean; source?: 'hours' } | 'hours') => {
+    const opts = typeof target === 'string' ? { source: target } : target ?? {}
+    const add = 'add' in opts ? opts.add : false
+    const connectionId = 'connectionId' in opts ? opts.connectionId : null
+    return fetchApi<{ success: true; mode: 'connect' | 'reconnect'; authorizeUrl: string }>(
+      withAccount(`${base}/connect/start`, accountId, {
+        connection_id: add ? undefined : connectionId ?? undefined,
+        mode: add ? 'add' : undefined,
+      }),
+      { method: 'POST', body: JSON.stringify({ source: opts.source }) },
+    )
+  },
   // confirmSwitch は「前につないでいた店舗とは別の店舗に切り替える」確認を取れたときだけ true。
   // 付けずに別店舗を送ると、サーバーが code: 'switch_confirmation_required' で止める。
-  selectLocation: (accountId: string, locationName: string, confirmSwitch?: boolean) =>
+  selectLocation: (accountId: string, locationName: string, confirmSwitch?: boolean, expected?: { expectedConnectionId: string; expectedConfirmationRevision: number }) =>
     fetchApi<{ success: true; connection: GoogleConnection }>(withAccount(`${base}/connect/select-location`, accountId), {
       method: 'POST',
-      body: JSON.stringify(confirmSwitch ? { locationName, confirmSwitch: true } : { locationName }),
+      body: JSON.stringify(confirmSwitch ? { locationName, confirmSwitch: true, ...expected } : { locationName }),
     }),
-  disconnect: (accountId: string) =>
-    fetchApi<{ success: true; revoked: boolean; connection: GoogleConnection }>(withAccount(`${base}/disconnect`, accountId), { method: 'POST', body: JSON.stringify({ confirmed: true }) }),
+  // 解除は1件だけ。expected を付けると「その接続・その版」以外では止まる。
+  disconnect: (accountId: string, expected?: { expectedConnectionId: string; expectedConfirmationRevision: number }) =>
+    fetchApi<{ success: true; revoked: boolean; connection: GoogleConnection }>(
+      withAccount(`${base}/disconnect`, accountId, { connection_id: expected?.expectedConnectionId }),
+      { method: 'POST', body: JSON.stringify({ confirmed: true, ...expected }) },
+    ),
   syncReviews: (accountId: string) =>
     fetchApi<{ success: true; fetched: number; complete: boolean; averageRating: number | null; totalReviewCount: number | null; syncedAt: string }>(
       withAccount(`${base}/reviews/sync`, accountId),
@@ -342,8 +372,8 @@ export const restaurantGoogleApi = {
     fetchApi<{ success: true; post: GooglePost }>(withAccount(`${base}/posts/${encodeURIComponent(id)}/cancel`, accountId), { method: 'POST', body: '{}' }),
   publishPost: (accountId: string, id: string) =>
     fetchApi<{ success: true; alreadyPublished: boolean; post: GooglePost }>(withAccount(`${base}/posts/${encodeURIComponent(id)}/publish`, accountId), { method: 'POST', body: JSON.stringify({ confirmed: true }) }),
-  removePost: (accountId: string, id: string) =>
-    fetchApi<{ success: true; post: GooglePost }>(withAccount(`${base}/posts/${encodeURIComponent(id)}/remove`, accountId), { method: 'POST', body: JSON.stringify({ confirmed: true }) }),
+  removePost: (accountId: string, id: string, expected?: { expectedPostRevision: number; expectedConnectionRevision: number; expectedConnectionId: string }) =>
+    fetchApi<{ success: true; post: GooglePost }>(withAccount(`${base}/posts/${encodeURIComponent(id)}/remove`, accountId), { method: 'POST', body: JSON.stringify({ confirmed: true, ...expected }) }),
   /** Instagram だけをもう一度送る（Google の公開はそのまま・★V8-B `HEEN9`／2026-10-07 承認）。 */
   retryInstagram: (accountId: string, id: string) =>
     fetchApi<{ success: true; post: GooglePost }>(withAccount(`${base}/posts/${encodeURIComponent(id)}/instagram/retry`, accountId), { method: 'POST', body: '{}' }),

@@ -61,7 +61,7 @@ beforeEach(() => {
       : url.endsWith('/api/ops/billing/sync')
         ? { success: true, data: { tenants: 2, imported: 7, failed: 1, completed: false, since: '2025-09-27T00:00:00.000Z', syncedAt: null } }
         : url.includes('line-unregistered')
-          ? { success: true, data: { registered: 21, total: 24, people: [{ staffId: 's1', name: '木下 花', tenantName: 'カフェ ムスビ', hasEmail: true }] } }
+          ? { success: true, data: { registered: 21, total: 24, people: [{ staffId: 's1', name: '見本 148', tenantName: 'カフェ ムスビ', hasEmail: true }] } }
           : { success: true, data: { ...payload, periodLabel: url.includes('prev_month') ? '先月' : '今月' } }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
@@ -79,6 +79,21 @@ afterEach(() => {
 async function flush() {
   for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve() })
 }
+
+describe('売上の前月比', () => {
+  it.each([[59600, 'good', '+59,600 円 前月比'], [-9800, 'bad', '−9,800 円 前月比'], [0, 'flat', '0 円 前月比']] as const)('差 %s を画面に表示する', async (delta, tone, label) => {
+    const original = payload.kpis.revenueDelta
+    payload.kpis.revenueDelta = delta
+    try {
+      await act(async () => { root.render(<OpsDashboardPage />) })
+      await flush()
+      const chip = host.querySelector(`[data-kpi-delta="${tone}"]`)
+      expect(chip?.textContent).toContain(label)
+      if (delta !== 0) expect(chip?.parentElement?.querySelector(delta > 0 ? '.lucide-arrow-up' : '.lucide-arrow-down')).toBeTruthy()
+      expect(host.textContent).toContain('9月17日 10:00時点')
+    } finally { payload.kpis.revenueDelta = original }
+  })
+})
 
 describe('表記の決まり', () => {
   it('前月比・所要時間・目盛り・容量', () => {
@@ -235,7 +250,7 @@ describe('画面', () => {
     const guide = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('人を見る'))
     await act(async () => { guide!.click() })
     await flush()
-    expect(document.body.textContent).toContain('木下 花')
+    expect(document.body.textContent).toContain('見本 148')
     expect(urls.some((u) => u.endsWith('/api/ops/dashboard/line-unregistered'))).toBe(true)
   })
 
@@ -283,7 +298,7 @@ describe('画面', () => {
         return new Response(JSON.stringify({ error: 'server' }), { status: 500 })
       }
       const body = url.includes('line-unregistered')
-        ? { success: true, data: { registered: 21, total: 24, people: [{ staffId: 's1', name: '木下 花', tenantName: 'カフェ ムスビ', hasEmail: true }] } }
+        ? { success: true, data: { registered: 21, total: 24, people: [{ staffId: 's1', name: '見本 148', tenantName: 'カフェ ムスビ', hasEmail: true }] } }
         : { success: true, data: payload }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }))
@@ -299,6 +314,6 @@ describe('画面', () => {
     fail = false
     await act(async () => { retry!.click() })
     await flush()
-    expect(document.body.textContent).toContain('木下 花')
+    expect(document.body.textContent).toContain('見本 148')
   })
 })

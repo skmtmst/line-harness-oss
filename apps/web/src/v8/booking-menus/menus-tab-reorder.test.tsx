@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
 /*
- * 予約メニュー一覧の並び替え（オーナー点検 2026-10-08）。
+ * 予約メニュー一覧の並び替えの仕様検証。
  *
- * 直す前: つまみと「つかめる」カーソルは出ていたが、ドラッグの処理が無く、
- * 上下キーと「…」の上へ／下へでしか動かせなかった。検索中も「…」の上へ／下へが出て、
- * 絞った並びの番号と全体の並びの番号がずれていた。
- *
- * 決まり： ドラッグ・上下キー・「…」の上へ／下へは同じ結果。検索中・閲覧のみは
- * つまみを出さず理由を言う。保存に失敗したら元の位置へ戻して理由を出す。
+ * ドラッグ・上下キー・「…」の上へ／下へは同じ結果になること、
+ * 検索中・閲覧のみはつまみを出さず理由を示すこと、
+ * 保存に失敗したら元の位置へ戻して理由を出すことを確かめる。
  */
 import React, { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -122,6 +119,11 @@ async function moveBy(how: 'drag' | 'key' | 'menu', container: HTMLElement) {
 }
 
 describe('予約メニューの並び替え', () => {
+  it.each([true, false])('並びの案内は編集権限 %s に合う', (canEdit) => {
+    render(<Harness canEdit={canEdit} />)
+    expect(screen.getByText(/上から並んだ順に、お客さまの画面に出ます/)).toBeTruthy()
+    expect(Boolean(screen.queryByText(/つまみで並べ替えます/))).toBe(canEdit)
+  })
   it('ドラッグ・上下キー・「…」の下へは同じ結果になり、読み直しても残る', async () => {
     const results: string[][] = []
     for (const how of ['drag', 'key', 'menu'] as const) {

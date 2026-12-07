@@ -12,6 +12,21 @@ beforeEach(()=>{f=createTestD1();f.raw.prepare("INSERT INTO line_accounts(id,nam
 });afterEach(()=>{f.raw.close();vi.unstubAllGlobals();});
 const call=(path:string,method='GET',body?:unknown,confirm=false)=>app.request(path,{method,headers:{'Content-Type':'application/json',...(confirm?{'X-Confirm-Irreversible':'broadcast-send'}:{})},...(body?{body:JSON.stringify(body)}:{})},{DB:f.db} as Env['Bindings']);
 describe('統括からの配信API',()=>{
+ it('同名の統括配信フォルダは作成時に項目の理由をつけて409で返す',async()=>{
+  expect((await call('/api/hq/broadcasts/folders','POST',{name:'テスト'})).status).toBe(201);
+  const duplicate=await call('/api/hq/broadcasts/folders','POST',{name:'テスト'});
+  expect(duplicate.status).toBe(409);
+  expect(await duplicate.json()).toMatchObject({error:'同じ名前のフォルダがあります',fields:{name:'同じ名前のフォルダがあります'}});
+ });
+ it('同じ統括の同時作成は1つだけ成功し、アーカイブ済みや別の統括は重複にならない',async()=>{
+  const responses=await Promise.all([call('/api/hq/broadcasts/folders','POST',{name:'一斉'}),call('/api/hq/broadcasts/folders','POST',{name:'一斉'})]);
+  expect(responses.map(r=>r.status).sort()).toEqual([201,409]);
+  const created=await (responses.find(r=>r.status===201)!).json() as any;
+  f.raw.prepare("UPDATE hq_broadcast_folders SET archived_at='2026-01-01' WHERE id=?").run(created.data.id);
+  expect((await call('/api/hq/broadcasts/folders','POST',{name:'一斉'})).status).toBe(201);
+  f.raw.prepare("INSERT INTO hq_broadcast_folders(id,tenant_id,name) VALUES('other-tenant','other','別統括だけ')").run();
+  expect((await call('/api/hq/broadcasts/folders','POST',{name:'別統括だけ'})).status).toBe(201);
+ });
  it('閲覧専用の担当者は再送プレビューを取得できない',async()=>{
   const r=await made();actor('owner',true);
   expect((await call(`/api/hq/broadcasts/${r.id}`)).status).toBe(200);
@@ -129,6 +144,21 @@ describe('店と共通の一括配信 API-18',()=>{
   expect((await call(`/api/broadcasts/${child}/approval`)).status).toBe(404);
   expect((await call(`/api/broadcasts/${child}/approval-request`,'POST',{})).status).toBe(404);
  });
+ it('統括のテスト送信は未解決の共通情報を送らず、登録後の値を送る',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-18T01:00:00Z'));
+  try{
+   f.raw.exec(`INSERT INTO account_settings(line_account_id,key,value) VALUES('shop','test_recipients','["friend"]')`);
+   const r=await made({messageContent:'営業時間: {{var.hours}}'});vi.mocked(fetch).mockClear();
+   const send=()=>call(`/api/hq/broadcasts/${r.id}/test-send`,'POST',{accountId:'shop'});
+   await send();
+   expect(f.raw.prepare('SELECT var_key,reason FROM common_var_resolution_failures').all()).toEqual([{var_key:'hours',reason:'missing'}]);
+   expect(vi.mocked(fetch).mock.calls.filter(([url])=>String(url).endsWith('/message/push'))).toHaveLength(0);
+   f.raw.prepare("INSERT INTO common_vars(id,line_account_id,name,var_key,type,value) VALUES ('hours','shop','営業時間','hours','text','10時')").run();
+   expect((await send()).status).toBe(200);
+   const calls=vi.mocked(fetch).mock.calls.filter(([url])=>String(url).endsWith('/message/push'));
+   expect(calls).toHaveLength(1);expect(JSON.stringify(calls[0][1]?.body)).toContain('営業時間: 10時');
+  }finally{vi.useRealTimers();}
+ });
  it('テストは店内の設定宛先だけに全吹き出しを送り、混在宛先・短時間の繰り返しを止める',async()=>{
   f.raw.exec(`INSERT INTO account_settings(line_account_id,key,value) VALUES('shop','test_recipients','["friend"]')`);
   const r=await made({messageBubbles:[{id:'one',type:'text',content:{text:'1つ目'}},{id:'two',type:'text',content:{text:'2つ目'}}]});
@@ -191,7 +221,7 @@ it('別人承認を全店の子配信へ残し、送信後に店側の承認か�
 });
 
 type HqRunResponse = {data: import('@line-crm/shared').HqBroadcastRun & {sent:0;followupAudienceCount:number}};
-type HqListResponse = {data:Array<{id:string;selectable:boolean}>;pagination:{total:number;nextCursor:string|null};statusCounts:Record<string,number>};
+type HqListResponse = {data:Array<import('@line-crm/shared').HqBroadcastRun & {displayStatus:string;selectable:boolean}>;pagination:{total:number;nextCursor:string|null};statusCounts:Record<string,number>};
 type ReactionResponse = {data:Awaited<ReturnType<typeof import('../features/hq-broadcasts/hq-broadcast-reactions.js').hqBroadcastReactions>>};
 type QuotaResponse = {data:Awaited<ReturnType<typeof import('../features/hq-broadcasts/hq-broadcast-list.js').hqBroadcastQuota>>};
 describe('統括の配信一覧・複製・追送',()=>{
@@ -301,4 +331,137 @@ it('UNS-19: send-previewは外へ照会せず、統括の合計と店ごとの�
  const response=await call(`/api/hq/broadcasts/${r.id}/send-preview`);expect(response.status).toBe(200);
  const data=(await response.json() as any).data;
  expect(data.recipients).toBe(1);expect(data.perAccount.reduce((n:number,p:any)=>n+p.recipients,0)).toBe(data.recipients);expect(data.needsApproval).toBe(false);expect(fetch).not.toHaveBeenCalled();
+});
+
+it('統括テスト送信は確認後に宛先のLINE連携先が変われば409で誰にも送らない',async()=>{
+ f.raw.exec(`INSERT INTO account_settings(line_account_id,key,value) VALUES('shop','test_recipients','["friend"]')`);
+ const run=await made({messageBubbles:[{id:'one',type:'text',content:{text:'本文'}}]});
+ const preview=await call('/api/hq/broadcasts/test-recipients?accountId=shop');expect(preview.status).toBe(200);
+ const before=(await preview.json() as any).data;expect(before.count).toBe(1);expect(before.token).toEqual(expect.any(String));
+ f.raw.exec("UPDATE friends SET line_user_id='U-changed' WHERE id='friend'");vi.mocked(fetch).mockClear();
+ const response=await call(`/api/hq/broadcasts/${run.id}/test-send`,'POST',{accountId:'shop',expectedRecipientToken:before.token});
+ expect(response.status).toBe(409);expect(await response.json()).toMatchObject({code:'HQ_TEST_RECIPIENT_CHANGED',data:{count:1}});
+ expect(vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('/message/push'))).toHaveLength(0);
+ expect((f.raw.prepare("SELECT COUNT(*) n FROM messages_log WHERE delivery_type='test'").get() as any).n).toBe(0);
+});
+
+it('テスト送信直前に宛先が変わっても新旧どちらにも送らない',async()=>{
+ f.raw.exec(`INSERT INTO account_settings(line_account_id,key,value) VALUES('shop','test_recipients','["friend"]')`);
+ const run=await made({messageBubbles:[{id:'one',type:'text',content:{text:'本文'}}]});
+ const before=(await (await call('/api/hq/broadcasts/test-recipients?accountId=shop')).json() as any).data;
+ const prepare=f.db.prepare.bind(f.db);let reads=0;
+ const spy=vi.spyOn(f.db,'prepare').mockImplementation(sql=>{
+  if(sql.includes("key='test_recipients'")&&++reads===2)f.raw.exec("UPDATE friends SET line_user_id='U-changed' WHERE id='friend'");
+  return prepare(sql);
+ });
+ try{
+  vi.mocked(fetch).mockClear();const response=await call(`/api/hq/broadcasts/${run.id}/test-send`,'POST',{accountId:'shop',expectedRecipientToken:before.token});
+  expect(reads).toBe(2);expect(response.status).toBe(409);
+  expect(vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('/message/push'))).toHaveLength(0);
+ }finally{spy.mockRestore();}
+});
+
+it('同じテスト宛先なら確認情報つきでも1回送り、旧呼び出しも受け付ける',async()=>{
+ f.raw.exec(`INSERT INTO account_settings(line_account_id,key,value) VALUES('shop','test_recipients','["friend"]')`);
+ const run=await made({messageBubbles:[{id:'one',type:'text',content:{text:'本文'}}]});
+ const before=(await (await call('/api/hq/broadcasts/test-recipients?accountId=shop')).json() as any).data;
+ vi.mocked(fetch).mockClear();expect((await call(`/api/hq/broadcasts/${run.id}/test-send`,'POST',{accountId:'shop',expectedRecipientToken:before.token})).status).toBe(200);
+ expect(vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('/message/push'))).toHaveLength(1);
+ f.raw.exec("DELETE FROM hq_broadcast_audit WHERE action='test_send'");vi.mocked(fetch).mockClear();
+ expect((await call(`/api/hq/broadcasts/${run.id}/test-send`,'POST',{accountId:'shop'})).status).toBe(200);
+ expect(vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('/message/push'))).toHaveLength(1);
+});
+
+it('統括配信は人数が同じでも確認後に対象者が入れ替わったら送らず409を返す',async()=>{
+ const run=await made();
+ const preview=await call(`/api/hq/broadcasts/${run.id}/send-preview`);expect(preview.status).toBe(200);
+ const data=(await preview.json() as any).data;
+ expect(data.perAccount[0].recipientToken).toEqual(expect.any(String));
+ f.raw.exec("UPDATE friends SET is_following=0 WHERE id='friend'; INSERT INTO friends(id,line_user_id,line_account_id) VALUES('other','U-other','shop')");vi.mocked(fetch).mockClear();
+ const confirmedAudiences=data.perAccount.map((p:any)=>({accountId:p.accountId,recipientCount:p.recipients,recipientToken:p.recipientToken}));
+ const response=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version,confirmedAudiences},true);
+ expect(response.status).toBe(409);
+ expect((await response.json() as any).data.count).toBe(1);
+ expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+ expect(vi.mocked(fetch).mock.calls.filter(([u])=>/\/message\/(push|multicast|broadcast)$/.test(String(u)))).toHaveLength(0);
+});
+
+it('統括配信の受付直前に対象者が変わっても一店舗も配信を作らない',async()=>{
+ const run=await made();const preview=(await (await call(`/api/hq/broadcasts/${run.id}/send-preview`)).json() as any).data;
+ const confirmedAudiences=preview.perAccount.map((p:any)=>({accountId:p.accountId,recipientCount:p.recipients,recipientToken:p.recipientToken}));
+ const batch=f.db.batch.bind(f.db);let injected=false;
+ const spy=vi.spyOn(f.db,'batch').mockImplementation(async statements=>{
+  if(!injected){injected=true;f.raw.exec("UPDATE friends SET is_following=0 WHERE id='friend'; INSERT INTO friends(id,line_user_id,line_account_id) VALUES('other','U-other','shop')");}
+  return batch(statements);
+ });
+ try{
+  const response=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version,confirmedAudiences},true);
+  expect(injected).toBe(true);expect(response.status).toBe(409);
+  expect((await response.json() as any).data.count).toBe(1);
+  expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+  expect(f.raw.prepare('SELECT status,version FROM hq_broadcast_runs WHERE id=?').get(run.id)).toEqual({status:'prepared',version:run.version});
+ }finally{spy.mockRestore()}
+});
+
+it('統括配信の受付直前に対象が増えたら確認した人数のまま処理を始めない',async()=>{
+ const run=await made();const preview=(await (await call(`/api/hq/broadcasts/${run.id}/send-preview`)).json() as any).data;
+ const confirmedAudiences=preview.perAccount.map((p:any)=>({accountId:p.accountId,recipientCount:p.recipients,recipientToken:p.recipientToken}));
+ const batch=f.db.batch.bind(f.db);let injected=false;
+ const spy=vi.spyOn(f.db,'batch').mockImplementation(async statements=>{if(!injected){injected=true;f.raw.exec("INSERT INTO friends(id,line_user_id,line_account_id) VALUES('late','U-late','shop')");}return batch(statements)});
+ try{
+  const response=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version,confirmedAudiences},true);
+  expect(injected).toBe(true);expect(response.status).toBe(409);expect((await response.json() as any).data.count).toBe(2);
+  expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+ }finally{spy.mockRestore()}
+});
+
+it('統括配信の受付直前に同じ友だちのLINE宛先が変わっても409で受け付けない',async()=>{
+ const run=await made();const preview=(await (await call(`/api/hq/broadcasts/${run.id}/send-preview`)).json() as any).data;
+ const confirmedAudiences=preview.perAccount.map((p:any)=>({accountId:p.accountId,recipientCount:p.recipients,recipientToken:p.recipientToken}));
+ const batch=f.db.batch.bind(f.db);let injected=false;
+ const spy=vi.spyOn(f.db,'batch').mockImplementation(async statements=>{if(!injected){injected=true;f.raw.exec("UPDATE friends SET line_user_id='U-changed' WHERE id='friend'");}return batch(statements)});
+ try{
+  const response=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version,confirmedAudiences},true);
+  expect(injected).toBe(true);expect(response.status).toBe(409);expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+ }finally{spy.mockRestore()}
+});
+
+it('送信受付済みの古い確認は409を返し、従来の再呼出しは受け付ける',async()=>{
+ const run=await made();const preview=(await (await call(`/api/hq/broadcasts/${run.id}/send-preview`)).json() as any).data;
+ const confirmedAudiences=preview.perAccount.map((p:any)=>({accountId:p.accountId,recipientCount:p.recipients,recipientToken:p.recipientToken}));
+ expect((await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version},true)).status).toBe(200);
+ const stale=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version,confirmedAudiences},true);
+ expect(stale.status).toBe(409);expect((await stale.json() as any).data.count).toBe(1);
+ expect((await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version},true)).status).toBe(200);
+ expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:1});
+});
+
+it('予約日時に期限切れになる共通情報がある統括予約は409で止め、子配信を残さない',async()=>{
+ const expiresSoon=new Date(Date.now()+600_000).toISOString();
+ const future=new Date(Date.now()+3_600_000).toISOString();
+ f.raw.prepare("INSERT INTO common_vars(id,var_key,name,value,version,valid_until,line_account_id) VALUES('cv-exp','shop_name','店名','今の店名',1,?,'shop')").run(expiresSoon);
+ const run=await made({messageContent:'店舗={{var.shop_name}}',scheduledAt:future});
+ const res=await call(`/api/hq/broadcasts/${run.id}/send`,'POST',{expectedVersion:run.version},true);
+ expect(res.status).toBe(409);
+ expect(await res.json()).toMatchObject({success:false,code:'COMMON_VAR_UNRESOLVED'});
+ expect(f.raw.prepare('SELECT COUNT(*) n FROM broadcasts').get()).toEqual({n:0});
+});
+
+it('統括の一覧と詳細で送達不明の配信を送信済みや失敗に混ぜず確認が必要として集計する',async()=>{
+ const run=await made({title:'結果不明の配信'});
+ f.raw.prepare("INSERT INTO broadcasts(id,title,message_type,message_content,status,line_account_id,hq_run_id,sent_at,total_count,success_count) VALUES ('unknown-child','結果不明の配信','text','本文','sent','shop',?,'2026-10-01T10:00:00+09:00',2,0)").run(run.id);
+ f.raw.prepare("UPDATE hq_broadcast_targets SET broadcast_id='unknown-child' WHERE run_id=?").run(run.id);
+ f.raw.prepare("UPDATE hq_broadcast_runs SET status='scheduled' WHERE id=?").run(run.id);
+ f.raw.exec("INSERT INTO broadcast_send_claims(broadcast_id,friend_id,line_account_id,state,attempt_no,error_code) VALUES('unknown-child','friend','shop','unknown',1,'record_failed')");
+ const listRes=await call('/api/hq/broadcasts?status=needs_confirmation');
+ expect(listRes.status).toBe(200);
+ const listBody=await listRes.json() as HqListResponse;
+ expect(listBody.data.map(r=>r.id)).toEqual([run.id]);
+ expect(listBody.data[0]).toMatchObject({displayStatus:'needs_confirmation'});
+ expect(listBody.data[0].targets[0]).toMatchObject({status:'needs_confirmation',unknownCount:1,successCount:0});
+ expect(listBody.statusCounts).toMatchObject({needs_confirmation:1,failed:0,sent:0});
+ const detailRes=await call(`/api/hq/broadcasts/${run.id}`);
+ expect(detailRes.status).toBe(200);
+ const detailBody=await detailRes.json() as HqRunResponse;
+ expect(detailBody.data.targets[0]).toMatchObject({status:'needs_confirmation',unknownCount:1});
 });

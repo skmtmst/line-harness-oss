@@ -24,7 +24,7 @@ events.delete('/api/events/admin/events/:id/slots/:slotId', requireRole('owner',
   if (usedSeats > 0) return bad(c, 'slot_has_bookings', 409);
   const now = new Date().toISOString();
   await c.env.DB
-    .prepare(`UPDATE event_slots SET deleted_at = ?, updated_at = ? WHERE id = ?`)
+    .prepare(`UPDATE event_slots SET version = version + 1, deleted_at = ?, updated_at = ? WHERE id = ?`)
     .bind(now, now, slot_id)
     .run();
   return new Response(null, { status: 204 });
@@ -83,7 +83,7 @@ events.get('/api/events/admin/events/:id/bookings', async (c) => {
     .prepare(
       `SELECT b.*,
               s.starts_at AS slot_starts_at, s.ends_at AS slot_ends_at,
-              f.display_name AS friend_display_name, f.line_user_id AS friend_line_user_id
+              f.display_name AS friend_display_name, f.line_platform_user_id AS friend_line_user_id
          ${fromWhere}
         ORDER BY b.requested_at DESC, b.id DESC
         LIMIT ? OFFSET ?`,

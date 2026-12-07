@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { shortTextFindings } from './short-text-browser.mjs'
 
 test('short names, times, counts and dates fail if clipped, even when a title exists', () => {
-  const records = ['09 : 00', '10月1日', '有効 5', '佐々木 亮太', '対象外 12 回'].map(text => ({text, clipped:true, lines:1, title:text}))
+  const records = ['09 : 00', '10月1日', '有効 5', '見本 110', '対象外 12 回'].map(text => ({text, clipped:true, lines:1, title:text}))
   assert.equal(shortTextFindings(records).length,records.length)
   assert.ok(shortTextFindings(records).every(item=>item.kind==='short-text-clipped'))
 })
@@ -180,7 +180,7 @@ test('reservation toolbar keeps date and controls inside its own column at both 
   try {
     const page = await browser.newPage()
     for (const width of [840, 1140]) {
-      await page.setContent(`<style>:root{--space-6:6px;--tpl-toolbar-gap:8px;--radius-md:12px;--color-border:#ddd;--color-canvas:#fff}${css}*{box-sizing:border-box}.board{width:${width}px}.toolbar{font:14px sans-serif}.toolbar button{flex-shrink:0;white-space:nowrap;padding:8px 12px}.axis{width:320px;flex-shrink:0}.select{width:148px}</style><main><div class="board" data-kind="people"><div class="toolbar" data-control-row><button>前へ</button><strong>10月26日〜11月1日</strong><button>次へ</button><button>今日</button><div class="axis">時間×スタッフ　一覧　月</div><button class="select">担当：すべて</button><button class="select">予約元：すべて</button><button>印刷</button></div></div></main>`)
+      await page.setContent(`<style>:root{--space-6:6px;--tpl-toolbar-gap:8px;--radius-md:12px;--color-border:#ddd;--color-canvas:#fff}${css}*{box-sizing:border-box}.board{width:${width}px}.toolbar{font:14px sans-serif}.toolbar button{flex-shrink:0;white-space:nowrap;padding:8px 12px}.axis{width:320px;flex-shrink:0}.select{width:148px}</style><main><div class="board" data-kind="people"><div class="toolbar" data-control-row><button>前へ</button><strong>10月26日〜11月1日</strong><button>次へ</button><button>今日</button><div class="axis">時間×担当　一覧　月</div><button class="select">担当：すべて</button><button class="select">予約元：すべて</button><button>印刷</button></div></div></main>`)
       const outside = () => page.locator('[data-control-row]').evaluate(row => {
         const box = row.getBoundingClientRect()
         return [...row.children].filter(el => { const child = el.getBoundingClientRect(); return child.left < box.left || child.right > box.right }).map(el => el.textContent)

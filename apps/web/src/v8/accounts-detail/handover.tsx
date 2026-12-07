@@ -2,7 +2,7 @@
 import { japaneseDetailOf } from '@/components/shared/api-error-message'
 
 import CopyTextButton from '@/components/shared/copy-text-button'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Play, RotateCcw } from 'lucide-react'
 import type { LineAccount } from '@line-crm/shared'
@@ -58,7 +58,7 @@ type HandoverView = AccountHandover & {
   unresolvedReviews: number | null
 }
 
-/** 見るだけの担当者（staff）には変更の入口を出さない（R522）。口側も owner/admin だけ。 */
+/** 閲覧のみの担当者には変更の入口を出さない（API側も owner/admin に限定）。 */
 const NO_MANAGE_NOTE = '閲覧のみで見ています。引き継ぎの変更はオーナーと管理者だけができます。引き継ぎの状態はこのまま見られます。'
 
 /** サーバの言葉があればそれを、無ければ決まった文を出す。 */
@@ -75,7 +75,7 @@ export default function AccountHandoverV8() {
   const canManage = canManageRole(staffRole)
   const [account, setAccount] = useState<LineAccount | null>(null)
   const [accounts, setAccounts] = useState<LineAccount[]>([])
-  /** 補助の一覧（受け取り先の名前）だけの失敗。本体は隠さず、ここだけ読み直す（R521）。 */
+  /** 受け取り先のアカウント一覧は補助情報のため、取得に失敗しても本体は表示し、一覧だけ再取得できるようにする。 */
   const [accountsFailed, setAccountsFailed] = useState(false)
   const [accountsRetrying, setAccountsRetrying] = useState(false)
   const [handover, setHandover] = useState<HandoverView | null>(null)
@@ -83,7 +83,9 @@ export default function AccountHandoverV8() {
   const [missing, setMissing] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied'>('idle')
   const [refreshing, setRefreshing] = useState(false)
+  const refreshingRef = useRef(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [executeConfirmation, setExecuteConfirmation] = useState<{ id: string; revision: number | undefined } | null>(null)
   const [executing, setExecuting] = useState(false)
   const [executeError, setExecuteError] = useState('')
   /** 本人確認の窓（X-3: 本実行・切り戻しで使う）。 */
@@ -96,6 +98,7 @@ export default function AccountHandoverV8() {
   /** 申告の数の欄。絵に無いので、事前確認の結果の右上から開く。 */
   const [declaredOpen, setDeclaredOpen] = useState(false)
   const [rollbackOpen, setRollbackOpen] = useState(false)
+  const [rollbackConfirmation, setRollbackConfirmation] = useState<{ id: string; revision: number | undefined } | null>(null)
   const [rollingBack, setRollingBack] = useState(false)
   const [rollbackError, setRollbackError] = useState('')
   /** 人が書き換えた判断（保存するまで下書き）。 */
@@ -103,6 +106,16 @@ export default function AccountHandoverV8() {
   const [savingDecisions, setSavingDecisions] = useState(false)
   const [decisionError, setDecisionError] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelConfirmation, setCancelConfirmation] = useState<{ id: string; revision: number | undefined } | null>(null)
+  const confirmationState = useRef({ key: '', execute: null as object | null, cancel: null as object | null, rollback: null as object | null })
+  const currentKey = JSON.stringify([id, canManage, handover])
+  if (confirmationState.current.key !== currentKey) {
+    confirmationState.current = { key: currentKey, execute: null, cancel: null, rollback: null }
+  }
+  const openConfirmation = (kind: 'execute' | 'cancel' | 'rollback') => {
+    confirmationState.current[kind] = {}
+  }
+
   const [cancelling, setCancelling] = useState(false)
   /*
    * 段4で書き換えた判断は「判断を保存する」まで端末にしか無い（下の帯が「まだ保存していません」と出す）。
@@ -177,7 +190,7 @@ export default function AccountHandoverV8() {
 
   useEffect(() => { void load() }, [load])
   usePageTitle('乗り換え')
-  /* 板の頭の［アカウントの詳細へ戻る］は 2026-10-08 に無くした。詳細へは上の帯のパンくずで戻る。 */
+  /* 詳細画面へは上部のパンくずから戻るため、ヘッダーに個別の戻るボタンは置かない。 */
   usePageCrumbs(account
     ? [{ label: '設定' }, { label: 'LINEアカウント', href: '/accounts' }, { label: account.name, href: `/accounts/detail?id=${account.id}` }]
     : [{ label: '設定' }, { label: 'LINEアカウント', href: '/accounts' }])
@@ -187,20 +200,40 @@ export default function AccountHandoverV8() {
 
   /** 事前確認をやり直す。申告の数も一緒に送る。 */
   const rerunPreview = async () => {
-    if (!handover?.counts || !countsAreComplete) return
+    if (!handover?.counts || !countsAreComplete || refreshing || refreshingRef.current) return
+    const declared = declaredTotalInput.trim()
+    let declaredFriendTotal: number | null = null
+    if (declared !== '') {
+      const parsed = Number(declared)
+      if (!Number.isSafeInteger(parsed) || parsed < 0) {
+        setDecisionError('申告の数は 0 以上の整数で入力してください。')
+        return
+      }
+      declaredFriendTotal = parsed
+    }
+    refreshingRef.current = true
     setRefreshing(true)
+    setDecisionError('')
     try {
       const { sourceTotal, auto, review, unmatched, lookalike } = handover.counts
-      const declared = declaredTotalInput.trim()
       const result = await api.accountHandovers.preview(handover.id, {
         sourceFriendTotal: sourceTotal,
         counts: { auto, review, unmatched, lookalike },
-        declaredFriendTotal: declared === '' ? null : Number(declared),
+        declaredFriendTotal,
       })
-      if (!result.success) return
+      if (!result.success) {
+        setDecisionError(result.error || '事前確認をやり直せませんでした。しばらくおいてから、もう一度お試しください。')
+        return
+      }
       const detail = await api.accountHandovers.get(handover.id)
       if (detail.success) setHandover(detail.data as HandoverView)
+    } catch (caught) {
+      const fieldFailure = saveErrors.capture(caught)
+      if (!fieldFailure) {
+        setDecisionError(apiMessage(caught, '事前確認をやり直せませんでした。しばらくおいてから、もう一度お試しください。'))
+      }
     } finally {
+      refreshingRef.current = false
       setRefreshing(false)
     }
   }
@@ -235,7 +268,7 @@ export default function AccountHandoverV8() {
       setLinkCode('')
       const detail = await api.accountHandovers.get(res.data.id)
       if (detail.success && detail.data.fromAccountId) {
-        window.location.href = `/accounts/handover?id=${detail.data.fromAccountId}`
+        window.location.href = `/accounts/handover?id=${encodeURIComponent(detail.data.fromAccountId)}`
         return
       }
       await load()
@@ -281,14 +314,17 @@ export default function AccountHandoverV8() {
   }
 
   /** 段6。切り戻し。本実行から7日間だけ。 */
-  const runRollback = async () => {
-    if (!handover || rollingBack) return
+  const runRollback = async (ticket: object | null) => {
+    if (!handover || rollingBack || !ticket || confirmationState.current.rollback !== ticket || !rollbackOpen || !rollbackConfirmation || rollbackConfirmation.id !== handover.id) return
+    if (!rollbackConfirmation.revision) { setRollbackError('切り戻せませんでした。期限（7日間）を過ぎていないか確かめてください。'); return }
+
     setRollingBack(true)
     setRollbackError('')
     try {
       const token = await stepUpGate('account_handover.execute', '引き継ぎの切り戻し')
-      if (token === null) { setRollingBack(false); return }
-      const res = await api.accountHandovers.rollback(handover.id, undefined, token)
+      if (token === null || confirmationState.current.rollback !== ticket) { setRollingBack(false); return }
+      const res = await api.accountHandovers.rollback(rollbackConfirmation.id, undefined, token, rollbackConfirmation.revision)
+
       if (!res.success) throw new Error(res.error)
       setRollbackOpen(false)
       const detail = await api.accountHandovers.get(handover.id)
@@ -305,11 +341,13 @@ export default function AccountHandoverV8() {
   }
 
   /** 進行中の引き継ぎを取り消す。終わった引き継ぎは消せない。 */
-  const runCancel = async () => {
-    if (!handover || cancelling) return
+  const runCancel = async (ticket: object | null) => {
+    if (!handover || cancelling || !ticket || confirmationState.current.cancel !== ticket || !cancelOpen || !cancelConfirmation || cancelConfirmation.id !== handover.id) return false
+    if (!cancelConfirmation.revision) { setExecuteError('取り消せませんでした。しばらくおいてから、もう一度お試しください。'); return false }
+
     setCancelling(true)
     try {
-      const res = await api.accountHandovers.cancel(handover.id)
+      const res = await api.accountHandovers.cancel(cancelConfirmation.id, cancelConfirmation.revision)
       if (!res.success) throw new Error(res.error)
       setCancelOpen(false)
       await load()
@@ -326,14 +364,17 @@ export default function AccountHandoverV8() {
   }
 
   /** 段5。本実行。確認の窓と本人確認を済ませてから進める（X-3）。 */
-  const executeHandover = async () => {
-    if (!handover || executing) return
+  const executeHandover = async (ticket: object | null) => {
+    if (!handover || executing || !ticket || confirmationState.current.execute !== ticket || !confirmOpen || !executeConfirmation || executeConfirmation.id !== handover.id) return
+    if (!executeConfirmation.revision) { setExecuteError('本実行できませんでした。しばらくおいてから、もう一度お試しください。'); return }
+
     setExecuting(true)
     setExecuteError('')
     try {
       const token = await stepUpGate('account_handover.execute', '友だちの引き継ぎを本実行する')
-      if (token === null) { setExecuting(false); return }
-      const result = await api.accountHandovers.execute(handover.id, token)
+      if (token === null || confirmationState.current.execute !== ticket) { setExecuting(false); return }
+      const result = await api.accountHandovers.execute(executeConfirmation.id, token, executeConfirmation.revision)
+
       if (!result.success) {
         setExecuteError(result.error)
         return
@@ -442,6 +483,9 @@ export default function AccountHandoverV8() {
     && handover.declaredFriendTotal !== handover.counts.sourceTotal
   const executeDisabled = unresolved > 0 || handover.status === 'completed' || editCount > 0 || declaredMismatch
   const destinationName = destination?.name ?? '受け取り先'
+  const executeTicket = confirmationState.current.execute
+  const cancelTicket = confirmationState.current.cancel
+  const rollbackTicket = confirmationState.current.rollback
   const handoverTargets = [
     { id: handover.fromAccountId ?? '', name: handover.fromAccountId === account.id ? account.name : undefined, label: '移し元のLINEアカウント' },
     { id: handover.toAccountId ?? '', name: destination?.name, label: '移し先のLINEアカウント' },
@@ -589,10 +633,11 @@ export default function AccountHandoverV8() {
         </p>} actions={<>
         {/* 取り消しは進行中だけ。変更なので見るだけの人には出さない。 */}
         {canManage && handover.status !== 'completed' && handover.status !== 'failed' && handover.status !== 'cancelled' ? (
-          <Button type="button" onClick={() => { setExecuteError(''); setCancelOpen(true) }}>引き継ぎをやめる</Button>
+          <Button type="button" onClick={() => { setExecuteError(''); openConfirmation('cancel'); setCancelConfirmation({ id: handover.id, revision: handover.confirmationRevision }); setCancelOpen(true) }}>引き継ぎをやめる</Button>
         ) : null}
         {canManage && handover.status !== 'completed' ? (
-          <Button type="button" variant="primary" disabled={executeDisabled} title={executeDisabled ? unresolved > 0 ? '全員の判断を決めてください' : executing ? '実行しています' : '事前確認と判断の状態を確かめてください' : undefined} busy={executing} busyLabel="実行中…" onClick={() => { setExecuteError(''); setConfirmOpen(true) }}>
+          <Button type="button" variant="primary" disabled={executeDisabled} title={executeDisabled ? unresolved > 0 ? '全員の判断を決めてください' : executing ? '実行しています' : '事前確認と判断の状態を確かめてください' : undefined} busy={executing} busyLabel="実行中…" onClick={() => { setExecuteError(''); openConfirmation('execute'); setExecuteConfirmation({ id: handover.id, revision: handover.confirmationRevision }); setConfirmOpen(true) }}>
+
             <Play size={16} aria-hidden="true" />本実行する{unresolved > 0 ? `（あと ${unresolved} 人）` : ''}
           </Button>
         ) : null}
@@ -604,7 +649,8 @@ export default function AccountHandoverV8() {
           <Card surface="standard" layout="vertical" contentPadding="var(--polish-space-card)" gap="var(--tpl-acd-ho-list-gap)" className={styles.card}>
             <h3 className={styles.cardTitle}>移した友だちを元へ戻す</h3>
             <p className={styles.list}>{formatDateTime(handover.rollbackDeadline)} まで切り戻せます。動かした友だちだけを元のアカウントへ戻します。</p>
-            <span><Button type="button" variant="danger" onClick={() => { setRollbackError(''); setRollbackOpen(true) }}>切り戻す</Button></span>
+            <span><Button type="button" variant="danger" onClick={() => { setRollbackError(''); openConfirmation('rollback'); setRollbackConfirmation({ id: handover.id, revision: handover.confirmationRevision }); setRollbackOpen(true) }}>切り戻す</Button></span>
+
           </Card>
         ) : null}
       {handover.rolledBackAt ? (
@@ -613,35 +659,35 @@ export default function AccountHandoverV8() {
 
       <UnsavedLeaveDialog open={leaveTarget !== null} subject="保存していない判断の書き換え" onConfirm={confirmLeave} onCancel={cancelLeave} />
       <ConfirmDialog
-        open={confirmOpen}
+        open={confirmOpen && confirmationState.current.execute !== null}
         title="本実行しますか？"
-        description={`要確認はすべて決めました。本実行すると、決めた内容で友だちが「${destinationName}」へ移ります。元のアカウントの友だち・履歴・配信は消しません。`}
+        description={`要確認はすべて決めました。本実行すると、決めた内容で友だちが「${destinationName}」へ移ります。元のアカウントの友だち・履歴・配信は消しません。約 ${formatNumber(handover.decisions.filter(decision => decision.decision === 'link' || decision.decision === 'new').length)} 人を移します。`}
         confirmLabel="本実行する" busyLabel="実行中…"
         busy={executing}
         error={executeError}
-        onConfirm={() => executeHandover()}
-        onCancel={() => { if (!executing) { setConfirmOpen(false); setExecuteError('') } }}
+        onConfirm={() => executeHandover(executeTicket)}
+        onCancel={() => { if (!executing) { confirmationState.current.execute = null; setConfirmOpen(false); setExecuteError('') } }}
       ><OperationTargetSummary accounts={handoverTargets} /></ConfirmDialog>
       <ConfirmDialog
-        open={cancelOpen}
+        open={cancelOpen && confirmationState.current.cancel !== null}
         title="この引き継ぎを取り消しますか？"
         description="進行中の引き継ぎをやめます。コードは使えなくなり、決めた内容は破棄されます。元のアカウントの友だちは変わりません。"
         confirmLabel="引き継ぎを取り消す" busyLabel="取り消し中…"
         destructive
         busy={cancelling}
-        error={executeError || undefined} onSuccess={() => setCancelOpen(false)} onConfirm={() => runCancel()}
-        onCancel={() => { if (!cancelling) setCancelOpen(false) }}
+        error={executeError || undefined} onSuccess={() => setCancelOpen(false)} onConfirm={() => runCancel(cancelTicket)}
+        onCancel={() => { if (!cancelling) { confirmationState.current.cancel = null; setCancelOpen(false) } }}
       ><OperationTargetSummary accounts={handoverTargets} /></ConfirmDialog>
       <ConfirmDialog
-        open={rollbackOpen}
+        open={rollbackOpen && confirmationState.current.rollback !== null}
         title="移した友だちを元へ戻しますか？"
-        description={`本実行で「${destinationName}」へ移した友だちを、元の「${account.name}」へ戻します。移したあとで人が動かした人は戻しません。`}
+        description={`本実行で「${destinationName}」へ移した友だちを、元の「${account.name}」へ戻します。移したあとで人が動かした人は戻しません。人数は戻す時に決まります。`}
         confirmLabel="切り戻す" busyLabel="戻し中…"
         destructive
         busy={rollingBack}
         error={rollbackError}
-        onConfirm={() => runRollback()}
-        onCancel={() => { if (!rollingBack) { setRollbackOpen(false); setRollbackError('') } }}
+        onConfirm={() => runRollback(rollbackTicket)}
+        onCancel={() => { if (!rollingBack) { confirmationState.current.rollback = null; setRollbackOpen(false); setRollbackError('') } }}
       ><OperationTargetSummary accounts={handoverTargets} /></ConfirmDialog>
     </>
   ))}</SaveErrorScope>

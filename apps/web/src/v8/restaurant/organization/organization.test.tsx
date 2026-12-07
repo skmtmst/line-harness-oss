@@ -127,13 +127,13 @@ it('連携メンバーの停止は本人確認が必要なら確認後に同じ�
   expect(fixture.updateMembership.mock.calls[0][2].idempotencyKey).toBe(fixture.updateMembership.mock.calls[1][2].idempotencyKey)
 })
 
-it('閲覧のみには作る・編集・変更・停止・発行のボタンを置かない', async () => {
+it('閲覧のみには作る・編集・変更・停止・発行のボタンを灰色で出し、押せない', async () => {
   fixture.role = verifiedStaffRole('staff')
   render(<OrganizationV8 />)
   expect(await screen.findByText('試験担当')).toBeTruthy()
   expect(screen.getByText(PERMISSION_LOCK_SUMMARY.feature)).toBeTruthy()
   for (const name of ['店舗を作る', '編集する', 'ユーザーを追加する', '変更', '停止', 'アドレスを発行', '試験担当のその他操作']) {
-    expect(screen.queryByRole('button', { name })).toBeNull()
+    for (const el of screen.queryAllByRole('button', { name })) expect(((el: HTMLElement) => el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled)(el)).toBe(true)
   }
 })
 
@@ -180,9 +180,10 @@ it('WEB169：店舗編集のタイムゾーンは日本時間の表示だけ', a
 it('login candidate failure shows retry rather than an empty selector',async()=>{
  fixture.loginMembers.mockRejectedValueOnce(new Error('人工取得失敗'))
  render(<OrganizationV8 />)
- const error=await screen.findByText('ログインメンバーを読み込めませんでした')
- fireEvent.click(error.closest('[data-list-state="error"]')!.querySelector('button')!)
- await waitFor(()=>expect(screen.queryByText('ログインメンバーを読み込めませんでした')).toBeNull())
+ await screen.findByText(/ログインメンバーを読み込めませんでした/)
+ fireEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }))
+ await waitFor(()=>expect(screen.queryByText(/ログインメンバーを読み込めませんでした/)).toBeNull())
+ expect(fixture.loginMembers).toHaveBeenCalledTimes(2)
 })
 
 it('未発行の取り込みアドレスは未設定で表示し、発行の操作を保つ', async () => {

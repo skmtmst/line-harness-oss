@@ -140,6 +140,10 @@ describe('切り戻し（X-5）', () => {
   async function complete(sqlite: ReturnType<typeof Database>, db: ReturnType<typeof asD1>) {
     await saveDecision(db, { handoverId: 'h-1', fromFriendId: 'friend-1', decision: 'link', bucket: 'auto' });
     await saveDecision(db, { handoverId: 'h-1', fromFriendId: 'friend-2', decision: 'new', bucket: 'review' });
+    sqlite.prepare(`INSERT INTO account_handover_moves (handover_id, friend_id, from_account_id, to_account_id, tenant_id, moved_at)
+      VALUES ('h-1', ?, 'from-acc', 'to-acc', 'tenant-a', '2026-09-20')`).run('friend-1');
+    sqlite.prepare(`INSERT INTO account_handover_moves (handover_id, friend_id, from_account_id, to_account_id, tenant_id, moved_at)
+      VALUES ('h-1', ?, 'from-acc', 'to-acc', 'tenant-a', '2026-09-20')`).run('friend-2');
     sqlite.prepare(`
       UPDATE account_handovers SET status = 'completed',
              completed_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours') || '+09:00'
@@ -158,6 +162,28 @@ describe('切り戻し（X-5）', () => {
     expect(sqlite.prepare(
       `SELECT rolled_back_by, rollback_note FROM account_handovers WHERE id = 'h-1'`,
     ).get()).toEqual({ rolled_back_by: 'owner-a', rollback_note: 'やり直し' });
+  });
+
+  it('移し元で同じLINEユーザーが再登録したときはすべての行を保ち競合を返す', async () => {
+    const { sqlite, db } = setupHandoverDb();
+    try {
+      await complete(sqlite, db);
+      sqlite.prepare(`INSERT INTO friends (id, line_user_id, line_account_id)
+        VALUES ('friend-new', 'musubo-scope:friend-new:U1', 'from-acc')`).run();
+
+      expect(await rollbackHandover(db, 'h-1', { rolledBackBy: 'owner-a' })).toMatchObject({
+        ok: false, conflict: true,
+      });
+      expect(sqlite.prepare('SELECT id, line_account_id FROM friends ORDER BY id').all()).toEqual([
+        { id: 'friend-1', line_account_id: 'to-acc' },
+        { id: 'friend-2', line_account_id: 'to-acc' },
+        { id: 'friend-new', line_account_id: 'from-acc' },
+      ]);
+      expect(sqlite.prepare("SELECT rolled_back_at FROM account_handovers WHERE id = 'h-1'").get())
+        .toEqual({ rolled_back_at: null });
+    } finally {
+      sqlite.close();
+    }
   });
 
   it('終わっていない引き継ぎは戻せない', async () => {

@@ -84,7 +84,7 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null, stepUp: new Headers(init?.headers).get('X-Step-Up-Token') })
     if (url.includes('/staff/me')) return json({ success: true, data: { role } })
     if (url.includes('/auth/step-up')) return json({ success: true, data: { token: 'grant-1', purpose: 'line_account.archive', expiresAt: '2026-10-07T00:00:00.000Z' } })
-    if (url.includes('/test-recipients')) return json({ success: true, data: [{ id: 'f-1', displayName: '高田 誠', pictureUrl: null }] })
+    if (url.includes('/test-recipients')) return json({ success: true, data: [{ id: 'f-1', displayName: '見本 18', pictureUrl: null }] })
     if (url.includes('/skipped-deliveries')) return json({ success: true, data: [] })
     if (url.includes('/api/line-accounts/acc-1/handovers')) return json({ success: true, data: [{ id: 'h-1' }] })
     if (url.includes('/api/account-handovers/h-1')) {
@@ -93,7 +93,7 @@ beforeEach(() => {
         providerMatch: 'different', counts: { sourceTotal: 4, auto: 2, review: 2, unmatched: 0, lookalike: 0 }, movedCount: 0, failedCount: 0, failureReason: null,
         createdAt: '2026-10-01T00:00:00.000Z', linkedAt: null, previewedAt: null, resolvedAt: null, executedAt: null,
         unresolvedReviews: 1,
-        decisions: [{ id: 'd-1', handover_id: 'h-1', from_friend_id: 'f-a', to_friend_id: 'f-b', decision: 'link', bucket: 'review', note: null, decided_by: null, decided_at: '2026-10-01T00:00:00.000Z', sourceName: '高橋 直人', candidateName: '高橋 なおと', evidenceLabel: '電話番号が同じ' }],
+        decisions: [{ id: 'd-1', handover_id: 'h-1', from_friend_id: 'f-a', to_friend_id: 'f-b', decision: 'link', bucket: 'review', note: null, decided_by: null, decided_at: '2026-10-01T00:00:00.000Z', sourceName: '見本 16', candidateName: '高橋 なおと', evidenceLabel: '電話番号が同じ' }],
       } })
     }
     if (/\/api\/line-accounts\/acc-1$/.test(url) && method === 'GET') {
@@ -151,25 +151,32 @@ describe('LINEアカウントの詳細（V8 ihjfd）', () => {
     await act(async () => { (host.querySelector('button[aria-label$="の説明"]') as HTMLButtonElement)?.click() })
     expect(document.body.textContent).toContain('@nen-test・要確認（LINE ID・接続状態を確かめてください）・既定ではない・親アカウントなし')
     expect(buttons('編集する')).toHaveLength(1)
-    expect(buttons('差し替える')).toHaveLength(3)
+    expect(buttons('差し替える')).toHaveLength(2)
+    expect(document.body.textContent).toContain('自動更新・最終更新 09/28 10:10')
     expect(buttons('送受信を止める')).toHaveLength(1)
     const archive = buttons('アーカイブする')[0] as HTMLButtonElement
     expect(archive.disabled).toBe(true)
     expect(archive.title).toContain('先に送受信を止めてください')
     expect(document.getElementById(archive.getAttribute('aria-describedby')!)?.textContent).toContain('先に送受信を止めてください')
     expect(document.body.textContent).toContain('先に送受信を止めてください')
-    expect(document.body.textContent).toContain('高田 誠')
+    expect(document.body.textContent).toContain('見本 18')
   })
 
-  it('閲覧のみには変える操作を置かず、閲覧のみの帯を出す', async () => {
+  it('閲覧のみには変える操作を灰色＋理由で出し、押しても開かない。閲覧のみの帯を出す', async () => {
     role = verifiedStaffRole('staff')
     await act(async () => root.render(<AccountDetailV8 />))
     await settle()
-    expect(buttons('編集する')).toHaveLength(0)
-    expect(buttons('差し替える')).toHaveLength(0)
-    expect(buttons('送受信を止める')).toHaveLength(0)
-    expect(buttons('アーカイブする')).toHaveLength(0)
-    expect(buttons('変える')).toHaveLength(0)
+    // 隠さず灰色＋理由の吹き出し（全画面）。
+    for (const name of ['編集する', '差し替える', '送受信を止める', 'アーカイブする', '変更する']) {
+      const found = buttons(name)
+      expect(found.length, name).toBeGreaterThan(0)
+      for (const el of found) expect(el.getAttribute('aria-disabled'), name).toBe('true')
+    }
+    const before = sent.length
+    await click(buttons('送受信を止める')[0])
+    await click(buttons('編集する')[0])
+    expect(sent.length).toBe(before)
+    expect(document.body.textContent).not.toContain('理由を入れてください')
     expect(document.body.textContent).toContain(PERMISSION_LOCK_SUMMARY.feature)
     // 乗り換えは見るための入口なので残す。
     expect(buttons('乗り換え')).toHaveLength(1)
@@ -194,17 +201,18 @@ describe('LINEアカウントの詳細（V8 ihjfd）', () => {
     expect(sent.find((s) => s.url.endsWith('/deactivate'))?.body).toEqual({ reason: '乗り換えの準備のため' })
   })
 
-  it('資格情報は入れた欄だけ送る（空の欄で今の値を消さない）', async () => {
+  it('Messaging APIの変更ではシークレットだけを受け付ける', async () => {
     await act(async () => root.render(<AccountDetailV8 />))
     await settle()
     await click(buttons('差し替える')[0])
     const inputs = [...document.querySelectorAll('[role="dialog"] input')] as HTMLInputElement[]
-    expect(inputs).toHaveLength(2)
-    await type(inputs[1], 'new-token')
+    expect(inputs).toHaveLength(1)
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Channel Access Token')
+    await type(inputs[0], 'new-channel-secret')
     await click(buttons('本人確認して保存')[0])
     const put = sent.find((s) => s.url.endsWith('/api/line-accounts/acc-1'))
     expect(put?.method).toBe('PUT')
-    expect(put?.body).toEqual({ channelAccessToken: 'new-token' })
+    expect(put?.body).toEqual({ channelSecret: 'new-channel-secret' })
   })
 
   it('A で入れかけた資格情報を、表示が B に変わった後で B へ保存しない（WEB132）', async () => {
@@ -226,7 +234,7 @@ describe('LINEアカウントの詳細（V8 ihjfd）', () => {
     // B で開き直すと空の欄から始まる。
     await click(buttons('差し替える')[0])
     const fresh = [...document.querySelectorAll('[role="dialog"] input')] as HTMLInputElement[]
-    expect(fresh.map((el) => el.value)).toEqual(['', ''])
+    expect(fresh.map((el) => el.value)).toEqual([''])
   })
 
   it('差し替えの窓は対象のアカウントごとに作り直し、A の入力を B へ送らない（WEB132）', async () => {
@@ -238,7 +246,7 @@ describe('LINEアカウントの詳細（V8 ihjfd）', () => {
     await act(async () => root.render(<CredentialsDialog account={accountB} kind="messaging" onClose={() => {}} onSaved={() => {}} />))
     await settle()
     const fresh = [...document.querySelectorAll('[role="dialog"] input')] as HTMLInputElement[]
-    expect(fresh.map((el) => el.value)).toEqual(['', ''])
+    expect(fresh.map((el) => el.value)).toEqual([''])
     await click(buttons('本人確認して保存')[0])
     expect(sent.filter((s) => s.method === 'PUT')).toEqual([])
   })
@@ -344,7 +352,7 @@ describe('LINEアカウントの詳細の状態ごとの出し分け（V8 ihjfd�
   it('資格情報は値を出さず、登録・最後の確認だけを言う', async () => {
     account = { ...ACCOUNT, connection: { lastTestAt: '2026-10-01T21:00:00.000Z', lastTestStatus: 'ok', lastReceivedAt: '2026-10-02T03:04:00.000Z' } }
     await renderDetail()
-    expect(document.body.textContent).toContain('秘密値そのものは表示しません')
+    expect(document.body.textContent).toContain('チャネルアクセストークンはmusuboが自動更新します。')
     expect(document.body.textContent).toContain(`登録済み・最後の確認 ${shortDateTime('2026-10-01T21:00:00.000Z')}`)
     expect(document.body.textContent).toContain(`最後の受信 ${shortDateTime('2026-10-02T03:04:00.000Z')}`)
     expect(document.body.textContent).toContain('LINE側に登録したURL')
@@ -388,7 +396,7 @@ describe('LINEアカウントの乗り換え（V8 x2dSNv）', () => {
     expect(document.body.textContent).toContain('乗り換え（然-NEN-TEST → 然-NEN-本店）')
     expect(document.body.textContent).toContain('未判断が 1 人残っています（要確認 2 人のうち 1 人を決めた）')
     expect(document.body.textContent).not.toContain('書き換えをまだ保存していません')
-    await click(document.querySelector('[aria-label="高橋 直人の判断"]') as HTMLElement)
+    await click(document.querySelector('[aria-label="見本 16の判断"]') as HTMLElement)
     await click(buttons('新しく作る')[0])
     expect(document.body.textContent).toContain('1 件の書き換えをまだ保存していません')
     const run = buttons('本実行する（あと 1 人）')[0] as HTMLButtonElement
@@ -401,7 +409,7 @@ describe('LINEアカウントの乗り換え（V8 x2dSNv）', () => {
     role = verifiedStaffRole('staff')
     await act(async () => root.render(<AccountHandoverV8 />))
     await settle()
-    expect(document.querySelector('[aria-label="高橋 直人の判断"]')).toBeNull()
+    expect(document.querySelector('[aria-label="見本 16の判断"]')).toBeNull()
     expect(buttons('引き継ぎをやめる')).toHaveLength(0)
     expect(buttons('本実行する（あと 1 人）')).toHaveLength(0)
     expect(document.body.textContent).toContain('閲覧のみで見ています')

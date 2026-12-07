@@ -39,7 +39,7 @@ vi.mock('./confirm-dialog', async original => {
 
 const folders: Folder[] = ['a', 'b'].map((id, index) => ({
   id, kind: 'scenario', name: `フォルダ${id}`, parentId: null, color: null,
-  displayOrder: index, createdAt: '', updatedAt: '', itemCount: 2, accountId: 'account-a',
+  displayOrder: index, createdAt: '', updatedAt: '', itemCount: 2, accountId: 'account-a', revision: 1,
 }))
 const reason = '閲覧のみのため、フォルダは変えられません。'
 const onChanged = vi.fn(), onDeleted = vi.fn(), onSelect = vi.fn()
@@ -108,7 +108,7 @@ it.each(['add', 'edit', 'delete'] as const)('開いた%s窓は閲覧者への切
   if (mode === 'add') {
     await act(async () => control.current!.startAdd())
     fireEvent.change(screen.getByRole('textbox', { name: 'フォルダ名' }), { target: { value: '新しいフォルダ' } })
-  } else await menu(mode === 'edit' ? '名前を変える' : '消す')
+  } else await menu(mode === 'edit' ? '名前を変更する' : '消す')
   expect(screen.getByRole(dialogRole)).toBeTruthy()
   if (mode !== 'delete') expect(captures.editor!.canSaveNow).toBeTypeOf('function')
   const held = mode === 'delete' ? captures.confirm!.onConfirm! : captures.editor!.canSaveNow!
@@ -164,7 +164,7 @@ it.each([false, true])('保持した削除は描画ごとに異なる最新callb
   rerender(<Rows canWriteNow={() => allowed} />)
   await act(async () => held())
   expect(api.folders.delete).toHaveBeenCalledTimes(allowed ? 1 : 0)
-  if (allowed) expect(api.folders.delete).toHaveBeenCalledWith('a', 'account-a')
+  if (allowed) expect(api.folders.delete).toHaveBeenCalledWith('a', 'account-a', 1)
 })
 
 it.each([false, true])('保持した並べ替えは最新callback=%sを読む', async allowed => {
@@ -215,7 +215,7 @@ it.each(['auto_reply', 'common_action', 'mileage_reward'])('%sの追加・編集
 
 it.each(['auto_reply', 'common_action', 'mileage_reward'])('%sの行メニューからの編集も未保存の入力を守る', async kind => {
   render(<Rows kind={kind} canWriteNow={() => true} />)
-  await menu('名前を変える')
+  await menu('名前を変更する')
   const input = screen.getByRole('textbox', { name: 'フォルダ名' }) as HTMLInputElement
   fireEvent.change(input, { target: { value: '変更した名前' } })
   await click(screen.getByRole('button', { name: 'キャンセル' }))
@@ -232,7 +232,7 @@ it('権限復帰だけでは書かず、明示的な再確認で削除は1回', 
   rerender(<Rows canWriteNow={() => true} />)
   expect(api.folders.delete).not.toHaveBeenCalled()
   await click(screen.getByRole('button', { name: '削除する' }))
-  expect(api.folders.delete).toHaveBeenCalledExactlyOnceWith('a', 'account-a')
+  expect(api.folders.delete).toHaveBeenCalledExactlyOnceWith('a', 'account-a', 1)
   expect(onDeleted).toHaveBeenCalledExactlyOnceWith('a')
   expect(onChanged).toHaveBeenCalledOnce()
 })

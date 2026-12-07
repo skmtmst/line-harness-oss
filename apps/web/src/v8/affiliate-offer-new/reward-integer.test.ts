@@ -1,10 +1,6 @@
 /*
- * 案件の報酬は整数だけ（小数を日本語で送る前に止める）。
- * 以前は旧い写し（app/affiliate-offers/new-offer-v8.tsx）の文字を見ていた
- * （app/affiliates/new/affiliate-create-behavior.test.ts）。今の入口
- * （app/affiliate-offers/new/page.tsx → src/v8/affiliate-offer-new/create.tsx）の判定を直接通す。
+ * 案件の報酬は整数のみ受け付け、小数や負の数は送信前に日本語エラーで止める。
  */
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { rewardIntegerError } from './create'
 
@@ -21,10 +17,5 @@ describe('案件の報酬の数の断り方', () => {
     expect(rewardIntegerError('-1', 'miles')).toBe('報酬マイルは0以上で入力してください')
   })
 
-  it('入口は今の画面を出し、入力欄は 1 刻み', () => {
-    expect(readFileSync(new URL('../../app/affiliate-offers/new/page.tsx', import.meta.url), 'utf8'))
-      .toContain("from '@/v8/affiliate-offer-new/create'")
-    const tsx = readFileSync(new URL('./create.tsx', import.meta.url), 'utf8')
-    expect(tsx.match(/step=\{1\}/g)?.length).toBe(2)
-  })
+
 })

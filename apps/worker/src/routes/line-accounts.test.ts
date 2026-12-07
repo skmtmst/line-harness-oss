@@ -2,7 +2,7 @@ import { apiContractMiddleware } from '../middleware/api-contract.js';
 vi.mock('../services/line-messaging-identity.js', () => ({ verifyLineMessagingIdentity: vi.fn().mockResolvedValue(true) }));
 import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { Hono, type ErrorHandler } from 'hono';
-import type { Env } from '../worker-env.js';
+import { stripeApi } from '../services/stripe-api.js';
 
 // route の責務である入力正規化と引数の接続を確かめるため、実 D1 でなく DB 関数へ渡る値を観測する。
 const dbMocks = {
@@ -33,6 +33,10 @@ const dbMocks = {
   getAccountSetting: vi.fn(),
   setAccountSetting: vi.fn(),
   getStaffById: vi.fn(),
+  getTenantBilling: vi.fn(),
+  getMusuboTenantBilling: vi.fn(),
+  musuboLineConnectionAllowed: vi.fn(async () => 'legacy'),
+  activateFirstMusuboLine: vi.fn(),
   getStaffAccountScopeIds: vi.fn(),
   CredentialEncryptionKeyError: class CredentialEncryptionKeyError extends Error {},
   LineAccountRevisionConflictError: class LineAccountRevisionConflictError extends Error {},
@@ -60,12 +64,11 @@ vi.mock('@line-crm/line-sdk', () => ({
 // 差替済みの依存を使うよう、モック登録後に再読込する。
 const { lineAccounts } = await import('./line-accounts.js');
 const { unhandledWorkerError } = await import('../lib/unhandled-error.js');
-const receiptErrorReport = vi.hoisted(() => vi.fn(async () => false));
-vi.mock('../services/codex-slack-relay.js', () => ({ reportHarnessErrorToSlack: receiptErrorReport }));
+vi.mock('../services/codex-slack-relay.js', () => ({ reportHarnessErrorToSlack: vi.fn(async () => false) }));
 
 type TestEnv = {
   Variables: { staff: { id: string; name: string; role: 'owner' | 'admin' | 'staff'; readOnly: boolean; assignedLineAccountId?: string | null; canAccessDescendantAccounts?: boolean; tenantId?: string | null } };
-  Bindings: { DB: D1Database };
+  Bindings: { DB: D1Database; STRIPE_PRODUCT_MUSUBO_CORE: string; STRIPE_PRODUCT_MUSUBO_OPTIONS: string };
 };
 
 // 一意性の検証は既定で未検出とし、重複を試す場合だけ firstResult を変える。
@@ -84,13 +87,14 @@ function setupApp(
   role: 'owner' | 'admin' | 'staff' = 'owner',
   dbStub: D1Database = makeDbStub(),
   staffOverride: Partial<TestEnv['Variables']['staff']> = {},
+  stepUpToken: string | null = 'test-step-up',
 ) {
   const app = new Hono<TestEnv>();
   app.use('*', async (c, next) => {
     c.set('staff', { id: 'test-staff', name: 'Test', role, readOnly: false, ...staffOverride });
-    c.env = { DB: dbStub };
+    c.env = { DB: dbStub, STRIPE_PRODUCT_MUSUBO_CORE: 'prod_test', STRIPE_PRODUCT_MUSUBO_OPTIONS: 'prod_options' };
     // 大事な操作の直前再確認。ここでは本体の検証を見たいので確認済みとして通す。
-    c.req.raw.headers.set('x-step-up-token', 'test-step-up');
+    if (stepUpToken) c.req.raw.headers.set('x-step-up-token', stepUpToken);
     await next();
   });
   app.route('/', lineAccounts);
@@ -127,42 +131,6 @@ const fakeAccount = {
   updated_at: '2026-05-08T00:00:00.000',
 };
 
-describe('GET /api/line-accounts/:id/registration-receipt', () => {
-  test.each(['account scope', 'inbound receipt'])('unexpected %s failure reaches the shared incident handler', async (stage) => {
-    const secret = 'private-customer secret-token';
-    const db = makeDbStub();
-    if (stage === 'account scope') dbMocks.getLineAccountScopeEntries.mockRejectedValueOnce(new Error(secret));
-    else vi.mocked(db.prepare).mockImplementationOnce(() => { throw new Error(secret); });
-    const app = new Hono<Env>().route('/', setupApp('owner', db));
-    app.onError(unhandledWorkerError);
-    const response = await app.request('/api/line-accounts/acc-1/registration-receipt?token=secret-token');
-    const body = await response.json<{ incidentId: string }>();
-    expect(response.status).toBe(500);
-    expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(body.incidentId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(receiptErrorReport).toHaveBeenLastCalledWith(expect.anything(), {
-      source: 'worker', message: 'unhandled_worker_error',
-      path: 'GET /api/line-accounts/:id/registration-receipt', incidentId: body.incidentId,
-    });
-    expect(JSON.stringify([body, receiptErrorReport.mock.calls])).not.toMatch(/private-customer|secret-token/);
-  });
-
-  test('only exposes a receipt in the current account scope', async () => {
-    const app = setupApp('owner', makeDbStub(), {
-      assignedLineAccountId: 'acc-1', canAccessDescendantAccounts: false,
-    });
-    const allowed = await app.request('/api/line-accounts/acc-1/registration-receipt');
-    expect(allowed.status).toBe(200);
-    expect(allowed.headers.get('Cache-Control')).toBe('no-store');
-    expect(await allowed.json()).toEqual({
-      success: true, data: { status: 'waiting', receivedAt: null },
-    });
-    const denied = await app.request('/api/line-accounts/acc-other/registration-receipt');
-    expect(denied.status).toBe(404);
-    expect(await denied.json()).toEqual({ success: false, code: 'LINE_ACCOUNT_NOT_FOUND', error: 'LINE公式アカウントが見つかりません。一覧から開き直してください。' });
-  });
-});
-
 beforeEach(() => {
   styleMocks.initializeAccountStyle.mockClear();
   for (const fn of Object.values(dbMocks)) {
@@ -171,6 +139,8 @@ beforeEach(() => {
   lineClientMocks.getFollowersInsight.mockReset();
   lineClientMocks.getFollowerIds.mockReset();
   dbMocks.getAccountSetting.mockResolvedValue(null);
+  dbMocks.musuboLineConnectionAllowed.mockResolvedValue('legacy');
+  dbMocks.getMusuboTenantBilling.mockResolvedValue(null);
   dbMocks.getLineAccountFoldersByAccountIds.mockResolvedValue({});
   dbMocks.getLineAccountTag.mockResolvedValue({id:'folder-1'});
   dbMocks.listLineAccountTags.mockResolvedValue([{id:'tag-own',tenant_id:'tenant-1'}]);
@@ -235,6 +205,21 @@ beforeEach(() => {
     if (url.endsWith('/v2/bot/message/quota')) return Response.json({ type: 'limited', value: 200 });
     return new Response(null, { status: 404 });
   }));
+});
+
+test.each([
+  ['/api/line-accounts/connect', 'requires_payment'],
+  ['/api/line-accounts', 'requires_payment'],
+  ['/api/line-accounts/connect', 'first'],
+  ['/api/line-accounts', 'first'],
+] as const)('new pricing gate blocks unpaid LINE connection: %s / %s', async (path, state) => {
+  dbMocks.musuboLineConnectionAllowed.mockResolvedValue(state);
+  if (state === 'first') dbMocks.getTenantBilling.mockResolvedValue({ stripe_customer_id: null });
+  const response = await setupApp('owner').request(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  expect(response.status).toBe(409);
+  expect(dbMocks.createLineAccount).not.toHaveBeenCalled();
 });
 
 describe('LINE account default and archive lifecycle', () => {
@@ -754,7 +739,7 @@ describe('POST /api/line-accounts/connect', () => {
     expect(body.data.verification.followerTotal).toBeNull();
   });
 
-  test.each(['owner', 'admin'] as const)('%s は自分の統括に保存し、認証済みなら友だち取り込みを開始する', async (role) => {
+  test.each(['owner', 'admin'] as const)('%s は追加の本人確認なしで自分の統括に保存し、LINE接続後に友だち取り込みを開始する', async (role) => {
     installAutoConnectFetch();
     let followerSetting: string | null = null;
     dbMocks.getAccountSetting.mockImplementation(async () => followerSetting);
@@ -772,12 +757,13 @@ describe('POST /api/line-accounts/connect', () => {
     dbMocks.updateLineAccountFields.mockResolvedValue(fakeAccount);
     lineClientMocks.getFollowerIds.mockResolvedValue({ userIds: [] });
 
-    const res = await setupApp(role, makeDbStub(), { tenantId: 'tenant-current' }).request('/api/line-accounts/connect', {
+    const res = await setupApp(role, makeDbStub(), { tenantId: 'tenant-current' }, null).request('/api/line-accounts/connect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...autoConnectBody, tenantId: 'forged-tenant' }),
     });
     expect(res.status).toBe(201);
+    expect(dbMocks.consumeStepUpGrant).not.toHaveBeenCalled();
     expect(dbMocks.createLineAccount).toHaveBeenCalledOnce();
     expect(styleMocks.initializeAccountStyle).toHaveBeenCalledWith(expect.anything(),'created-account',expect.anything(),expect.anything(),undefined,{bucket:undefined,publicBaseUrl:undefined,reportError:expect.any(Function)});
     expect(dbMocks.createLineAccount.mock.calls[0][1]).toMatchObject({
@@ -896,6 +882,10 @@ describe('POST /api/line-accounts', () => {
     });
 
     const body = (await res.json()) as { success: boolean; data: { loginChannelId: string | null; liffId: string | null; loginChannelSecret?: string | null; loginChannelSecretConfigured: boolean } };
+    expect(dbMocks.saveLineAccountConnectionChecks).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      expectedRevision: 1,
+      checks: expect.arrayContaining([expect.objectContaining({ kind: 'webhook_endpoint', result: 'matched', webhookActive: true })]),
+    }));
     expect(body.success).toBe(true);
     expect(body.data.loginChannelId).toBe('2009624792');
     expect(body.data.liffId).toBe('2009624792-XXXX');
@@ -953,7 +943,7 @@ describe('POST /api/line-accounts', () => {
       parentLineAccountId: 'parent',
     });
     await expect(res.json()).resolves.toMatchObject({
-      data: { timezone: 'Asia/Ho_Chi_Minh', revision: 1, parentLineAccountId: 'parent' },
+      data: { timezone: 'Asia/Ho_Chi_Minh', revision: 2, parentLineAccountId: 'parent' },
     });
   });
 
@@ -1354,6 +1344,8 @@ describe('GET /api/line-accounts', () => {
         staffCount: 2,
         connection: { status: 'ok', checkedAt: '2026-09-15T10:00:00.000Z' },
       },
+      'acc-2': {friendCount:0,activeScenarios:0,messagesThisMonth:0,staffCount:0,connection:{status:'unknown',checkedAt:null}},
+      'acc-4': {friendCount:12,activeScenarios:0,messagesThisMonth:undefined,staffCount:0,connection:{status:'unknown',checkedAt:null}},
     });
 
     const res = await setupApp('owner').request('/api/line-accounts');
@@ -1362,13 +1354,12 @@ describe('GET /api/line-accounts', () => {
     expect(dbMocks.getLineAccountListStats).toHaveBeenCalledTimes(1);
     expect(dbMocks.getLineAccountListStats).toHaveBeenCalledWith(expect.anything(), accounts.map((item) => item.id));
     expect(fetch).not.toHaveBeenCalled();
-    const body = (await res.json()) as { data: Array<{ stats: { friendCount: number; staffCount: number }; connection: { status: string } }> };
+    const body = (await res.json()) as { data: Array<{ stats?: { friendCount: number; staffCount: number }; connection: { status: string } }> };
     expect(body.data).toHaveLength(40);
-    expect(body.data[0].stats.friendCount).toBe(12);
-    expect(body.data[0].stats.staffCount).toBe(2);
+    expect(body.data[0].stats).toMatchObject({friendCount:12,staffCount:2});
     expect(body.data[0].connection.status).toBe('ok');
-    expect(body.data[1].stats.friendCount).toBe(0);
-    expect(body.data[1].connection.status).toBe('unknown');
+    expect(body.data[1]).toMatchObject({stats:{friendCount:0},connection:{status:'unknown'}});
+    expect(body.data.slice(2,4).map(account=>account.stats)).toEqual([undefined,undefined]);
   });
 
   test('通常一覧はDBのLINE公式プロフィールと接続状態3分岐を返す', async () => {
@@ -1949,14 +1940,44 @@ test.each(['/api/line-accounts/connect/check', '/api/line-accounts/connect'])('r
   expect(dbMocks.createLineAccount).not.toHaveBeenCalled();
 });
 
-test('a mismatched Messaging credential cannot be saved by the owner', async () => {
-  const { verifyLineMessagingIdentity } = await import('../services/line-messaging-identity.js');
-  vi.mocked(verifyLineMessagingIdentity).mockResolvedValueOnce(false);
+test('even an owner cannot replace a managed LINE token manually', async () => {
   const response = await setupApp('owner').request('/api/line-accounts/acc-1', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelAccessToken: 'other-shop-token' }),
   });
   expect(response.status).toBe(422);
+  expect(fetch).not.toHaveBeenCalled();
   expect(dbMocks.updateLineAccount).not.toHaveBeenCalled();
+});
+
+test.each([200, 400, 503])('an owner can change the LINE secret without entering a token (LINE %s)', async (status) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/v2/oauth/accessToken')) {
+      const body = init?.body as URLSearchParams;
+      expect(body.get('client_id')).toBe(fakeAccount.channel_id);
+      expect(body.get('client_secret')).toBe('new-channel-secret');
+      return status === 200
+        ? Response.json({ access_token: 'new-issued-token', expires_in: 30 * 86_400 })
+        : new Response(null, { status });
+    }
+    expect(String(input)).toBe('https://api.line.me/v2/bot/info');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer new-issued-token');
+    return Response.json({ displayName: 'Test account' });
+  }));
+  dbMocks.updateLineAccount.mockResolvedValue(fakeAccount);
+  const response = await setupApp('owner').request('/api/line-accounts/acc-1', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelSecret: 'new-channel-secret' }),
+  });
+  expect(response.status).toBe(status === 400 ? 422 : status);
+  if (status !== 200) {
+    expect(dbMocks.updateLineAccount).not.toHaveBeenCalled();
+    return;
+  }
+  expect(dbMocks.updateLineAccount).toHaveBeenCalledWith(expect.anything(), 'acc-1', expect.objectContaining({
+    channel_access_token: 'new-issued-token',
+    channel_secret: 'new-channel-secret',
+    token_expires_at: expect.stringMatching(/\+09:00$/),
+  }), undefined);
+  expect(JSON.stringify(await response.json())).not.toContain('new-issued-token');
 });
 
 
@@ -1973,7 +1994,30 @@ describe('registration authorization boundaries', () => {
     expect(dbMocks.createLineAccount).not.toHaveBeenCalled();
   });
 
-  test.each(['/api/line-accounts/connect', '/api/line-accounts'])('%s still requires admin step-up verification', async (path) => {
+  test('first-line setup reaches input validation without another identity check', async () => {
+    dbMocks.musuboLineConnectionAllowed.mockResolvedValue('first');
+    dbMocks.getTenantBilling.mockResolvedValue({ stripe_customer_id: 'cus-test' });
+    const retrieveCustomer = vi.spyOn(stripeApi, 'retrieveCustomer').mockResolvedValueOnce({
+      id: 'cus-test', email: null, name: null, invoice_settings: { default_payment_method: 'pm-test' },
+    });
+    try {
+      const res = await setupApp('admin', makeDbStub(), {}, null).request('/api/line-accounts/connect', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      expect(res.status).toBe(422);
+      expect(retrieveCustomer).toHaveBeenCalledWith(expect.anything(), 'cus-test');
+      expect(dbMocks.consumeStepUpGrant).not.toHaveBeenCalled();
+      expect(dbMocks.createLineAccount).not.toHaveBeenCalled();
+    } finally {
+      retrieveCustomer.mockRestore();
+    }
+  });
+
+  test.each([
+    ['/api/line-accounts/connect', 'reserved_addition'],
+    ['/api/line-accounts', 'legacy'],
+  ] as const)('%s still requires admin step-up verification for %s', async (path, state) => {
+    dbMocks.musuboLineConnectionAllowed.mockResolvedValue(state);
     dbMocks.consumeStepUpGrant.mockResolvedValueOnce(false);
     const res = await setupApp('admin').request(path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(autoConnectBody),

@@ -63,8 +63,8 @@ function approvalProps(state: BroadcastApprovalState | null = null): BroadcastDe
     state,
     busy: false,
     message: null,
-    requesterName: '佐藤 美咲',
-    approverName: '佐々木 亮太',
+    requesterName: '見本 121',
+    approverName: '見本 110',
     candidates: [],
     messageSummary: null,
     canReRequest: false,
@@ -311,6 +311,26 @@ describe('V8 一斉配信の詳細', () => {
     expect(buttonText('テストを送る')).toBeUndefined()
     expect(host.textContent).toContain('配信結果')
     expect(host.textContent).toContain('送信に失敗した人がいます（2 人）。')
+  })
+
+  it('結果不明がある配信は確認が必要として案内し、失敗と言い切らない', async () => {
+    await render(<BroadcastDetail {...detailProps({
+      broadcast: broadcast({
+        id: 'broadcast-unknown',
+        status: 'sent',
+        sentAt: '2026-08-20T03:00:00.000Z',
+        successCount: 0,
+        totalCount: 3,
+        displayStatus: 'needs_confirmation',
+        displayStatusLabel: '確認が必要',
+        ledger: { sent: 0, failed: 0, unknown: 3, inFlight: 0, retryableCount: 0 },
+        draftStep: null,
+      }),
+    })} />)
+    expect(host.textContent).toContain('確認が必要')
+    expect(host.textContent).toContain('3件は届いたか確かめられませんでした。LINE の側で確かめてください。')
+    expect(host.textContent).not.toContain('送信に失敗した人がいます')
+    expect(host.textContent).toContain('送信に失敗した人はいません（0 人）。')
   })
 })
 

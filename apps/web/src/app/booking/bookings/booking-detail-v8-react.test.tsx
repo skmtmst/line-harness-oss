@@ -48,7 +48,7 @@ const BOOKING = {
   price_at_booking: 8800,
   menu_name: '秋の鹿肉コース',
   staff_name: '佐藤',
-  friend_name: '鈴木 真理',
+  friend_name: '見本 182',
   requested_at: '2026-10-01T10:00:00+09:00',
   decided_at: null,
   external_event_id: null,
@@ -58,7 +58,7 @@ const BOOKING = {
 
 const mounted: Array<{ root: Root; host: HTMLElement }> = []
 
-function render(onCancel = vi.fn()): { host: HTMLElement; onCancel: ReturnType<typeof vi.fn> } {
+function render(onCancel = vi.fn(), booking = BOOKING): { host: HTMLElement; onCancel: ReturnType<typeof vi.fn> } {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root: Root = createRoot(host)
@@ -66,7 +66,7 @@ function render(onCancel = vi.fn()): { host: HTMLElement; onCancel: ReturnType<t
   act(() => {
     root.render(
       <BookingDetailV8
-        booking={BOOKING}
+        booking={booking}
         accountId="account-1"
         canOperate
         onClose={() => undefined}
@@ -92,17 +92,24 @@ describe('予約の詳細のV8（AjZhH）', () => {
     vi.clearAllMocks()
   })
 
+  it('未知の予約元でも詳細を表示する', async () => {
+    render(vi.fn(), { ...BOOKING, source: '__proto__' } as typeof BOOKING)
+    await act(async () => undefined)
+    expect(document.body.textContent).toContain('__proto__から')
+    expect(document.body.textContent).not.toContain('[object Object]')
+  })
+
   it('板IDと中身・3つのボタンを出す', async () => {
     render()
     await act(async () => undefined)
     await act(async () => undefined)
     // 小窓は portal で body 直下へ移る。
     expect(document.querySelector('[data-design-node="AjZhH"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('鈴木 真理さん')
+    expect(document.body.textContent).toContain('見本 182さん')
     expect(document.body.textContent).toContain('秋の鹿肉コース')
     expect(document.body.textContent).toContain('3回')
     expect(document.querySelector('[role="dialog"] button[aria-label="閉じる"]')).not.toBeNull()
-    for (const label of ['取り消す', '変える']) {
+    for (const label of ['取り消す', '変更する']) {
       expect(document.body.textContent).toContain(label)
     }
   })

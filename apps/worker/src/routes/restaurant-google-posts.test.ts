@@ -158,12 +158,12 @@ async function seedInstagramConnection(options: { scopes?: string; expiresAt?: s
   testDb.raw
     .prepare(
       `INSERT INTO instagram_connections
-        (line_account_id, page_id, instagram_id, page_name, username, page_token_encrypted, user_token_encrypted,
+        (id, line_account_id, page_id, instagram_id, page_name, username, page_token_encrypted, user_token_encrypted,
          expires_at, data_access_expires_at, refreshed_at, connected_by, scopes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
-      'account-2', 'page-1', 'ig-1', 'こもれび食堂 渋谷店', 'komorebi',
+      'igc_account-2', 'account-2', 'page-1', 'ig-1', 'こもれび食堂 渋谷店', 'komorebi',
       await encryptCredential('page-secret', META_ENV.META_TOKEN_ENCRYPTION_KEY),
       await encryptCredential('user-secret', META_ENV.META_TOKEN_ENCRYPTION_KEY),
       options.expiresAt ?? '2099-01-01T00:00:00.000Z',
@@ -815,6 +815,81 @@ describe('Instagram 同時投稿', () => {
 });
 
 describe('削除', () => {
+  it('確認後に投稿の版が変わったらGoogleへ削除を送らず409を返す', async () => {
+    const draft = await createDraft();
+    const id = draft.json.post!.id;
+    await publish(id);
+    const current = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    testDb.raw.prepare('UPDATE rt_google_posts SET confirmation_revision=confirmation_revision+1 WHERE id=?').run(id);
+    const response = await call(`/api/restaurant-test/google/posts/${id}/remove`, { body: { confirmed: true, expectedPostRevision: current.revision, expectedConnectionRevision: connection.revision, expectedConnectionId: connection.id } });
+    expect(response.status).toBe(409);
+    expect(googleCalls.some((entry) => entry.init?.method === 'DELETE')).toBe(false);
+  });
+  it('確認後に接続先が変わったらGoogleへ削除を送らない', async () => {
+    const draft = await createDraft();
+    const id = draft.json.post!.id;
+    await publish(id);
+    const post = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    testDb.raw.prepare("UPDATE rt_google_connections SET confirmation_revision=confirmation_revision+1 WHERE id=?").run(connection.id);
+    const response = await call(`/api/restaurant-test/google/posts/${id}/remove`, { body: { confirmed: true, expectedPostRevision: post.revision, expectedConnectionRevision: connection.revision, expectedConnectionId: connection.id } });
+    expect(response.status).toBe(409);
+    expect(googleCalls.some((entry) => entry.init?.method === 'DELETE')).toBe(false);
+  });
+  it('古い確認は期限切れのトークン更新より前に断る', async () => {
+    const draft = await createDraft(); const id = draft.json.post!.id; await publish(id);
+    const post = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    testDb.raw.prepare("UPDATE rt_google_connections SET access_token_expires_at='2000-01-01', confirmation_revision=confirmation_revision+1 WHERE id=?").run(connection.id);
+    const callsBefore = googleCalls.length;
+    const response = await call(`/api/restaurant-test/google/posts/${id}/remove`, { body: { confirmed: true, expectedPostRevision: post.revision, expectedConnectionRevision: connection.revision, expectedConnectionId: connection.id } });
+    expect(response.status).toBe(409);
+    expect(googleCalls).toHaveLength(callsBefore);
+  });
+  it('期限切れでも確認した接続ならトークン更新後に削除できる', async () => {
+    const draft = await createDraft(); const id = draft.json.post!.id; await publish(id);
+    const post = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    testDb.raw.prepare("UPDATE rt_google_connections SET access_token_expires_at='2000-01-01' WHERE id=?").run(connection.id);
+    const original = fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => String(input).includes('oauth2.googleapis.com/token')
+      ? jsonResponse({ access_token: 'refreshed', expires_in: 3600, scope: 'https://www.googleapis.com/auth/business.manage' })
+      : original(input, init)));
+    const response = await call(`/api/restaurant-test/google/posts/${id}/remove`, { body: { confirmed: true, expectedPostRevision: post.revision, expectedConnectionRevision: connection.revision, expectedConnectionId: connection.id } });
+    expect(response.status).toBe(200);
+    expect(googleCalls.filter((entry) => entry.init?.method === 'DELETE')).toHaveLength(1);
+    expect(testDb.raw.prepare("SELECT confirmation_revision FROM rt_google_connections WHERE id=?").get(connection.id)).toEqual({ confirmation_revision: connection.revision });
+  });
+  it('削除の読み取り後に投稿が変わると確保できずGoogleへ送らない', async () => {
+    const draft = await createDraft(); const id = draft.json.post!.id; await publish(id);
+    const post = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    const original = testDb.db.prepare.bind(testDb.db);
+    const spy = vi.spyOn(testDb.db, 'prepare').mockImplementation(sql => {
+      if (sql.includes('UPDATE rt_google_posts SET confirmation_revision = confirmation_revision + 1') && sql.includes('EXISTS (SELECT 1 FROM rt_google_connections')) {
+        testDb.raw.prepare('UPDATE rt_google_posts SET confirmation_revision=confirmation_revision+1 WHERE id=?').run(id);
+      }
+      return original(sql);
+    });
+    try {
+      const response = await call(`/api/restaurant-test/google/posts/${id}/remove`, { body: { confirmed:true, expectedPostRevision:post.revision, expectedConnectionRevision:connection.revision, expectedConnectionId:connection.id } });
+      expect(response.status).toBe(409);
+      expect(googleCalls.some(entry => entry.init?.method === 'DELETE')).toBe(false);
+      expect(testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id)).toEqual({ revision: post.revision + 1 });
+    } finally { spy.mockRestore(); }
+  });
+  it('一致する確認は一度だけ削除できる', async () => {
+    const draft = await createDraft();
+    const id = draft.json.post!.id;
+    await publish(id);
+    const post = testDb.raw.prepare('SELECT confirmation_revision AS revision FROM rt_google_posts WHERE id=?').get(id) as { revision: number };
+    const connection = testDb.raw.prepare("SELECT id, confirmation_revision AS revision FROM rt_google_connections WHERE store_id='store-shibuya'").get() as { id: string; revision: number };
+    const body = { confirmed: true, expectedPostRevision: post.revision, expectedConnectionRevision: connection.revision, expectedConnectionId: connection.id };
+    expect((await call(`/api/restaurant-test/google/posts/${id}/remove`, { body })).status).toBe(200);
+    expect((await call(`/api/restaurant-test/google/posts/${id}/remove`, { body })).status).toBe(409);
+    expect(googleCalls.filter((entry) => entry.init?.method === 'DELETE')).toHaveLength(1);
+  });
   it('公開済みを削除するとGoogleへDELETEし、statusがdeletedになる', async () => {
     const draft = await createDraft();
     await publish(draft.json.post!.id);
@@ -835,5 +910,83 @@ describe('削除', () => {
     const byStaff = await call(`/api/restaurant-test/google/posts/${draft.json.post!.id}/remove`, { body: { confirmed: true }, token: 'staff-session' });
     expect(byStaff.status).toBe(403);
     expect(googleCalls.some((x) => x.init?.method === 'DELETE')).toBe(false);
+  });
+});
+
+/*
+ * 772 で1つの店舗に2つのGoogle接続（別のlocation）を持てるようにしたので、
+ * 「送信を始めた接続」と「いま選んでいる接続」が違う場合の決めごとを固める（受入条件4）。
+ * ここを守らないと、送達不明の再確認が別のlocationの一覧を見て空振りし、そのまま
+ * 再投稿して行の connection_id を付け替える＝二重投稿になる。
+ */
+describe('接続が2件あるとき（複数接続）', () => {
+  const LOCATION_2 = 'accounts/111/locations/333';
+
+  /** 同じ店舗の2件目の接続。location が違うので一意索引（store_id, location_name）に当たらない。 */
+  async function seedSecondConnection(): Promise<void> {
+    testDb.raw
+      .prepare(
+        `INSERT INTO rt_google_connections
+          (id, store_id, line_account_id, google_account_email, location_name, location_title, refresh_token_enc, access_token_enc, access_token_expires_at, status, connected_at, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('conn-2', 'store-shibuya', 'account-2', 'owner2@example.test', LOCATION_2, 'こもれび食堂 原宿店', await encryptCredential('refresh-secret-2', ENC_KEY), await encryptCredential('access-secret-2', ENC_KEY), '2099-01-01T00:00:00.000Z', 'connected', '2026-09-23T01:00:00.000Z', 1);
+  }
+
+  const connectionIdOf = (id: string) =>
+    (testDb.raw.prepare('SELECT connection_id FROM rt_google_posts WHERE id = ?').get(id) as { connection_id: string | null }).connection_id;
+
+  it('送信を始めた接続と別の接続で再確認しても、Googleへ出さず付け替えない', async () => {
+    await seedSecondConnection();
+    const draft = await createDraft();
+    // 1件目の接続で送って結果不明にする（送達不明＝pending_confirm）。
+    createFailStatus = 500;
+    expect((await publish(draft.json.post!.id)).status).toBe(502);
+    createFailStatus = null;
+    expect(connectionIdOf(draft.json.post!.id)).toBe('conn-1');
+
+    const calls = googleCalls.length;
+    const wrong = await call(`/api/restaurant-test/google/posts/${draft.json.post!.id}/publish?connection_id=conn-2`, { body: { confirmed: true } });
+    expect(wrong.status).toBe(409);
+    expect(await wrong.json()).toMatchObject({ code: 'connection_mismatch' });
+    // 別の接続の一覧を見に行かない（空振り→再投稿の入口を閉じる）。
+    expect(googleCalls).toHaveLength(calls);
+    expect(connectionIdOf(draft.json.post!.id)).toBe('conn-1');
+  });
+
+  it('送信を始めた接続を選べば、同じ接続で再確認して付け替えずに確定する', async () => {
+    await seedSecondConnection();
+    const draft = await createDraft();
+    createFailStatus = 500;
+    expect((await publish(draft.json.post!.id)).status).toBe(502);
+    createFailStatus = null;
+
+    // Googleには実際は届いていた。1件目のlocationの一覧に出す。
+    const row = testDb.raw.prepare('SELECT sent_at FROM rt_google_posts WHERE id = ?').get(draft.json.post!.id) as { sent_at: string };
+    googlePostsOnGoogle.push({ name: `${LOCATION}/localPosts/silent1`, topicType: 'STANDARD', summary: standardBody.summary, state: 'LIVE', createTime: new Date(Date.parse(row.sent_at) + 1000).toISOString() });
+
+    const again = await call(`/api/restaurant-test/google/posts/${draft.json.post!.id}/publish?connection_id=conn-1`, { body: { confirmed: true } });
+    expect(again.status).toBe(200);
+    expect((await again.json()) as Record<string, unknown>).toMatchObject({ post: { status: 'published' } });
+    expect(createCalls()).toHaveLength(1); // 作り直していない
+    expect(connectionIdOf(draft.json.post!.id)).toBe('conn-1');
+  });
+
+  it('2件目の接続を選んだ下書きは、2件目のlocationへ出して2件目を記録する', async () => {
+    await seedSecondConnection();
+    const draft = await createDraft();
+    const r = await call(`/api/restaurant-test/google/posts/${draft.json.post!.id}/publish?connection_id=conn-2`, { body: { confirmed: true } });
+    expect(r.status).toBe(200);
+    expect(createCalls().map((x) => x.url)).toEqual([`https://mybusiness.googleapis.com/v4/${LOCATION_2}/localPosts`]);
+    expect(connectionIdOf(draft.json.post!.id)).toBe('conn-2');
+  });
+
+  it('存在しない接続IDは404で、Googleへ一度も通信しない', async () => {
+    await seedSecondConnection();
+    const draft = await createDraft();
+    const r = await call(`/api/restaurant-test/google/posts/${draft.json.post!.id}/publish?connection_id=conn-404`, { body: { confirmed: true } });
+    expect(r.status).toBe(404);
+    expect(await r.json()).toMatchObject({ code: 'connection_not_found' });
+    expect(googleCalls).toHaveLength(0);
   });
 });

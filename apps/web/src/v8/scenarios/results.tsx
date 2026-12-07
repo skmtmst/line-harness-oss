@@ -90,6 +90,7 @@ export default function ScenarioResultsV8() {
   if (accountScope.current.id !== id || accountScope.current.accountId !== selectedAccountId) accountScope.current = { id, accountId: selectedAccountId }
   const runsScope = useRef<typeof accountScope.current | null>(null)
   const moveScope = useRef<typeof accountScope.current | null>(null)
+  const moveTicket = useRef<object | null>(null)
   // 役割が読めるまでは出す（最後の守りはサーバー）。閲覧のみは購読を変える操作（…）を隠す。
   const featureAccess = useFeatureAccess('scenarios')
   const canEdit = featureAccess
@@ -108,10 +109,10 @@ export default function ScenarioResultsV8() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [resultsMissing, setResultsMissing] = useState(false)
-  /* 友だち単位の操作（N-054）。busy は「購読ID:操作」で持ち、押した行だけを止める。 */
+  /* 友だち単位の操作。busy は「購読ID:操作」で持ち、押した行だけを止める。 */
   const [opBusy, setOpBusy] = useState<string | null>(null)
   const [opError, setOpError] = useState('')
-  const [moveTarget, setMoveTarget] = useState<{ subscriptionId: string; friendName: string } | null>(null)
+  const [moveTarget, setMoveTarget] = useState<{ subscriptionId: string; friendName: string; revision: number | undefined; status: string; ticket: object } | null>(null)
   const [moveScenarioId, setMoveScenarioId] = useState('')
   const [moveOptions, setMoveOptions] = useState<Scenario[] | null>(null)
   const [moveOptionsError, setMoveOptionsError] = useState(false)
@@ -126,15 +127,20 @@ export default function ScenarioResultsV8() {
 
   /* 画面（id）やアカウントを切り替えたあとに返ってきた古い応答を捨てる世代番号（SCENARIO-11）。 */
   const loadSeqRef = useRef(0)
+  const mainInFlightRef = useRef(false)
+  const runsInFlightRef = useRef(false)
 
   /** シナリオ本体と集計。ここだけ先に読めれば本文は見せられる。 */
-  const loadMain = useCallback(async (seq: number) => {
+  const loadMain = useCallback(async (seq: number, options?: { force?: boolean }) => {
     if (!id) {
+      mainInFlightRef.current = false
       setLoading(false)
       setError('')
       setResultsMissing(false)
       return
     }
+    if (!options?.force && mainInFlightRef.current) return
+    mainInFlightRef.current = true
     setLoading(true)
     setError('')
     setResultsMissing(false)
@@ -155,7 +161,10 @@ export default function ScenarioResultsV8() {
         setError('配信結果を読み込めませんでした。時間を置いてもう一度お試しください。')
       }
     } finally {
-      if (seq === loadSeqRef.current) setLoading(false)
+      if (seq === loadSeqRef.current) {
+        mainInFlightRef.current = false
+        setLoading(false)
+      }
     }
   }, [id])
 
@@ -163,21 +172,24 @@ export default function ScenarioResultsV8() {
    * 購読一覧は50件ずつカーソルで辿る（SCENARIO-12）。続きのページは購読の行だけを
    * 後ろへ足し、集計・通別結果は新しい応答のものへ置き換える。
    */
-  const loadRuns = useCallback(async (seq: number, cursor?: string) => {
+  const loadRuns = useCallback(async (seq: number, cursor?: string, options?: { force?: boolean }) => {
     if (!id) return
     const requestScope = accountScope.current
     if (!selectedAccountId) {
       // アカウントが選ばれていないと購読は読めない。「0件」ではなく未取得。
       if (seq === loadSeqRef.current) {
+        runsInFlightRef.current = false
         setRuns(null)
         setRunsState('idle')
       }
       return
     }
+    if (!cursor && !options?.force && runsInFlightRef.current) return
     if (cursor) {
       setRunsLoadingMore(true)
       setRunsMoreError('')
     } else {
+      runsInFlightRef.current = true
       runsScope.current = null
       setRuns(null)
       setRunsState('loading')
@@ -212,7 +224,10 @@ export default function ScenarioResultsV8() {
         setRunsState('error')
       }
     } finally {
-      if (seq === loadSeqRef.current) setRunsLoadingMore(false)
+      if (seq === loadSeqRef.current) {
+        if (!cursor) runsInFlightRef.current = false
+        setRunsLoadingMore(false)
+      }
     }
   }, [id, selectedAccountId, subscriptionStatus])
 
@@ -229,22 +244,30 @@ export default function ScenarioResultsV8() {
   useEffect(() => {
     if (accountLoading) return
     const seq = ++loadSeqRef.current
+    mainInFlightRef.current = false
+    runsInFlightRef.current = false
     setScenario(null)
     setStats(null)
     setRuns(null)
     setRunsMoreError('')
     setOpError('')
     setMoveTarget(null)
+    moveTicket.current = null
     setMoveOptions(null)
     setMoveOptionsError(false)
-    void loadMain(seq)
-    void loadRuns(seq)
+    void loadMain(seq, { force: true })
+    void loadRuns(seq, undefined, { force: true })
+    return () => {
+      loadSeqRef.current += 1
+      mainInFlightRef.current = false
+      runsInFlightRef.current = false
+    }
   }, [accountLoading, loadMain, loadRuns])
 
   /** 購読一覧だけを読み直す。再試行と操作後の更新はこの領域に限る（SCENARIO-13）。 */
   const reloadRuns = useCallback(() => {
     const seq = loadSeqRef.current
-    void loadRuns(seq)
+    void loadRuns(seq, undefined, { force: true })
     void refreshStats(seq)
   }, [loadRuns, refreshStats])
 
@@ -269,7 +292,7 @@ export default function ScenarioResultsV8() {
 
   const exportCsv = () => {
     if (!scenario || !stats) return
-    /* 到達率の分母は集計（stats）の参加人数で統一する（#495 軽19）。 */
+    /* 到達率の分母は集計（stats）の参加人数で統一する。 */
     const rows = [
       ['ステップ', '配信時期', '到達人数', '到達率', '開封率', 'クリック率'],
       ...sortedSteps.map((step, index) => {
@@ -327,29 +350,32 @@ export default function ScenarioResultsV8() {
     }
   }
 
-  const openMoveDialog = async (subscription: { id: string; friendName: string }) => {
+  const openMoveDialog = async (subscription: { id: string; friendName: string; confirmationRevision?: number; status: string }) => {
     if (!selectedAccountId || runsScope.current !== accountScope.current) return
     moveScope.current = accountScope.current
-    setMoveTarget({ subscriptionId: subscription.id, friendName: subscription.friendName })
+    const ticket = {}; moveTicket.current = ticket
+    setMoveTarget({ subscriptionId: subscription.id, friendName: subscription.friendName, revision: subscription.confirmationRevision, status: subscription.status, ticket })
     setMoveScenarioId('')
     setOpError('')
     if (moveOptions === null) await loadMoveOptions()
   }
 
   const confirmMove = async () => {
-    if (!moveTarget || !moveScenarioId || moveScope.current !== accountScope.current) return
+    if (!moveTarget || !moveScenarioId || moveScope.current !== accountScope.current || moveTarget.ticket !== moveTicket.current) return
+    if (!moveTarget.revision) { setOpError('移し替えを完了できませんでした。時間を置いてもう一度お試しください。'); return }
     const signature = `${moveTarget.subscriptionId}:move:${moveScenarioId}`
     const key = opKeys.current.get(signature)
     setOpBusy(signature)
     setOpError('')
     try {
-      const res = await api.scenarios.subscriptionOps.move(moveTarget.subscriptionId, moveScenarioId, key)
+      const res = await api.scenarios.subscriptionOps.move(moveTarget.subscriptionId, moveScenarioId, key, { revision: moveTarget.revision, status: moveTarget.status })
       if (!res.success) {
         setOpError(res.error)
         return
       }
       opKeys.current.clear(signature)
       setMoveTarget(null)
+      moveTicket.current = null
       reloadRuns()
     } catch {
       setOpError('移し替えを完了できませんでした。時間を置いてもう一度お試しください。')
@@ -361,6 +387,7 @@ export default function ScenarioResultsV8() {
   const closeMove = () => {
     if (opBusy) return
     setMoveTarget(null)
+    moveTicket.current = null
     setOpError('')
   }
 
@@ -432,7 +459,7 @@ export default function ScenarioResultsV8() {
 
       {!loading && scenario && stats ? (
         <>
-          <ScenarioResultSummary stats={stats} summary={runs?.summary} />
+          <ScenarioResultSummary stats={stats} summary={runs?.summary} runsState={runsState} />
           <section className={styles.section} aria-labelledby="scenario-results-steps">
             <div className={styles.sectionHead}>
               <h2 id="scenario-results-steps" className={styles.sectionTitle}>通ごとの反応</h2>

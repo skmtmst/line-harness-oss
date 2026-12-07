@@ -1,11 +1,13 @@
 'use client'
 
+import { knownValue } from '@/lib/known-value'
+
 import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { ListPageStats } from '@/components/templates/list-page'
 
 import { describeApiFailure } from '@/components/shared/api-error-message'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { Grid2x2, HelpCircle, Send, Square, Users } from 'lucide-react'
 import type { FriendField } from '@line-crm/shared'
@@ -124,7 +126,7 @@ export default function CrossV8({ accountId, canManage, renderSave }: { accountI
   const [error, setError] = useState('')
   const [audienceBusy, setAudienceBusy] = useState(false)
   const [pickedKey, setPickedKey] = useState<{ rowKey: string; columnKey: string } | null>(null)
-  // 結果を出した時の軸の名前（表の題・CSV）。選ぶ欄を変えても、出ている表の名前は変えない。
+  // 結果を出した時の軸ラベル（表の題・CSV）。選ぶ欄を変えても、出ている表の軸ラベルは変えない。
   const [resultAxes, setResultAxes] = useState<{ row: string; column: string; unit: string } | null>(null)
   const viewGeneration = useRef(0)
   const crossStartInFlight = useRef(false)
@@ -242,7 +244,7 @@ export default function CrossV8({ accountId, canManage, renderSave }: { accountI
     setCrossAutoStopped(false); setError(''); setLoading(true); setCrossRecheck((n) => n + 1)
   }
 
-  const axisLabel = (value: string) => value.startsWith('field:') ? `友だち情報 / ${fields.find((field) => `field:${field.id}` === value)?.name ?? '項目'}` : AXIS_LABELS[value] ?? value
+  const axisLabel = (value: string) => value.startsWith('field:') ? `友だち情報 / ${fields.find((field) => `field:${field.id}` === value)?.name ?? '項目'}` : knownValue(AXIS_LABELS, value, value)
   const sameAxis = rowAxis === columnAxis
 
   const runCross = async () => {
@@ -403,12 +405,12 @@ export default function CrossV8({ accountId, canManage, renderSave }: { accountI
           <p>「結果をもう一度確認」を押すと同じ集計の続きを確認できます。もう一度集計を送り直す必要はありません。</p>
           <span><Button onClick={() => recheckCross()} variant="primary">結果をもう一度確認</Button></span>
         </div>
-        : !crossResult ? <div className={styles.waitBox}><p>{fields.length === 0 && (rowAxis.startsWith('field:') || columnAxis.startsWith('field:')) ? '友だち情報欄の項目がまだありません。' : 'たて・よこの軸と期間を選び、集計を始めてください。'}{fields.length === 0 ? <Link href="/tags/fields/new" className={styles.textLink}>友だち情報の項目を追加</Link> : null}</p></div>
+        : !crossResult ? <div className={styles.waitBox}><p>{fields.length === 0 && (rowAxis.startsWith('field:') || columnAxis.startsWith('field:')) ? '友だち情報欄の項目がまだありません。' : 'たて・よこの軸と期間を選び、集計を始めてください。'}{fields.length === 0 ? <TextLink href="/tags/fields/new" inline>友だち情報の項目を追加</TextLink> : null}</p></div>
         : cells.length === 0 ? <div className={styles.waitBox}><p>{crossResult.state === 'unavailable' ? crossResult.stateReason || '未取得' : 'この条件に該当する人はいません。'}</p></div>
         : <div className={styles.routesSplit}>
           <section className={styles.funnelFlow} aria-labelledby="cross-table-title">
             <h2 id="cross-table-title" className={styles.hoursTitle}>{tableTitle}</h2>
-            <p className={styles.caption}>マスを押すと、その人たちを抽出できます</p>
+            <p className={styles.caption}>{canManage ? 'マスを押すと、その人たちを抽出できます' : 'マスを押すと、内訳を確認できます'}</p>
             <div className={styles.gridRow} data-head>
               <span className={styles.gridLabel} />
               {cols.map((col) => <span key={col.key} className={styles.gridHead} title={`${col.label}の合計 ${formatNumber(colTotals.get(col.key) ?? 0)}`}>{col.label}</span>)}

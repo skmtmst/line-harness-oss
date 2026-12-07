@@ -1,10 +1,11 @@
 'use client'
 import { useGooglePermission } from './use-google-permission'
 import { FormLeaveGuard } from '@/components/shared/form-leave-guard'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link2, RefreshCw } from 'lucide-react'
 import SectionHeader from '@/components/shared/section-header'
 import Button from '@/components/shared/button'
+import { notifySaved } from '@/components/shared/toast'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
 import Notice from '@/components/shared/notice'
@@ -14,6 +15,7 @@ import { errorMessage, formatYmd } from './format'
 import styles from './google.module.css'
 import { emptyValue } from '@/components/shared/empty-value'
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
+import { emitGuideSignal } from '@/v8/onboarding/public/guide-signal/index'
 
 
 /*
@@ -22,7 +24,11 @@ import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form
  * 接続を管理できない人には、接続・解除のボタンを置かない。
  */
 
-export default function SettingsBoard({ accountId, data, onChanged }: { accountId: string; data: GoogleConnectionData; onChanged: () => void }) {
+export default function SettingsBoard({ accountId, data, onChanged, connectSource }: { accountId: string; data: GoogleConnectionData; onChanged: () => void; connectSource?: 'hours' }) {
+  const scope = useRef({ accountId, generation: 0 })
+  if (scope.current.accountId !== accountId) scope.current = { accountId, generation: scope.current.generation + 1 }
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const saveErrors = useSaveFormErrors()
   const { allowed: canManage, lockedReason } = useGooglePermission('tenantWide', data.permissions.canManageConnection)
   const [busy, setBusy] = useState(false)
@@ -31,17 +37,43 @@ export default function SettingsBoard({ accountId, data, onChanged }: { accountI
   const [locationSaved, setLocationSaved] = useState(false)
   const [selectedLocation, setSelectedLocation] = useState('')
   const [confirmSwitch, setConfirmSwitch] = useState(false)
+  const [confirmation, setConfirmation] = useState<{ accountId: string; generation: number; connectionId?: string; revision?: number; locationName?: string; locationTitle?: string | null; previousTitle?: string | null } | null>(null)
+  useEffect(() => { setSelectedLocation(''); setLocationSaved(false); setConfirmSwitch(false); setConfirmation(null); setActionError('') }, [accountId])
   const { connection } = data
+  const disconnectKey = JSON.stringify([accountId, data.store.id, connection.status, connection.locationName, connection.googleAccountEmail, connection.connectedAt])
+  const disconnectScope = useRef({ key: disconnectKey })
+  if (disconnectScope.current.key !== disconnectKey) disconnectScope.current = { key: disconnectKey }
+  const openedDisconnectScope = useRef<typeof disconnectScope.current | null>(null)
+  const disconnectTicket = useRef<object | null>(null)
+  const disconnectAuthority = useRef({ allowed: canManage })
+  if (disconnectAuthority.current.allowed !== canManage) disconnectAuthority.current = { allowed: canManage }
+  const openedDisconnectAuthority = useRef<typeof disconnectAuthority.current | null>(null)
+  const renderedDisconnectTicket = disconnectTicket.current
+  const openDisconnect = () => { if (canManage && !busy) { openedDisconnectScope.current = disconnectScope.current; openedDisconnectAuthority.current = disconnectAuthority.current; disconnectTicket.current = {}; setActionError(''); setConfirmation({ accountId, generation: scope.current.generation, connectionId: connection.id, revision: connection.confirmationRevision, locationTitle: connection.locationTitle }); setConfirmDisconnect(true) } }
+  const closeDisconnect = () => { disconnectTicket.current = null; openedDisconnectScope.current = null; setConfirmDisconnect(false) }
+  const confirmDisconnectNow = () => { if (renderedDisconnectTicket && renderedDisconnectTicket === disconnectTicket.current && openedDisconnectScope.current === disconnectScope.current && openedDisconnectAuthority.current === disconnectAuthority.current && canManage) return disconnect() }
   // 店舗の選択待ちなのに前の店舗名が残っている＝別の店舗へ切り替えようとしている状態。
   const previousTitle = connection.status === 'pending_location' ? connection.locationTitle : null
   const switchingLocation = Boolean(connection.locationName) && selectedLocation !== '' && selectedLocation !== connection.locationName
+
+  /*
+    開店準備ガイド⑤時間の手順1/2（枠14 Nm43L）は、押した時ではなく
+    Googleとつながった時に2/2へ進める（差し戻し R4）。
+    認可画面から戻って「接続済み」になり、取り込む対象の店舗が決まった時だけが成功の合図。
+    店舗の選択待ち・期限切れ・権限なしは営業時間を取り込めないので合図を出さず、1/2に留まる
+    （Worker の requireConnectedStore も同じ条件で断る: 差し戻し R4 の再修正）。
+  */
+  const googleLinked = connection.status === 'connected' && Boolean(connection.locationName)
+  useEffect(() => {
+    if (googleLinked) emitGuideSignal('hours.googleConnect')
+  }, [googleLinked])
 
   const startConnect = async () => {
     if (!canManage || busy || !data.oauthConfigured) return
     setBusy(true)
     setActionError('')
     try {
-      const response = await restaurantGoogleApi.connectStart(accountId)
+      const response = await restaurantGoogleApi.connectStart(accountId, connectSource)
       window.location.assign(response.authorizeUrl)
     } catch (err) {
       const fieldFailure = saveErrors.capture(err)
@@ -53,33 +85,42 @@ export default function SettingsBoard({ accountId, data, onChanged }: { accountI
   }
 
   const selectLocation = async (confirmedSwitch = false) => {
-    if (!canManage || busy || !selectedLocation) return
+    if (!canManage || busy || !selectedLocation || (confirmedSwitch && !confirmSwitch)) return
+    const request = scope.current
+    const current = () => alive.current && scope.current === request
     setBusy(true)
     setActionError('')
     try {
-      await restaurantGoogleApi.selectLocation(accountId, selectedLocation, confirmedSwitch)
+      if (confirmedSwitch && (!confirmation || confirmation.accountId !== accountId || confirmation.generation !== scope.current.generation || !confirmation.connectionId || !Number.isSafeInteger(confirmation.revision) || !confirmation.locationName)) throw new Error('確認した版がありません')
+      await restaurantGoogleApi.selectLocation(accountId, confirmedSwitch ? confirmation!.locationName! : selectedLocation, confirmedSwitch,
+        confirmedSwitch ? { expectedConnectionId: confirmation!.connectionId!, expectedConfirmationRevision: confirmation!.revision! } : undefined)
+      if (!current()) return false
       setLocationSaved(true)
+      notifySaved('Google の連携先の店舗を設定しました。')
       setConfirmSwitch(false)
       onChanged()
       return true
     } catch (err) {
+      if (!current()) return false
       const fieldFailure = saveErrors.capture(err)
 
       { if (!fieldFailure)
       setActionError(errorMessage(err, '店舗を選べませんでした。')) }
       return false
     } finally {
-      setBusy(false)
+      if (alive.current) setBusy(false)
     }
   }
 
   const disconnect = async () => {
-    if (!canManage || busy) return
+    if (!canManage || busy || !confirmDisconnect) return
     setBusy(true)
     setActionError('')
     try {
-      await restaurantGoogleApi.disconnect(accountId)
-      setConfirmDisconnect(false)
+      if (!confirmation || confirmation.accountId !== accountId || confirmation.generation !== scope.current.generation || !confirmation.connectionId || !Number.isSafeInteger(confirmation.revision)) throw new Error('確認した版がありません')
+      await restaurantGoogleApi.disconnect(accountId, { expectedConnectionId: confirmation.connectionId, expectedConfirmationRevision: confirmation.revision! })
+      closeDisconnect()
+
       onChanged()
       return true
     } catch (err) {
@@ -98,12 +139,13 @@ export default function SettingsBoard({ accountId, data, onChanged }: { accountI
     return (
       <SaveErrorScope errors={saveErrors}><div className={styles.connectionPanel}>
         <SectionHeader size="small" title={<span id="google-connect-title">Googleアカウントを接続</span>} />
-        <p className={styles.preText}>{'店舗を管理しているGoogleアカウントでログインしてください。\n接続する店舗は、1つのLINEアカウントにつき1店舗です。'}</p>
+        <p className={styles.preText}>{'店舗を管理しているGoogleアカウントでログインしてください。'}</p>
         {!data.oauthConfigured ? <Notice tone="warn">この環境にはGoogle接続の設定がありません。運営に連絡してください。</Notice> : null}
         {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
         {(
           <div className={styles.buttonRow}>
-            <Button lockedReason={lockedReason} variant="primary" onClick={() => void startConnect()} disabled={!canManage || busy || !data.oauthConfigured} busy={Boolean(busy)} busyLabel="処理中…"><Link2 aria-hidden className={styles.icon16} />接続する</Button>
+            {/* 開店準備ガイド⑤の手順1/2（枠14 Nm43L）の光らせる先。 */}
+            <Button data-guide-anchor="hours.googleConnect" lockedReason={lockedReason} variant="primary" onClick={() => void startConnect()} disabled={!canManage || busy || !data.oauthConfigured} busy={Boolean(busy)} busyLabel="処理中…"><Link2 aria-hidden className={styles.icon16} />接続する</Button>
           </div>
         )}
         <p className={styles.grayNote}>初回接続時に、Googleで管理できる店舗から接続先を1店舗確認します。接続後は、このLINEアカウントの店舗だけを表示します。</p>
@@ -138,24 +180,26 @@ export default function SettingsBoard({ accountId, data, onChanged }: { accountI
         {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
         {(
           <div className={styles.buttonRowEnd}>
-            <Button lockedReason={lockedReason} onClick={() => { if (canManage && !busy) { setActionError(''); setConfirmDisconnect(true) } }} disabled={!canManage || busy}>接続を取り消す</Button>
+            <Button lockedReason={lockedReason} onClick={openDisconnect} disabled={!canManage || busy}>接続を取り消す</Button>
+
             <Button lockedReason={lockedReason} onClick={() => void startConnect()} disabled={!canManage || busy} busy={Boolean(busy)} busyLabel="処理中…">別のGoogleアカウントでやり直す</Button>
-            <Button lockedReason={lockedReason} variant="primary" onClick={() => { if (!canManage || busy) return; setActionError(''); if (switchingLocation) setConfirmSwitch(true); else void selectLocation() }} disabled={!canManage || busy || !selectedLocation} busy={Boolean(busy)} busyLabel="処理中…">
+            <Button lockedReason={lockedReason} variant="primary" onClick={() => { if (!canManage || busy) return; setActionError(''); if (switchingLocation) { setConfirmation({ accountId, generation: scope.current.generation, connectionId: connection.id, revision: connection.confirmationRevision, locationName: selectedLocation, locationTitle: data.candidates.find(candidate => candidate.locationName === selectedLocation)?.locationTitle, previousTitle }); setConfirmSwitch(true) } else void selectLocation() }} disabled={!canManage || busy || !selectedLocation} busy={Boolean(busy)} busyLabel="処理中…">
               {switchingLocation ? 'この店舗に切り替える' : 'この店舗を接続する'}
             </Button>
           </div>
         )}
-        <ConfirmDialog confirmDisabled={!canManage} confirmLockedReason={lockedReason} open={confirmDisconnect} title="接続をやり直しますか？" description="いま進めている接続を取り消します。口コミの履歴は残ります。" confirmLabel="取り消す" destructive busy={busy} error={actionError || undefined} onSuccess={() => setConfirmDisconnect(false)} onConfirm={() => disconnect()} onCancel={() => setConfirmDisconnect(false)}><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: 'Googleの店舗', name: connection.locationTitle }} /></ConfirmDialog>
+        <ConfirmDialog confirmDisabled={!canManage || openedDisconnectAuthority.current !== disconnectAuthority.current} confirmLockedReason={lockedReason} open={confirmDisconnect && confirmation?.generation === scope.current.generation && openedDisconnectScope.current === disconnectScope.current} title="接続をやり直しますか？" description="いま進めている接続を取り消します。口コミの履歴は残ります。" confirmLabel="取り消す" destructive busy={busy} error={actionError || undefined} onSuccess={closeDisconnect} onConfirm={confirmDisconnectNow} onCancel={closeDisconnect}><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: 'Googleの店舗', name: confirmation?.locationTitle }} /></ConfirmDialog>
+
         <ConfirmDialog confirmDisabled={!canManage} confirmLockedReason={lockedReason}
-          open={confirmSwitch}
+          open={confirmSwitch && confirmation?.generation === scope.current.generation}
           title="接続する店舗を切り替えますか？"
-          description={`「${previousTitle ?? ''}」から「${data.candidates.find(candidate => candidate.locationName === selectedLocation)?.locationTitle ?? '確認できない店舗'}」へ切り替えます。これまでに取り込んだ口コミ・返信の下書き・プロフィール・投稿・数値は消え、戻せません。新しい店舗の分はこのあと取り込み直します。`}
+          description={`「${confirmation?.previousTitle ?? ''}」から「${confirmation?.locationTitle ?? '確認できない店舗'}」へ切り替えます。これまでに取り込んだ口コミ・返信の下書き・プロフィール・投稿・数値は消え、戻せません。新しい店舗の分はこのあと取り込み直します。`}
           confirmLabel="切り替える"
           destructive
           busy={busy}
           error={actionError || undefined} onSuccess={() => setConfirmSwitch(false)} onConfirm={() => selectLocation(true)}
           onCancel={() => setConfirmSwitch(false)}
-        ><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: '切り替え先のGoogleの店舗', name: data.candidates.find(candidate => candidate.locationName === selectedLocation)?.locationTitle }} /></ConfirmDialog>
+        ><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: '切り替え先のGoogleの店舗', name: confirmation?.locationTitle }} /></ConfirmDialog>
       </div></SaveErrorScope>
     )
   }
@@ -174,22 +218,25 @@ export default function SettingsBoard({ accountId, data, onChanged }: { accountI
         </dl>
         {(
           <div className={styles.buttonRowEnd}>
-            <Button lockedReason={lockedReason} variant="danger-outline" onClick={() => { if (canManage && !busy) { setActionError(''); setConfirmDisconnect(true) } }} disabled={!canManage || busy}>接続を解除する</Button>
+            <Button lockedReason={lockedReason} variant="danger-outline" onClick={openDisconnect} disabled={!canManage || busy}>接続を解除する</Button>
+
             <Button lockedReason={lockedReason} onClick={() => void startConnect()} disabled={!canManage || busy} busy={Boolean(busy)} busyLabel="処理中…"><RefreshCw aria-hidden className={styles.icon16} />つなぎ直す</Button>
           </div>
         )}
       </div>
-      <ConfirmDialog confirmDisabled={!canManage} confirmLockedReason={lockedReason}
-        open={confirmDisconnect}
+      <ConfirmDialog confirmDisabled={!canManage || openedDisconnectAuthority.current !== disconnectAuthority.current} confirmLockedReason={lockedReason}
+        open={confirmDisconnect && confirmation?.generation === scope.current.generation && openedDisconnectScope.current === disconnectScope.current}
+
         title="Googleアカウントの接続を解除しますか？"
         description="解除すると、Google側の許可を取り消し、保存しているトークンと、Googleから取得した口コミ・プロフィール・指標・取り込んだ投稿を削除します。返信の下書きも消えます。だれがいつ何をGoogleへ送ったかの記録だけ残ります。この操作は取り消せません。もう一度使うには再接続が必要です。"
         confirmLabel="接続を解除する"
         destructive
         busy={busy}
         error={actionError}
-        onConfirm={() => disconnect()}
-        onCancel={() => setConfirmDisconnect(false)}
-      ><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: 'Googleの店舗', name: connection.locationTitle }} /></ConfirmDialog>
+        onConfirm={confirmDisconnectNow}
+        onCancel={closeDisconnect}
+      ><OperationTargetSummary accounts={[{ id: accountId }]} store={data.store} externalTarget={{ label: 'Googleの店舗', name: confirmation?.locationTitle }} /></ConfirmDialog>
+
     </></SaveErrorScope>
   )
 }

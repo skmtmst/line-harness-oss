@@ -12,8 +12,8 @@ import { PageContent } from '@/components/templates/page-frame'
  * （型のフォルダの列）・契約の帯・周期の切り替えと「支払い方法を管理」・プラン3枚・
  * 支払い履歴の表。
  *
- * 2026-10-08 オーナー：いま契約しているプランに印（緑の枠・「利用中」・押せない［いまのプラン］）、
- * ほかのカードに［このプランに変える］（今のプランが無いときは［このプランにする］）。オーナーだけ。
+ * 契約中のプランには「利用中」と押せない［いまのプラン］を表示し、
+ * ほかのカードには［このプランに変える］（未契約時は［このプランにする］）をオーナーのみに出す。
  * 課金の対象外の統括でも、API がプラン（planKey）を返すならそのプランを「利用中」にする。
  * お金が動く操作は新しく作らない：変えるときは確認の窓から、今ある口（支払いの管理＝Stripe の画面）
  * へ渡す。課金の対象外・支払いの管理画面が無いときは、運営へのお問い合わせへ渡す。
@@ -38,7 +38,7 @@ import SegmentedControl from '@/components/shared/segmented'
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
 import { api, ApiError } from '@/lib/api'
 import { fetchHqBillingMetrics } from '@/lib/api/helpers/hq-billing'
-import { useStaffRole, canManageRole } from '@/lib/staff-role'
+import { useStaffRole, canAdministerRole, useTenantAdministratorAccess } from '@/lib/staff-role'
 import {
   INVOICE_STATUS_LABELS,
   billingBanner,
@@ -50,9 +50,10 @@ import {
   type BillingPlanView,
   type BillingSummary,
 } from '@/lib/hq-billing'
-import { billingFailureMessage } from './billing-failure'
+import { BILLING_CHECKOUT_FORBIDDEN, BILLING_PORTAL_FORBIDDEN, billingFailureMessage } from './billing-failure'
 import HqSettingsNavV8, { useHqSettingsFolderNav } from './settings-nav'
 import styles from './billing.module.css'
+import MusuboBilling from './musubo-billing'
 import { formatDate as polishFormatDate } from '@/lib/format'
 import { emptyValue, EmptyCell } from '@/components/shared/empty-value'
 
@@ -102,6 +103,7 @@ function BillingInner() {
   const checkoutResult = params.get('checkout')
   /* 役割はサーバ（/api/staff/me）から読む。手元の保存値は使わない。 */
   const role = useStaffRole() ?? ''
+  const tenantWide = useTenantAdministratorAccess()
 
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [summary, setSummary] = useState<BillingSummary | null>(null)
@@ -110,9 +112,9 @@ function BillingInner() {
   const [metricsFailed, setMetricsFailed] = useState(false)
   const [metricsAttempt, setMetricsAttempt] = useState(0)
   const [invoices, setInvoices] = useState<BillingInvoice[] | null>(null)
-  /* R118: 履歴だけの取得失敗は概要と分けて持つ（失敗を `[]` に畳まない）。 */
+  /* 履歴だけの取得失敗は概要と分けて保持し、失敗を空配列 `[]` と混同しない。 */
   const [invoiceFailed, setInvoiceFailed] = useState(false)
-  /* M023：履歴の 502（決済サービス不通）も決済サービスの案内にするための目安。 */
+  /* 履歴の 502（決済サービス不通）も決済サービス障害として案内するための保持値。 */
   const [invoiceError, setInvoiceError] = useState<unknown>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -155,7 +157,7 @@ function BillingInner() {
     let cancelled = false
     setMetrics(null)
     setMetricsFailed(false)
-    if (!canManageRole(role)) {
+    if (!canAdministerRole(role)) {
       setMetricsLoading(false)
       return () => { cancelled = true }
     }
@@ -188,7 +190,7 @@ function BillingInner() {
       window.location.href = res.data.url
     } catch (caught) {
       // M023/M024：原文のまま出さず、共通の案内へ渡す（502 は決済サービスの案内）。
-      setError(billingFailureMessage(caught, '申込画面の表示', 'プランの申込はオーナーだけができます。オーナーの方に操作してもらってください。'))
+      setError(billingFailureMessage(caught, '申込画面の表示', BILLING_CHECKOUT_FORBIDDEN, { role, tenantWide, scope: 'hq' }))
       setBusy(null)
     }
   }
@@ -202,7 +204,7 @@ function BillingInner() {
       window.location.href = res.data.url
       return true
     } catch (caught) {
-      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', '支払い方法の管理はオーナーか管理者だけができます。オーナーか管理者の方に操作してもらってください。'))
+      setError(billingFailureMessage(caught, '支払い方法の管理画面の表示', BILLING_PORTAL_FORBIDDEN, { role, tenantWide, scope: 'hq' }))
       setBusy(null)
       return false
     }
@@ -214,7 +216,7 @@ function BillingInner() {
    * 設定の画面はどれも「左に設定の列・右に中身」にそろえる（メンバーと同じ）。
    * 数の帯も右の中身の先頭に置き、左の列より上へ横いっぱいに張り出さない。
    */
-  const metricsBand = status === 'ready' && canManageRole(role) ? (
+  const metricsBand = status === 'ready' && canAdministerRole(role) ? (
     <KpiBand data-template-region="stats">
       <KpiCard title="今月の請求" value={metrics?.thisMonthBilledYen} valueText={metrics?.thisMonthBilledYen != null ? yen(metrics.thisMonthBilledYen) : undefined} unit="" detail={metricsLoading ? '読み込んでいます' : metricsFailed ? '読み込めませんでした' : metrics?.thisMonthBilledYen == null ? '今月の請求は未取得' : '保存済みの請求から集計'} loading={metricsLoading} onRetry={metricsFailed ? () => setMetricsAttempt((attempt) => attempt + 1) : undefined} />
       <KpiCard title="契約中" value={metrics?.contractCount} unit="契約" detail={metricsLoading ? '読み込んでいます' : metricsFailed ? '読み込めませんでした' : metrics?.activeAccountCount != null && metrics.trialCount != null ? `稼働中 ${metrics.activeAccountCount}アカウント・トライアル ${metrics.trialCount}` : '未取得'} help="統括単位の契約数です。LINEアカウントごとの契約数ではありません。" loading={metricsLoading} />
@@ -223,9 +225,9 @@ function BillingInner() {
     </KpiBand>
   ) : null
 
-  const frame = (body: React.ReactNode) => (
+  const frame = (body: React.ReactNode, showLegacyMetrics = true) => (
     <ListPage boardId="JB8V1" title={TITLE} help={DESCRIPTION} folders={<HqSettingsNavV8 active="billing" />} folderNav={settingsNav}>
-      <PageContent>{metricsBand}{body}</PageContent>
+      <PageContent>{showLegacyMetrics ? metricsBand : null}{body}</PageContent>
     </ListPage>
   )
 
@@ -236,15 +238,24 @@ function BillingInner() {
     return frame(<ListState permissionScope="hq" kind="error" title="契約状況を読み込めませんでした" description="通信の状態を確認して、もう一度お試しください。" onRetry={() => void load(true)} />)
   }
 
+  if (summary.newPricing) {
+    return frame(<>
+      {error ? <Notice tone="danger" message={error} /> : null}
+      <MusuboBilling pricing={summary.newPricing} invoices={invoices} invoiceFailed={invoiceFailed}
+        onRetry={() => void load(true)} portalAvailable={summary.portalAvailable}
+        canManagePayment={canAdministerRole(role)} onPortal={() => { void portal() }} />
+    </>, false)
+  }
+
   const banner = billingBanner(summary)
   const isOwner = role === 'owner'
-  const canManagePayment = canManageRole(role)
-  const canChoose = isOwner && summary.state !== 'exempt' && summary.state !== 'active' && summary.state !== 'past_due'
+  const canManagePayment = canAdministerRole(role)
+  const canChoose = isOwner && summary.state !== 'exempt' && summary.state !== 'active' && summary.state !== 'past_due' && summary.state !== 'payment_suspended'
   const currentKey = currentPlanKey(summary)
   /* 契約中の変更は支払いの管理（Stripe の画面）で。管理画面が無い・課金の対象外は運営へ頼む。 */
   const changeRoute: ChangeRoute | null = summary.state === 'exempt'
     ? 'contact'
-    : summary.state === 'active' || summary.state === 'past_due'
+    : summary.state === 'active' || summary.state === 'past_due' || summary.state === 'payment_suspended'
       ? (summary.portalAvailable ? 'portal' : 'contact')
       : null
   const yearlyMins = summary.plans
@@ -272,6 +283,13 @@ function BillingInner() {
       ) : (
         <div data-design="Status"><Notice tone={banner.tone} message={bannerSentence(banner.title, banner.body)} /></div>
       )}
+      {summary.paymentFailure && canManagePayment ? (
+        <div className={styles.recoveryAction}>
+          <Button onClick={() => router.push('/hq/billing/payment-recovery')}>
+            未払いのお支払いを確認
+          </Button>
+        </div>
+      ) : null}
 
       <div className={styles.intervalRow} data-design="Interval">
         <SegmentedControl<BillingInterval>
@@ -331,7 +349,7 @@ function BillingInner() {
                     disabled={busy !== null}
                     className={styles.planButton}
                   >
-                    {currentKey ? 'このプランに変える' : 'このプランにする'}
+                    {currentKey ? 'このプランに変更する' : 'このプランにする'}
                   </Button>
                 ) : isOwner ? (
                   <Button

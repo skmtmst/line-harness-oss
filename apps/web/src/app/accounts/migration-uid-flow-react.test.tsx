@@ -50,6 +50,22 @@ const net = vi.hoisted(() => ({
   failList: null as null | 'network',
 }))
 
+const heldDialogs = vi.hoisted(() => ({ execute: undefined as undefined | (() => void), rollback: undefined as undefined | (() => void) }))
+vi.mock('./migration-dialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./migration-dialogs')>()
+  return {
+    ...actual,
+    ExecuteConfirmDialog: (props: React.ComponentProps<typeof actual.ExecuteConfirmDialog>) => {
+      if (props.open) heldDialogs.execute = props.onConfirm
+      return <actual.ExecuteConfirmDialog {...props} />
+    },
+    RollbackConfirmDialog: (props: React.ComponentProps<typeof actual.RollbackConfirmDialog>) => {
+      if (props.open) heldDialogs.rollback = props.onConfirm
+      return <actual.RollbackConfirmDialog {...props} />
+    },
+  }
+})
+
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }))
@@ -285,6 +301,29 @@ describe('UID移行の詳細確認（FRIEND-14）', () => {
   })
 })
 
+describe('閉じた移行確認', () => {
+  it.each(['execute', 'rollback'] as const)('%s の古い確定は再度開いた確認に使えない', async (action) => {
+    if (action === 'rollback') net.runs = [runFixture({ status: 'completed', rollbackable: true })]
+    await render()
+    await flush()
+    const entry = action === 'execute' ? '本移行を実行' : 'この移行を切り戻す'
+    fireEvent.click(buttonByText(entry))
+    await flush()
+    const oldConfirm = heldDialogs[action]!
+    expect(oldConfirm).toBeTypeOf('function')
+    fireEvent.click(buttonByText('キャンセル', openDialog()))
+    await flush()
+    fireEvent.click(buttonByText(entry))
+    await flush()
+    await act(async () => { oldConfirm(); await Promise.resolve() })
+    await flush()
+    expect(net.calls.filter((call) => call.path.endsWith(`/${action}`) && call.method === 'POST')).toHaveLength(0)
+    fireEvent.click(buttonByText(action === 'execute' ? '本移行を実行' : '切り戻す', openDialog()))
+    await flush()
+    expect(net.calls.filter((call) => call.path.endsWith(`/${action}`) && call.method === 'POST')).toHaveLength(1)
+  })
+})
+
 describe('UID移行の本実行（FRIEND-33）', () => {
   it('「本移行を実行」は確認画面を開くだけで実行しない', async () => {
     await render()
@@ -325,7 +364,9 @@ describe('UID移行の本実行（FRIEND-33）', () => {
     const entry = buttonByText('本移行を実行')
     expect(entry.disabled).toBe(true)
     expect(entry.hasAttribute('data-permission-locked')).toBe(false)
-    expect(document.body.textContent).toContain('別のownerが実行してください')
+    expect(entry.getAttribute('aria-description')).toContain('別のownerが実行してください')
+    expect(entry.title).toContain('別のownerが実行してください')
+    expect(document.querySelector('[data-shared-part="sticky-bar"] [role="status"]')).toBeNull()
     fireEvent.click(entry)
     await flush()
     expect(document.body.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
@@ -769,7 +810,7 @@ it.each(['legacy', 'v8'])('移行先を未選択で開き、候補の状態とID
   expect(text).toContain('現役 · ID: active-id')
   expect(text.indexOf('現役 · ID: active-id')).toBeLessThan(text.indexOf('保管済み · ID: archive-id'))
   expect(within(dialog).queryByRole('radio', { name: '移行先アカウントを選択' })).toBeNull()
-  const choose = within(dialog).getByRole('button', { name: '選ぶ', exact: true }) as HTMLButtonElement
+  const choose = within(dialog).getByRole('button', { name: '選択する', exact: true }) as HTMLButtonElement
   expect(choose.disabled).toBe(true)
   const candidates = within(dialog).getAllByRole('radio')
   expect(candidates).toHaveLength(2)

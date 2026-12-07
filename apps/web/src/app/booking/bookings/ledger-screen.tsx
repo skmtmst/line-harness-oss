@@ -40,6 +40,7 @@ import { BookingGapSections } from '@/v8/booking-gap/public/booking-gap-sections
 import { SeriesHost } from '@/v8/booking-gap/public/series-host/index'
 
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 
 import ListToolbar from '@/components/shared/list-toolbar'
 
@@ -150,10 +151,8 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
     setError,
     loadError,
     decideTarget,
-    setDecideTarget,
     deciding,
     decideError,
-    setDecideError,
     csvBusy,
     canOperate,
     setDetailId,
@@ -170,7 +169,8 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
     load,
     downloadLedgerCsv,
     calendarStatus,
-    runDecide,
+    confirmDecide,
+    cancelDecide,
     handleDecide,
     kpi,
     menuCounts,
@@ -204,7 +204,7 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
           { value: 'list', label: '一覧' },
         ]}
       />
-      {canOperate ? <Button variant="primary" size="booking" href="/booking/bookings/new"><Phone size={16} aria-hidden="true" />電話の予約を入れる</Button> : null}
+      {<PermissionGatedButton allowed={canOperate} variant="primary" size="booking" href="/booking/bookings/new">{words.create === '電話の予約を入れる' ? <Phone size={16} aria-hidden="true" /> : <CalendarPlus size={16} aria-hidden="true" />}{words.create}</PermissionGatedButton>}
     </>
   )
   const pageHead = <PageHeading title="予約管理" help={view === 'month' ? '予約を探して、行から詳細を見られます。CSVは今の絞り込みで書き出します。' : undefined} actions={headingActions} />
@@ -238,11 +238,12 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
             : `LINEと結びついていないため、${words.person}への自動連絡はありません。取り消すには、もう一度状態を変える必要があります。`
         }
         confirmLabel={decideTarget ? actionLabel[decideTarget.action] : '実行する'}
+        cancelLabel="戻る"
         destructive={decideTarget?.action === 'reject' || decideTarget?.action === 'cancel' || decideTarget?.action === 'no_show'}
         busy={deciding}
         error={decideError || undefined}
-        onCancel={() => { setDecideTarget(null); setDecideError('') }}
-        onConfirm={() => { if (decideTarget && decideTarget.accountId === selectedAccountId) void runDecide(decideTarget.id, decideTarget.action) }}
+        onCancel={() => cancelDecide(decideTarget)}
+        onConfirm={() => confirmDecide(decideTarget)}
       ><OperationTargetSummary accounts={[{ id: decideTarget?.accountId ?? '' }]} /></ConfirmDialog>
     </>
   )
@@ -271,7 +272,7 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
           <ReservationBoard breaks={view === 'day' ? staffBreaks : undefined} timeDirection={view === 'day' ? 'vertical' : undefined} printContext={`${selectedAccount?.name??selectedAccountId??'予約管理'} ／ ${sourceFilterText(sourceFilter)}`} kind="people" dates={Array.from({length:view==='week'?7:1},(_,i)=>moveDay(calendarFrom,i))}
             toolbar={<><Button size="compact" onClick={()=>setCalendarAnchor(moveDay(calendarAnchor,view==='week'?-7:-1))}>‹</Button><strong>{Number(calendarFrom.slice(5,7))}月{Number(calendarFrom.slice(8))}日{view==='week'?`〜${Number(calendarTo.slice(5,7))}月${Number(calendarTo.slice(8))}日`:null}</strong><Button size="compact" onClick={()=>setCalendarAnchor(moveDay(calendarAnchor,view==='week'?7:1))}>›</Button><Button size="compact" onClick={()=>setCalendarAnchor(jstDay(new Date().toISOString()))}>今日</Button></>}
             title={`${calendarFrom}〜${calendarTo}の予約`} loadPrintEntries={selectedAccountId?()=>allBoardPages('people',selectedAccountId,new Date(calendarFrom+'T00:00:00+09:00').toISOString(),new Date(moveDay(calendarTo,1)+'T00:00:00+09:00').toISOString()):undefined}
-            notice={calendarStatus==='loading'?<ListState kind="loading"/>:availability.status==='error'?<Notice tone="danger">空き枠を読み込めませんでした。予約の記録だけを表示しています。<Button onClick={()=>setSummarySeq(n=>n+1)}>もう一度読み込む</Button></Notice>:availability.status==='loading'?<p>空き枠を読み込んでいます</p>:availability.status==='unconfigured'?<Notice tone="warn" action={<Button href="/booking/menus">設定する</Button>}>担当者か予約メニューが未設定です。予約設定で登録すると空き枠が出ます。</Notice>:null}
+            notice={calendarStatus==='loading'?<ListState kind="loading"/>:availability.status==='error'?<Notice tone="danger">空き枠を読み込めませんでした。予約の記録だけを表示しています。<Button onClick={()=>setSummarySeq(n=>n+1)}>もう一度読み込む</Button></Notice>:availability.status==='loading'?<p className="text-body">空き枠を読み込んでいます</p>:availability.status==='unconfigured'?<Notice tone="warn" action={<Button href="/booking/menus">設定する</Button>}>担当者か予約メニューが未設定です。予約設定で登録すると空き枠が出ます。</Notice>:null}
             slots={availability.status==='ready'?availability.slots.filter(s=>s.remaining>0&&['available','limited'].includes(s.state)).map(s=>({resourceId:staffList.find(t=>t.display_name===s.staffName)?.id??'',startsAt:s.startUtc??`${s.date}T${s.start}:00+09:00`,href:`/booking/bookings/new?${new URLSearchParams({date:s.date,time:s.start,staff:s.staffName,menu:s.menuId})}`})):[]} entries={(calendarStatus==='ready'?calendarItems:[]).map(r=>peopleBoardEntry({...r,customer_name:r.friend_name,lock_version:(r as unknown as {lock_version:number}).lock_version,line_account_id:selectedAccountId}))}
             legend={view==='day'||view==='week'?<BookingSourceLegend sources={['line','phone']}/>:undefined}
             trailingToolbar={view==='day'||view==='week'?<><EntitySelect width={146} aria-label={`${words.staff}で絞り込む`} valuePrefix={`${words.staff}：`} value={boardStaff} onChange={setBoardStaff} options={[{value:'all',label:'すべて'},...staffList.map(r=>({value:r.id,label:r.display_name}))]}/><Select size="content" label={SOURCE_FILTER_NAME} aria-label="予約元で絞り込む" value={sourceFilter} onChange={setSourceFilter} options={SOURCE_FILTER_OPTIONS}/></>:undefined}
@@ -477,7 +478,7 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
                   kind="empty"
                   title="まだ予約はありません"
                   description={`予約が入ると、ここに日時と${words.person}が並びます。`}
-                  action={canOperate ? <Button variant="primary" size="booking" href="/booking/bookings/new">電話の予約を入れる</Button> : undefined}
+                  action={<PermissionGatedButton allowed={canOperate} variant="primary" size="booking" href="/booking/bookings/new">{words.create}</PermissionGatedButton>}
                 />
               )}
             </div>
@@ -630,7 +631,7 @@ export default function BookingLedgerScreen({ model }: { model: BookingLedgerMod
             <>
               {/* 絵 Nx1kq の言葉（日時を変える）。来店にするを並べても 360 の帯で 1 行に収める。 */}
               <Button href={`/booking/bookings/detail?id=${encodeURIComponent(activeBooking.id)}`} variant="secondary">
-                日時を変える
+                日時を変更する
               </Button>
               {/* 来店にする（Nx1kq・司令塔の判断）：確定の予約だけ。今ある「完了」の確かめの窓を通す。閲覧のみには出さない。 */}
               {canOperate && activeBooking.status === 'confirmed' ? (
@@ -740,7 +741,7 @@ function BookingDetailPanel({
                 N-401: 閲覧のみの人には変更・取消の入口を出さない。 */}
             {canOperate ? (
               <>
-                <Button href={`/booking/bookings/detail?id=${encodeURIComponent(b.id)}`} variant="secondary">時間や担当を変える</Button>
+                <Button href={`/booking/bookings/detail?id=${encodeURIComponent(b.id)}`} variant="secondary">時間や担当を変更する</Button>
                 <Button onClick={() => onAction('cancel')} className="border-danger text-danger">予約を取り消す</Button>
               </>
             ) : null}

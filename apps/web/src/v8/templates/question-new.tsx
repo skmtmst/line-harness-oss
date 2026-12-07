@@ -1,7 +1,8 @@
 'use client'
 import { requiredInputReason } from '@/lib/required-input-reason'
 
-import { displayText, isEditableQuestion, choiceActionText, choiceActionIcon } from './question-choice-summary'
+import { isEditableQuestion, choiceActionText, choiceActionIcon } from './question-choice-summary'
+import { fillPreviewSample, PREVIEW_SAMPLE } from '@/components/shared/preview-sample'
 export { choiceActionText } from './question-choice-summary'
 import TapActionSummary from '@/components/shared/tap-action-summary'
 
@@ -17,11 +18,11 @@ import { isOwnerOrAdmin } from '@/lib/staff-capability';
 import TapExtrasField from '@/components/shared/tap-extras-field'
 import { useFeatureAccess } from '@/lib/use-feature-access'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from '@/components/shared/list-navigation'
+import TextLink from '@/components/shared/text-link'
 import { useSearchParams } from 'next/navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation'
 import { ChevronDown, GitBranch, MousePointerClick, Plus, Send, Tag as TagIcon, Trash2, type LucideIcon } from 'lucide-react'
-import { tapExtrasError, type Folder, type Scenario, type Tag } from '@line-crm/shared'
+import { tapExtrasError, withHonorific, type Folder, type Scenario, type Tag } from '@line-crm/shared'
 import { tapExtraSaveError } from '@/lib/tap-actions'
 import { api } from '@/lib/api'
 import { describeApiFailure, isForbiddenOrRateLimited, loadFailureNotice } from '@/components/shared/api-error-message'
@@ -87,10 +88,14 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
     return content?.kind === 'question' && isEditableQuestion(content.question as unknown as ScenarioQuestion) ? { name: content.name, question: content.question as unknown as ScenarioQuestion } : null
   })
   const editVersion = useRef<{ expectedVersion: number; expectedDraftRevision: number } | null>(null)
+  const createdDraft = useRef<{ id: string; generation: number } | null>(null)
   const [name, setName] = useState(hostInitial?.name ?? '')
   const [category, setCategory] = useState('未分類')
   const [folderId, setFolderId] = useState<string | null>(null)
   const [folders, setFolders] = useState<Folder[]>([])
+  const [folderState, setFolderState] = useState<{ account: string; state: 'ready' | 'error' } | null>(null)
+  const [folderRetry, setFolderRetry] = useState(0)
+  const [folderDraftAccount, setFolderDraftAccount] = useState(selectedAccountId)
   const [tags, setTags] = useState<Tag[]>([])
   const [scenarios, setScenarios] = useState<Scenario[]>([])
   /* 「押されたら」の窓：開いている選択肢と、窓の中の下書き（［決める］で戻す・［キャンセル］で捨てる）。 */
@@ -105,22 +110,36 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState('')
-  const [publishTarget, setPublishTarget] = useState<{ accountId: string; allAccounts: boolean; generation: number } | null>(null)
+  const publishFormKey = JSON.stringify([name, category, folderId, question])
+  const publishFormScope = useRef({ key: publishFormKey })
+  if (publishFormScope.current.key !== publishFormKey) publishFormScope.current = { key: publishFormKey }
+  const [publishTarget, setPublishTarget] = useState<{ accountId: string; allAccounts: boolean; generation: number; version: { expectedVersion: number; expectedDraftRevision: number }; form: typeof publishFormScope.current } | null>(null)
+  const publishTicket = useRef<object | null>(null)
+  const renderedPublishTicket = publishTicket.current
   const canMutate = useFeatureAccess('templates')
   const canMutateRef = useRef(canMutate)
   canMutateRef.current = canMutate
   const [savedSnapshot, setSavedSnapshot] = useState(() => snapshotOf({ name: hostInitial?.name ?? '', category: '未分類', folderId: null, question: initialQuestion }))
 
   const folderAccountId = id ? templateAccountId : selectedAccountId
+  if (folderDraftAccount !== selectedAccountId) {
+    setFolderDraftAccount(selectedAccountId)
+    if (!host && !id) { setFolderId(null); setCategory('未分類') }
+  }
+  const foldersReady = Boolean(host) || Boolean(folderAccountId && folderState?.account === folderAccountId && folderState.state === 'ready')
+  const foldersFailed = !host && Boolean(folderAccountId && folderState?.account === folderAccountId && folderState.state === 'error')
   useEffect(() => {
     setFolders([])
+    setFolderState(null)
     if (!folderAccountId || host) return
     let cancelled = false
     void api.folders.list('template', folderAccountId).then((res) => {
-      if (!cancelled && res.success) setFolders(res.data)
-    }).catch(() => {})
+      if (cancelled) return
+      if (res.success) { setFolders(res.data); setFolderState({ account: folderAccountId, state: 'ready' }) }
+      else setFolderState({ account: folderAccountId, state: 'error' })
+    }).catch(() => { if (!cancelled) setFolderState({ account: folderAccountId, state: 'error' }) })
     return () => { cancelled = true }
-  }, [folderAccountId])
+  }, [folderAccountId, host, folderRetry])
 
   /* 「押されたら」の名前（タグ・シナリオ）。読めなくても設定は消えない（名前の代わりに種類を出す）。 */
   useEffect(() => {
@@ -134,16 +153,20 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
     return () => { cancelled = true }
   }, [selectedAccountId])
 
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadRetry, setLoadRetry] = useState(0)
   useEffect(() => {
     if (!id || !selectedAccountId) return
     let cancelled = false
     const requestScope = scope.current.generation
     setLoading(true)
+    setLoadFailed(false)
     setError('')
     void api.templates.get(id)
       .then((template) => {
         if (cancelled || requestScope !== scope.current.generation) return
         if (!template.success || !template.data.question || !isEditableQuestion(template.data.question)) {
+          setLoadFailed(true)
           setError('質問テンプレートを読み込めませんでした。')
           return
         }
@@ -159,11 +182,14 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         setUsageCount(Object.values(template.data.usedBy).reduce((total, items) => total + items.length, 0))
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(isForbiddenOrRateLimited(caught) ? loadFailureNotice(caught, '質問テンプレート') : '質問テンプレートを読み込めませんでした。')
+        if (!cancelled && requestScope === scope.current.generation) {
+          setLoadFailed(true)
+          setError(isForbiddenOrRateLimited(caught) ? loadFailureNotice(caught, '質問テンプレート') : '質問テンプレートを読み込めませんでした。')
+        }
       })
-      .finally(() => { if (!cancelled) setLoading(false) })
+      .finally(() => { if (!cancelled && requestScope === scope.current.generation) setLoading(false) })
     return () => { cancelled = true }
-  }, [id, selectedAccountId])
+  }, [id, selectedAccountId, loadRetry])
 
   const dirty = snapshotOf({ name, category, folderId, question }) !== savedSnapshot
   /* 保存で落ちた欄は、その欄を赤くして真下に理由を出し、1つ目の欄へ移る。 */
@@ -185,7 +211,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionDraftSnapshot])
 
-  const save = async (questionStatus: 'draft' | 'published'): Promise<boolean> => {
+  const save = async (questionStatus: 'draft' | 'published', confirmedVersion?: { expectedVersion: number; expectedDraftRevision: number }, onSaved?: () => void): Promise<boolean> => {
     if (host) {
       if (fields.submit().length > 0) { setError(''); return false }
       setError('')
@@ -193,10 +219,14 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
       host.onSave({ kind: 'question', name: name.trim(), question: question as unknown as Record<string, unknown>, messageContent: question.intro?.trim() || question.text }, questionStatus === 'published')
       return false
     }
+    if (loadFailed) { setError('質問テンプレートを読み込めませんでした。もう一度読み込んでください。'); return false }
     if (!selectedAccountId) { setError('上のバーでLINE公式アカウントを選んでください。'); return false }
     if (fields.submit().length > 0) { setError(''); return false }
     setSaving(true)
     setError('')
+    const generation = scope.current.generation
+    const savedId = id ?? (createdDraft.current?.generation === generation ? createdDraft.current.id : null)
+    let saved = false
     const payload = {
       accountId: selectedAccountId,
       name: name.trim(),
@@ -208,16 +238,27 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
       folderId,
     }
     try {
-      const result = id ? await api.templates.update(id, { ...payload, ...editVersion.current }) : await api.templates.create(payload)
+      const result = savedId ? await api.templates.update(savedId, { ...payload, ...(confirmedVersion ?? editVersion.current) }) : await api.templates.create(payload)
       if (!result.success) { setError(result.error || '保存できませんでした。時間をおいて、もう一度お試しください。'); return false }
+      if (!alive.current || generation !== scope.current.generation) return false
+      const templateId = result.data.id || savedId
+      if (!id && templateId) createdDraft.current = { id: templateId, generation }
       editVersion.current = { expectedVersion: result.data.publishedVersion, expectedDraftRevision: result.data.draftRevision }
+      saved = true
+      onSaved?.()
+      if (questionStatus === 'published') {
+        if (!templateId || !canMutateRef.current) { setError('下書きは保存しましたが、公開できませんでした。一覧で確認してください。'); return false }
+        const published = await api.templates.publish(templateId, editVersion.current)
+        if (!alive.current || generation !== scope.current.generation) return false
+        if (!published.success) { setError('下書きは保存しましたが、公開できませんでした。もう一度お試しください。'); return false }
+      }
       return true
     } catch (caught) {
       const extraError = tapExtraSaveError(caught)
       if (extraError) { fields.setServerErrors(Object.fromEntries(question.choices.map((_, ci) => [`extras-${ci}`, extraError]))); return false }
       if (!saveErrors.capture(caught, fields))
 
- setError(describeApiFailure(caught, '保存', { scope: 'store' }));
+ setError(saved && questionStatus === 'published' ? '下書きは保存しましたが、公開できませんでした。もう一度お試しください。' : describeApiFailure(caught, '保存', { scope: 'store' }));
 
       return false
     } finally {
@@ -230,8 +271,11 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   const onPublish = async () => {
     if (id && templateAccountId && templateAccountId !== selectedAccountId) return
     if (id && usageCount > 0) {
+      const version = editVersion.current
       if (!selectedAccountId || !canMutateRef.current || loadedScope.current !== scope.current.generation) return
-      setPublishTarget({ accountId: templateAccountId ?? '', allAccounts: templateAccountKnown && templateAccountId === null, generation: scope.current.generation })
+      if (!version || !Number.isSafeInteger(version.expectedVersion) || !Number.isSafeInteger(version.expectedDraftRevision)) { setError('質問の版を確認できません。読み直してから公開してください。'); return }
+      publishTicket.current = {}
+      setPublishTarget({ accountId: templateAccountId ?? '', allAccounts: templateAccountKnown && templateAccountId === null, generation: scope.current.generation, version: { ...version }, form: publishFormScope.current })
       return
     }
     setPublishing(true)
@@ -264,7 +308,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
     )
   }
 
-  const inputReason = requiredInputReason([
+  const inputReason = loading || loadFailed ? null : requiredInputReason([
     { label: 'テンプレート名', value: name },
     { label: '質問文', value: question.text },
     ...question.choices.map((choice, index) => ({ label: `選択肢 ${index + 1} のボタンの文字`, value: choice.label })),
@@ -273,12 +317,12 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   const busy = saving || publishing || Boolean(host?.busy)
   const previewAccountName = host ? host.accountName : accounts.find((account) => account.id === (id ? templateAccountId : selectedAccountId))?.name
   const phone = (
-    <LinePreview title={null} note="質問の見え方（山田 太郎さんの場合）" accountName={previewAccountName ?? undefined}>
+    <LinePreview title={null} note={`質問の見え方（${withHonorific(PREVIEW_SAMPLE.name)}の場合）`} accountName={previewAccountName ?? undefined}>
       <div className={styles.bubble}>
-        {question.intro?.trim() ? <p className={styles.bubbleIntro}>{displayText(question.intro)}</p> : null}
-        <p className={styles.bubbleText}>{displayText(question.text) || '質問文を入力すると、ここに出ます。'}</p>
+        {question.intro?.trim() ? <p className={styles.bubbleIntro}>{fillPreviewSample(question.intro).text}</p> : null}
+        <p className={styles.bubbleText}>{question.text ? fillPreviewSample(question.text).text : '質問文を入力すると、ここに出ます。'}</p>
         {question.choices.map((choice, index) => (
-          <p key={choice.key ?? index} className={styles.bubbleChoice}>{choice.label || `選択肢${index + 1}`}</p>
+          <p key={choice.key ?? index} className={styles.bubbleChoice}>{choice.label ? fillPreviewSample(choice.label).text : `選択肢${index + 1}`}</p>
         ))}
       </div>
     </LinePreview>
@@ -294,7 +338,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         side={(
           <>
             <CreateSummaryCard title="この質問を使う場所" rows={[]} description={id ? `使用先 ${usageCount}か所` : '保存すると、一斉配信・シナリオから選べます。'}>
-              {host ? null : <p className={te.sideText}><Link href="/scenarios">シナリオで使う</Link></p>}
+              {host ? null : <p className={te.sideText}><TextLink href="/scenarios">シナリオで使う</TextLink></p>}
             </CreateSummaryCard>
             <h2 className={te.previewHead}>届き方</h2>
             <div className={te.phone}>{phone}</div>
@@ -303,13 +347,30 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         footerActions={(
           <>
             <Button type="button" onClick={() => (host ? host.onCancel() : requestUnsavedAction(() => router.push('/templates')))} disabled={busy}>キャンセル</Button>
-            <Button type="button" onClick={() => void onSaveDraft()} disabled={busy} busy={saving && !publishing}>下書きを保存</Button>
-            <Button type="button" variant="primary" onClick={() => void onPublish()} disabled={busy || Boolean(publishReason)} disabledReason={publishReason} busy={publishing || Boolean(host?.busy)}>{host ? null : <Send size={16} aria-hidden="true" />}{host ? host.primaryLabel ?? '保存する' : '保存して公開'}</Button>
+            <Button type="button" onClick={() => void onSaveDraft()} disabled={busy || loading || loadFailed} busy={saving && !publishing}>下書きを保存</Button>
+            <Button type="button" variant="primary" onClick={() => void onPublish()} disabled={busy || loading || loadFailed || Boolean(publishReason)} disabledReason={publishReason} busy={publishing || Boolean(host?.busy)}>{host ? null : <Send size={16} aria-hidden="true" />}{host ? host.primaryLabel ?? '保存する' : '保存して公開'}</Button>
           </>
         )}
       >
         {host?.notice}
-        {error ? <Notice tone="danger" message={error} /> : null}
+        {error ? (
+          <Notice
+            tone="danger"
+            message={error}
+            action={loadFailed && id ? (
+              <Button
+                variant="text"
+                size="inline"
+                data-notice-inline-action
+                type="button"
+                disabled={loading}
+                onClick={() => setLoadRetry((value) => value + 1)}
+              >
+                もう一度読み込む
+              </Button>
+            ) : undefined}
+          />
+        ) : null}
         <ValidationSummary problems={fields.listProblems()} onFocusFirst={fields.focusFirst} minProblems={2} />
 
         <Card variant="form" gap="normal" aria-labelledby="q-name">
@@ -320,6 +381,8 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
               <SaveErrorField names={["folder","host.folder","folderId","folder_id"]}><FolderSelect
                 size="full"
                 aria-label="フォルダ"
+                key={host ? 'host' : folderAccountId ?? 'no-account'}
+                disabled={!foldersReady}
                 value={host ? host.folder : folderId ?? ''}
                 onChange={(value) => {
                   if (host) { host.onFolderChange(value); return }
@@ -327,7 +390,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
                   setFolderId(next)
                   setCategory(folders.find((folder) => folder.id === next)?.name ?? '未分類')
                 }}
-                folders={host ? host.folders : folders.map(folderById)}
+                folders={host ? host.folders : foldersReady ? folders.map(folderById) : []}
                 colors
                 onCreate={host
                   ? hostFolderCreate(host)
@@ -335,6 +398,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
                     ? folderCreator((name, color) => api.folders.create({ kind: 'template', name, color, accountId: folderAccountId }), folderById, (created) => setFolders((current) => [...current, created]))
                     : undefined}
               /></SaveErrorField>
+              {foldersFailed ? <Notice tone="danger" action={<Button onClick={() => setFolderRetry(n => n + 1)}>もう一度読み込む</Button>}>フォルダを読み込めませんでした。</Notice> : null}
             </Field>
           </SettingsFormRow>
         </Card>
@@ -360,7 +424,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
                 <Field label="ボタンの文字（20文字まで）" requirement={fields.requirement(`choice-${index}`)}><SaveErrorField names={[`choices.${index}.label`,"label","choice.label"]}><TextField {...fields.bind(`choice-${index}`)} value={choice.label} maxLength={20} aria-invalid={fields.invalid(`choice-${index}`) || undefined} aria-describedby={fields.invalid(`choice-${index}`) ? `q-choice-${index}-error` : undefined} onChange={(event) => setChoice(index, { label: event.target.value })} /></SaveErrorField></Field>
                 <FieldError id={`q-choice-${index}-error`}>{fields.error(`choice-${index}`)}</FieldError>
                 {host ? (
-                  <div {...fields.bind(`extras-${index}`)}><TapExtrasField error={fields.error(`extras-${index}`)} name={`選択肢${index + 1}`} unavailable={choice.behavior === 'tel' || choice.behavior === 'mail' ? '電話・メールを開く動きではタグ・加点を使えません。' : undefined} value={{ tagIds: choice.addTagIds, scoreChange: choice.scoreChange }} tags={tags} accountId={null} onChange={extra => setChoice(index, { addTagIds: extra.tagIds, scoreChange: extra.scoreChange })} /></div>
+                  <div {...fields.bind(`extras-${index}`)}><TapExtrasField error={fields.error(`extras-${index}`)} name={`選択肢${index + 1}`} unavailable={choice.behavior === 'tel' || choice.behavior === 'mail' ? '電話・メールを開く動きではタグ付けを使えません。' : undefined} value={{ tagIds: choice.addTagIds, scoreChange: choice.scoreChange }} tags={tags} accountId={null} onChange={extra => setChoice(index, { addTagIds: extra.tagIds, scoreChange: extra.scoreChange })} /></div>
                 ) : (
                   <Field label="押されたら" optional={false}>
                     <ChoiceActionErrorReveal index={index} onReveal={openAction} />
@@ -388,7 +452,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         return (
           <Dialog open title={`選択肢 ${actionIndex + 1}「${draftChoice.label || `選択肢${actionIndex + 1}`}」を押されたら`} size="medium" confirmLabel="決める" onConfirm={applyAction} onCancel={closeAction}>
             <QuestionEditor value={actionDraft} onChange={setActionDraft} choiceOnly={actionIndex} choiceColumns />
-            <TapExtrasField name={`選択肢${actionIndex + 1}`} unavailable={draftChoice.behavior === 'tel' || draftChoice.behavior === 'mail' ? '電話・メールを開く動きではタグ・加点を使えません。' : undefined} value={{ tagIds: draftChoice.addTagIds, scoreChange: draftChoice.scoreChange }} tags={tags} accountId={selectedAccountId} onChange={extra => setActionDraft((current) => current ? { ...current, choices: current.choices.map((c, i) => (i === actionIndex ? { ...c, addTagIds: extra.tagIds, scoreChange: extra.scoreChange } : c)) } : current)} />
+            <TapExtrasField name={`選択肢${actionIndex + 1}`} unavailable={draftChoice.behavior === 'tel' || draftChoice.behavior === 'mail' ? '電話・メールを開く動きではタグ付けを使えません。' : undefined} value={{ tagIds: draftChoice.addTagIds, scoreChange: draftChoice.scoreChange }} tags={tags} accountId={selectedAccountId} onChange={extra => setActionDraft((current) => current ? { ...current, choices: current.choices.map((c, i) => (i === actionIndex ? { ...c, addTagIds: extra.tagIds, scoreChange: extra.scoreChange } : c)) } : current)} />
           </Dialog>
         )
       })() : null}
@@ -397,19 +461,52 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
         title="この質問を公開しますか？"
         description={`この質問は ${usageCount}か所で使われています。公開すると、シナリオや一斉配信へ新しい内容が届きます。`}
         confirmLabel="公開する"
-        busy={saving}
+        busy={saving || publishing}
+        confirmDisabled={publishTarget !== null && publishTarget.form !== publishFormScope.current}
+        confirmDisabledReason="内容が変わりました。閉じて確認し直してください。"
         error={error || undefined}
         designNode="cuR8I"
         onConfirm={async () => {
-          if (!alive.current || !canMutateRef.current || !publishTarget || publishTarget.generation !== scope.current.generation) return
+          if (!alive.current || !canMutateRef.current || !publishTarget || !renderedPublishTicket || renderedPublishTicket !== publishTicket.current || publishTarget.generation !== scope.current.generation || publishTarget.form !== publishFormScope.current) return
           setPublishing(true)
           try {
-            if (await save('published')) { setPublishTarget(null); leaveToList() }
+            let savedBeforeFailure = false
+            if (await save('published', publishTarget.version, () => { savedBeforeFailure = true })) { publishTicket.current = null; setPublishTarget(null); leaveToList(); return }
+            // 保存が通ってから公開に失敗した場合、確認時の版は自分の保存で古くなる。
+            // 最新の対象・利用先と版を読み直して、あらためて確認してもらう。
+            if (savedBeforeFailure) {
+              const target = publishTarget
+              publishTicket.current = null
+              setPublishTarget(null)
+              editVersion.current = null
+              try {
+                const latest = await api.templates.get(id!)
+                if (!alive.current || target.generation !== scope.current.generation) return
+                if (!latest.success || !latest.data.question || !isEditableQuestion(latest.data.question) || target.form !== publishFormScope.current) {
+                  setError('最新の質問を確認できませんでした。読み直してから公開してください。')
+                  return
+                }
+                const latestQuestion = latest.data.question
+                const data = latest.data
+                editVersion.current = { expectedVersion: data.publishedVersion, expectedDraftRevision: data.draftRevision }
+                setTemplateAccountId(data.accountId ?? null)
+                setTemplateAccountKnown(Object.prototype.hasOwnProperty.call(data, 'accountId') && data.accountId !== undefined)
+                setName(data.name)
+                setCategory(data.category || '未分類')
+                setFolderId(data.folderId ?? null)
+                setQuestion(latestQuestion)
+                setSavedSnapshot(snapshotOf({ name: data.name, category: data.category || '未分類', folderId: data.folderId ?? null, question: latestQuestion }))
+                setUsageCount(Object.values(data.usedBy).reduce((total, items) => total + items.length, 0))
+                setError('下書きは保存しましたが、公開できませんでした。最新の内容を確認し、もう一度公開してください。')
+              } catch {
+                if (alive.current && target.generation === scope.current.generation) setError('最新の質問を読み直せませんでした。読み直してから公開してください。')
+              }
+            }
           } finally {
             setPublishing(false)
           }
         }}
-        onCancel={() => setPublishTarget(null)}
+        onCancel={() => { publishTicket.current = null; setPublishTarget(null) }}
       >{publishTarget ? <OperationTargetSummary allAccounts={publishTarget.allAccounts} accounts={publishTarget.allAccounts ? [] : [{ id: publishTarget.accountId }]} /> : null}</ConfirmDialog>
       <UnsavedLeaveDialog open={leaveTarget !== null} subject="質問への変更" onConfirm={confirmLeave} onCancel={cancelLeave} />
     </></SaveErrorScope>

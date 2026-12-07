@@ -4,10 +4,22 @@ import ts from 'typescript'
 import { hasExportedV8Component } from './v8-component-source.mjs'
 
 const mutationMethod = /^(?:(?:create|update|save|register|upsert|replace|publish|connect|set|patch|edit)(?:$|[A-Z_])|(?:bulk|batch)(?:Create|Update|Save))/
+// メニュー一覧の保管・再開には入力欄がない。名前や価格の編集は引き続き対象にする。
+function isMenuStatusOnly(call) {
+  if (call.expression.getText() !== 'restaurantTestApi.updateMenu' || call.arguments.length !== 3) return false
+  const payload = call.arguments[2]
+  if (!ts.isObjectLiteralExpression(payload) || payload.properties.length !== 2) return false
+  const props = payload.properties
+  if (!props.every(ts.isPropertyAssignment)) return false
+  const status = props.find(prop => prop.name.getText() === 'status')
+  return !!status && ts.isStringLiteral(status.initializer) && ['active', 'archived'].includes(status.initializer.text)
+    && props.some(prop => prop.name.getText() === 'expectedVersion')
+}
 function hasMutation(node) {
   let found = false
   visit(node, (child) => {
     if (!ts.isCallExpression(child)) return
+    if (isMenuStatusOnly(child)) return
     const expression = child.expression
     if (ts.isPropertyAccessExpression(expression) && /^(?:api|[A-Za-z]\w*Api)\./.test(expression.getText()) && mutationMethod.test(expression.name.text) && !/(?:Validation|Preview|Impact)$/.test(expression.name.text)) found = true
     if (/^(?:saveTemplateEdit|save\w*Draft|onSave|host\.save|host\.onSave)$/.test(expression.getText())) found = true
@@ -23,6 +35,12 @@ function componentOf(node) {
 }
 function hasScope(component, root) {
   return /<SaveErrorScope\b|fields=\{|return\s*\{\s*saveErrors\b/.test(component.getText(root))
+}
+function isFieldlessConnectionAction(node, component, root) {
+  const action = node.getText(root)
+  const screen = component.getText(root)
+  return /api(?:\.\w+)+\.connect\s*\(/.test(action)
+    && !/<(?:input|textarea|select|TextField|TextArea|SelectField|Checkbox|RadioGroup)\b/.test(screen)
 }
 
 /** 保存するcatch自身を見る。importだけ・別のcatchで受けるだけでは合格しない。 */
@@ -47,6 +65,8 @@ export function auditFormSaveErrors(source, filename = 'screen.tsx') {
     if (!saves) return
     const component = componentOf(node)
     if (!component) return // 非画面のAPIヘルパーは呼び出し側へエラーを渡す。
+    // LINE再接続は入力欄のない操作。失敗は通知で案内し、保存欄エラーの対象にしない。
+    if (isFieldlessConnectionAction(node.tryBlock, component, root)) return
     const catchText = node.catchClause.getText(root)
     const wired = /\.capture\s*\(|\.setServerErrors\s*\(/.test(catchText)
     const scope = hasScope(component, root)

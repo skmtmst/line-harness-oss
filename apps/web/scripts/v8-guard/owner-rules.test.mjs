@@ -1,6 +1,9 @@
 import './list-row-tag-first.test.mjs'
 import './insert-token-fit.test.mjs'
 import './short-text.test.mjs'
+import './pets-age-column.test.mjs'
+import './dashboard-token-expiry.test.mjs'
+import './style-entry-hit.test.mjs'
 import './coupon-preview.test.mjs'
 import './text-button-style.test.mjs'
 import './saved-search-label.test.mjs'
@@ -391,6 +394,21 @@ test('同じ段の押せるもの同士の外枠が 1px でも重なると落ち
   } finally { await browser.close() }
 })
 
+test('写真の右上の選択欄は前面で押せる時だけプレビューとの重なりを許す', async () => {
+  const browser = await connectGuardBrowser()
+  try {
+    const page = await browser.newPage()
+    const collisions = async () => (await page.evaluate(scan)).filter(f => f.kind === 'control-collide')
+    await page.setContent('<main><div data-media-thumbnail-actions style="position:relative;width:200px;height:120px"><button data-media-preview aria-label="プレビュー" style="position:absolute;inset:0;width:100%;height:100%"></button><span data-media-select-corner style="position:absolute;right:8px;top:8px;z-index:1"><input data-media-select aria-label="選ぶ" type="checkbox" style="width:20px;height:20px"></span></div></main>')
+    assert.deepEqual(await collisions(), [])
+    await page.locator('[data-media-preview]').evaluate(el => { el.style.zIndex = '2' })
+    assert.equal((await collisions()).length, 1)
+    await page.locator('[data-media-preview]').evaluate(el => { el.style.zIndex = 'auto' })
+    await page.locator('[data-media-select]').evaluate(el => { el.removeAttribute('data-media-select') })
+    assert.equal((await collisions()).length, 1)
+  } finally { await browser.close() }
+})
+
 test('ボタンが丸ごと重なる場合も落ち、カードの外へ出た操作を検出する', async () => {
   const browser = await connectGuardBrowser()
   try {
@@ -416,6 +434,15 @@ test('主操作の置き場所と題の副操作は、壊すと落ち、戻す�
     await page.locator('aside').evaluate(el => el.append(document.querySelector('[data-variant="primary"]')))
     assert.deepEqual(await kinds(), [])
     await page.locator('[data-list-folders]').evaluate(el => { el.dataset.listFolders = 'false' })
+    assert.ok((await kinds()).includes('create-action-placement'))
+    await page.locator('[data-page-heading-actions]').evaluate(el => el.append(document.querySelector('[data-variant="primary"]')))
+    assert.deepEqual(await kinds(), [])
+    await page.setContent('<main><div data-page-template="list" data-list-create-placement="narrow-heading"><header data-template-region="heading"><div data-page-heading-actions><button data-variant="primary">作る</button></div></header><div data-list-folders="true"><aside data-template-region="folders">フォルダ</aside><div data-template-region="toolbar"></div></div></div></main>')
+    assert.ok((await kinds()).includes('create-action-placement'))
+    await page.locator('aside').evaluate(el => el.append(document.querySelector('[data-variant="primary"]')))
+    assert.deepEqual(await kinds(), [])
+    await page.locator('aside').evaluate(el => { el.style.display = 'none' })
+    await page.locator('[data-template-region="toolbar"]').evaluate(el => el.append(document.querySelector('[data-variant="primary"]')))
     assert.ok((await kinds()).includes('create-action-placement'))
     await page.locator('[data-page-heading-actions]').evaluate(el => el.append(document.querySelector('[data-variant="primary"]')))
     assert.deepEqual(await kinds(), [])

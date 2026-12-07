@@ -11,6 +11,7 @@ import type { ActionMenuItem } from '@/components/shared/action-menu'
 import KpiBand from '@/components/shared/kpi-band'
 import KpiCard from '@/components/shared/kpi-card'
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import Dialog from '@/components/shared/dialog'
 import ListState from '@/components/shared/list-state'
@@ -93,7 +94,7 @@ function latestPill(item: SavedAnalyticsSummary) {
  */
 function ScheduleMenu({ schedule, busy, onPause, onResume, onArchive }: { schedule: AnalyticsReportSchedule; busy: boolean; onPause: () => void; onResume: () => void; onArchive: () => void }) {
   const router = useRouter()
-  const items: ActionMenuItem[] = [{ id: 'edit', label: '内容を変える', onSelect: () => router.push(`/analytics/reports/new?id=${schedule.id}`) }]
+  const items: ActionMenuItem[] = [{ id: 'edit', label: '内容を変更する', onSelect: () => router.push(`/analytics/reports/new?id=${schedule.id}`) }]
   if (schedule.status === 'active') items.push({ id: 'pause', label: '止める', disabled: busy, onSelect: onPause })
   if (schedule.status === 'paused') items.push({ id: 'resume', label: 'また送る', disabled: busy, onSelect: onResume })
   items.push({ id: 'archive', label: 'しまう', tone: 'danger', disabled: busy, onSelect: onArchive })
@@ -271,9 +272,9 @@ export default function SavedV8({ accountId, onCountChange, canManage }: { accou
 
   return <SaveErrorScope errors={saveErrors}><>
     <ListPageStats><KpiBand className={styles.band}>
-      <KpiCard presentation="band" title="保存した分析" icon={<Bookmark size={16} aria-hidden="true" />} value={error ? null : items.length} unit="件" detail={failed ?? `クロス分析 ${crossCount}・ファネル ${items.length - crossCount}`} loading={loading} />
+      <KpiCard presentation="band" title="保存した分析" icon={<Bookmark size={16} aria-hidden="true" />} value={error ? null : items.length} unit="件" detail={loading ? '読み込み中' : failed ?? `クロス分析 ${crossCount}・ファネル ${items.length - crossCount}`} loading={loading} />
       <KpiCard presentation="band" title="保存結果数" icon={<History size={16} aria-hidden="true" />} value={error ? null : items.reduce((sum, item) => sum + item.snapshotCount, 0)} unit="件" detail={failed ?? '時点ごとに固定した結果'} loading={loading} />
-      <KpiCard presentation="band" title="定期レポート" icon={<Mail size={16} aria-hidden="true" />} value={error || schedulesError ? null : schedules.length} unit="件" detail={error || schedulesError ? '読み込めませんでした' : `動いている ${schedules.filter((item) => item.status === 'active').length}・止めている ${schedules.filter((item) => item.status === 'paused').length}`} loading={loading || schedulesLoading} />
+      <KpiCard presentation="band" title="定期レポート" icon={<Mail size={16} aria-hidden="true" />} value={error || schedulesError ? null : schedules.length} unit="件" detail={loading || schedulesLoading ? '読み込み中' : error || schedulesError ? '読み込めませんでした' : `動いている ${schedules.filter((item) => item.status === 'active').length}・止めている ${schedules.filter((item) => item.status === 'paused').length}`} loading={loading || schedulesLoading} />
       <KpiCard presentation="band" title="定義が古いもの" icon={<AlertTriangle size={16} aria-hidden="true" />} value={error ? null : staleCount} unit="件" detail={failed ?? '更新後まだ集計していない'} loading={loading} />
     </KpiBand></ListPageStats>
     <div className={styles.body} data-gap="tab">
@@ -285,7 +286,7 @@ export default function SavedV8({ accountId, onCountChange, canManage }: { accou
       {loading ? <ListState kind="loading" title="保存した分析を読み込んでいます" />
         : error && items.length === 0 ? <ListState kind="error" title="保存した分析を読み込めませんでした" description="通信が切れたか、サーバが応えませんでした。登録した内容は消えていません。" onRetry={() => setSavedReload((n) => n + 1)} />
         : items.length === 0 ? <ListState kind="empty" title="保存した分析はまだありません" description="クロス分析かファネルを集計し、その結果を保存してください。" />
-        : <DetailColumns presentation="analysis" variant="analysis-history" asideLabel="選んだ分析の履歴を開く" expanded={historyExpanded} onExpandedChange={setHistoryExpanded} aside={<DetailPreview titleId="saved-history-title" title={selected ? `選んだ分析の履歴：${selected.name}` : '選んだ分析の履歴'} description={selected ? `定期レポート ${schedulesLoading ? '確認中' : schedulesError ? emptyValue('unknown') : `${formatNumber(schedules.filter(schedule => schedule.savedAnalysisIds.includes(selected.id)).length)}件`}` : undefined} actions={{ primary: (selected ? <Button variant="primary" href={`/analytics?tab=${selected.kind}`} title="条件を変えるときは、元の分析で集計し直してから保存します"><FilePen size={16} aria-hidden="true"/>内容を変える</Button> : null), secondary: (selected ? <CsvExportButton variant="secondary" disabled={snapshots.length === 0} disabledReason={snapshotExportReason} onClick={exportSnapshots}><Download size={16} aria-hidden="true"/>CSVで書き出す</CsvExportButton> : null), primaryAllowed: canManage }}>
+        : <DetailColumns presentation="analysis" variant="analysis-history" asideLabel="選んだ分析の履歴を開く" expanded={historyExpanded} onExpandedChange={setHistoryExpanded} aside={<DetailPreview titleId="saved-history-title" title={selected ? `選んだ分析の履歴：${selected.name}` : '選んだ分析の履歴'} description={selected ? `定期レポート ${schedulesLoading ? '確認中' : schedulesError ? emptyValue('unknown') : `${formatNumber(schedules.filter(schedule => schedule.savedAnalysisIds.includes(selected.id)).length)}件`}` : undefined} actions={{ primary: (selected ? <Button variant="primary" href={`/analytics?tab=${selected.kind}`} title="条件を変えるときは、元の分析で集計し直してから保存します"><FilePen size={16} aria-hidden="true"/>内容を変更する</Button> : null), secondary: (selected ? <CsvExportButton variant="secondary" disabled={snapshots.length === 0} disabledReason={snapshotExportReason} onClick={exportSnapshots}><Download size={16} aria-hidden="true"/>CSVで書き出す</CsvExportButton> : null), primaryAllowed: canManage }}>
             {/* 履歴だけ取れないときは、その場所に小さく1行。一覧の失敗とは分ける。 */}
             {snapshotError ? <Notice tone="danger" className={styles.captionNoticePlacement} >結果の履歴を読み込めませんでした。<Button variant="text" size="inline" data-notice-inline-action type="button" onClick={() => setSnapshotReload((n) => n + 1)}>もう一度</Button></Notice> : null}
             {snapshotLoading ? <p data-card-footer className={styles.caption}>結果を読み込んでいます</p>
@@ -325,7 +326,7 @@ export default function SavedV8({ accountId, onCountChange, canManage }: { accou
         <span className={styles.caption}>決まった曜日や日に、集計結果をメールやLINEへ届けられます。</span>
         <span className={styles.spacer} />
         {schedulesLoading ? <span className={styles.caption}>確認中</span> : null}
-        {canManage ? <Button href="/analytics/reports/new" variant="secondary"><Plus size={16} aria-hidden="true" />定期レポートを作る</Button> : null}
+        {<PermissionGatedButton allowed={canManage} href="/analytics/reports/new" variant="secondary"><Plus size={16} aria-hidden="true" />定期レポートを作る</PermissionGatedButton>}
       </div>
       {schedulesError ? <Notice tone="danger" ><span>{schedulesError}</span>{/* 版ずれの通知は reloadSchedules で消さない。消すのは手でやり直したこの入口だけ。 */}<Button variant="secondary" disabled={schedulesLoading} onClick={() => { setSchedulesError(''); reloadSchedules() }}>もう一度確認</Button></Notice> : null}
       {schedulesLoading ? null : schedules.length === 0 ? (schedulesError ? null : <ListState kind="empty" title="定期レポートはまだありません" description="決まった曜日や日に、集計結果をメールやLINEへ届けられます。" />)

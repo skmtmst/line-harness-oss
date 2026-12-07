@@ -233,7 +233,8 @@ describe('下書きで続ける', () => {
     expect(save.disabled).toBe(true)
     expect(save.hasAttribute('data-permission-locked')).toBe(false)
     expect(save.getAttribute('aria-description')).toBe('シナリオ名を入力してください')
-    expect(document.querySelector('[data-template-region="footer"] [role="status"]')?.textContent).toBe('シナリオ名を入力してください')
+    expect(save.title).toBe('シナリオ名を入力してください')
+    expect(document.querySelector('[data-template-region="footer"] [role="status"]')).toBeNull()
     expect(push).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
   })
@@ -279,11 +280,20 @@ describe('新規（id なし）は確定したときに初めて作る', () => {
   })
 })
 
-test('シナリオ名は一覧の名前変更と同じ80文字までで、文字数を表示する', async () => {
+test('シナリオ名は一覧の名前変更と同じ60文字までで、文字数を表示する', async () => {
   render(<ScenarioCreateV8 />)
   await waitFor(() => expect(nameField().value).toBe('春のフォロー'))
-  expect(nameField().maxLength).toBe(80)
+  expect(nameField().maxLength).toBe(60)
   fireEvent.focus(nameField())
   fireEvent.change(nameField(), { target: { value: '新しい名前' } })
-  await waitFor(() => expect(document.body.textContent).toContain('5/80'))
+  await waitFor(() => expect(document.body.textContent).toContain('5/60'))
+})
+
+test('既存の長い名前を変えない方式保存では、その名前を勝手に整形しない', async () => {
+  const name = ` ${'長い名前'.repeat(18)} `
+  readScenario.mockResolvedValue({ success: true, data: { ...scenario, name } })
+  render(<ScenarioCreateV8 />)
+  await waitFor(() => expect(nameField().value).toBe(name))
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(update).toHaveBeenCalledWith('sc-1', expect.objectContaining({ name })))
 })

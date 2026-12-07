@@ -12,10 +12,13 @@ import type { Env } from '../worker-env.js';
 
 import { dbFor } from '../services/db-router.js';
 import { restaurantTableCapacity, validateRestaurantOpeningHours } from '../services/restaurant-inventory.js';
+import { connectedGoogleProfile, googleOpeningDay } from '../services/restaurant-google-hours-source.js';
+import { primaryGoogleConnection } from '../services/google-connection-primary.js';
 import { validRestaurantDate, restaurantCivilTime } from '../services/restaurant-booking.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenant.js';
 import { hasOrganizationSelector, requiredAccount, organizationFor, storeBelongsTo, acquireLock, adjustInventoryReservedCount, releaseLock } from './restaurant-test-definition.js';
 import type { Context } from 'hono';
+import { readScopedInventoryDay } from './restaurant-test-inventory-allocation.js';
 
 export const post__api_restaurant_test_inventory_generate_1 = async (c: Context<Env, "/api/restaurant-test/inventory/generate">) => {
   if (!hasOrganizationSelector(c)) return requiredAccount(c);
@@ -32,10 +35,17 @@ export const post__api_restaurant_test_inventory_generate_1 = async (c: Context<
   const allocation = [body.otaCapacity, body.lineCapacity, body.walkInCapacity,body.sameDayCapacity??0];
   if (allocation.some(n => !Number.isSafeInteger(n) || Number(n)<0) || allocation.reduce<number>((sum,n)=>sum+Number(n),0)>total) return inputError(c, { success: false, error: '稼働中の卓の席数以内で配分してください' }, 400, ["otaCapacity","lineCapacity","walkInCapacity","sameDayCapacity","storeId"]);
   const hours = validateRestaurantOpeningHours(JSON.parse(setting.hours_json))!;
+  // 接続の有無の判定と写しの読み取りで**同じ1件**を見る。接続が2件あるとき、
+  // 店舗の接続を store_id だけで引くとどちらが返るか決まらない（773で互換索引が外れる）。
+  const googleConnection = await primaryGoogleConnection(db, body.storeId);
+  const googleProfile = googleConnection ? await connectedGoogleProfile(db, body.storeId, googleConnection.id) : null;
+  if (googleConnection && !googleProfile) return c.json({ success: false, error: 'Googleビジネスの接続と営業時間を確認してください' }, 409);
   const weekday = new Date(body.date!).getUTCDay();
   const mins = (time: string) => Number(time.slice(0,2))*60+Number(time.slice(3));
   const starts: string[] = [];
-  for (const p of hours.find(d=>d.weekday===weekday)!.periods) {
+  const dayPeriods = googleProfile ? googleOpeningDay(googleProfile, body.date!) : hours.find(d=>d.weekday===weekday)?.periods;
+  if (!dayPeriods) return c.json({ success: false, error: 'Googleビジネスの営業時間を確認してください' }, 409);
+  for (const p of dayPeriods) {
     const start = mins(p.opensAt); const close = mins(p.closesAt); const end = close <= start ? close+1440 : close;
     for (let minute=start; minute<end; minute+=30) starts.push(restaurantCivilTime(body.date!, minute, setting.timezone));
   }
@@ -57,7 +67,7 @@ export const post__api_restaurant_test_inventory_generate_1 = async (c: Context<
       || Number((batch[1].results[0] as {total:number}).total) < allocation.reduce<number>((a,n)=>a+Number(n),0)) return c.json({success:false,error:'営業時間または卓が変わりました。読み直してください'},409);
     const results = batch.slice(2);
     await adjustInventoryReservedCount(db, body.storeId, '', 0);
-    return c.json({ success: true, data: { generated: results.reduce((sum,r)=>sum+r.meta.changes,0), slotMinutes: 30 } });
+    return c.json({ success: true, data: { generated: results.reduce((sum,r)=>sum+r.meta.changes,0), slotCount: new Set(starts).size, slotMinutes: 30 } });
   } finally { await releaseLock(db,key,owner); }
 };
 
@@ -66,11 +76,14 @@ export const get__api_restaurant_test_login_members_2 = async (c: Context<Env, "
   const organization=await organizationFor(c);
   if(!organization) return c.json({success:false,error:'組織が見つかりません'},404);
   // ログイン用の鍵や秘密値は射影しない。
+  const scopedAccountId=c.get('restaurantScopedAccountId')??null;
   const rows=await dbFor(c.env).prepare(`SELECT sm.id,sm.name,sm.role,sm.access_level AS accessLevel,sm.is_active AS isActive,
     sm.account_scope AS accountScope,sm.policy_version AS policyVersion,
-    (SELECT json_group_array(line_account_id) FROM staff_account_scopes WHERE staff_id=sm.id) AS accountIdsJson
-    FROM staff_members sm WHERE COALESCE(sm.tenant_id,?)=? ORDER BY sm.name`)
-    .bind(DEFAULT_TENANT_ID,organization.tenant_id??DEFAULT_TENANT_ID).all<{id:string;name:string;role:string;accessLevel:string;isActive:number;accountScope:string;policyVersion:number;accountIdsJson:string}>();
+    (SELECT json_group_array(line_account_id) FROM staff_account_scopes WHERE staff_id=sm.id AND (? IS NULL OR line_account_id=?)) AS accountIdsJson
+    FROM staff_members sm WHERE COALESCE(sm.tenant_id,?)=? AND (? IS NULL OR sm.account_scope='all' OR EXISTS(
+      SELECT 1 FROM staff_account_scopes WHERE staff_id=sm.id AND line_account_id=?)) ORDER BY sm.name`)
+    .bind(scopedAccountId,scopedAccountId,DEFAULT_TENANT_ID,organization.tenant_id??DEFAULT_TENANT_ID,scopedAccountId,scopedAccountId)
+    .all<{id:string;name:string;role:string;accessLevel:string;isActive:number;accountScope:string;policyVersion:number;accountIdsJson:string}>();
   return c.json({success:true,data:rows.results.map(({accountIdsJson,...row})=>({...row,accountIds:JSON.parse(accountIdsJson)}))});
 };
 
@@ -82,6 +95,7 @@ export const put__api_restaurant_test_memberships_id_login_3 = async (c: Context
   const member=await db.prepare(`SELECT id,store_id,role FROM rt_memberships WHERE id=? AND organization_id=? AND (? IS NULL OR store_id=?)`)
     .bind(c.req.param('id'),organization.id,organization.scopedStoreId,organization.scopedStoreId).first<{id:string;store_id:string|null;role:string}>();
   if(!member) return c.json({success:false,error:'所属ユーザーが見つかりません'},404);
+  if(c.get('restaurantScopedAccountId')&&member.store_id!==organization.scopedStoreId) return c.json({success:false,error:'所属ユーザーが見つかりません'},404);
   if(member.role==='super_admin' && c.get('staff')!.role!=='owner') return c.json({success:false,error:'オーナーとの連携はオーナーだけが変更できます'},403);
   if(member.store_id && !await storeBelongsTo(c,organization.id,member.store_id)) return c.json({success:false,error:'所属ユーザーが見つかりません'},404);
   const body=await c.req.json<{staffId?:string|null}>().catch(()=>null);
@@ -119,6 +133,15 @@ export const get__api_restaurant_test_inventory_rules_4 = async (c: Context<Env,
  if(date===undefined)return c.json({success:true,data});
  const store=await db.prepare('SELECT timezone FROM rt_stores WHERE id=?').bind(storeId).first<{timezone:string}>();
  const state=await getRestaurantInventoryRuleState(db,storeId,restaurantCivilTime(date,0,store!.timezone),restaurantCivilTime(date,1440,store!.timezone));
+ if(data.stopLine){
+   const {data:slots}=await readScopedInventoryDay(db,storeId,date);
+   const stopped=slots.filter(slot=>slot.id.startsWith('operating:')&&slot.auto_line_original!==null).map(slot=>({
+     slotId:slot.id,startsAt:slot.starts_at,lineOriginal:slot.auto_line_original,sameDayOriginal:null,
+     remainingSeats:slot.total_capacity-slot.occupied_seats-slot.unassigned_guests,threshold:data.threshold,
+   }));
+   state.stoppedTotal+=stopped.length;
+   state.stopped=[...state.stopped,...stopped].sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,100);
+ }
  return c.json({success:true,data,state});
 };
 
@@ -314,6 +337,23 @@ export const get__api_restaurant_test_floors_20 = async (c: Context<Env, "/api/r
  outline:JSON.parse(String(f.outline_json)),fixtures:JSON.parse(String(f.fixtures_json)),tables:tables.results.filter(t=>t.floor_id===f.id).map(t=>({id:t.id,x:t.floor_x,y:t.floor_y,width:t.width,height:t.height,shape:t.shape,rotation:t.rotation,joinGroup:t.join_group,seatType:t.seat_type,seatDetailType:t.seat_detail_type,minCapacity:t.min_capacity,maxCapacity:t.max_capacity,smokingPolicy:t.smoking_policy,partition:t.partition_type,shoesAllowed:Boolean(t.shoes_allowed),acceptsReservations:Boolean(t.is_active),visibleOnMap:Boolean(t.visible_on_map),chairArrangement:t.chair_arrangement,chairSide:t.chair_side}))}))});
 };
 
+export const put__api_restaurant_test_floors_order = async (c: Context<Env, "/api/restaurant-test/floors/order">) => {
+ if(!hasOrganizationSelector(c))return requiredAccount(c);
+ const org=await organizationFor(c),body=await c.req.json().catch(()=>null);
+ const storeId=body?.storeId;
+ if(!org||typeof storeId!=='string'||!await storeBelongsTo(c,org.id,storeId))return c.json({success:false,error:'店舗がありません'},404);
+ const orderedIds=body?.orderedIds,expectedIds=body?.expectedIds;
+ if(!Array.isArray(orderedIds)||!Array.isArray(expectedIds)||orderedIds.length===0||orderedIds.length!==expectedIds.length||orderedIds.length>200||orderedIds.some(id=>typeof id!=='string'||!id)||expectedIds.some(id=>typeof id!=='string'||!id)||new Set(orderedIds).size!==orderedIds.length||new Set(expectedIds).size!==expectedIds.length)return inputError(c,{success:false,error:'タブの順番を確認してください'},400,['orderedIds']);
+ const db=dbFor(c.env,storeId);
+ const current=(await db.prepare('SELECT id FROM rt_floors WHERE store_id=? AND archived_at IS NULL ORDER BY sort_order,name,id').bind(storeId).all<{id:string}>()).results.map(row=>row.id);
+ if(current.length!==expectedIds.length||current.some((id,index)=>id!==expectedIds[index]))return c.json({success:false,error:'タブの順番が変わりました。読み直してください'},409);
+ if(orderedIds.some(id=>!current.includes(id)))return inputError(c,{success:false,error:'タブの順番を確認してください'},400,['orderedIds']);
+ const cases=orderedIds.map(()=> 'WHEN ? THEN ?').join(' '),placeholders=orderedIds.map(()=>'?').join(',');
+ const saved=await db.prepare(`WITH current_order AS MATERIALIZED (SELECT json_group_array(id) AS ids FROM (SELECT id FROM rt_floors WHERE store_id=? AND archived_at IS NULL ORDER BY sort_order,name,id)) UPDATE rt_floors SET sort_order=CASE id ${cases} END WHERE store_id=? AND archived_at IS NULL AND id IN (${placeholders}) AND (SELECT ids FROM current_order)=?`).bind(storeId,...orderedIds.flatMap((id,index)=>[id,index*10]),storeId,...orderedIds,JSON.stringify(expectedIds)).run();
+ if(!saved.meta.changes)return c.json({success:false,error:'タブの順番が変わりました。読み直してください'},409);
+ return c.json({success:true,data:{orderedIds}});
+};
+
 export const put__api_restaurant_test_floors_id_21 = async (c: Context<Env, "/api/restaurant-test/floors/:id">) => {
  if(!hasOrganizationSelector(c))return requiredAccount(c);
  const org=await organizationFor(c),body=await c.req.json();
@@ -401,10 +441,13 @@ export const post__api_restaurant_test_store_groups_25 = async (c: Context<Env, 
 export const patch__api_restaurant_test_store_groups_id_members_storeId_26 = async (c: Context<Env, "/api/restaurant-test/store-groups/:id/members/:storeId">) => {
  if(!hasOrganizationSelector(c))return requiredAccount(c);
  const org=await organizationFor(c,{ignoreSession:true});if(!org||!await storeBelongsTo(c,org.id,c.req.param('storeId')))return c.json({success:false,error:'not_found'},404);
- const b=await c.req.json<{referralEnabled:boolean;maxDistance:number}>();
- if(!b||typeof b.referralEnabled!=='boolean'||!Number.isFinite(b.maxDistance)||b.maxDistance<0||b.maxDistance>1000)return inputError(c,{success:false,error:'invalid_member'},400,['referralEnabled','maxDistance']);
- const r=await dbFor(c.env).prepare('UPDATE rt_store_group_members SET referral_enabled=?,max_distance=? WHERE group_id=? AND store_id=? AND EXISTS(SELECT 1 FROM rt_store_groups WHERE id=? AND organization_id=?)').bind(b.referralEnabled?1:0,b.maxDistance,c.req.param('id'),c.req.param('storeId'),c.req.param('id'),org.id).run();
- return r.meta.changes?c.json({success:true,data:{updated:true}}):c.json({success:false,error:'not_found'},404);
+ const b=await c.req.json<{referralEnabled:boolean;maxDistance:number;expectedVersion?:number}>();
+ if(!b||typeof b.referralEnabled!=='boolean'||!Number.isFinite(b.maxDistance)||b.maxDistance<0||b.maxDistance>1000||(b.expectedVersion!==undefined&&(!Number.isSafeInteger(b.expectedVersion)||b.expectedVersion<1)))return inputError(c,{success:false,error:'invalid_member'},400,['referralEnabled','maxDistance','expectedVersion']);
+ const db=dbFor(c.env),groupId=c.req.param('id'),storeId=c.req.param('storeId');
+ const r=await db.prepare('UPDATE rt_store_group_members SET referral_enabled=?,max_distance=?,version=version+1 WHERE group_id=? AND store_id=? AND (? IS NULL OR version=?) AND EXISTS(SELECT 1 FROM rt_store_groups WHERE id=? AND organization_id=?)').bind(b.referralEnabled?1:0,b.maxDistance,groupId,storeId,b.expectedVersion??null,b.expectedVersion??null,groupId,org.id).run();
+ if(r.meta.changes)return c.json({success:true,data:{updated:true}});
+ const current=await db.prepare('SELECT m.* FROM rt_store_group_members m JOIN rt_store_groups g ON g.id=m.group_id WHERE m.group_id=? AND m.store_id=? AND g.organization_id=?').bind(groupId,storeId,org.id).first();
+ return current&&b.expectedVersion!==undefined?c.json({success:false,code:'version_conflict',error:'案内設定が変わりました。読み直してから、もう一度選んでください',data:{current}},409):c.json({success:false,error:'not_found'},404);
 };
 
 export const put__api_restaurant_test_stores_id_referral_location_27 = async (c: Context<Env, "/api/restaurant-test/stores/:id/referral-location">) => {

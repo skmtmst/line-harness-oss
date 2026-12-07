@@ -8,6 +8,7 @@ import { publicClosure, closuresForRange, closureAffectsTable, openSeatTables } 
 
 import type { Env } from '../worker-env.js';
 
+import { restaurantSeatCapacity } from '../services/restaurant-seat-capacity.js';
 import { assignRestaurantTable } from '../features/booking/booking-assignment/index.js';
 import { sendRestaurantLineConfirmation, type RestaurantLineNotice } from '../services/restaurant-line-confirmation.js';
 import { promoteSeatWaitlist } from '../services/restaurant-seat-waitlist.js';
@@ -111,7 +112,7 @@ export const post__api_restaurant_test_reservations_manual_3 = async (c: Context
   const checked = validateInboundReservation({ ...body, externalId: `manual-${crypto.randomUUID()}` });
   if (!checked.ok) return inputError(c, { success: false, error: checked.error, field: checked.field }, 400, []);
   if (body.source === 'phone') {
-    const failure = await phoneIntakeFailure(dbFor(c.env, storeId), storeId, checked.value.startsAt);
+    const failure = await phoneIntakeFailure(dbFor(c.env, storeId), storeId, checked.value.startsAt, checked.value.endsAt);
     if (failure) return c.json({ success: false, code: failure, error: failure }, 409);
   }
   await expireRestaurantHolds(dbFor(c.env, storeId), undefined, storeId);
@@ -132,26 +133,23 @@ export const post__api_restaurant_test_reservations_manual_3 = async (c: Context
     const blocked = closures.filter(r => checked.value.tableId ? closureAffectsTable(r, checked.value.tableId) : true);
     const open = await openSeatTables(dbFor(c.env, storeId), storeId, checked.value.startsAt, checked.value.endsAt, checked.value.guestCount, true);
     if (blocked.length && (checked.value.tableId || !open.length)) return c.json({ success: false, error: 'closure_conflict', code: 'closure_conflict', reason: '臨時休業・貸切の日時と卓に重なります', data: { closures: blocked.map(publicClosure) }, closures: blocked.map(publicClosure) }, 409);
-    const freeTables = [];
-    for (const row of tables.results) {
-      if (closures.some(r => closureAffectsTable(r, row.id))) continue;
-      if (!await overlappingReservationExists(dbFor(c.env, storeId), storeId, row.id, checked.value.startsAt, checked.value.endsAt)) freeTables.push(row);
-    }
     if(checked.value.tableId&&!open.some(t=>t.id===checked.value.tableId||t.tableIds?.includes(checked.value.tableId!)))return inputError(c,{success:false,error:'卓に入る人数を確認してください'},400,['guestCount','tableId']);
     const candidates=await openSeatTables(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.endsAt,checked.value.guestCount);
-    const tableId=checked.value.tableId || (await assignRestaurantTable(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.guestCount,candidates))?.id;
-    if(!tableId || !candidates.some(t=>t.id===tableId||t.tableIds?.includes(tableId)))return c.json({success:false,code:'availability_conflict',error:'人数が入る空き卓がありません'},409);
+    const capacity=await restaurantSeatCapacity(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.endsAt);
+    const selected=capacity.select({startsAt:checked.value.startsAt,endsAt:checked.value.endsAt,guestCount:checked.value.guestCount,tableId:checked.value.tableId});
+    const tableId=checked.value.tableId || (capacity.settings.enabled?(selected?.id??null):null);
+    if(!selected || !candidates.some(t=>t.id===selected.id||t.tableIds?.includes(selected.id)))return c.json({success:false,code:'availability_conflict',error:'人数が入る空き卓がありません'},409);
     if (tableId && await overlappingReservationExists(dbFor(c.env, storeId), storeId, tableId, checked.value.startsAt, checked.value.endsAt, undefined, c.env)) {
       return c.json({ success: false, error: '同じ卓に重なる時間の予約があるため登録できません' }, 409);
     }
     const id = crypto.randomUUID();
-    await dbFor(c.env, storeId).prepare(`INSERT INTO rt_reservations
+    await capacity.commit([dbFor(c.env, storeId).prepare(`INSERT INTO rt_reservations
       (id, store_id, source, external_id, customer_name, customer_phone, line_uid, guest_count, starts_at, ends_at, table_id, course_id, status, allergy_note, note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
         id, storeId, body.source === 'phone' ? 'phone' : 'manual', checked.value.externalId, checked.value.customerName, checked.value.customerPhone,
         checked.value.lineUid, checked.value.guestCount, checked.value.startsAt, checked.value.endsAt,
         tableId, checked.value.courseId, checked.value.status, checked.value.allergyNote, checked.value.note,
-      ).run();
+      )]);
     if (reservationSlotActive(checked.value.status)) {
       await adjustInventoryReservedCount(dbFor(c.env, storeId), storeId, checked.value.startsAt, checked.value.guestCount);
     }
@@ -207,21 +205,18 @@ export const post__api_restaurant_test_reservations_walk_in_4 = async (c: Contex
     const blocked = closures.filter(r => checked.value.tableId ? closureAffectsTable(r, checked.value.tableId) : true);
     const open = await openSeatTables(dbFor(c.env, storeId), storeId, checked.value.startsAt, checked.value.endsAt, checked.value.guestCount, true);
     if (blocked.length && (checked.value.tableId || !open.length)) return c.json({ success: false, error: 'closure_conflict', code: 'closure_conflict', reason: '臨時休業・貸切の日時と卓に重なります', data: { closures: blocked.map(publicClosure) }, closures: blocked.map(publicClosure) }, 409);
-    const freeTables = [];
-    for (const row of tables.results) {
-      if (closures.some(r => closureAffectsTable(r, row.id))) continue;
-      if (!await overlappingReservationExists(dbFor(c.env, storeId), storeId, row.id, checked.value.startsAt, checked.value.endsAt)) freeTables.push(row);
-    }
     if(checked.value.tableId&&!open.some(t=>t.id===checked.value.tableId||t.tableIds?.includes(checked.value.tableId!)))return inputError(c,{success:false,error:'卓に入る人数を確認してください'},400,['guestCount','tableId']);
     const candidates=await openSeatTables(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.endsAt,checked.value.guestCount);
-    const tableId=checked.value.tableId || (await assignRestaurantTable(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.guestCount,candidates))?.id;
-    if(!tableId || !candidates.some(t=>t.id===tableId||t.tableIds?.includes(tableId)))return c.json({success:false,code:'availability_conflict',error:'人数が入る空き卓がありません'},409);
+    const capacity=await restaurantSeatCapacity(dbFor(c.env,storeId),storeId,checked.value.startsAt,checked.value.endsAt);
+    const selected=capacity.select({startsAt:checked.value.startsAt,endsAt:checked.value.endsAt,guestCount:checked.value.guestCount,tableId:checked.value.tableId});
+    const tableId=checked.value.tableId || (capacity.settings.enabled?(selected?.id??null):null);
+    if(!selected || !candidates.some(t=>t.id===selected.id||t.tableIds?.includes(selected.id)))return c.json({success:false,code:'availability_conflict',error:'人数が入る空き卓がありません'},409);
     if (tableId && await overlappingReservationExists(dbFor(c.env, storeId), storeId, tableId, checked.value.startsAt, checked.value.endsAt, undefined, c.env)) {
       return c.json({ success: false, error: '同じ卓に重なる時間の予約があるため登録できません' }, 409);
     }
     const id = crypto.randomUUID();
     const db = dbFor(c.env, storeId);
-    await db.batch([
+    await capacity.commit([
       db.prepare(`INSERT INTO rt_reservations
         (id, store_id, source, external_id, customer_name, customer_phone, line_uid, guest_count, starts_at, ends_at, table_id, course_id, status, allergy_note, note)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
@@ -372,8 +367,10 @@ export const patch__api_restaurant_test_reservations_id_5 = async (c: Context<En
     return c.json({ success: false, error: '同じ卓に重なる時間の予約があるため変更できません' }, 409);
   }
   const db = dbFor(c.env, current.store_id);
+  const capacity = changesSlot && reservationSlotActive(next.status) ? await restaurantSeatCapacity(db,current.store_id,next.starts_at,next.ends_at,current.id) : null;
+  if(capacity && !capacity.select({startsAt:next.starts_at,endsAt:next.ends_at,guestCount:next.guest_count,tableId:next.table_id}))return c.json({success:false,code:'availability_conflict',error:'未配席の予約を含め、人数が入る空き卓がありません'},409);
   const update = db.prepare(`UPDATE rt_reservations SET
-    customer_name = ?, customer_phone = ?, guest_count = ?, starts_at = ?, ends_at = ?,
+    confirmation_revision = confirmation_revision + 1, customer_name = ?, customer_phone = ?, guest_count = ?, starts_at = ?, ends_at = ?,
     table_id = ?, course_id = ?, status = ?, allergy_note = ?, note = ?, cancel_reason = ?, customer_version=customer_version+1, updated_at = datetime('now')
     WHERE id = ? AND customer_version = ?`).bind(
       next.customer_name, next.customer_phone, next.guest_count, next.starts_at, next.ends_at,
@@ -386,14 +383,15 @@ export const patch__api_restaurant_test_reservations_id_5 = async (c: Context<En
       new Date().toISOString(), c.get('staff')?.id ?? null, crypto.randomUUID(), current.customer_version + 1, current.id, current.status === 'no_show' ? 'no_show' : 'visited',
     ));
   }
-  const [savedUpdate] = await db.batch(statements);
+  const results = await (capacity?.commit ?? db.batch.bind(db))(statements);
+  const savedUpdate=results[capacity?1:0];
   if (!savedUpdate.meta.changes) return c.json({success:false,error:"ほかの人が変更しました。最新を読み込んでください",code:"version_conflict"},409);
   await applyReservationInventoryChange(
     dbFor(c.env, current.store_id), current.store_id,
     { starts_at: current.starts_at, guest_count: current.guest_count, status: current.status },
     { starts_at: next.starts_at, guest_count: next.guest_count, status: next.status },
   );
-  if (next.status === 'cancelled' && next.table_id) {
+  if (next.status === 'cancelled' && next.table_id && !c.get('restaurantPastAccess')) {
     // 席の空き待ち：空いた卓に入る組の早い順で1組に知らせる。
     // 知らせの失敗で取り消し自体を失敗させない。
     try {
@@ -474,24 +472,33 @@ export const delete__api_restaurant_test_seat_waitlist_id_8 = async (c: Context<
   const organization = await organizationFor(c);
   if (!organization) return c.json({ success: false, error: '飲食店テスト組織がありません' }, 404);
   const id = c.req.param('id');
+  const rawRevision = c.req.query('expectedConfirmationRevision');
+  if (rawRevision !== undefined && (!/^[1-9]\d*$/.test(rawRevision) || !Number.isSafeInteger(Number(rawRevision)))) {
+    return c.json({ success: false, error: '確認した版が不正です' }, 400);
+  }
+  const expectedRevision = rawRevision === undefined ? null : Number(rawRevision);
   const entry = await dbFor(c.env).prepare(
-    `SELECT w.store_id, w.starts_at, w.status, w.table_id FROM rt_seat_waitlist w
+    `SELECT w.store_id, w.starts_at, w.status, w.table_id, w.confirmation_revision FROM rt_seat_waitlist w
        JOIN rt_stores s ON s.id = w.store_id
       WHERE w.id = ? AND s.organization_id = ?
         AND (? IS NULL OR s.id = ?)`,
   ).bind(id, organization.id, organization.scopedStoreId, organization.scopedStoreId)
-    .first<{ store_id: string; starts_at: string; status: string; table_id: string | null }>();
+    .first<{ store_id: string; starts_at: string; status: string; table_id: string | null; confirmation_revision: number }>();
   if (!entry) return c.json({ success: false, error: '見つかりません' }, 404);
+  if (expectedRevision !== null && entry.confirmation_revision !== expectedRevision) return c.json({ success: false, error: '状態が変わりました。読み直してください', current: entry }, 409);
   if (entry.status !== 'waiting' && entry.status !== 'invited') {
-    return c.json({ success: false, error: 'すでに終わっています' }, 409);
+    return c.json({ success: false, error: 'すでに終わっています', current: entry }, 409);
   }
   const wasInvited = entry.status === 'invited';
   const updated = await dbFor(c.env, entry.store_id).prepare(
-    `UPDATE rt_seat_waitlist SET status = 'cancelled', updated_at = datetime('now')
-      WHERE id = ? AND status IN ('waiting', 'invited')`,
-  ).bind(id).run();
+    `UPDATE rt_seat_waitlist SET confirmation_revision=confirmation_revision+1, status = 'cancelled', updated_at = datetime('now')
+      WHERE id = ? AND status IN ('waiting', 'invited')
+        AND (? IS NULL OR (confirmation_revision = ? AND status = ? AND store_id = ?))`,
+  ).bind(id, expectedRevision, expectedRevision, entry.status, entry.store_id).run();
   if ((updated.meta?.changes ?? 0) === 0) {
-    return c.json({ success: false, error: 'すでに終わっています' }, 409);
+    if (expectedRevision === null) return c.json({ success: false, error: 'すでに終わっています' }, 409);
+    const current = await dbFor(c.env, entry.store_id).prepare('SELECT store_id, starts_at, status, table_id, confirmation_revision FROM rt_seat_waitlist WHERE id = ? AND store_id = ?').bind(id, entry.store_id).first();
+    return c.json({ success: false, error: '状態が変わりました。読み直してください', current }, 409);
   }
   if (wasInvited && entry.table_id) {
     // 見送りで仮押さえが空いたら、その卓に入る次の組へすぐ回す。
@@ -540,7 +547,7 @@ export const post__api_restaurant_test_seat_waitlist_id_convert_9 = async (c: Co
     return c.json({ success: false, error: '予約が待ちと合いません' }, 409);
   }
   const updated=await dbFor(c.env, entry.store_id).prepare(
-    `UPDATE rt_seat_waitlist SET status = 'converted', updated_at = datetime('now')
+    `UPDATE rt_seat_waitlist SET confirmation_revision=confirmation_revision+1, status = 'converted', updated_at = datetime('now')
       WHERE id = ? AND status='invited' AND julianday(hold_expires_at)>julianday('now')`,
   ).bind(id).run();
   if(!updated.meta.changes)return c.json({success:false,error:'案内の期限または状態が変わりました'},409);
@@ -630,7 +637,7 @@ export const post__api_restaurant_test_inbound_reservations_13 = async (c: Conte
     await dbFor(c.env, body.storeId).prepare(`INSERT INTO rt_reservations
       (id, store_id, source, external_id, hub_source, customer_name, customer_phone, line_uid, guest_count, starts_at, ends_at, table_id, course_id, status, allergy_note, note, source_updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(store_id, source, external_id) DO UPDATE SET
+      ON CONFLICT(store_id, source, external_id) DO UPDATE SET confirmation_revision = rt_reservations.confirmation_revision + 1,
         customer_name = excluded.customer_name, customer_phone = excluded.customer_phone,
         line_uid = excluded.line_uid, guest_count = excluded.guest_count, starts_at = excluded.starts_at,
         ends_at = excluded.ends_at, table_id = excluded.table_id, course_id = excluded.course_id,

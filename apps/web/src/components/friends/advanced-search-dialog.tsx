@@ -1,5 +1,7 @@
 'use client'
 
+import { knownValue } from '@/lib/known-value'
+
 import CloseButton from '@/components/shared/close-button'
 import { describeApiFailure } from '@/components/shared/api-error-message'
 import { memberRanksApi } from '@/lib/api/helpers/gap3';
@@ -18,6 +20,8 @@ import RadioCard, { RadioCardGroup } from '@/components/shared/radio-card';
 import Select from '@/components/shared/select';
 import HelpTip from '@/components/shared/help-tip';
 import { useOverlayFocus } from '@/components/shared/overlay-utils';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
+import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 import { formatNumber } from '@/lib/format';
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-select';
@@ -140,6 +144,10 @@ export default function AdvancedSearchDialog({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [savedNotice, setSavedNotice] = useState('')
+  const conditionBaseline = useRef<string | null>(null)
+  const conditionSnapshot = JSON.stringify([blocks, any, extraAll, visibility, sort, limit])
+  const guard = useUnsavedGuard({ dirty: open && (saveName.trim() !== '' || (conditionBaseline.current !== null && conditionSnapshot !== conditionBaseline.current)), busy: open && saving, subject: '検索条件への変更', onDiscard: () => { setSaveName(''); setSaveOpen(false) } })
+  const requestClose = () => guard.guarded(onClose)
   /*
     FRIEND-13: 共通ダイアログと同じ約束（role=dialog・aria-modal・
     開いたら窓の中へフォーカス・Tabは窓の中で回る・Escapeで閉じる・
@@ -155,7 +163,7 @@ export default function AdvancedSearchDialog({
   const saveOpenRef = useRef(saveOpen)
   saveOpenRef.current = saveOpen
   const panelRef = useOverlayFocus(open, () => {
-    if (!saveOpenRef.current) onClose()
+    if (!saveOpenRef.current) requestClose()
   })
   const savePanelRef = useOverlayFocus(saveOpen, () => setSaveOpen(false), saving)
 
@@ -180,12 +188,18 @@ export default function AdvancedSearchDialog({
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       const state = applied?.editorState
-      setBlocks(state?.blocks ?? defaultBlocks(fieldsFeatureEnabled))
-      setAny(state?.any ?? [])
-      setExtraAll(state?.extraAll ?? [])
-      setVisibility(state?.visibility ?? 'visible')
+      const initialBlocks = state?.blocks ?? defaultBlocks(fieldsFeatureEnabled)
+      const initialAny = state?.any ?? []
+      const initialExtraAll = state?.extraAll ?? []
+      const initialVisibility = state?.visibility ?? 'visible'
+      const safeLimit = PAGE_SIZE_OPTIONS.includes(initialLimit as (typeof PAGE_SIZE_OPTIONS)[number]) ? initialLimit : 20
+      conditionBaseline.current = JSON.stringify([initialBlocks, initialAny, initialExtraAll, initialVisibility, initialSort, safeLimit])
+      setBlocks(initialBlocks)
+      setAny(initialAny)
+      setExtraAll(initialExtraAll)
+      setVisibility(initialVisibility)
       setSort(initialSort)
-      setLimit(PAGE_SIZE_OPTIONS.includes(initialLimit as (typeof PAGE_SIZE_OPTIONS)[number]) ? initialLimit : 20)
+      setLimit(safeLimit)
       setSavedNotice('')
       setCountFailed(false)
     }
@@ -206,13 +220,14 @@ export default function AdvancedSearchDialog({
       const found = res.data.items.find((view) => view.id === savedId)
       if (!found) return
       const state = conditionsToEditorState(found.conditions)
+      conditionBaseline.current = JSON.stringify([state.blocks, state.any, state.extraAll, state.visibility, initialSort, PAGE_SIZE_OPTIONS.includes(initialLimit as (typeof PAGE_SIZE_OPTIONS)[number]) ? initialLimit : 20])
       setBlocks(state.blocks)
       setAny(state.any)
       setExtraAll(state.extraAll)
       setVisibility(state.visibility)
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [open, applied, accountId, savedSearchEnabled])
+  }, [open, applied, accountId, savedSearchEnabled, initialSort, initialLimit])
 
   const params = useMemo<AdvancedSearchResult['params']>(() => {
     /*
@@ -292,7 +307,7 @@ export default function AdvancedSearchDialog({
       if (b.kind === 'created_at' && (b.from || b.to)) {
         out.push(`登録日 ${b.from || '…'} 〜 ${b.to || '…'}`)
       }
-      if ((b.kind === 'visit_count' || b.kind === 'purchase_amount') && (b.min || b.max)) out.push(`${BLOCK_LABEL[b.kind]} ${b.min || '…'} 〜 ${b.max || '…'}`)
+      if ((b.kind === 'visit_count' || b.kind === 'purchase_amount') && (b.min || b.max)) out.push(`${knownValue(BLOCK_LABEL, b.kind, '条件を確認できません')} ${b.min || '…'} 〜 ${b.max || '…'}`)
       if (b.kind === 'last_activity_at' && (b.from || b.to)) out.push(`最後の来店・購入 ${b.from || '…'} 〜 ${b.to || '…'}`)
       if (b.kind === 'member_tier' && b.tierId) out.push(`会員ランク ${rankTiers.find((t) => t.id === b.tierId)?.name ?? '選択済み'}`)
       if (b.kind === 'chat_status') {
@@ -399,6 +414,7 @@ export default function AdvancedSearchDialog({
         setSaveError(res.error)
         return
       }
+      guard.disarm()
       setSaveName('')
       setSaveOpen(false)
       setSavedNotice('条件を保存しました')
@@ -412,11 +428,11 @@ export default function AdvancedSearchDialog({
   }
 
   return (
-    <SaveErrorScope errors={saveErrors}><div
+    <SaveErrorScope errors={saveErrors}><><div
       className="fixed inset-0 flex items-center justify-center bg-scrim p-4"
       style={{ zIndex: layer }}
       data-design-node="CYJ0L"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
         ref={panelRef}
@@ -441,11 +457,11 @@ export default function AdvancedSearchDialog({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {onLoadSaved && savedSearchEnabled ? (
-              <Button type="button" onClick={onLoadSaved}>
+              <Button type="button" onClick={() => guard.guarded(onLoadSaved)}>
                 保存した検索から読み込む
               </Button>
             ) : null}
-            <CloseButton onClick={onClose} />
+            <CloseButton onClick={requestClose} />
           </div>
         </div>
 
@@ -490,7 +506,7 @@ export default function AdvancedSearchDialog({
               className="mb-2 grid items-center gap-3 rounded-card bg-canvas-sunken p-3 last:mb-0 sm:grid-cols-12"
             >
               <div className="sm:col-span-3">
-                <h3 className="flex items-center text-sm font-semibold text-ink">{BLOCK_LABEL[b.kind]}<HelpTip label={`${BLOCK_LABEL[b.kind]}の説明`}>{BLOCK_HELP[b.kind]}</HelpTip></h3>
+                <h3 className="flex items-center text-sm font-semibold text-ink">{knownValue(BLOCK_LABEL, b.kind, '条件を確認できません')}<HelpTip label={`${knownValue(BLOCK_LABEL, b.kind, '条件を確認できません')}の説明`}>{knownValue(BLOCK_HELP, b.kind, '条件の説明を確認できません')}</HelpTip></h3>
               </div>
 
               <div className="min-w-0 sm:col-span-8">
@@ -593,9 +609,9 @@ export default function AdvancedSearchDialog({
 
                 {(b.kind === 'visit_count' || b.kind === 'purchase_amount') && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <TextInput className="w-36" type="number" min={0} value={b.min} onChange={(e) => patch(i, { ...b, min: e.target.value })} placeholder="下限なし" aria-label={`${BLOCK_LABEL[b.kind]}の下限`} />
+                    <TextInput className="w-36" type="number" min={0} value={b.min} onChange={(e) => patch(i, { ...b, min: e.target.value })} placeholder="下限なし" aria-label={`${knownValue(BLOCK_LABEL, b.kind, '条件を確認できません')}の下限`} />
                     <span className="text-ink-faint text-sm">{b.kind === 'visit_count' ? '回以上〜' : '円以上〜'}</span>
-                    <TextInput className="w-36" type="number" min={0} value={b.max} onChange={(e) => patch(i, { ...b, max: e.target.value })} placeholder="上限なし" aria-label={`${BLOCK_LABEL[b.kind]}の上限`} />
+                    <TextInput className="w-36" type="number" min={0} value={b.max} onChange={(e) => patch(i, { ...b, max: e.target.value })} placeholder="上限なし" aria-label={`${knownValue(BLOCK_LABEL, b.kind, '条件を確認できません')}の上限`} />
                     <span className="text-ink-faint text-sm">{b.kind === 'visit_count' ? '回以下' : '円以下'}</span>
                   </div>
                 )}
@@ -632,7 +648,7 @@ export default function AdvancedSearchDialog({
               <button
                 type="button"
                 onClick={() => drop(i)}
-                aria-label={`${BLOCK_LABEL[b.kind]}の条件を外す`}
+                aria-label={`${knownValue(BLOCK_LABEL, b.kind, `種類を確認できない条件${i + 1}`)}の条件を外す`}
                 className="text-danger text-xs hover:underline"
               >
                 外す
@@ -788,7 +804,7 @@ export default function AdvancedSearchDialog({
             ) : null}
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-            <Button type="button" onClick={onClose}>
+            <Button type="button" onClick={requestClose}>
               キャンセル
             </Button>
             {/* #976 U084: 主操作は共通Buttonの primary（`$accent-deep` + 白文字）。 */}
@@ -796,7 +812,7 @@ export default function AdvancedSearchDialog({
               type="button"
               variant="primary"
               className="px-5"
-              onClick={() => onApply({ params, summary, editorState })} busy={counting} busyLabel="再計算中…">
+              onClick={() => { const apply = () => onApply({ params, summary, editorState }); if (saveName.trim()) guard.guarded(apply); else apply() }} busy={counting} busyLabel="再計算中…">
               {count === null ? 'この条件で表示' : `${formatNumber(count)}人を表示`}
             </Button>
           </div>
@@ -833,7 +849,7 @@ export default function AdvancedSearchDialog({
           </section>
         </div>
       ) : null}
-    </div></SaveErrorScope>
+    </div><UnsavedLeaveDialog subject="検索条件への変更" open={guard.leaveTarget !== null} busy={saving} onConfirm={guard.confirmLeave} onCancel={guard.cancelLeave} /></></SaveErrorScope>
   )
 }
 
@@ -905,7 +921,7 @@ function TagPicker({
           <span key={id} className="inline-flex items-center gap-1.5">
             <TagPill name={label(id)} color={tags.find((tag) => tag.id === id)?.color}
               onRemove={() => onChange(include, exclude.filter((value) => value !== id))} />
-            <span>以外</span>
+            <span className="text-caption">以外</span>
           </span>
         ))}</TagOverflow>
       </div>

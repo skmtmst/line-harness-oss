@@ -34,7 +34,7 @@ function context(overrides: Partial<EditContext['webinar']> = {}): EditContext {
 }
 async function openVideo(ctx = context()) {
   render(<VideoPane ctx={ctx} chrome={chrome} onDirtyChange={() => {}} registerSave={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: ctx.webinar.videoPrefix || ctx.webinar.videoMediaId ? '差し替える' : '動画を選ぶ' }))
+  fireEvent.click(screen.getByRole('button', { name: ctx.webinar.videoPrefix || ctx.webinar.videoMediaId ? '差し替える' : '動画を選択する' }))
   const dialog = await screen.findByRole('dialog', { name: '動画を差し替える' })
   return within(dialog)
 }
@@ -114,6 +114,16 @@ describe('現行V8の公開確認と専用API', () => {
     await screen.findByText(/このままでは公開できません/)
     expect((screen.getByRole('button', { name: 'この版を公開' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'この版を公開' }))
+    expect(fixture.publish).not.toHaveBeenCalled()
+  })
+
+  it('公開前検査の版が編集画面の版と違う場合は公開しない', async () => {
+    fixture.validation.mockResolvedValue({ data: { version: 6, checks: [{ key: 'video_ready', label: '動画の準備', status: 'passed', detail: null }], blockers: [], warnings: [] } })
+    renderReview()
+    await screen.findByText('動画の準備')
+    const publish=screen.getByRole('button', { name: 'この版を公開' }) as HTMLButtonElement
+    expect(publish.disabled).toBe(true)
+    fireEvent.click(publish)
     expect(fixture.publish).not.toHaveBeenCalled()
   })
 

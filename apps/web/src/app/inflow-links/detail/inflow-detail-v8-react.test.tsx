@@ -11,7 +11,7 @@ vi.hoisted(() => {
 import InflowLinkDetailPage from './page'
 
 /*
- * ★V8-B 流入と計測の詳細（Pencil ）の契約。
+ * ★V8-B 友だち追加URLの詳細（Pencil ）の契約。
  * テーマを選ぶことなく現役V8を出し、
  * 見本が決めた見出し・数の帯・その後・友だちの表・つながる先・
  * QR の欄が出ることを実DOMで固定する。
@@ -69,7 +69,7 @@ function handler(url: URL) {
         friends: [
           {
             id: 'f-kenta',
-            displayName: 'Kenta Kawano',
+            displayName: 'Demo Person',
             trackedAt: new Date().toISOString(),
             currentStatus: '友だち',
             conversion: '購入 ¥4,800',
@@ -156,11 +156,11 @@ test('v8 の下では Pencil Q5le3 の詳細に切り替わる', async () => {
   // その後と友だちの表
   expect(host.textContent).toContain('その後（この経路から来た人）')
   expect(host.textContent).toContain('注文を見る')
-  expect(host.textContent).toContain('Kenta Kawano')
+  expect(host.textContent).toContain('Demo Person')
   expect(host.textContent).toContain('ブロック')
   // 下の2枚
   expect(host.textContent).toContain('この経路のつながる先')
   expect(host.textContent).toContain('QR コードを保存')
   // 青い帯の操作
-  expect(host.textContent).toContain('することを変える')
+  expect(host.textContent).toContain('することを変更する')
 })

@@ -35,9 +35,9 @@ vi.mock('@/components/shell/page-chrome', () => ({ usePageTitle: () => undefined
 
 const recipients = {
   items: [
-    { id: 'a', name: '高田 誠', lineLinked: true, emailVerified: false, channels: { line: true, email: false, dashboard: true }, canReceive: true },
-    { id: 'b', name: '山本 健', lineLinked: false, emailVerified: false, channels: { line: false, email: false, dashboard: true }, canReceive: true },
-    { id: 'c', name: '佐藤 杏', lineLinked: true, emailVerified: false, channels: { line: true, email: false, dashboard: true }, canReceive: true },
+    { id: 'a', name: '見本 18', lineLinked: true, emailVerified: false, channels: { line: true, email: false, dashboard: true }, canReceive: true },
+    { id: 'b', name: '見本 139', lineLinked: false, emailVerified: false, channels: { line: false, email: false, dashboard: true }, canReceive: true },
+    { id: 'c', name: '見本 118', lineLinked: true, emailVerified: false, channels: { line: true, email: false, dashboard: true }, canReceive: true },
   ],
   summary: { staff: 3, canReceive: 3, line: 2, email: 0, dashboard: 3, unavailable: 0 },
 }
@@ -68,8 +68,9 @@ beforeEach(() => {
     if (url.includes('recipients-preview')) return json({ success: true, data: recipients })
     if (url.includes('/api/notifications/teams')) return json({ success: true, data: [] })
     if (url.includes('/operator-rules/rule-9')) return json({ success: true, data: rule })
+    if (url.includes('/operator-rules/rule-new')) return json({ success: true, data: { ...rule, id: 'rule-new', version: 2 } })
     if (url.includes('/operator-rules') && (init?.method ?? 'GET') === 'POST') return json({ success: true, data: { ...rule, id: 'rule-new', version: 1 } })
-    if (url.endsWith('/api/staff')) return json({ success: true, data: [{ id: 'a', name: '高田 誠', role: 'admin' }, { id: 'b', name: '山本 健', role: 'staff' }] })
+    if (url.endsWith('/api/staff')) return json({ success: true, data: [{ id: 'a', name: '見本 18', role: 'admin' }, { id: 'b', name: '見本 139', role: 'staff' }] })
     return json({ success: false, error: 'not mocked' })
   }))
 })
@@ -95,9 +96,9 @@ describe('運用者へのお知らせを なおす（hiBO8）', () => {
     expect(host?.querySelector('[data-design-node="hiBO8"]')).not.toBeNull()
     expect(host?.querySelector('[data-template-region="heading"] h1')?.textContent).toBe('「新しい予約が入りました」を編集する')
     fireEvent.click(screen.getByRole('button', { name: '受け取るスタッフ' }))
-    const rows = screen.getAllByRole('checkbox').filter((node) => node.closest('[role="dialog"]')).filter((node) => ['高田 誠', '山本 健', '佐藤 杏'].includes(node.getAttribute('aria-label') ?? '')).map((node) => node.closest('label')?.textContent ?? '')
+    const rows = screen.getAllByRole('checkbox').filter((node) => node.closest('[role="dialog"]')).filter((node) => ['見本 18', '見本 139', '見本 118'].includes(node.getAttribute('aria-label') ?? '')).map((node) => node.closest('label')?.textContent ?? '')
     expect(rows.length).toBe(3)
-    expect(document.body.textContent).toContain('山本 健')
+    expect(document.body.textContent).toContain('見本 139')
     fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
     expect(host?.textContent).toContain('選択 2 人／LINEで受け取れる 1 人／管理画面で受け取れる 2 人')
     // 保存ずみの「メールでも送る」を戻す。
@@ -112,6 +113,9 @@ describe('運用者へのお知らせを なおす（hiBO8）', () => {
     expect(host?.querySelector('[data-design-node="gjUz3"]')).not.toBeNull()
     expect(host?.querySelector('[data-template-region="heading"] h1')?.textContent).toBe('運用者へのお知らせを作る')
     expect(host?.textContent).toContain('選択 3 人／LINEで受け取れる 2 人')
+    /* 受け取る人の下の案内は、公開の条件を利用者の言葉で出す（エラーの出方の説明を出さない）。 */
+    expect(host?.textContent).toContain('公開するには、受け取る人を1人以上選んでください。')
+    expect(host?.textContent).not.toContain('と出て、公開できません')
   })
 })
 
@@ -147,6 +151,47 @@ describe('欄で知らせて移る', () => {
 })
 
 describe('公開前の確認の窓（sDXNy）', () => {
+  test('役割を読めなければ宛先を保ったまま窓内で読み直せる', async () => {
+    search.value = ''
+    const mock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
+    const original = mock.getMockImplementation()!
+    let calls = 0
+    mock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/api/staff') && ++calls === 1) return Promise.reject(new Error('offline'))
+      return original(input, init)
+    })
+    await render()
+    const publish = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('運用者へのお知らせを公開'))!
+    await act(async () => { publish.click() })
+    const retry = await screen.findByRole('button', { name: '役割を読み直す' })
+    expect(document.body.textContent).toContain('受け取る人の役割を読み込めませんでした。')
+    expect(document.body.textContent).toContain('見本 18')
+    await act(async () => { retry.click() })
+    await screen.findByText('管理者')
+    expect(calls).toBe(2)
+    expect(screen.queryByRole('button', { name: '役割を読み直す' })).toBeNull()
+  })
+  test('閉じた確認窓の遅い失敗を次の確認窓に出さない', async () => {
+    search.value = ''
+    const mock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
+    const original = mock.getMockImplementation()!
+    let rejectOld!: (error: Error) => void
+    let calls = 0
+    mock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/api/staff') && ++calls === 1) return new Promise((_resolve, reject) => { rejectOld = reject })
+      return original(input, init)
+    })
+    await render()
+    const publish = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('運用者へのお知らせを公開'))!
+    await act(async () => { publish.click() })
+    await screen.findByRole('button', { name: '戻って直す' })
+    await act(async () => { screen.getByRole('button', { name: '戻って直す' }).click() })
+    const again = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('運用者へのお知らせを公開'))!
+    await act(async () => { again.click() })
+    await screen.findByText('管理者')
+    await act(async () => { rejectOld(new Error('old failure')) })
+    expect(screen.queryByRole('button', { name: '役割を読み直す' })).toBeNull()
+  })
   test('アカウントを切り替えたら古い公開確認は使えない', async () => {
     search.value = ''
     await render()
@@ -177,9 +222,9 @@ describe('公開前の確認の窓（sDXNy）', () => {
     ])
     const rows = Array.from(dialog?.querySelectorAll('table[aria-label="受け取る人"] tbody tr') ?? []).map((li) => Array.from(li.children).map((c) => c.textContent))
     expect(rows).toEqual([
-      ['高田 誠', '管理者', 'LINE'],
-      ['山本 健', 'スタッフ', '画面だけ'],
-      ['佐藤 杏', '—', 'LINE'],
+      ['見本 18', '管理者', 'LINE'],
+      ['見本 139', 'スタッフ', '画面だけ'],
+      ['見本 118', '—', 'LINE'],
     ])
     expect(dialog?.textContent).toContain('LINE 未登録の人には、管理画面のお知らせだけで届きます。')
     const send = Array.from(dialog?.querySelectorAll('button') ?? []).find((b) => b.textContent?.includes('公開して'))
@@ -210,9 +255,9 @@ test('名前が空の保存は止め、理由を欄に一度だけ出して欄�
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
 })
 
-test('宛先をすべて外した保存は止め、欄の理由と赤枠を出す', async () => {
+test('宛先をすべて解除した保存は止め、欄の理由と赤枠を出す', async () => {
   await render()
-  await pickEntities('受け取るスタッフ', ['高田 誠', '山本 健'])
+  await pickEntities('受け取るスタッフ', ['見本 18', '見本 139'])
   await act(async () => {
     [...host!.querySelectorAll('button')].find(button => button.textContent === '下書きを保存する')!.click()
   })
@@ -252,13 +297,13 @@ test('送る時間を切り替えると、案内もその送信条件へ切り�
   await render()
   const oldHint = '営業時間外のものは翌朝 10:00 にまとめて送ります。'
   expect(host?.textContent).not.toContain(oldHint)
-  expect(host?.textContent).not.toContain('営業時間外のお知らせは、予約設定の営業時間になってから送ります。')
+  expect(host?.textContent).not.toContain('営業時間外のお知らせは、Googleビジネスの営業時間になってから送ります。')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送る時間' })) })
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: '営業時間だけ' }).querySelector('button')!) })
-  expect(host?.textContent).toContain('営業時間外のお知らせは、予約設定の営業時間になってから送ります。')
+  expect(host?.textContent).toContain('営業時間外のお知らせは、Googleビジネスの営業時間になってから送ります。')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送る時間' })) })
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: '翌朝にまとめる' }).querySelector('button')!) })
-  expect(host?.textContent).not.toContain('営業時間外のお知らせは、予約設定の営業時間になってから送ります。')
+  expect(host?.textContent).not.toContain('営業時間外のお知らせは、Googleビジネスの営業時間になってから送ります。')
   expect(host?.textContent).toContain('翌朝の、設定されたおまとめ時刻に送ります。')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送る時間' })) })
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'いつでも' }).querySelector('button')!) })
@@ -268,4 +313,29 @@ test('送る時間を切り替えると、案内もその送信条件へ切り�
     return (path.endsWith('/operator-rules') || path.endsWith('/operator-rules/rule-9'))
       && ((init as RequestInit | undefined)?.method ?? 'GET') !== 'GET'
   })).toBe(false)
+})
+
+test('チーム一覧が不正なときは読み直しを案内する', async () => {
+  const previousFetch = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input).includes('/api/notifications/teams')
+    ? Promise.resolve(json({ success: true, data: ++calls === 1 ? {} : [] })) : previousFetch(input, init))
+  await render()
+  expect(host?.textContent).toContain('チームを読み込めませんでした')
+  await act(async () => { screen.getByRole('button', { name: 'チームをもう一度読み込む' }).click() })
+  expect(host?.textContent).not.toContain('チームを読み込めませんでした')
+  expect(calls).toBe(2)
+})
+
+test('受け取る人の一覧が不正なときは空と見せずに読み直せる', async () => {
+  const previousFetch = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input).includes('recipients-preview')
+    ? Promise.resolve(json({ success: true, data: ++calls === 1 ? { items: null } : recipients })) : previousFetch(input, init))
+  await render()
+  expect(host?.textContent).toContain('受け取る人を読み込めませんでした')
+  expect(host?.textContent).not.toContain('受け取る人がいません')
+  await act(async () => { screen.getByRole('button', { name: 'もう一度読み込む' }).click() })
+  expect(host?.textContent).not.toContain('受け取る人を読み込めませんでした')
+  expect(calls).toBe(2)
 })

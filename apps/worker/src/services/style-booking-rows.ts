@@ -6,6 +6,7 @@ function normalized(r: Row): StyleBooking {
   return {
     id: String(r.id),
     version: r.version == null ? null : Number(r.version),
+    ...(r.kind === 'booking' ? { confirmationRevision: r.confirmationRevision == null ? null : Number(r.confirmationRevision) } : {}),
     updatedAt: (r.updatedAt ?? null) as string | null,
     kind: String(r.kind) as StyleBooking['kind'],
     friendId: (r.friendId ?? null) as string | null,
@@ -51,7 +52,7 @@ async function industryRows(
     r.customer_name name,r.starts_at startsAt,r.ends_at endsAt,r.created_at requestedAt,r.status,r.staff_id staffId,r.course_id menuId,m.name menuName,r.store_id storeId,COALESCE(r.table_id,(SELECT l.table_id FROM rt_reservation_table_links l WHERE l.reservation_id=r.id LIMIT 1)) slotId,r.departed_at departedAt,
     r.guest_count partySize,0 price,r.status IN('visited','seated') visited,r.hold_expires_at IS NOT NULL held,r.source,NULL cancelledAt,
     (SELECT response FROM rt_reservation_confirmations WHERE reservation_id=r.id ORDER BY requested_at DESC LIMIT 1) confirmedResponse
-    FROM rt_reservations r JOIN rt_stores s ON s.id=r.store_id LEFT JOIN rt_menu_items m ON m.id=r.course_id AND m.store_id=r.store_id LEFT JOIN friends f ON f.line_user_id=r.line_uid AND f.line_account_id=s.line_account_id
+    FROM rt_reservations r JOIN rt_stores s ON s.id=r.store_id LEFT JOIN rt_menu_items m ON m.id=r.course_id AND m.store_id=r.store_id LEFT JOIN friends f ON f.line_platform_user_id=r.line_uid AND f.line_account_id=s.line_account_id
     WHERE s.line_account_id=?`;
   else if (style === 'lesson')
     sql = `SELECT b.id,b.updated_at updatedAt,'event' kind,b.friend_id friendId,b.friend_id personKey,f.display_name name,s.starts_at startsAt,s.ends_at endsAt,
@@ -60,7 +61,7 @@ async function industryRows(
     FROM event_bookings b JOIN event_slots s ON s.id=b.slot_id JOIN events e ON e.id=b.event_id
     JOIN friends f ON f.id=b.friend_id AND f.line_account_id=b.line_account_id WHERE b.line_account_id=?`;
   else
-    sql = `SELECT b.id,b.lock_version version,b.updated_at updatedAt,'booking' kind,b.friend_id friendId,COALESCE(b.friend_id,'customer:'||b.booking_customer_id) personKey,
+    sql = `SELECT b.id,b.lock_version version,b.confirmation_revision confirmationRevision,b.updated_at updatedAt,'booking' kind,b.friend_id friendId,COALESCE(b.friend_id,'customer:'||b.booking_customer_id) personKey,
     COALESCE(f.display_name,c.display_name,'') name,b.starts_at startsAt,b.ends_at endsAt,b.requested_at requestedAt,b.status,b.staff_id staffId,b.menu_id menuId,m.name menuName,
     1 partySize,COALESCE(b.price_at_booking,0) price,
     (b.status='completed' OR EXISTS(SELECT 1 FROM booking_visit_marks v WHERE v.booking_id=b.id AND v.kind IN('visited','late'))) visited,
@@ -76,7 +77,7 @@ async function industryRows(
     const meet = (
       await db
         .prepare(
-          `SELECT m.id,m.updated_at updatedAt,'meet' kind,m.friend_id friendId,m.friend_id personKey,f.display_name name,m.starts_at startsAt,m.ends_at endsAt,
+          `SELECT m.id,m.confirmation_revision version,m.updated_at updatedAt,'meet' kind,m.friend_id friendId,m.friend_id personKey,f.display_name name,m.starts_at startsAt,m.ends_at endsAt,
       m.created_at requestedAt,CASE WHEN m.attendance='no_show' THEN 'no_show' WHEN m.status='confirmed' THEN 'confirmed' ELSE m.status END status,
       m.staff_id staffId,(m.status='completed' OR m.attendance IN('visited','late')) visited,m.attendance,'online' meetingMode,m.meet_url meetingUrl,m.consultation_outcome outcome,f.ref_code refCode
       FROM meet_consultations m JOIN friends f ON f.id=m.friend_id WHERE f.line_account_id=?

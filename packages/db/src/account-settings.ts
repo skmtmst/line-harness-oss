@@ -6,7 +6,7 @@ import { sqlIdSet } from './id-queries.js';
  * The table stores arbitrary key/value pairs keyed by (line_account_id, key).
  * Each setting is a JSON-encoded string so the column type never changes.
  */
-import { featureCatalogEntry, type FeatureId } from '@line-crm/shared';
+import { featureCatalogEntry, featureIsRequired, type FeatureId } from '@line-crm/shared';
 
 
 // SQL だけを組み立てる関数は D1 の型に触れないよう別ファイルへ置く。
@@ -72,7 +72,8 @@ export async function setAccountSetting(
     .prepare(
       `INSERT INTO account_settings (id, line_account_id, key, value, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (line_account_id, key) DO UPDATE SET value = ?, updated_at = ?`,
+       ON CONFLICT (line_account_id, key) DO UPDATE SET value = ?, updated_at = ?,
+         confirmation_revision = confirmation_revision + CASE WHEN key = 'test_recipients' THEN 1 ELSE 0 END`,
     )
     .bind(id, accountId, key, value, now, now, value, now)
     .run();
@@ -119,7 +120,8 @@ export async function saveVersionedAccountSetting<T>(
   if (current) {
     const updated = await db.prepare(
       `UPDATE account_settings
-          SET value = ?, updated_at = ?
+          SET value = ?, updated_at = ?,
+              confirmation_revision = confirmation_revision + CASE WHEN key = 'test_recipients' THEN 1 ELSE 0 END
         WHERE line_account_id = ? AND key = ?
           AND json_valid(value)
           AND CAST(json_extract(value, '$.version') AS INTEGER) = ?`,
@@ -157,6 +159,8 @@ export async function isAccountFeatureEnabled(
   accountId: string,
   featureId: string,
 ): Promise<boolean> {
+  // 消せない機能は保存値を見ずにオン（worker の resolveFeatureAvailability と同じ扱い）。
+  if (featureIsRequired(featureId)) return true;
   const bundle = await getVersionedAccountSetting<{ features?: Record<string, unknown> }>(
     db,
     accountId,

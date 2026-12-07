@@ -76,14 +76,13 @@ import BookingsV8 from '@/v8/events/bookings'
 import BookingsPage from './page'
 
 const v8css = readFileSync(join(process.cwd(), 'src/v8/events/bookings.module.css'), 'utf8')
-const v8tsx = readFileSync(join(process.cwd(), 'src/v8/events/bookings.tsx'), 'utf8')
 
 function applicant(over: Record<string, unknown>) {
   return {
     source: 'booking',
     id: 'b1',
     friendId: 'f1',
-    displayName: '山田 太郎',
+    displayName: '見本 141',
     pictureUrl: null,
     status: 'requested',
     partySize: 1,
@@ -119,8 +118,8 @@ function applicantsPayload() {
     },
     applicants: [
       applicant({ id: 'b1', status: 'requested' }),
-      applicant({ id: 'b2', displayName: '田中 明子', status: 'confirmed', offerExpiresAt: null, firstParticipation: { isFirst: false, attendedCount: 2, checkedAt: null } }),
-      applicant({ source: 'waitlist', id: 'w1', displayName: '鈴木 真理', status: 'offered', offerExpiresAt: '2026-10-02T12:00:00.000Z', appliedAt: '2026-09-28T01:12:00.000Z' }),
+      applicant({ id: 'b2', displayName: '見本 169', status: 'confirmed', offerExpiresAt: null, firstParticipation: { isFirst: false, attendedCount: 2, checkedAt: null } }),
+      applicant({ source: 'waitlist', id: 'w1', displayName: '見本 182', status: 'offered', offerExpiresAt: '2026-10-02T12:00:00.000Z', appliedAt: '2026-09-28T01:12:00.000Z' }),
     ],
     waitlistHistory: [
       {
@@ -133,7 +132,7 @@ function applicantsPayload() {
         offerExpiresAt: null,
         notifiedAt: null,
         updatedAt: '2026-09-29T13:15:00.000Z',
-        displayName: '加藤 舞',
+        displayName: '見本 14',
         convertedBookingId: null,
       },
     ],
@@ -378,8 +377,8 @@ describe('V8-B 申込者（Mu8qW）', () => {
     expect(document.body.textContent).toContain('お知らせを送る')
     expect(document.body.textContent).toContain('初参加')
     expect(document.body.textContent).toContain('過去のイベント参加あり')
-    expect(document.body.textContent).toContain('加藤 舞')
-    expect(host.querySelector('[data-page-template="detail"] [data-template-region="content"]')?.textContent).toContain('加藤 舞')
+    expect(document.body.textContent).toContain('見本 14')
+    expect(host.querySelector('[data-page-template="detail"] [data-template-region="content"]')?.textContent).toContain('見本 14')
   })
 
   it('開催回の入口は曜日と時刻を1つのボタンで示し、選ぶ窓を開ける', async () => {
@@ -397,7 +396,7 @@ describe('V8-B 申込者（Mu8qW）', () => {
     await renderV8()
     const approve = [...document.querySelectorAll('button')].find((b) => b.textContent === '承認する')
     expect(approve, '承認する口がある').toBeTruthy()
-    const applicantRow = [...document.querySelectorAll<HTMLElement>('[role="row"]')].find((row) => row.textContent?.includes('山田 太郎'))!
+    const applicantRow = [...document.querySelectorAll<HTMLElement>('[role="row"]')].find((row) => row.textContent?.includes('見本 141'))!
     expect(applicantRow.querySelectorAll('button')).toHaveLength(2)
     const more = applicantRow.querySelector<HTMLButtonElement>('[data-row-menu]')!
     await act(async () => { more.click() })
@@ -447,13 +446,15 @@ describe('V8-B 申込者（Mu8qW）', () => {
     expect(broadcastsSend, '送信を叩く').toHaveBeenCalledWith('bc-1')
   })
 
-  it('V8 の型・色直書きなし・準備中なしを守る', () => {
-    expect(v8tsx).toContain("import { DetailPage } from '@/components/templates'")
+  it('V8 の型・色直書きなし・準備中なしを守る', async () => {
+    await renderV8()
+    const frame = host.querySelector('[data-design-node="Mu8qW"]')
+    expect(frame).not.toBeNull()
+    expect(frame?.getAttribute('data-page-template')).toBe('detail')
+    expect(host.textContent).not.toContain('準備中')
+    // happy-domではCSSの色直書きやbox-shadow禁止を実測できないため、CSSの禁止ルールだけ文字で確認を残す。
     expect(v8css).not.toMatch(/#[0-9a-fA-F]{3,8}/)
-    // 影は共通のカードの影だけ（2026-10-09 オーナー採用 ）。ほかの影は直書きしない。
     expect(v8css.replace(/box-shadow:\s*var\(--card-shadow\)/g, '')).not.toMatch(/box-shadow\s*:/)
-    expect(v8tsx).toContain('boardId="Mu8qW"')
-    expect(v8tsx).not.toContain('準備中')
   })
 
   it('前の店の遅いイベント名は切替後の名前を置き換えない', async () => {

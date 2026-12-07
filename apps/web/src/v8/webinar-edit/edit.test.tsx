@@ -1,4 +1,5 @@
 import { getPageAction, querySupplementaryPageAction } from '@/test-utils/page-action'
+import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 
 import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
 import React, { act } from 'react'
@@ -67,8 +68,8 @@ const analytics = {
 }
 const participants = {
   items: [
-    { friendId: 'f-1', friendName: 'Kenta Kawano', pictureUrl: null, sessions: 2, registered: true, firstJoinedAt: '2026-09-30T01:12:00Z', latestJoinedAt: '2026-09-30T01:12:00Z', maxWatchedSeconds: 872, ctaClickedAt: '2026-09-30T01:20:00Z', formSubmittedAt: null, classification: 'completed' },
-    { friendId: 'f-2', friendName: '山田 太郎', pictureUrl: null, sessions: 0, registered: true, firstJoinedAt: null, latestJoinedAt: null, maxWatchedSeconds: 0, ctaClickedAt: null, formSubmittedAt: null, classification: 'unviewed' },
+    { friendId: 'f-1', friendName: 'Demo Person', pictureUrl: null, sessions: 2, registered: true, firstJoinedAt: '2026-09-30T01:12:00Z', latestJoinedAt: '2026-09-30T01:12:00Z', maxWatchedSeconds: 872, ctaClickedAt: '2026-09-30T01:20:00Z', formSubmittedAt: null, classification: 'completed' },
+    { friendId: 'f-2', friendName: '見本 141', pictureUrl: null, sessions: 0, registered: true, firstJoinedAt: null, latestJoinedAt: null, maxWatchedSeconds: 0, ctaClickedAt: null, formSubmittedAt: null, classification: 'unviewed' },
   ],
   nextCursor: null,
 }
@@ -244,7 +245,7 @@ describe('V8 ウェビナーの編集', () => {
     expect(host.querySelector('[data-page-template="create"] [data-template-region="content"]')?.textContent).toContain('通知とリマインド')
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('通知')
     expect(host.querySelector('[aria-label="設定済みの内容"]')?.textContent).toContain('動画あり・配信枠 1件')
-    const video = host.querySelector('[aria-label="動画を変える"]') as HTMLButtonElement | null
+    const video = host.querySelector('[aria-label="動画を変更する"]') as HTMLButtonElement | null
     expect(video).toBeTruthy()
     await act(async () => { video!.click() })
     for (let i = 0; i < 4; i += 1) await act(async () => {})
@@ -259,7 +260,7 @@ describe('V8 ウェビナーの編集', () => {
     const dialog = screen.getByRole('dialog', { name: 'タグを付ける対象を選ぶ' })
     await act(async () => fireEvent.click(within(dialog).getByRole('radio', { name: '完了のタグ' })))
     expect(puts.filter(item => item.path.endsWith('/actions'))).toHaveLength(0)
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '選ぶ' })))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '選択する' })))
     await act(async () => buttonText('下書きを保存')!.click())
     expect(puts.find(item => item.path.endsWith('/actions'))?.body).toEqual({ actions: [{ trigger: 'completed', actionType: 'add_tag', config: { tagId: 'tag-owner' } }] })
     expect(screen.getByRole('button', { name: '完了のタグ' })).toBeTruthy()
@@ -279,8 +280,10 @@ describe('V8 ウェビナーの編集', () => {
     expect(puts.filter(item => item.path.endsWith('/actions'))).toHaveLength(2)
   })
 
-  it('閲覧のみ（staff）には、押せないボタンを置かない（通知・CTA・コメント演出）', async () => {
+  it('閲覧のみ（staff）には、変える操作を理由なしで押せない形にせず、灰色＋理由で出す（通知・CTA・コメント演出）', async () => {
     roleState.role = 'staff'
+    // 理由の吹き出しは本人の情報から作る。本物の画面と同じく本人の役割も読めるようにする。
+    verifiedStaffRole('staff')
     for (const pane of ['notifications', 'cta', 'comments', 'basic', 'video', 'review']) {
       nav.search = `id=webinar-1&pane=${pane}`
       act(() => { root.unmount() })
@@ -289,7 +292,8 @@ describe('V8 ウェビナーの編集', () => {
       const disabled = buttons().filter((button) => button.disabled && host.contains(button))
       expect(disabled.map((button) => `${pane}:${button.textContent?.trim() || button.getAttribute('aria-label')}`)).toEqual([])
       expect(buttonText('下書きを保存')).toBeUndefined()
-      expect(buttons().some((button) => /テストを送る|条件を足す|保存する|コメントを足す|案内ボタンのカードを足す|この版を公開/.test(button.textContent ?? ''))).toBe(false)
+      // 隠さず灰色＋理由。出ているなら押せない（aria-disabled）。
+      expect(buttons().filter((button) => /テストを送る|条件を足す|保存する|コメントを足す|案内ボタンのカードを足す|この版を公開/.test(button.textContent ?? '')).every((button) => button.getAttribute('aria-disabled') === 'true')).toBe(true)
     }
   })
 
@@ -400,8 +404,8 @@ describe('V8 ウェビナーの編集', () => {
     const folder = await within(picker).findByRole('button', { name: /相談受付/ })
     await act(async () => { fireEvent.click(folder) })
     await act(async () => { fireEvent.click(within(picker).getByRole('radio', { name: '相談の申込' })) })
-    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: '選ぶ', exact: true })) })
-    expect(screen.getByRole('button', { name: '申込に使う回答フォーム：変える' })).toBeTruthy()
+    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: '選択する', exact: true })) })
+    expect(screen.getByRole('button', { name: '申込に使う回答フォーム：変更する' })).toBeTruthy()
     expect(puts).toHaveLength(0)
   })
 });
@@ -424,6 +428,18 @@ it('WEB-166：公開中は編集の…から版を確認して停止する', asy
   expect(puts.some(p => p.path.endsWith('/pause') && (p.body as { expectedVersion: number }).expectedVersion === 3)).toBe(true)
 });
 
+
+it('停止の確認中に対象ウェビナーが切り替わると古い窓から停止しない', async () => {
+  await render(<WebinarEditV8 />)
+  await act(async () => { buttons().find(b => b.getAttribute('aria-label') === 'ウェビナーの操作')!.click() })
+  const choice = [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent?.trim() === '停止') as HTMLElement
+  await act(async () => { choice.click() })
+  expect(document.querySelector('[role="dialog"], [role="alertdialog"]')?.textContent).toContain('停止')
+  nav.search = 'id=webinar-2&pane=basic'
+  await render(<WebinarEditV8 />)
+  expect(document.querySelector('[role="dialog"], [role="alertdialog"]')?.textContent ?? '').not.toContain('停止しますか')
+  expect(puts.some(p => p.path.endsWith('/pause'))).toBe(false)
+})
 
 it('編集の複製は保存済みの版を送り、一覧で下書きを光らせる行き先へ移る', async () => {
   nav.search = 'id=webinar-1&pane=participants'

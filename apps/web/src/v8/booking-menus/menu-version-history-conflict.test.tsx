@@ -26,6 +26,20 @@ async function revertOnce() {
 }
 
 describe('版を戻すときの競合（WEB051）', () => {
+  it('確認中にメニューやアカウントが変わったら古い確認では戻さない', async () => {
+    net.list.mockResolvedValue({ versions: [version(3, 'in_use'), version(1, 'past')] })
+    const props = { menuId: 'm1', menuName: 'カット', currentVersion: 3, accountId: 'acc', canRevert: true, onReverted: () => undefined, onClose: () => undefined }
+    const view = render(<MenuVersionHistory {...props} />)
+    await screen.findByText('第1版')
+    await act(async () => { screen.getByText('第1版').click() })
+    await act(async () => { screen.getAllByRole('button', { name: 'この版に戻す' })[0].click() })
+    const dialog = screen.getByRole('dialog', { name: '第1版に戻しますか？' })
+    view.rerender(<MenuVersionHistory {...props} menuId="m2" accountId="acc2" />)
+    const stillOpen = screen.queryByRole('dialog', { name: '第1版に戻しますか？' })
+    if (stillOpen) await act(async () => { within(stillOpen).getByRole('button', { name: '新しい版を作る' }).click() })
+    expect(net.revert).not.toHaveBeenCalled()
+    expect(within(dialog).getByText('環境')).toBeTruthy()
+  })
   it('409 の知らせは残り、次は口が返した今の版で送る', async () => {
     net.list.mockResolvedValueOnce({ versions: [version(3, 'in_use'), version(2, 'past'), version(1, 'past')] })
     net.list.mockResolvedValue({ versions: [version(3, 'in_use'), version(2, 'past'), version(1, 'past')] })
@@ -45,7 +59,7 @@ describe('版を戻すときの競合（WEB051）', () => {
     expect(retry.hasAttribute('disabled')).toBe(true)
     await act(async () => { retry.click() })
     expect(net.revert).toHaveBeenCalledTimes(1)
-    // 口は今の版を 5 と返した。読み直した一覧が古くても、5 で送る。
+    // 口は今の版を 5 と返した。再取得した一覧が古くても、5 で送る。
     net.list.mockResolvedValue({ versions: [version(5, 'in_use'), version(4, 'past'), version(3, 'past'), version(2, 'past'), version(1, 'past')] })
     await act(async () => { within(failed).getByRole('button', { name: 'キャンセル' }).click() })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '第1版に戻しますか？' })).toBeNull())

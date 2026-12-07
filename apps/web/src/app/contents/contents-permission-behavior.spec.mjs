@@ -48,7 +48,7 @@ function mediaItems(accountId) {
       id: 'media-delete-target', lineAccountId: accountId, folderId: 'media-product',
       kind: 'image', filename: MEDIA_NAME, mimeType: 'image/jpeg',
       sizeBytes: 348160, width: 1024, height: 678, durationMs: null,
-      url: '', uploadedBy: '川野 健太', createdAt: '2026-08-18T09:00:00.000Z', usageCount: 3,
+      url: '', uploadedBy: '見本 145', createdAt: '2026-08-18T09:00:00.000Z', usageCount: 3,
     },
     {
       id: 'media-delete-safe', lineAccountId: accountId, folderId: null,
@@ -110,7 +110,7 @@ async function respond(url, staffMe, role) {
     )
   }
   if (path === '/api/staff/me') return staffMe()
-  if (/^\/api\/line-accounts\/[^/]+\/follower-import$/.test(path)) return ok({ phase: 'complete' })
+  if (/^\/api\/line-accounts\/[^/]+\/follower-import$/.test(path)) return ok(url.searchParams.get('entry') === '1' ? { destination: 'dashboard', canResume: false } : { phase: 'complete' })
   if (path === '/api/settings/features/visibility') return ok({ features: { media: true }, favoriteItemIds: [], restaurantHiddenItemIds: [] })
   if (path === '/api/dashboard/style') return ok({ style: 'line' })
   if (path === '/api/line-accounts') return ok(ACCOUNTS)
@@ -182,9 +182,9 @@ async function openMediaMenu(page) {
   return page.getByRole('menu', { name: `${MEDIA_NAME}の操作`, exact: true })
 }
 
-async function openUsage(page) {
+async function openDeleteImpact(page) {
   const menu = await openMediaMenu(page)
-  await menu.getByRole('menuitem', { name: '使用箇所を見る', exact: true }).click()
+  await menu.getByRole('menuitem', { name: '削除する', exact: true }).click()
 }
 
 function permissionNote(page) {
@@ -194,7 +194,7 @@ function permissionNote(page) {
 async function expectManagementHidden(page, { canRegister = false } = {}) {
   const menu = await openMediaMenu(page)
   await expect(menu).toBeVisible()
-  for (const name of ['使用箇所を見る', '名前を変える', 'フォルダへ移す', 'アーカイブ', '削除する', '別のメディアに差し替える']) {
+  for (const name of ['名前を変える', 'フォルダへ移す', 'アーカイブ', '削除する']) {
     /* 無効な項目に理由が付いて読み上げ名が長くなっても、隠す契約の違反として検出する。 */
     await expect(menu.getByRole('menuitem', { name })).toHaveCount(0)
   }
@@ -206,10 +206,15 @@ async function expectManagementHidden(page, { canRegister = false } = {}) {
   await expect(page.getByText('すべてのメディアを選択', { exact: true })).toHaveCount(0)
   const register = page.getByRole('button', { name: 'メディアを登録する', exact: true })
   if (canRegister) await expect(register.first()).toBeVisible()
-  else await expect(register).toHaveCount(0)
+  else {
+    await expect(register.first()).toBeVisible()
+    await expect(register.first()).toHaveAttribute('aria-disabled', 'true')
+    await register.first().click({ force: true })
+    await expect(page.getByRole('dialog', { name: 'ファイルを入れる', exact: true })).toHaveCount(0)
+  }
 }
 
-/** 使用箇所の照会に加え、編集・削除等の書き込み要求も実際に監視する。 */
+/** 削除時の使用箇所照会に加え、編集・削除等の書き込み要求も実際に監視する。 */
 function managementRequestLog() {
   const requests = []
   return {
@@ -229,7 +234,7 @@ test.describe('Issue #667 メディア管理権限の実挙動', () => {
     await signIn(page)
   })
 
-  test('権限取得中は管理操作を止め、ownerの応答後に詳細を開いてAPIを読む', async ({ page }) => {
+  test('権限取得中は管理操作を止め、ownerの応答後に削除確認で使用先を読む', async ({ page }) => {
     let releaseRole
     const roleReady = new Promise((resolve) => { releaseRole = resolve })
     const management = managementRequestLog()
@@ -251,13 +256,12 @@ test.describe('Issue #667 メディア管理権限の実挙動', () => {
     await expect(page.getByText(MEDIA_NAME, { exact: true }).first()).toBeVisible()
     await expect(permissionNote(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'メディアを登録する', exact: true }).first()).toBeVisible()
-    await openUsage(page)
+    await openDeleteImpact(page)
     await expect.poll(() => management.requests).toEqual(['GET /api/media/media-delete-target/delete-impact'])
-    await expect(page.getByRole('heading', { name: MEDIA_NAME, exact: true })).toBeVisible()
     await expect(page.getByRole('listitem').filter({ hasText: '夏の定番5点' })).toBeVisible()
   })
 
-  test('adminは使用箇所を開ける', async ({ page }) => {
+  test('adminは削除確認で使用箇所を確認できる', async ({ page }) => {
     let impactRequests = 0
     await stubApi(page, {
       role: 'admin',
@@ -267,12 +271,12 @@ test.describe('Issue #667 メディア管理権限の実挙動', () => {
     })
 
     await openContents(page)
-    await openUsage(page)
+    await openDeleteImpact(page)
     await expect.poll(() => impactRequests).toBe(1)
-    await expect(page.getByRole('heading', { name: MEDIA_NAME, exact: true })).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: '夏の定番5点' })).toBeVisible()
   })
 
-  test('staffは理由付きで使用箇所を開けず、編集・削除APIも呼ばない', async ({ page }) => {
+  test('staffは管理操作を開けず、編集・削除APIも呼ばない', async ({ page }) => {
     const management = managementRequestLog()
     await stubApi(page, {
       role: 'staff',
@@ -292,7 +296,7 @@ test.describe('Issue #667 メディア管理権限の実挙動', () => {
   })
 
   for (const restriction of [{ readOnly: true }, { roleBundle: 'view_only' }]) {
-    test(`閲覧専用（${Object.keys(restriction)[0]}）は登録を隠し、プレビューとダウンロードを保つ`, async ({ page }) => {
+    test(`閲覧専用（${Object.keys(restriction)[0]}）は登録を理由付きで拒否し、プレビューとダウンロードを保つ`, async ({ page }) => {
       const management = managementRequestLog()
       await stubApi(page, {
         role: 'staff',
@@ -344,7 +348,7 @@ test.describe('Issue #667 メディア管理権限の実挙動', () => {
     })
 
     await openContents(page)
-    await openUsage(page)
+    await page.goto(`${BASE}/contents?id=media-delete-target&mediaAccountId=visual-qa-account`, { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { name: MEDIA_NAME, exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'アカウントを切り替える', exact: true }).click()

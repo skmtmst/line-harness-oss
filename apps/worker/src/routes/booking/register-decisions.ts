@@ -22,11 +22,12 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
   const accountId = await resolveAccountIdAdmin(c);
   if (!accountId) return inputError(c, { error: 'missing_account_id' }, 400, ["account_id"]);
   const id = c.req.param('id');
-  const b = await c.req.json<{ action: BookingAction; cancellationReason?:'store'|'customer' }>();
+  const b = await c.req.json<{ action: BookingAction; cancellationReason?:'store'|'customer'; expectedConfirmationRevision?: number }>();
+  if (b.expectedConfirmationRevision !== undefined && (!Number.isSafeInteger(b.expectedConfirmationRevision) || b.expectedConfirmationRevision < 1)) return c.json({ error: 'invalid_revision' }, 400);
   if(b.cancellationReason!==undefined&&!['store','customer'].includes(b.cancellationReason))return c.json({error:'invalid_cancellation_reason'},400);
   const row = await c.env.DB
     .prepare(
-      `SELECT id, status, starts_at, friend_id, menu_id, staff_id, decided_at
+      `SELECT id, status, starts_at, friend_id, menu_id, staff_id, decided_at, confirmation_revision
          FROM bookings WHERE id = ? AND line_account_id = ?`,
     )
     .bind(id, accountId)
@@ -38,8 +39,10 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
       menu_id: string;
       staff_id: string;
       decided_at: string | null;
+      confirmation_revision: number;
     }>();
   if (!row) return c.json({ error: 'not_found' }, 404);
+  if (b.expectedConfirmationRevision !== undefined && row.confirmation_revision !== b.expectedConfirmationRevision) return c.json({ error: 'version_conflict', reason: '確認した予約が変更されました。読み直してください。', current: { status: row.status, confirmationRevision: row.confirmation_revision } }, 409);
   // 再試行の受付: 取消が投げた直後の再送は、業務が済みでも だけ直す (409 にしない)。
   // Calendar 削除も同じ鍵の台帳で再試行する (ずみなら触らず、一時失敗なら再実行)。
   // 却下ずみの再送も受け付ける (却下は終端のため通常遷移では 409 になる)。
@@ -90,11 +93,11 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
   // 状態を変えたので 409 を返し、副作用（reminders 作成・通知）は走らせない。
   const updateStatement = c.env.DB
     .prepare(
-      `UPDATE bookings SET status = ?, decided_at = ?, cancellation_reason=COALESCE(?,cancellation_reason),
+      `UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?, cancellation_reason=COALESCE(?,cancellation_reason),
                             updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
-        WHERE id = ? AND status = ?`,
+        WHERE id = ? AND line_account_id = ? AND status = ? AND (? IS NULL OR confirmation_revision = ?)`,
     )
-    .bind(next, new Date().toISOString(), next==='cancelled'?b.cancellationReason??null:null, id, row.status);
+    .bind(next, new Date().toISOString(), next==='cancelled'?b.cancellationReason??null:null, id, accountId, row.status, b.expectedConfirmationRevision ?? null, b.expectedConfirmationRevision ?? null);
   let updateResult: D1Result;
   try { [updateResult] = await c.env.DB.batch([
     updateStatement, ...(next === 'confirmed' ? [confirmationWorkflowStatement(c.env.DB, id, true)] : []),
@@ -103,6 +106,10 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
     throw error;
   }
   if ((updateResult.meta?.changes ?? 0) === 0) {
+    if (b.expectedConfirmationRevision !== undefined) {
+      const current = await c.env.DB.prepare('SELECT status, confirmation_revision AS confirmationRevision FROM bookings WHERE id=? AND line_account_id=?').bind(id, accountId).first();
+      return c.json({ error: 'version_conflict', reason: '確認した予約が変更されました。読み直してください。', current }, 409);
+    }
     return c.json({ error: 'concurrent_update' }, 409);
   }
 
@@ -143,14 +150,14 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
         // 状態更新を巻き戻して 409 にする。貸出中の送信は確定ずみの予約への
         // 送信になるため正当で、再試行は巻き戻し後の状態から再開する。
         // 巻き戻しが 0 件 (同時更新あり) なら相手の処理に任せる。
-        await c.env.DB
-          .prepare(
-            `UPDATE bookings SET status = ?, decided_at = ?,
+        await c.env.DB.batch([
+          c.env.DB.prepare(
+            `UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?,
                                   updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
               WHERE id = ? AND status = ?`,
-          )
-          .bind(row.status, row.decided_at, id, next)
-          .run();
+          ).bind(row.status, row.decided_at, id, next),
+          c.env.DB.prepare(`UPDATE booking_groups SET version=version+1 WHERE id=(SELECT group_id FROM bookings WHERE id=? AND line_account_id=?) AND line_account_id=? AND changes()=1`).bind(id, accountId, accountId),
+        ]);
         return c.json({ error: 'send_in_flight_retry' }, 409);
       }
       throw error;
@@ -183,14 +190,14 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
     } catch (error) {
       if (error instanceof Error && error.message === 'REMINDER_SEND_IN_FLIGHT') {
         // 状態更新を巻き戻して 409 にする (却下分岐と同趣旨)。
-        await c.env.DB
-          .prepare(
-            `UPDATE bookings SET status = ?, decided_at = ?,
+        await c.env.DB.batch([
+          c.env.DB.prepare(
+            `UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?,
                                   updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
               WHERE id = ? AND status = ?`,
-          )
-          .bind(row.status, row.decided_at, id, next)
-          .run();
+          ).bind(row.status, row.decided_at, id, next),
+          c.env.DB.prepare(`UPDATE booking_groups SET version=version+1 WHERE id=(SELECT group_id FROM bookings WHERE id=? AND line_account_id=?) AND line_account_id=? AND changes()=1`).bind(id, accountId, accountId),
+        ]);
         return c.json({ error: 'send_in_flight_retry' }, 409);
       }
       throw error;

@@ -31,7 +31,7 @@ import type { StartCheckItem } from './start-checklist'
 
 export function ScenarioDetailDialogs({
   renameOpen, saving, scenario, setEditForm,
-  setRenameOpen, handleSaveScenario, editForm, folderState,
+  setRenameOpen, handleSaveScenario, editForm, folderState, onReloadFolders,
   folders, canEdit, setFolders, editFolderMissing,
   compareOpen, setCompareOpen, acceptLatestAndContinue, latestSummary,
   currentSummary, leaveTarget, confirmLeave, cancelLeave,
@@ -40,7 +40,7 @@ export function ScenarioDetailDialogs({
   setStartError, startAccountLabel, triggerHeadline, simulation,
   sortedSteps, startCompleteSummary, setSimRetry, startChecks,
   setStartConfirmed, stopOpen, stopBusy, stopError,
-  setStopOpen, setStopError, stats, handleStop,
+  setStopOpen, setStopError, stats, stopConfirmationCount, deleteConfirmationCount, handleStop,
   duplicateOpen, duplicating, setDuplicateOpen, duplicateName,
   setDuplicateName, modeLabel, handleDuplicate, previewOpen,
   id, setPreviewOpen, deleteStepTarget, deletingStepId,
@@ -63,6 +63,7 @@ export function ScenarioDetailDialogs({
   handleSaveScenario: () => Promise<void>
   editForm: { name: string; description: string; triggerType: ScenarioTriggerType; isActive: boolean; allowConcurrent: boolean; folderId: string; }
   folderState: "error" | "loading" | "ready"
+  onReloadFolders?: () => void
   folders: Folder[]
   canEdit: boolean
   setFolders: Dispatch<SetStateAction<Folder[]>>
@@ -98,6 +99,8 @@ export function ScenarioDetailDialogs({
   setStopOpen: Dispatch<SetStateAction<boolean>>
   setStopError: Dispatch<SetStateAction<string>>
   stats: ScenarioStats | null
+  stopConfirmationCount?: number
+  deleteConfirmationCount?: number
   handleStop: () => Promise<void>
   duplicateOpen: boolean
   duplicating: boolean
@@ -226,7 +229,22 @@ export function ScenarioDetailDialogs({
                 : undefined}
             /></SaveErrorField>
             {folderState === 'error' && (
-              <p className="text-status-danger text-xs">フォルダ一覧を読み込めませんでした。</p>
+              <Notice
+                tone="danger"
+                action={onReloadFolders ? (
+                  <Button
+                    variant="text"
+                    size="inline"
+                    data-notice-inline-action
+                    type="button"
+                    onClick={onReloadFolders}
+                  >
+                    もう一度読み込む
+                  </Button>
+                ) : undefined}
+              >
+                フォルダ一覧を読み込めませんでした。
+              </Notice>
             )}
             {editFolderMissing && (
               <p className="text-warning text-xs">
@@ -392,9 +410,9 @@ export function ScenarioDetailDialogs({
           <dl className={styles.stopRow}>
             <dt>いま途中の人</dt>
             <dd>
-              {stats?.activeNow === undefined
+              {stopConfirmationCount === undefined
                 ? '確認できません'
-                : `${formatNumber(stats.activeNow)} 人（止まっているあいだ、新しい人は入りません）`}
+                : `${formatNumber(stopConfirmationCount)} 人（止まっているあいだ、新しい人は入りません）`}
             </dd>
           </dl>
           <div className={styles.stopFooter}>
@@ -486,11 +504,11 @@ export function ScenarioDetailDialogs({
         open={deleteScenarioOpen && scenario !== null}
         title={scenario ? `「${scenario.name}」を削除しますか？` : 'このシナリオを削除しますか？'}
         description={[
-          stats?.activeNow === undefined
+          deleteConfirmationCount === undefined
             ? '購読中の人数は確認できません。'
-            : stats.activeNow === 0
+            : deleteConfirmationCount === 0
               ? '現在購読中の友だちは0人です。'
-              : `現在${formatNumber(stats.activeNow)} 人が購読中です。途中の人は続きを受け取れません。`,
+              : `現在${formatNumber(deleteConfirmationCount)} 人が購読中です。途中の人は続きを受け取れません。`,
           'シナリオの設定と今後の配信が削除されます。',
           'これまでの配信履歴は監査記録として残ります。',
           'この操作は取り消せません。',
@@ -538,7 +556,8 @@ export function ScenarioDetailDialogs({
           value={(scenario.audienceCondition as SegmentCondition | null) ?? null}
           onSave={async (next) => {
             const res = await api.scenarios.update(id, { audienceCondition: next } as never)
-            if (res.success) await loadScenario(true)
+            if (!res.success) throw new Error(res.error || '条件を保存できませんでした。')
+            await loadScenario(true)
           }}
           onClose={() => setAudienceOpen(false)}
         />
@@ -555,7 +574,7 @@ export function ScenarioDetailDialogs({
               onCompleteMode: mode,
               onCompleteScenarioId: target,
             } as never)
-            if (!res.success) return res.error
+            if (!res.success) return res.error || '設定を保存できませんでした。'
             await loadScenario(true)
             return null
           }}

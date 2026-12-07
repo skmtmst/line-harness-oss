@@ -209,6 +209,40 @@ describe('通知の再試行 (R323・R324)', () => {
 
   afterEach(() => sqlite.close());
 
+  test('確認時の版が違う予約は取消せず、正しい版なら取消せる', async () => {
+    insertBooking(sqlite, { id: 'B1', friend: 'f1' });
+    sqlite.prepare("UPDATE bookings SET confirmation_revision=2 WHERE id='B1'").run();
+    const { app, env } = makeApp(db);
+    const send = (expectedConfirmationRevision: number) => api(app, env, '/api/booking/admin/requests/B1?account_id=acc1', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel', expectedConfirmationRevision }),
+    });
+    const stale = await send(1);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: 'version_conflict', current: { status: 'confirmed', confirmationRevision: 2 } });
+    expect(sqlite.prepare("SELECT status,confirmation_revision FROM bookings WHERE id='B1'").get()).toMatchObject({ status: 'confirmed', confirmation_revision: 2 });
+    expect((await send(2)).status).toBe(200);
+    expect(sqlite.prepare("SELECT status,confirmation_revision FROM bookings WHERE id='B1'").get()).toMatchObject({ status: 'cancelled', confirmation_revision: 3 });
+  });
+
+  test('確認した後に別の変更が割り込むと取消の更新は通らない', async () => {
+    insertBooking(sqlite, { id: 'B1', friend: 'f1' });
+    const originalBatch = db.batch.bind(db);
+    let changed = false;
+    db.batch = async (statements) => {
+      if (!changed) { changed = true; sqlite.prepare("UPDATE bookings SET confirmation_revision=confirmation_revision+1 WHERE id='B1'").run(); }
+      return originalBatch(statements);
+    };
+    const { app, env } = makeApp(db);
+    const result = await api(app, env, '/api/booking/admin/requests/B1?account_id=acc1', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel', expectedConfirmationRevision: 1 }),
+    });
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ error: 'version_conflict', current: { status: 'confirmed', confirmationRevision: 2 } });
+    expect(sqlite.prepare("SELECT status,confirmation_revision FROM bookings WHERE id='B1'").get()).toMatchObject({ status: 'confirmed', confirmation_revision: 2 });
+  });
+
   test('R323: 送信中の再試行は 409 で送らない。期限切れの貸出は取り直せる', async () => {
     insertBooking(sqlite, { id: 'B1', friend: 'f1' });
     // 送信中の貸出 (opened_at が新しい)。
@@ -265,6 +299,7 @@ describe('通知の再試行 (R323・R324)', () => {
 
   test('R329: 送信中の取消は 409 で巻き戻し、成立していない履歴を残さない', async () => {
     insertBooking(sqlite, { id: 'B1', friend: 'f1' });
+    sqlite.exec("INSERT INTO booking_groups(id,line_account_id,friend_id,version,created_at,idempotency_key,request_json) VALUES('group-race','acc1','f1',1,'now','group-race','{}'); UPDATE bookings SET group_id='group-race' WHERE id='B1'");
     // の送信権を持つ登録を用意する (liveGuard が止める)。
     // friend_reminders.reminder_id は reminders への外部キー。
     sqlite.exec(`
@@ -292,6 +327,7 @@ describe('通知の再試行 (R323・R324)', () => {
     // 予約は元に戻り、取消の履歴は残らない。
     const booking = sqlite.prepare(`SELECT status FROM bookings WHERE id = 'B1'`).get() as { status: string };
     expect(booking.status).toBe('confirmed');
+    expect(sqlite.prepare("SELECT version FROM booking_groups WHERE id='group-race'").get()).toEqual({ version: 2 });
     const audits = sqlite.prepare(
       `SELECT action, after_json FROM booking_audit_logs WHERE booking_id = 'B1'`,
     ).all() as Array<{ action: string; after_json: string }>;

@@ -2,7 +2,7 @@ import { beforeEach as seedIdentity } from 'vitest'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 // @vitest-environment happy-dom
 /*
- * Instagram 同時投稿の見え方（★V8-B `U1X7T2`・`HEEN9`／2026-10-07 利用者承認）。
+ * Instagram 同時投稿の表示仕様。
  * 守るのは BEHAVIOR.md に書いた決めごと：
  *  - 札のことばは3つだけ。送る前（出す設定だがまだ結果が無い）と `instagram === null` は札を出さない。
  *  - 「Instagram へ再送」は失敗したときだけ。
@@ -173,7 +173,7 @@ describe('投稿を作る画面の Instagram の区画（★V8-B `U1X7T2`）', (
 
     render(<PostEditor accountId="acc-1" kind="standard" postId={null} go={go} />)
     await screen.findByRole('switch', { name: 'Instagram にも投稿する' })
-    const picks = screen.getAllByRole('button', { name: '登録メディアから選ぶ' })
+    const picks = screen.getAllByRole('button', { name: '登録メディアから選択する' })
     fireEvent.click(picks[target === 'Google' ? 0 : 1])
     await screen.findByRole('dialog', { name: `${target}用画像を登録メディアから選ぶ` })
     fireEvent.click(await screen.findByRole('radio', { name: /料理写真.jpg/ }))
@@ -255,3 +255,30 @@ describe('公開前の確認の Instagram の行（★V8-B `U1X7T2`）', () => {
 })
 
 seedIdentity(() => { verifiedStaffRole('owner') })
+
+it.each([{ canPublish: false }, { writeEnabled: false }])('投稿の送信結果が未確認でも送れない時は押せない操作を案内しない %o', async restriction => {
+  fixture.post.mockResolvedValue({ post: post('p-1', { status: 'pending_confirm' }), store: { id: 'store', name: '然カフェ 本店' }, writeEnabled: true, canPublish: true, ...restriction })
+  render(<PostConfirm accountId="acc-1" id="p-1" go={go} />)
+  const notice = await screen.findByText(/前回の送信結果を確認できていません/)
+  expect(notice.textContent).toContain('Google側の状態を確認してください。')
+  expect(notice.textContent).not.toContain('を押すと')
+  expect(fixture.publishPost).not.toHaveBeenCalled()
+})
+
+it('Instagram失敗の確認を閲覧のみで開いても、押せない再送操作は案内しない', async () => {
+  fixture.post.mockResolvedValue({ post: post('p-1', { status: 'published', instagram: ig({ status: 'failed', error: '画像を読めませんでした' }) }), store: { id: 'store', name: '然カフェ 本店' }, writeEnabled: true, canPublish: false })
+  render(<PostConfirm accountId="acc-1" id="p-1" go={go} />)
+  const notice = await screen.findByText(/Google への公開はそのまま残っています/)
+  expect(notice.textContent).toContain('管理者に確認を依頼してください')
+  expect(notice.textContent).not.toContain('「Instagram へ再送」')
+  expect(fixture.retryInstagram).not.toHaveBeenCalled()
+})
+
+it('Googleの審査で公開されなかった投稿を閲覧のみで見た時は、作り直しを管理者に依頼する', async () => {
+  verifiedStaffRole('viewer')
+  fixture.post.mockResolvedValue({ post: post('p-1', { status: 'rejected' }), store: { id: 'store', name: '然カフェ 本店' }, writeEnabled: true, canPublish: true })
+  render(<PostConfirm accountId="acc-1" id="p-1" go={go} />)
+  const notice = await screen.findByText(/Googleの審査で公開されませんでした/)
+  expect(notice.textContent).toContain('管理者に内容の確認を依頼してください')
+  expect(fixture.publishPost).not.toHaveBeenCalled()
+})

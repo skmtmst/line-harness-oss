@@ -8,7 +8,7 @@ import { Circle, CircleCheck, CircleX, GitBranch, Pencil, RefreshCw, ShieldCheck
 import Link from '@/components/shared/list-navigation'
 import { useListNavigationRouter as useRouter } from '@/components/shared/list-navigation';
 
-import { api, ApiError, type RichMenuPublishRun, type RichMenuTargetPreview } from '@/lib/api';
+import { api, ApiError, type RichMenuPublishRun, type RichMenuTargetPreview, type RichMenuDeleteImpact } from '@/lib/api';
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome';
 import { PageFrame, PageHeading } from '@/components/templates/page-frame';
 import { type ActionMenuItem } from '@/components/shared/action-menu';
@@ -23,7 +23,7 @@ import { richMenuError, richMenuErrorAll, unpublishWarningText } from '@/v8/rich
 import { audienceOf, progressStatusText, runAudienceText, runStamp, type ProgressStep, type ReconcileDiff } from './model';
 import styles from './detail.module.css'
 import { formatNumber as polishFormatNumber } from '@/lib/format';
-import { permissionDeniedMessage } from '@/components/shared/api-error-message';
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message';
 import { DetailLoading } from '@/components/templates/detail-page';
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
@@ -38,9 +38,23 @@ type Group = {
   accountId: string
   name: string
   status: string
+  version?: number
   isDefaultForAll: boolean
   targetingEnabled: boolean
   updatedAt?: string
+  publicationGeneration?: number
+  confirmationRevision?: number
+}
+
+function isValidCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function runStatusLabel(status: string): string {
+  if (status === 'succeeded') return '成功'
+  if (status === 'failed') return '失敗'
+  if (status === 'running') return '実行中'
+  return '状態を確認できません'
 }
 
 export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
@@ -50,6 +64,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   usePageCrumbs([{ label: 'ホーム', href: '/' }, { label: 'リッチメニュー', href: '/rich-menus' }])
   const [group, setGroup] = useState<Group | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing' | 'forbidden' | 'error'>('loading')
+  const [loadForbiddenError, setLoadForbiddenError] = useState<unknown>(null)
   usePageTitle(group?.name ?? 'リッチメニュー')
 
   const role = useStaffRole()
@@ -59,8 +74,14 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   if (scope.current.id !== groupId) scope.current = { id: groupId, generation: scope.current.generation + 1 }
   const operationPermission = useRef(canOperate && canInspectOperations)
   operationPermission.current = canOperate && canInspectOperations
+  const confirmationContext = useRef({ groupId, permitted: operationPermission.current })
+  if (confirmationContext.current.groupId !== groupId || confirmationContext.current.permitted !== operationPermission.current) confirmationContext.current = { groupId, permitted: operationPermission.current }
+  const retryTicket = useRef<{ context: typeof confirmationContext.current } | null>(null)
+  const unpublishTicket = useRef<{ context: typeof confirmationContext.current } | null>(null)
+  const renderedRetryTicket = retryTicket.current
+  const renderedUnpublishTicket = unpublishTicket.current
   const alive = useRef(true)
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false; retryTicket.current = null; unpublishTicket.current = null } }, [])
   const groupGeneration = useRef(-1)
   const runsGeneration = useRef(-1)
   const diffsGeneration = useRef(-1)
@@ -83,6 +104,13 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   const [fixing, setFixing] = useState(false)
   const [preview, setPreview] = useState<Pick<RichMenuTargetPreview, 'effective'> | null>(null)
   const [taps, setTaps] = useState<number | null | undefined>(undefined)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [tapsFailed, setTapsFailed] = useState(false)
+  const [previewRetry, setPreviewRetry] = useState(0)
+  const [tapsRetry, setTapsRetry] = useState(0)
+  const [previewContext, setPreviewContext] = useState('')
+  const [tapsContext, setTapsContext] = useState('')
+  const statsContext = JSON.stringify([groupId, scope.current.generation, role])
 
   const [retryTarget, setRetryTarget] = useState<RichMenuPublishRun | null>(null)
   const [retrying, setRetrying] = useState(false)
@@ -90,8 +118,10 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [unpublishOpen, setUnpublishOpen] = useState(false)
+  const unpublishRequest = useRef(0)
   const [unpublishScope, setUnpublishScope] = useState<{ groupId: string; accountId: string; generation: number } | null>(null)
   const [unpublishing, setUnpublishing] = useState(false)
+  const [unpublishImpact, setUnpublishImpact] = useState<RichMenuDeleteImpact | null>(null)
   const [duplicateOpen, setDuplicateOpen] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [dialogError, setDialogError] = useState('')
@@ -114,24 +144,30 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
       }
       groupGeneration.current = generation
       setGroup(data)
+      setLoadForbiddenError(null)
       setLoadState('ready')
     } catch (caught) {
       if (generation !== scope.current.generation) return
       const fieldFailure = saveErrors.capture(caught)
 
-      { if (!fieldFailure)
+      { if (!fieldFailure) {
+      setLoadForbiddenError(caught instanceof ApiError && caught.status === 403 ? caught : null)
       setLoadState(caught instanceof ApiError && caught.status === 403 ? 'forbidden' : caught instanceof ApiError && caught.status === 404 ? 'missing' : 'error')
+      }
     }
   }
   }, [groupId, samePageUrl, saveErrors]);
 
   const loadProgress = useCallback(async () => {
+    const generation = scope.current.generation
     try {
       const res = await api.richMenuGroups.publishProgress(groupId)
+      if (!alive.current || generation !== scope.current.generation) return
       if (!res.success || !res.data || !Array.isArray(res.data.steps)) throw new Error('progress')
       setProgress({ steps: res.data.steps, message: res.data.message, failed: res.data.run?.status === 'failed', completed: res.data.run?.status === 'succeeded' || res.data.run?.status === 'done' })
       setProgressError(false)
     } catch (caught) {
+      if (!alive.current || generation !== scope.current.generation) return
       const fieldFailure = saveErrors.capture(caught);
 
       if (!(caught instanceof ApiError && caught.status === 403)) { if (!fieldFailure) setProgressError(true)
@@ -156,7 +192,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
-      setRunsError(caught instanceof ApiError && caught.status === 403 ? permissionDeniedMessage('store') : '公開の履歴を読み込めませんでした。')
+      setRunsError(caught instanceof ApiError && caught.status === 403 ? forbiddenMessageForRole(role, 'store', { error: caught }) : '公開の履歴を読み込めませんでした。')
     }
   }
   }, [groupId, saveErrors])
@@ -185,7 +221,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
     }
   }, [groupId, saveErrors])
 
-  useEffect(() => { setRetryTarget(null); setRetryScope(null); setRetrying(false); setFixOpen(false); setFixScope(null); setFixing(false); setUnpublishOpen(false); setUnpublishScope(null); setUnpublishing(false); void loadGroup() }, [loadGroup])
+  useEffect(() => { setProgress(null); setProgressError(false); setChecking(false); setRepublishing(false); setDuplicating(false); setDuplicateOpen(false); setActionError(''); setNotice(''); setDialogError(''); setRetryTarget(null); setRetryScope(null); setRetrying(false); setFixOpen(false); setFixScope(null); setFixing(false); setUnpublishOpen(false); setUnpublishScope(null); setUnpublishing(false); setUnpublishImpact(null); void loadGroup() }, [loadGroup])
   useEffect(() => {
     if (loadState !== 'ready' || !canInspectOperations) return
     void loadProgress()
@@ -193,17 +229,27 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
     void check()
   }, [loadState, canInspectOperations, loadProgress, loadRuns, check])
   useEffect(() => {
-    if (!group || role === null) return
+    if (!group || group.id !== groupId || role === null) return
     let cancelled = false
+    setPreviewContext(statsContext)
     setPreview(null)
+    setPreviewFailed(false)
     const request = aggregateOnly ? api.richMenuGroups.audienceSummary(group.id) : api.richMenuGroups.previewTargets(group.id)
-    void request.then((res) => { if (!cancelled && res.success) setPreview(res.data) }).catch(() => {})
+    void request.then((res) => { if (!cancelled) { if (res.success) setPreview(res.data); else setPreviewFailed(true) } }).catch(() => { if (!cancelled) setPreviewFailed(true) })
+    return () => { cancelled = true }
+  }, [group, groupId, role, aggregateOnly, previewRetry, statsContext])
+  useEffect(() => {
+    if (!group || group.id !== groupId || role === null) return
+    let cancelled = false
+    setTapsContext(statsContext)
+    setTaps(undefined); setTapsFailed(false)
     void api.richMenuGroups.tapStats(group.accountId).then((res) => {
       if (cancelled) return
-      setTaps(res.success ? res.data.byGroup.find((row) => row.groupId === group.id)?.taps ?? 0 : null)
-    }).catch(() => { if (!cancelled) setTaps(null) })
+      if (!res.success) { setTaps(null); setTapsFailed(true); return }
+      setTaps(res.data.byGroup.find((row) => row.groupId === group.id)?.taps ?? 0)
+    }).catch(() => { if (!cancelled) { setTaps(null); setTapsFailed(true) } })
     return () => { cancelled = true }
-  }, [group, role, aggregateOnly])
+  }, [group, groupId, role, tapsRetry, statsContext])
 
   const latestRun = useMemo(() => (runs ?? []).find((run) => run.status !== 'running') ?? null, [runs])
   const latestSucceeded = useMemo(() => (runs ?? []).find((run) => run.status === 'succeeded') ?? null, [runs])
@@ -218,15 +264,18 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
 
   /* 公開が途中で止まったときの「もう一度公開する」。保存済みの下書きのまま公開し直す。 */
   const republish = async () => {
-    if (republishing) return
+    if (!alive.current || !canOperate || republishing) return
+    const generation = scope.current.generation
     setRepublishing(true)
     setActionError('')
     try {
       const res = await api.richMenuGroups.publish(groupId, crypto.randomUUID())
+      if (!alive.current || generation !== scope.current.generation) return
       if (!res.success) throw new Error(res.error)
       setNotice('もう一度公開しました。公開の進みを確かめてください。')
       await reloadAll()
     } catch (caught) {
+      if (!alive.current || generation !== scope.current.generation) return
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
@@ -234,7 +283,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
         ? 'ほかの人が先に公開・編集しました。読み直してから、もう一度お試しください。'
         : '公開できませんでした。時間をおいてもう一度お試しください。') }
     } finally {
-      setRepublishing(false)
+      if (alive.current && generation === scope.current.generation) setRepublishing(false)
     }
   }
 
@@ -248,7 +297,7 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
       const res = await api.richMenuGroups.retryPublishRun(retryScope.groupId, retryTarget.id)
       if (!alive.current || generation !== scope.current.generation) return
       if (!res.success) throw new Error(res.error)
-      setRetryTarget(null)
+      retryTicket.current = null; setRetryTarget(null)
       setNotice('失敗した公開をやり直しました。最新の状態を確かめてください。')
       await reloadAll()
     } catch (caught) {
@@ -291,12 +340,12 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
   }
 
   const unpublish = async () => {
-    if (!alive.current || !unpublishScope || unpublishScope.generation !== scope.current.generation || !operationPermission.current || unpublishing) return
+    if (!alive.current || !unpublishScope || unpublishScope.generation !== scope.current.generation || !operationPermission.current || unpublishing || !unpublishImpact || unpublishImpact.group.id !== unpublishScope.groupId || unpublishImpact.group.accountId !== unpublishScope.accountId || unpublishImpact.group.status !== 'published' || !Number.isSafeInteger(unpublishImpact.group.version) || !Number.isSafeInteger(unpublishImpact.group.publishingGeneration) || typeof unpublishImpact.lineResources.isDefaultForAll !== 'boolean' || !Array.isArray(unpublishImpact.lineResources.pages)) return
     const generation = unpublishScope.generation
     setUnpublishing(true)
     setDialogError('')
     try {
-      const res = await api.richMenuGroups.unpublish(unpublishScope.groupId)
+      const res = await api.richMenuGroups.unpublish(unpublishScope.groupId, {expectedVersion:unpublishImpact.group.version!,expectedPublishGeneration:unpublishImpact.group.publishingGeneration!,expectedIsDefaultForAll:unpublishImpact.lineResources.isDefaultForAll,expectedPages:unpublishImpact.lineResources.pages!})
       if (!alive.current || generation !== scope.current.generation) return
       if (!res.success) throw new Error(res.error)
       const warningTexts = [...new Set((res.data?.warnings ?? []).map(unpublishWarningText))]
@@ -304,42 +353,45 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
         setDialogError(`LINE上のメニュー登録を取り下げました。ただし、${warningTexts.join(' / ')}。最新の状態を確認して、もう一度お試しください。`)
         return
       }
-      setUnpublishOpen(false)
+      unpublishTicket.current = null; setUnpublishOpen(false)
       router.push('/rich-menus')
     } catch (caught) {
       if (!alive.current || generation !== scope.current.generation) return
+      if (caught instanceof ApiError && caught.status === 409) { unpublishTicket.current = null; setUnpublishOpen(false); setUnpublishImpact(null); setNotice('公開内容が変わりました。最新の状態を確認してください。'); await loadGroup(); return }
       const fieldFailure = saveErrors.capture(caught)
-
-      { if (!fieldFailure)
-      setDialogError(richMenuError(caught, 'unpublish')) }
+      if (!fieldFailure) setDialogError(richMenuError(caught, 'unpublish'))
     } finally {
       if (alive.current && generation === scope.current.generation) setUnpublishing(false)
     }
   }
 
   const duplicate = async () => {
-    if (duplicating) return
+    if (!alive.current || !canOperate || duplicating) return
+    const generation = scope.current.generation
     setDuplicating(true)
     setDialogError('')
     try {
       const res = await api.richMenuGroups.duplicate(groupId, crypto.randomUUID())
+      if (!alive.current || generation !== scope.current.generation) return
       if (!res.success) throw new Error(res.error)
       setDuplicateOpen(false)
       notifySaved('下書きを複製しました')
       router.push(`/rich-menus/edit?id=${encodeURIComponent(res.data.id)}&step=shape`)
     } catch (caught) {
+      if (!alive.current || generation !== scope.current.generation) return
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
       setDialogError(richMenuErrorAll(caught, 'duplicate')) }
     } finally {
-      setDuplicating(false)
+      if (alive.current && generation === scope.current.generation) setDuplicating(false)
     }
   }
 
   if (loadState === 'forbidden') {
     return <SaveErrorScope errors={saveErrors}><ListState kind="forbidden"
       permissionScope="store"
+      description={forbiddenMessageForRole(role, 'store', { error: loadForbiddenError })}
       action={<Button href="/rich-menus">リッチメニュー一覧へ戻る</Button>} /></SaveErrorScope>
   }
   if (loadState === 'missing') {
@@ -349,14 +401,14 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
     return <SaveErrorScope errors={saveErrors}><TargetMissing kind="error" title="リッチメニューを読み込めませんでした" description="通信が切れたか、サーバが応えませんでした。しばらくしてから、もう一度読み込んでください。" onRetry={() => void loadGroup()} /></SaveErrorScope>
   }
   const backLink = <></>
-  if (!group) return <SaveErrorScope errors={saveErrors}><div className={styles.loadingHead}>{backLink}<DetailLoading /></div></SaveErrorScope>
+  if (!group || group.id !== groupId || groupGeneration.current !== scope.current.generation) return <SaveErrorScope errors={saveErrors}><div className={styles.loadingHead}>{backLink}<DetailLoading /></div></SaveErrorScope>
 
   const audience = audienceOf(group)
   const head = currentPublished ? `公開しました・${runStamp(currentPublished.updatedAt)}` : '公開中'
   const failed = progress?.failed === true
   const menuItems: ActionMenuItem[] = [
     { id: 'duplicate', label: '複製する', onSelect: () => { setDialogError(''); setDuplicateOpen(true) } },
-    { id: 'unpublish', label: 'LINEから取り下げる', onSelect: () => { if (!group.accountId || group.id !== groupId || groupGeneration.current !== scope.current.generation || !operationPermission.current) return; setDialogError(''); setUnpublishScope({ groupId, accountId: group.accountId, generation: scope.current.generation }); setUnpublishOpen(true) } },
+    { id: 'unpublish', label: 'LINEから取り下げる', onSelect: () => { if (!group.accountId || group.id !== groupId || groupGeneration.current !== scope.current.generation || !operationPermission.current) return; setDialogError(''); unpublishTicket.current = { context: confirmationContext.current }; setUnpublishImpact(null); const generation = scope.current.generation; const request = ++unpublishRequest.current; setUnpublishScope({ groupId, accountId: group.accountId, generation }); setUnpublishOpen(true); void api.richMenuGroups.deleteImpact(groupId).then(result => { if (!alive.current || generation !== scope.current.generation || request !== unpublishRequest.current) return; if (result.success && result.data.group.version !== group.version) { unpublishTicket.current = null; setUnpublishOpen(false); setNotice('公開内容が変わりました。最新の状態を確認してください。'); void loadGroup(); return }; if (result.success && result.data.group.id === groupId && result.data.group.accountId === group.accountId && result.data.group.status === 'published' && result.data.group.version === group.version && Number.isSafeInteger(result.data.group.version) && Number.isSafeInteger(result.data.group.publishingGeneration) && typeof result.data.lineResources.isDefaultForAll === 'boolean' && Array.isArray(result.data.lineResources.pages)) setUnpublishImpact(result.data); else setDialogError('公開内容を確認できません。閉じてもう一度お試しください。') }).catch(() => { if (alive.current && generation === scope.current.generation && request === unpublishRequest.current) setDialogError('公開内容を確認できません。閉じてもう一度お試しください。') }) } },
     { id: 'delete', label: '削除する', tone: 'danger', dividerBefore: true, disabled: true, disabledReason: '公開中は消せません。先にLINEから取り下げてください', onSelect: () => {} },
   ]
 
@@ -383,8 +435,8 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
               <dl className={styles.aboutList}>
                 <div className={styles.aboutRow}><dt>状態</dt><dd><StatusBadge tone="success">公開中</StatusBadge></dd></div>
                 <div className={styles.aboutRow}><dt>出す相手</dt><dd>{audience === 'all' ? 'すべての友だち（既定）' : audience === 'targeted' ? '条件に当てはまる友だち' : '登録だけ（出す相手なし）'}</dd></div>
-                <div className={styles.aboutRow}><dt>出る人</dt><dd>{preview?.effective.value == null ? '—' : `${polishFormatNumber(preview.effective.value)} 人`}</dd></div>
-                <div className={styles.aboutRow}><dt>今月押された</dt><dd>{taps === undefined ? '読み込み中…' : taps === null ? '—' : `${polishFormatNumber(taps)} 回`}</dd></div>
+                <div className={styles.aboutRow}><dt>出る人</dt><dd>{previewContext !== statsContext ? '読み込み中…' : previewFailed ? <>読み込めませんでした <Button variant="text" size="inline" onClick={() => setPreviewRetry((n) => n + 1)}>人数を読み直す</Button></> : !isValidCount(preview?.effective.value) ? '—' : `${polishFormatNumber(preview.effective.value)} 人`}</dd></div>
+                <div className={styles.aboutRow}><dt>今月押された</dt><dd>{tapsContext !== statsContext ? '読み込み中…' : tapsFailed ? <>読み込めませんでした <Button variant="text" size="inline" onClick={() => setTapsRetry((n) => n + 1)}>回数を読み直す</Button></> : taps === undefined ? '読み込み中…' : !isValidCount(taps) ? '—' : `${polishFormatNumber(taps)} 回`}</dd></div>
               </dl>
             </section>
 
@@ -455,10 +507,10 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
                       <span className={styles.runText} title={`${run.version.name ? `「${run.version.name}」・` : ''}${run.version.pageCount !== null ? `${run.version.pageCount}ページ・` : ''}LINE ID ${run.pages?.length ?? 0}件${run.status === 'failed' && run.lastErrorCode ? `・失敗理由: ${run.lastErrorCode.slice(0, 80)}` : ''}`}>{`${runStamp(run.createdAt)} ${runAudienceText(run)}`}</span>
                       <span className={styles.runSpacer} />
                       {run.status === 'failed' && canOperate && run.id === latestRun?.id ? (
-                        <button type="button" className={styles.linkButton} onClick={() => { if (!group || group.id !== groupId || !group.accountId || groupGeneration.current !== scope.current.generation || runsGeneration.current !== scope.current.generation || !operationPermission.current) return; setDialogError(''); setRetryScope({ groupId, accountId: group.accountId, generation: scope.current.generation }); setRetryTarget(run) }}>失敗だけやり直す</button>
+                        <button type="button" className={styles.linkButton} onClick={() => { if (!group || group.id !== groupId || !group.accountId || groupGeneration.current !== scope.current.generation || runsGeneration.current !== scope.current.generation || !operationPermission.current) return; setDialogError(''); retryTicket.current = { context: confirmationContext.current }; setRetryScope({ groupId, accountId: group.accountId, generation: scope.current.generation }); setRetryTarget(run) }}>失敗だけやり直す</button>
                       ) : null}
                       <span className={run.status === 'succeeded' ? styles.stateOk : run.status === 'failed' ? styles.stateNg : styles.stateQuiet}>
-                        {run.status === 'succeeded' ? '成功' : run.status === 'failed' ? '失敗' : '実行中'}
+                        {runStatusLabel(run.status)}
                       </span>
                     </div>
                   ))}
@@ -476,8 +528,8 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
         confirmLabel="やり直す"
         busy={retrying}
         error={dialogError || undefined}
-        onConfirm={() => retry()}
-        onCancel={() => { if (!retrying) setRetryTarget(null) }}
+        onConfirm={() => renderedRetryTicket && retryTicket.current === renderedRetryTicket && renderedRetryTicket.context === confirmationContext.current ? retry() : undefined}
+        onCancel={() => { if (!retrying) { retryTicket.current = null; setRetryTarget(null) } }}
       >
         {retryScope ? <OperationTargetSummary accounts={[{ id: retryScope.accountId }]} /> : null}
       </ConfirmDialog>
@@ -501,9 +553,11 @@ export default function RichMenuDetailV8({ groupId }: { groupId: string }) {
         confirmLabel="LINEから取り下げる"
         destructive
         busy={unpublishing}
+        confirmDisabled={!unpublishImpact}
+        confirmDisabledReason="公開内容を確認してください。"
         error={dialogError || undefined}
-        onConfirm={() => unpublish()}
-        onCancel={() => { if (!unpublishing) setUnpublishOpen(false) }}
+        onConfirm={() => renderedUnpublishTicket && unpublishTicket.current === renderedUnpublishTicket && renderedUnpublishTicket.context === confirmationContext.current ? unpublish() : undefined}
+        onCancel={() => { if (!unpublishing) { unpublishTicket.current = null; unpublishRequest.current++; setUnpublishOpen(false) } }}
       >
         {unpublishScope ? <OperationTargetSummary accounts={[{ id: unpublishScope.accountId }]} /> : null}
       </ConfirmDialog>

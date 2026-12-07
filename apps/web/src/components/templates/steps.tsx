@@ -28,9 +28,11 @@ export function Steps({
   steps,
   currentKey,
   connectorSize,
+  unavailableReason,
   layout = 'horizontal',
   summaries,
   summaryLayout = 'default',
+  hideSummaryChangeKeys = [],
   readOnly = false,
   variant = 'default',
   animate = false,
@@ -41,11 +43,13 @@ export function Steps({
   /** いまいる段の key（例：URL の `?step=`）。渡さないときは state が current の最初の段。 */
   currentKey?: string
   connectorSize?: 'short'
+  unavailableReason?: string
   /** 窓の左で、回答済み・現在・未回答の質問へ移る列。 */
-  layout?: 'horizontal' | 'sidebar'
+  layout?: 'horizontal' | 'sidebar' | 'guidance'
   /** 済んだ入力の要約。値を持つ画面だけが渡す。 */
   summaries?: Readonly<Record<string, string>>
   summaryLayout?: 'default' | 'aligned'
+  hideSummaryChangeKeys?: readonly string[]
   readOnly?: boolean
   /** `auth` はログイン前の画面の小さな帯（丸 24・文字 12・線 2）。 */
   variant?: 'default' | 'auth'
@@ -111,6 +115,15 @@ export function Steps({
     </nav>
   )
 
+  if (layout === 'guidance') return <nav aria-label={label} data-part="steps" data-layout="guidance" className={styles.root}>
+    <ol className={styles.guidanceList}>
+      {items.map((step) => <li key={step.key} className={styles.guidanceItem}>
+        <span className={styles.guidanceNumber} aria-hidden="true">{step.order}</span>
+        <span className={styles.guidanceCopy}><strong>{step.label}</strong>{step.description && <small>{step.description}</small>}</span>
+      </li>)}
+    </ol>
+  </nav>
+
   return (
     <nav ref={rootRef} aria-label={label} data-part="steps" data-connector-size={connectorSize} data-variant={variant === 'auth' ? 'auth' : undefined} className={styles.root}>
       <ol className={styles.list} data-design="Steps">
@@ -151,7 +164,7 @@ export function Steps({
                   {name}
                 </button>
               ) : (
-                <span className={styles.step} title={step.label} aria-current={isCurrent ? 'step' : undefined}>
+                <span className={styles.step} title={state === 'todo' && unavailableReason ? unavailableReason : step.label} aria-current={isCurrent ? 'step' : undefined}>
                   {dot}
                   {name}
                 </span>
@@ -164,7 +177,7 @@ export function Steps({
         {summaryItems.map((step) => <div role="listitem" key={step.key} className={styles.sectionHead}>
           <span className={styles.sectionTitle}>{step.label}</span>
           <span className={styles.sectionSummary} title={summaries[step.key]}>{summaries[step.key]}</span>
-          {step.onSelect && !readOnly ? <Button variant="secondary" size="compact" aria-label={`${step.label}を変える`} onClick={step.onSelect}>変える</Button> : null}
+          {step.onSelect && !readOnly && !hideSummaryChangeKeys.includes(step.key) ? <Button variant="secondary" size="compact" aria-label={`${step.label}を変更する`} onClick={step.onSelect}>変更する</Button> : null}
         </div>)}
       </div> : null}
     </nav>
@@ -172,7 +185,7 @@ export function Steps({
 }
 
 /** 入力を作り直さず、進む・戻る方向だけを示す。次の操作で前の動きを取り消す。 */
-export function StepContent({ step, children, as: Element = 'div', disabled, elementRef, ...props }: HTMLAttributes<HTMLElement> & { step: number | null; as?: 'div' | 'fieldset'; disabled?: boolean; elementRef?: Ref<HTMLElement> }) {
+export function StepContent({ step, children, as: Element = 'div', disabled, elementRef, slide = true, ...props }: HTMLAttributes<HTMLElement> & { step: number | null; as?: 'div' | 'fieldset'; disabled?: boolean; elementRef?: Ref<HTMLElement>; slide?: boolean }) {
   const ref = useRef<HTMLDivElement & HTMLFieldSetElement>(null)
   useImperativeHandle(elementRef, () => ref.current!)
   const previous = useRef(step)
@@ -181,14 +194,14 @@ export function StepContent({ step, children, as: Element = 'div', disabled, ele
     previous.current = step
     const panel = ref.current
     if (step === null || from === null || from === step || !panel?.animate || !shouldAnimateLeave()) return
-    const animation = panel.animate([
+    const animation = panel.animate(slide ? [
       { transform: step > from ? 'translateX(var(--polish-space-card))' : 'translateX(calc(-1 * var(--polish-space-card)))' },
       { transform: 'translateX(0)' },
-    ], { duration: motionMs('--motion-exit', 150), easing: motionEasing() })
+    ] : [{ opacity: 0 }, { opacity: 1 }], { duration: motionMs('--motion-exit', 150), easing: motionEasing() })
     // 次の操作や閉じる操作による取消は、保存や画面の失敗ではない。
     void animation.finished?.catch(() => {})
     return () => animation.cancel()
-  }, [step])
+  }, [step, slide])
   return <Element {...props} data-step-content disabled={Element === 'fieldset' ? disabled : undefined} ref={ref}>{children}</Element>
 }
 
@@ -201,7 +214,7 @@ export function StepSection({ order, title, summary, open, onChange, children, r
       <span className={styles.sectionNumber}>{order}</span>
       <span className={styles.sectionTitle}>{title}</span>
       <span className={styles.sectionSummary} title={open ? undefined : summary}>{open ? null : summary}</span>
-      {open || readOnly ? null : <Button variant="secondary" onClick={onChange}>変える</Button>}
+      {open || readOnly ? null : <Button variant="secondary" onClick={onChange}>変更する</Button>}
     </div>
     {open ? <div className={styles.sectionBody}>{children}</div> : null}
   </Card>

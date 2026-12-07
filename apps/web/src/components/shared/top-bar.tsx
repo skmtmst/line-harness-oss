@@ -79,6 +79,10 @@ export interface TopBarProps {
    * 押しても何も起きない偽の操作になる。
    */
   v8Chrome?: boolean
+  /** 初回利用開始中は左メニューが無いため、畳むボタンを描画しない。 */
+  showSidebarToggle?: boolean
+  /** 初回利用開始中は通常ホームに戻れないため、ホーム導線を描画しない。 */
+  showHomeBreadcrumb?: boolean
   /** 画面の絵に合わせた外側の形。統括などの既存の形は default。 */
   chromeVariant?: 'default' | 'shell'
   menuCollapsed?: boolean
@@ -112,6 +116,13 @@ export interface TopBarProps {
   showIdentity?: boolean
   /** 運営の自分の操作。省いたときの名前と配置は変えない。 */
   identityActions?: ActionMenuItem[]
+  /**
+   * 右側のいちばん左（LINEアカウント切り替えの前）に差す小さな口。
+   * ★承認済み Pen /Users/masatosakamoto/Documents/musubo-course-media-upload-20261110.pen
+   * 枠 02 (C5i3rw) の並び（隙間 → 開店準備の札 `IJocF` → 切り替え `AG4UL` → 鈴 `cnsio`）に合わせる。
+   * 渡さなければ今までどおり何も増えない。
+   */
+  leadingAction?: ReactNode
   className?: string
 }
 
@@ -137,6 +148,8 @@ export default function TopBar({
   notificationUnreadCount = 0,
   renderNotifications,
   v8Chrome = false,
+  showSidebarToggle = true,
+  showHomeBreadcrumb = true,
   chromeVariant = 'default',
   menuCollapsed = false,
   crumbs,
@@ -146,6 +159,7 @@ export default function TopBar({
   hqReturn = null,
   showIdentity = true,
   identityActions,
+  leadingAction = null,
   className,
 }: TopBarProps) {
   const [switchOpen, setSwitchOpen] = useState(false)
@@ -195,7 +209,7 @@ export default function TopBar({
       */}
       {v8Chrome ? (
         <div className={`${styles.v8Left}`}>
-          <button
+          {showSidebarToggle ? <button
             type="button"
             className={styles.iconButton}
             aria-label="メニューを畳む・広げる"
@@ -203,16 +217,16 @@ export default function TopBar({
             onClick={() => window.dispatchEvent(new Event(SIDEBAR_TOGGLE_EVENT))}
           >
             {chromeVariant === 'shell' ? (menuCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />) : <PanelLeftIcon />}
-          </button>
+          </button> : null}
           <nav className={styles.crumbs} aria-label="パンくず">
             {/*
               ★V8 殻合わせ（絵 `V8-B/JKjsE`）：手前はホーム。格子印＋
               「ホーム」で最初の画面へ（統括もふだんの画面も同じ殻）。
             */}
-            <Link prefetch={false} href={homeHref} className={styles.crumbHome}>
+            {showHomeBreadcrumb ? <><Link prefetch={false} href={homeHref} className={styles.crumbHome}>
               <HomeGridIcon /><span>ホーム</span>
             </Link>
-            <span className={styles.crumbSep} aria-hidden="true">{chromeVariant === 'shell' ? <ChevronRight size={16} /> : '›'}</span>
+            <span className={styles.crumbSep} aria-hidden="true">{chromeVariant === 'shell' ? <ChevronRight size={16} /> : '›'}</span></> : null}
             {/*
               手前の段。ページが crumbs を渡したらそれを出す
               （一覧からの詳細で「一斉配信 › 配信名」）。渡さない画面は
@@ -257,6 +271,8 @@ export default function TopBar({
       </div> : null}
 
       <div className={styles.actions}>
+        {/* 枠 02 (C5i3rw) の札 IJocF は切り替えの左。渡されたときだけ出す。 */}
+        {leadingAction}
         {showAccountSwitcher ? <>
           {/*
             ★V8: 帯の探す欄はオーナー決定で外した（2026-10-01）。
@@ -275,7 +291,7 @@ export default function TopBar({
             自前のドロップダウンにしないのは、キーボードと読み上げが
             ブラウザの実装のまま使えるほうが確かなため。
           */}
-          <span className={styles.accountPill}>
+          <span className={styles.accountPill} data-unselected={!hq && !selectedAccountId || undefined}>
             <Avatar
               name={hq ? hq.name : current?.label ?? ''}
               src={hq ? hq.iconUrl ?? null : current?.iconUrl ?? null}
@@ -296,11 +312,11 @@ export default function TopBar({
                     <span className={`${styles.accountName}`} data-part="account-name" title={hq.name}>{hq.name}</span>
                   </>
                 ) : (
-                  <span className={styles.accountName} data-part="account-name" title={current?.label ?? 'LINE公式アカウントを選んでください'}>{current?.label ?? '未選択'}</span>
+                  <span className={styles.accountName} data-part="account-name" title={current?.label ?? 'LINE公式アカウントを選ぶと、ほかの機能が出ます'}>{current?.label ?? '未選択'}</span>
                 )}
               </span>
             ) : (
-              <span className={styles.accountName} data-part="account-name" title={current?.label ?? 'LINE公式アカウントを選んでください'}>{current?.label ?? '未選択'}</span>
+              <span className={styles.accountName} data-part="account-name" title={current?.label ?? 'LINE公式アカウントを選ぶと、ほかの機能が出ます'}>{current?.label ?? '未選択'}</span>
             )}
             <span className={styles.switchChevron} data-open={switchOpen || undefined} aria-hidden="true">{chromeVariant === 'shell' ? <ChevronsUpDown size={16} /> : <ChevronIcon />}</span>
 
@@ -314,6 +330,7 @@ export default function TopBar({
               type="button"
               className={`${styles.accountSelect}`}
               aria-label="アカウントを切り替える"
+              title={!hq && !selectedAccountId ? "LINE公式アカウントを選ぶと、ほかの機能が出ます" : undefined}
               aria-haspopup="menu"
               aria-expanded={switchOpen}
               onClick={(event) => { event.preventDefault(); setSwitchOpen((current) => !current) }}

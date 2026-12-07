@@ -1,3 +1,4 @@
+import { enqueueConfirmedNenColumn, NenColumnConfirmationConflict, nenColumnConfirmation } from '../services/nen-column-confirmation.js';
 import { jstCalendar as japanCalendar } from '@line-crm/shared';
 import { logger } from '@line-crm/shared/server';
 import { verifyNenWebhook } from '../lib/hmac.js';
@@ -23,6 +24,7 @@ import {
   getNenBirthdayCouponSetting,
   getNenCampaign,
   nenCampaignFormIssue,
+  NenColumnQueueConflictError,
   queueColumnDelivery,
   saveNenBirthdayCouponSetting,
   saveNenCampaignAccountSetting,
@@ -37,13 +39,17 @@ import {
   normalizeHttpsUrl,
   readBoundedJsonObject,
   validateNenColumnCreateBody,
+  validateNenColumnUpdateBody,
 } from '../services/nen-column-contract.js';
 import {
+  deleteDraftNenColumn,
   duplicateNenColumn,
+  NEN_COLUMN_DELETABLE_EXISTS_SQL,
   NenColumnOperationError,
   previewNenColumnAudience,
   recordNenColumnReadEvent,
   sendPendingNenDeliveriesNow,
+  updateDraftNenColumn,
 } from '../services/nen-column-operations.js';
 import {
   getNenColumnMetrics,
@@ -57,7 +63,7 @@ import {
   normalizeDeliveryStatus,
   retryNenDelivery,
 } from '../services/nen-campaign-metrics.js';
-import { auditLog } from '../lib/audit-log.js';
+import { auditLog, buildAuditLogStatement, markAuditRecorded } from '../lib/audit-log.js';
 import { normalizeNenPetBirthday } from '../lib/nen-pet-birthday.js';
 import { buildOffsetListResponse, listLimit, parseOffsetPaging, listQueryNumber } from '../lib/list-paging.js';
 import { fail } from '../lib/fail.js';
@@ -70,7 +76,7 @@ const ACCOUNT_ACCESS_ERROR = 'このLINEアカウントを操作する権限が�
 
 async function getTestRecipient(c: Context<Env>, accountId: string, friendId: string) {
   return c.env.DB.prepare(
-    `SELECT f.id, f.line_user_id
+    `SELECT f.id, f.line_platform_user_id AS line_user_id
        FROM friends f
        JOIN account_settings s ON s.line_account_id = f.line_account_id
         AND s.key = 'test_recipients' AND json_valid(s.value) AND json_type(s.value) = 'array'
@@ -404,7 +410,7 @@ nenCampaigns.put('/api/nen-campaigns/settings/:campaignKey/enabled', requireDeli
   if (typeof accountId !== 'string') return accountId;
   const key = c.req.param('campaignKey');
   if (!CAMPAIGN_KEYS.has(key)) return inputError(c, { success: false, error: 'Invalid campaign' }, 400, []);
-  const body = await c.req.json<{ isEnabled?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ isEnabled?: unknown; expectedUpdatedAt?: unknown }>().catch(() => null);
   if (!body || typeof body.isEnabled !== 'boolean') {
     return inputError(c, { success: false, error: 'isEnabled is required' }, 400, ["isEnabled"]);
   }
@@ -423,13 +429,34 @@ nenCampaigns.put('/api/nen-campaigns/settings/:campaignKey/enabled', requireDeli
       }, 409);
     }
   }
-  await saveNenCampaignAccountSetting(c.env.DB, accountId, {
-    ...current,
-    is_enabled: body.isEnabled ? 1 : 0,
-    updated_at: jstNow(),
-  });
+  let writtenVersion: string | null = null;
+  if (body.expectedUpdatedAt !== undefined && (typeof body.expectedUpdatedAt !== 'string' || !body.expectedUpdatedAt)) {
+    return inputError(c, { success: false, error: 'Invalid expectedUpdatedAt' }, 400, ['expectedUpdatedAt']);
+  }
+  if (body.expectedUpdatedAt === undefined) {
+    await saveNenCampaignAccountSetting(c.env.DB, accountId, { ...current, is_enabled: body.isEnabled ? 1 : 0 });
+  } else {
+    const settingKey = `nen.campaign.${key}`;
+    const saved = await c.env.DB.prepare('SELECT value FROM account_settings WHERE line_account_id = ? AND key = ?')
+      .bind(accountId, settingKey).first<{ value: string }>();
+    const seen = readCampaignSettingUpdatedAt(saved?.value ?? null, current.updated_at ?? '');
+    const conflict = async () => {
+      const latest = await getNenCampaign(c.env.DB, key, accountId);
+      return c.json({ success: false, code: 'VERSION_CONFLICT', error: '設定が変わりました。最新の内容を確認してください。', data: { latest: latest ? toCampaignSettingPayload(latest) : null } }, 409);
+    };
+    if (seen !== body.expectedUpdatedAt || current.updated_at !== body.expectedUpdatedAt) return conflict();
+    const version = nextVersionToken(seen);
+    const value = JSON.stringify({ ...current, is_enabled: body.isEnabled ? 1 : 0, updated_at: version });
+    const result = saved
+      ? await c.env.DB.prepare('UPDATE account_settings SET value = ?, updated_at = ? WHERE line_account_id = ? AND key = ? AND value = ?')
+        .bind(value, version, accountId, settingKey, saved.value).run()
+      : await c.env.DB.prepare('INSERT INTO account_settings (id, line_account_id, key, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(line_account_id, key) DO NOTHING')
+        .bind(crypto.randomUUID(), accountId, settingKey, value, version, version).run();
+    if ((result.meta?.changes ?? 0) !== 1) return conflict();
+    writtenVersion = version;
+  }
   auditLog(c, body.isEnabled ? 'nen.campaign.enable' : 'nen.campaign.stop', {kind:'nen_campaign', id:key}, {lineAccountId:accountId});
-  return c.json({ success: true });
+  return c.json({ success: true, data: { updatedAt: writtenVersion } });
 });
 
 type NenCampaignDraft = {
@@ -437,8 +464,8 @@ type NenCampaignDraft = {
 };
 
 /**
- * テスト送信に乗せる編集中の下書き。保存済みの値を上書きするだけで、本配信の設定は変えない。
- * 保存と同じ検査を通す（監査 R65: プレビューと違う保存済み本文が飛んでいた）。
+ * テスト送信に乗せる編集中の下書き。プレビューと同じ本文で送るため、保存済みの値を上書きするだけで本配信の設定は変えない。
+ * 値は保存と同じ検査を通す。
  */
 function applyCampaignDraft(campaign: CampaignRow, draft: NenCampaignDraft | undefined): CampaignRow | { error: string } {
   if (!draft) return campaign;
@@ -717,6 +744,59 @@ nenCampaigns.post('/api/nen-campaigns/columns', requireDeliveryAccess('nenCampai
   return c.json({ success: true, data: { id, queued: 0 } }, 201);
 });
 
+nenCampaigns.put('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nenCampaigns'), inputJsonBoundary(), async (c) => {
+  const accountId = await requireAccount(c);
+  if (typeof accountId !== 'string') return accountId;
+  const parsed = await readBoundedJsonObject(c.req.raw);
+  if (!parsed.ok) return inputError(c, { success: false, error: parsed.error }, parsed.status, []);
+  const validated = validateNenColumnUpdateBody(parsed.value);
+  if (!validated.ok) return inputError(c, { success: false, error: validated.error }, 400, ['conditions']);
+  try {
+    const row = await updateDraftNenColumn(c.env.DB, { id: c.req.param('id'), lineAccountId: accountId, patch: validated.value });
+    auditLog(c, 'nen.column.update', { kind: 'nen_column', id: c.req.param('id') }, { lineAccountId: accountId });
+    return c.json({ success: true, data: {
+      id: row.id, externalId: row.external_id, slug: row.slug, title: row.title, category: row.category,
+      excerpt: row.excerpt, introText: typeof row.intro_text === 'string' && row.intro_text.trim() ? row.intro_text : buildDefaultColumnIntro(String(row.title || ''), String(row.excerpt || '')),
+      articleUrl: row.article_url, imageUrl: row.image_url, publishedAt: row.published_at, deliveryStatus: row.delivery_status,
+      deliveryAt: row.delivery_at, lineAccountId: row.line_account_id, updatedAt: row.updated_at,
+      targetMode: row.target_mode === 'tag' ? 'tag' : 'all', targetTagId: row.target_tag_id ?? null,
+      completionEventName: row.completion_event_name ?? null, completionTagId: row.completion_tag_id ?? null, sourceColumnId: row.source_column_id ?? null,
+    } });
+  } catch (error) {
+    return columnOperationError(c, error);
+  }
+});
+
+nenCampaigns.delete('/api/nen-campaigns/columns/:id', requireDeliveryAccess('nenCampaigns'), async (c) => {
+  const accountId = await requireAccount(c);
+  if (typeof accountId !== 'string') return accountId;
+  const columnId = c.req.param('id');
+  try {
+    const auditStatement = buildAuditLogStatement(
+      c,
+      'nen.column.delete',
+      { kind: 'nen_column', id: columnId },
+      {
+        lineAccountId: accountId,
+        guard: { sql: NEN_COLUMN_DELETABLE_EXISTS_SQL, params: [columnId, accountId] },
+      },
+    );
+    const data = await deleteDraftNenColumn(c.env.DB, { id: columnId, lineAccountId: accountId, auditStatement });
+    if (auditStatement) {
+      markAuditRecorded(c);
+    } else {
+      auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: columnId }, { lineAccountId: accountId });
+    }
+    return c.json({ success: true, data });
+  } catch (error) {
+    if (!(error instanceof NenColumnOperationError)) {
+      // ロールバック後の失敗監査はできる限り残し、書き込み失敗時は固定コードのログだけを残す。
+      auditLog(c, 'nen.column.delete', { kind: 'nen_column', id: columnId }, { result: 'failed', lineAccountId: accountId });
+    }
+    return columnOperationError(c, error);
+  }
+});
+
 nenCampaigns.post('/api/nen-campaigns/columns/:id/duplicate', requireDeliveryAccess('nenCampaigns'), inputJsonBoundary({"accountId":["string"]}), async (c) => {
   const body = await c.req.json<{ accountId?: string }>().catch(() => null);
   if (!body?.accountId || !await canAccessAllLineAccounts(c.env.DB, c.get('staff'), [body.accountId])) {
@@ -838,8 +918,24 @@ nenCampaigns.post('/api/nen-campaigns/deliveries/pending-now', requireDeliveryAc
   }
 });
 
-nenCampaigns.post('/api/nen-campaigns/columns/:id/deliver', requireDeliveryAccess('nenCampaigns'), inputJsonBoundary({"accountId":["string"],"scheduledAt":["string"]}), async (c) => {
-  const body = await c.req.json<{ accountId?: string; scheduledAt?: string }>().catch(() => null);
+nenCampaigns.get('/api/nen-campaigns/columns/:id/send-preview', requireDeliveryAccess('nenCampaigns'), async (c) => {
+  const accountId = await requireAccount(c);
+  if (typeof accountId !== 'string') return accountId;
+  try {
+    const snapshot = await nenColumnConfirmation(c.env.DB, accountId, c.req.param('id'));
+    const col = snapshot.column;
+    if (snapshot.campaign.is_enabled !== 1) return c.json({ success: false, code: 'COLUMN_CONFIRMATION_CHANGED', error: 'コラム配信が停止しています。', data: { recipientCount: snapshot.recipientCount } }, 409);
+    return c.json({ success: true, data: {
+      recipientCount: snapshot.recipientCount, confirmationToken: snapshot.confirmationToken,
+      column: { id: col.id, title: col.title, excerpt: col.excerpt, introText: col.intro_text?.trim() ? col.intro_text : buildDefaultColumnIntro(col.title, col.excerpt), articleUrl: col.article_url, imageUrl: col.image_url, targetMode: col.target_mode, targetTagId: col.target_tag_id, updatedAt: col.updated_at },
+      campaign: { updatedAt: snapshot.campaign.updated_at, buttonLabel: snapshot.campaign.button_label },
+      messages: buildNenDeliveryMessages(snapshot.campaign, { article: col }),
+    } });
+  } catch (error) { return columnOperationError(c, error); }
+});
+
+nenCampaigns.post('/api/nen-campaigns/columns/:id/deliver', requireDeliveryAccess('nenCampaigns'), inputJsonBoundary({"accountId":["string"],"scheduledAt":["string"],"recipientCount":["number"],"confirmationToken":["string"]}), async (c) => {
+  const body = await c.req.json<{ accountId?: string; scheduledAt?: string; recipientCount?: unknown; confirmationToken?: unknown }>().catch(() => null);
   if (!body?.accountId) return fail(c, 400, 'ACCOUNT_ID_REQUIRED', {}, ["accountId"]);
   if (!await canAccessAllLineAccounts(c.env.DB, c.get('staff'), [body.accountId])) {
     return c.json({ success: false, error: ACCOUNT_ACCESS_ERROR }, 403);
@@ -862,7 +958,19 @@ nenCampaigns.post('/api/nen-campaigns/columns/:id/deliver', requireDeliveryAcces
   } else {
     when = new Date().toISOString().slice(0, 19).replace('T', ' ');
   }
-  const queued = await queueColumnDelivery(c.env.DB, c.req.param('id'), body.accountId, when);
+  let queued: number;
+  const confirmed = body.recipientCount !== undefined || body.confirmationToken !== undefined;
+  if (confirmed && (!Number.isSafeInteger(body.recipientCount) || Number(body.recipientCount) < 0 || typeof body.confirmationToken !== 'string' || !/^[a-f0-9]{64}$/.test(body.confirmationToken))) return inputError(c, { success: false, error: '送る相手を確認し直してください' }, 400, ['recipientCount','confirmationToken']);
+  try {
+    queued = confirmed
+      ? await enqueueConfirmedNenColumn(c.env.DB, body.accountId, c.req.param('id'), when, { recipientCount: Number(body.recipientCount), confirmationToken: body.confirmationToken as string })
+      : await queueColumnDelivery(c.env.DB, c.req.param('id'), body.accountId, when);
+  } catch (error) {
+    if (error instanceof NenColumnConfirmationConflict) return c.json({ success: false, code: 'COLUMN_CONFIRMATION_CHANGED', error: error.message, data: { recipientCount: error.current?.recipientCount ?? null } }, 409);
+    if (error instanceof NenColumnQueueConflictError) return c.json({ success: false, code: error.code, error: error.message }, error.status);
+    if (error instanceof NenColumnOperationError) return columnOperationError(c, error);
+    throw error;
+  }
   auditLog(c, 'nen.column.schedule', {kind:'nen_column',id:c.req.param('id')}, {lineAccountId:body.accountId});
   return c.json({ success: true, data: { queued } });
 });
@@ -929,7 +1037,7 @@ nenCampaigns.get('/api/nen-campaigns/pets', requireRole('owner', 'admin', 'staff
   const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
   const rows = await c.env.DB.prepare(
     `SELECT p.id, p.friend_id, p.customer_id, p.name, p.animal_type, p.gender, p.birthday, p.updated_at,
-            f.display_name, f.line_user_id
+            f.display_name, f.line_platform_user_id AS line_user_id
        FROM nen_pet_profiles p JOIN friends f ON f.id = p.friend_id
       WHERE p.archived_at IS NULL AND f.line_account_id = ?
         AND (? = '' OR p.name LIKE ? ESCAPE '\\' OR f.display_name LIKE ? ESCAPE '\\')
@@ -1019,7 +1127,7 @@ nenCampaigns.post('/api/nen-campaigns/pets', requireDeliveryAccess('nenCampaigns
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, body.friendId, customerId,
       input.name, input.animalType, input.gender, input.birthday, input.breed, input.weightKg, now, now,
-      // 体重を入れて登録したときだけ「測った日＝登録日」を記録（監査 R57）。
+      // 体重を入れて登録したときだけ「測った日＝登録日」を記録。
       input.weightKg == null ? null : now).run();
   } catch (error) {
     // 並行した再送が先に作ったときだけ保存済みを返す。それ以外は投げ直す。
@@ -1070,7 +1178,7 @@ nenCampaigns.put('/api/nen-campaigns/pets/:id', requireDeliveryAccess('nenCampai
     breed: patch.breed === undefined ? pet.breed : patch.breed,
     weightKg: patch.weightKg === undefined ? pet.weight_kg : patch.weightKg,
   };
-  // 監査 R57: 「体重の更新」は体重が実際に変わったときだけ動かす。
+  // 「体重の更新」は体重が実際に変わったときだけ動かす。
   // 名前だけの編集や同じ値の再送では日付を維持する。
   // 版つきの保存は版を必ず単調に進める（同じミリ秒の連打でも見分けられる）。
   const weightTouched = patch.weightKg !== undefined && patch.weightKg !== pet.weight_kg;

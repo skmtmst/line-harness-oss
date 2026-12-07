@@ -7,7 +7,7 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NenPetListData, NenPetRow } from '@/lib/nen-pets-api'
 import type { NenFeedingData } from '@/lib/nen-ranks-api'
@@ -47,7 +47,7 @@ const KOMUGI: NenPetRow = {
   weightKg: 9.2, neutered: 'yes', activityLevel: 'normal', activityLabel: 'ふつう', productName: 'ドライフード（成犬）',
   feeding: { dailyKcal: 560, dailyGrams: 128, factorLabel: '避妊・去勢済み', stageLabel: '成犬', venisonGrams: 12, venisonKcal: 56, treatName: null },
   imageUrl: null, updatedAt: '2026-09-28T10:00:00+09:00', weightUpdatedAt: '2026-09-28T10:00:00+09:00', weightStale: false,
-  owner: { friendId: 'friend-3', name: '田中 明子', pictureUrl: null, customerId: '10234' },
+  owner: { friendId: 'friend-3', name: '見本 169', pictureUrl: null, customerId: '10234' },
 }
 const HANA: NenPetRow = { ...KOMUGI, id: 'pet-hana', name: 'ハナ', callName: 'ハナちゃん', animalType: 'cat', breed: '雑種', weightStale: true, weightUpdatedAt: '2026-06-12T10:00:00+09:00', feeding: { ...KOMUGI.feeding!, venisonGrams: null, stageLabel: 'シニア' } }
 const LIST: NenPetListData = {
@@ -109,6 +109,25 @@ describe('V8 マイペット（src/v8/nen-pets）', () => {
     delete document.documentElement.dataset.theme
   })
 
+  it('ペットの写真を読み込めない時は、壊れた絵を出さず「写真を読み込めません」の印に替える', async () => {
+    const photo = { ...KOMUGI, imageUrl: 'https://worker.test/images/broken.jpg' }
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/nen/pets?')) return { success: true, data: { ...LIST, items: [photo, HANA] } }
+      if (path.startsWith('/api/nen/feeding-products')) return { success: true, data: FEEDING }
+      return { success: true, data: {} }
+    })
+    await render('pets')
+    const frame = document.querySelector('[data-pet-photo]')!
+    const image = frame.querySelector('img')!
+    expect(image.getAttribute('src')).toBe('https://worker.test/images/broken.jpg')
+    await act(async () => { fireEvent.error(image) })
+    expect(frame.querySelector('img')).toBeNull()
+    const fallback = within(frame as HTMLElement).getByRole('img', { name: '写真を読み込めません' })
+    expect(fallback.getAttribute('title')).toBe('写真を読み込めません')
+    /* 代わりの印は元の写真と同じ枠（顔の丸）の中に収まる。 */
+    expect(fallback.parentElement).toBe(frame)
+  })
+
   it('主食の絞り込みで実際の商品を選び、一覧を同じ条件で取り直す', async () => {
     LIST.products = [{ id: 'st-1', name: 'いつものごはん' }]
     await render('pets')
@@ -118,14 +137,45 @@ describe('V8 マイペット（src/v8/nen-pets）', () => {
     await click(byLabel('主食で絞り込む'))
     await click(screen.getByRole('radio', { name: 'いつものごはん' }))
     expect(listCalls().some(([path]) => String(path).includes('product=st-1'))).toBe(false)
-    await click(byText('選ぶ'))
+    await click(byText('選択する'))
     expect(listCalls().some(([path]) => String(path).includes('product=st-1'))).toBe(true)
     await click(byLabel('主食で絞り込む'))
     await click(screen.getByRole('radio', { name: 'すべて' }))
     expect(String(listCalls().at(-1)?.[0])).toContain('product=st-1')
-    await click(byText('選ぶ'))
+    await click(byText('選択する'))
     expect(String(listCalls().at(-1)?.[0])).not.toContain('product=st-1')
     LIST.products = []
+  })
+
+  it('ごはんの目安で数の取得に失敗したら読み直せる', async () => {
+    let calls = 0
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/nen/pets?')) return ++calls === 1 ? { success: false, error: 'failed' } : { success: true, data: LIST }
+      if (path.startsWith('/api/nen/feeding-products')) return { success: true, data: FEEDING }
+      return { success: true, data: {} }
+    })
+    await render('feeding')
+    expect(host.textContent).toContain('ペットの数を読み込めませんでした')
+    await click(byText('もう一度読み込む'))
+    expect(host.textContent).not.toContain('ペットの数を読み込めませんでした')
+    expect(host.textContent).toContain('登録ペット 8')
+  })
+
+  it.each(['success', 'failure'])('切替前の遅い一覧%sが今のペット数を上書きしない', async outcome => {
+    let resolve!: (value: unknown) => void
+    const old = new Promise(done => { resolve = done })
+    fetchApi.mockImplementation((path: string) => {
+      if (path.startsWith('/api/nen/pets?') && path.includes('accountId=acc-1')) return old
+      if (path.startsWith('/api/nen/pets?')) return Promise.resolve({ success: true, data: LIST })
+      return Promise.resolve({ success: true, data: {} })
+    })
+    await act(async () => { root.render(<PetsV8 accountId="acc-1" tab="pets" onChangeTab={() => {}} />) })
+    await act(async () => { root.render(<PetsV8 accountId="acc-2" tab="pets" onChangeTab={() => {}} />) })
+    await settle()
+    expect(host.textContent).toContain('登録ペット 8')
+    await act(async () => { resolve(outcome === 'success' ? { success: true, data: { ...LIST, kpis: { ...LIST.kpis, total: 99 } } } : { success: false, error: 'failed' }) })
+    expect(host.textContent).toContain('登録ペット 8')
+    expect(host.textContent).not.toContain('登録ペット 99')
   })
 
   it('一覧は1回だけ取り、数の帯・今日の目安・体重の古い札を出す（取り直しの輪にならない）', async () => {
@@ -174,7 +224,7 @@ describe('V8 マイペット（src/v8/nen-pets）', () => {
     await render('pets')
     await click(byLabel('「こむぎ」の操作'))
     await click(byText('ペットの情報を編集する'))
-    expect(document.body.textContent).toContain('飼い主 田中 明子さん・EC-10234')
+    expect(document.body.textContent).toContain('飼い主 見本 169さん・EC-10234')
     const weight = document.querySelector<HTMLInputElement>('input[aria-label="体重"]')
     expect(weight?.value).toBe('9.2 kg')
     await act(async () => { fireEvent.change(weight!, { target: { value: '9.0 kg' } }) })

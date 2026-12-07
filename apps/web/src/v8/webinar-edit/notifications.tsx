@@ -1,4 +1,6 @@
 'use client'
+
+import { knownValue } from '@/lib/known-value'
 import Card, { CardHeader } from '@/components/shared/card'
 
 import { api, type CommonActionResources } from '@/lib/api';
@@ -9,7 +11,9 @@ import type { ReactNode } from 'react'
 import { Plus, Send } from 'lucide-react'
 import { CreatePage } from '@/components/templates'
 import Button from '@/components/shared/button'
+import PermissionGatedButton from '@/components/shared/permission-gated-button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
+import { useTestRecipients } from './use-test-recipients'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
 import Dialog from '@/components/shared/dialog'
 import HelpTip from '@/components/shared/help-tip'
@@ -42,6 +46,7 @@ import { emptyValue } from '@/components/shared/empty-value'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import ActionList from '@/components/shared/action-list'
 import { EntityPickerField } from '@/components/shared/entity-picker'
+import { EntityKindPickerField, type EntityKind } from '@/components/shared/entity-picker-sources'
 import EntityRemoteField, { type RemoteEntityKind } from '@/components/shared/entity-remote-field'
 
 /*
@@ -81,6 +86,15 @@ const ACTION_LABEL: Record<WebinarAction['actionType'], string> = {
   resume_scenario: 'シナリオを再開する', send_message: 'メッセージを送る', send_webhook: 'Webhookを送る',
   switch_rich_menu: 'リッチメニューを変える', remove_rich_menu: 'リッチメニューを外す',
 }
+function referenceKind(type: WebinarAction['actionType']): EntityKind | undefined {
+  if (type === 'add_tag' || type === 'remove_tag') return 'tag'
+  if (type === 'start_scenario' || type === 'stop_scenario' || type === 'resume_scenario') return 'scenario'
+  if (type === 'send_message') return 'template'
+  if (type === 'send_webhook') return 'webhook'
+  if (type === 'switch_rich_menu') return 'rich_menu'
+  return undefined
+}
+
 function referenceKey(type: WebinarAction['actionType']): string | null {
   if (type === 'add_tag' || type === 'remove_tag') return 'tagId'
   if (type === 'start_scenario' || type === 'stop_scenario' || type === 'resume_scenario') return 'scenarioId'
@@ -258,6 +272,7 @@ export default function NotificationsPane({ ctx, chrome, onDirtyChange, register
 
   /* ===== テスト送信 ===== */
   const [testOpen, setTestOpen] = useState(false)
+  const testRecipients = useTestRecipients(webinarId, testOpen)
   const [testing, setTesting] = useState(false)
   const testLock = useRef(false)
   const [testResult, setTestResult] = useState('')
@@ -277,13 +292,14 @@ export default function NotificationsPane({ ctx, chrome, onDirtyChange, register
     finally { testLock.current = false; setTesting(false) }
   }
   const runTest = async () => {
-    if (testLock.current || testRefreshError || readOnly || !settings) return
+    if (testLock.current || testRefreshError || readOnly || !settings || !testOpen || !testRecipients.preview) return
     testLock.current = true
     setTesting(true)
     setTestResult('')
     try {
       if (dirty && !(await saveRef.current())) return
-      const res = await webinarApi.testNotifications(webinarId)
+      if (!testRecipients.isCurrent() || !testRecipients.preview) return
+      const res = await webinarApi.testNotifications(webinarId, testRecipients.preview.token, testRecipients.preview.confirmationId)
       setTestResult(`テスト送信しました。成功 ${formatNumber(res.data.sent)} 件・失敗 ${formatNumber(res.data.failed)} 件`)
       setTestOpen(false)
       void refreshTestResult()
@@ -382,7 +398,7 @@ export default function NotificationsPane({ ctx, chrome, onDirtyChange, register
             : <p className={styles.previewEmpty}>{`「${previewRow?.label ?? '通知'}」の本文はまだありません。送るときに決まった文面を使います。`}</p>}
         </LinePreview>
         <div className={form.previewActions}>
-          {readOnly ? null : <Button onClick={() => { setTestResult(''); setTestOpen(true) }} disabled={testRefreshError || testing || saving || testDone || !settings} title={testRefreshError ? '送信済みの結果を読み直してください' : testDone ? 'テスト済みです' : saving ? '保存しています' : !settings ? '通知の設定を読み込んでください' : undefined} busy={testing} busyLabel="送信中…">{testDone ? 'テスト送信済み' : 'テストを送る'}</Button>}
+          {<PermissionGatedButton allowed={!readOnly} onClick={() => { setTestResult(''); setTestOpen(true) }} disabled={testRefreshError || testing || saving || testDone || !settings} title={testRefreshError ? '送信済みの結果を読み直してください' : testDone ? 'テスト済みです' : saving ? '保存しています' : !settings ? '通知の設定を読み込んでください' : undefined} busy={testing} busyLabel="送信中…">{testDone ? 'テスト送信済み' : 'テストを送る'}</PermissionGatedButton>}
           {ctx.canOpenPublicPage && ctx.publicUrl ? <Button external href={ctx.publicUrl}  >公開ページを見る</Button> : null}
         </div>
         {!ctx.canOpenPublicPage && ctx.publicPageReason ? <p className={form.previewNote}>{ctx.publicPageReason}</p> : null}
@@ -409,19 +425,22 @@ export default function NotificationsPane({ ctx, chrome, onDirtyChange, register
                 idOf={(action, index) => action.id ?? String(index)} titleOf={action =>{
                   const items = webinarActionItems(action.actionType, actionResources)
                   const key = referenceKey(action.actionType)
-                  return key ? items.find(item => item. id === action.config[key])?.name ?? '未設定': ACTION_LABEL[action.actionType]
-                }} kindOf={action => ACTION_LABEL[action.actionType]}
+                  return key ? items.find(item => item. id === action.config[key])?.name ?? '未設定': knownValue(ACTION_LABEL, action.actionType, '処理')
+                }} kindOf={action => knownValue(ACTION_LABEL, action.actionType, '処理')}
                 choices={Object.entries(ACTION_LABEL).map(([id, label]) => {
                   const type = id as WebinarAction['actionType']
                   const key = referenceKey(type)
                   return { id, label, disabled: Boolean(key && !actionResources), disabledReason: resourcesError ? '候補を読み直してください' : '候補を読み込んでいます', make: () =>({ trigger:trigger.key, actionType: type, config: { } }), picker: key ? {
-                    title: `${label}対象を選ぶ`, items: webinarActionItems(type, actionResources), apply: (action, ids) => ({ ...action, config: { [key]: ids[0] } }),
+                    title: `${label}対象を選ぶ`, kind: referenceKind(type), accountId: webinar.accountId, items: webinarActionItems(type, actionResources), apply: (action, ids) => ({ ...action, config: { [key]: ids[0] } }),
                   } : undefined }
                 })}
                 renderEditor={(action, update) => {
                   const key = referenceKey(action.actionType)
-                  return key ? <EntityPickerField label="操作の対象" noun="対象" items={webinarActionItems(action.actionType, actionResources)} value={String(action.config[key] ?? '')} onChange={id => update({ ...action, config: { ...action.config, [key]: id } })}
-                      /> : <p>ほかに決めることはありません</p>
+                  const entityKind = referenceKind(action.actionType)
+                  return key ? entityKind
+                    ? <EntityKindPickerField kind={entityKind} label="操作の対象" accountId={webinar.accountId} options={webinarActionItems(action.actionType, actionResources)} value={String(action.config[key] ?? '')} onChange={id => update({ ...action, config: { ...action.config, [key]: id } })} />
+                    : <EntityPickerField label="操作の対象" noun="対象" items={webinarActionItems(action.actionType, actionResources)} value={String(action.config[key] ?? '')} onChange={id => update({ ...action, config: { ...action.config, [key]: id } })} />
+                    : <p className="text-body">ほかに決めることはありません</p>
                 }} />}
                     </div>
                   )}
@@ -438,8 +457,9 @@ export default function NotificationsPane({ ctx, chrome, onDirtyChange, register
       {testRefreshError ? <Notice tone="info" action={readOnly ? undefined : <Button onClick={() => void retryTestResult()} disabled={testing} busy={testing}>送信結果を読み直す</Button>}>テスト送信の結果は受け取りましたが、確認状態を読み込めませんでした。再送せずに結果を読み直してください。</Notice> : null}
       {testResult ? <p role="status" className={form.previewNote}>{testResult}</p> : null}
 
-      <ConfirmDialog open={testOpen} title="通知をテスト送信しますか？" description="アカウント設定で登録したテスト受信者へ、実際のLINEメッセージを送ります。申込者全員には届きません。" confirmLabel="テストを送る" busy={testing} onCancel={() => { if (!testing) setTestOpen(false) }} error={testResult || undefined} onSuccess={() => setTestOpen(false)} onConfirm={() => runTest()}>
+      <ConfirmDialog open={testOpen} title="通知をテスト送信しますか？" description="アカウント設定で登録したテスト受信者へ、実際のLINEメッセージを送ります。申込者全員には届きません。" confirmLabel="テストを送る" confirmDisabled={!testRecipients.preview || testRecipients.preview.count === 0} busy={testing} onCancel={() => { if (!testing) setTestOpen(false) }} error={testResult || undefined} onSuccess={() => setTestOpen(false)} onConfirm={() => runTest()}>
         <OperationTargetSummary accounts={[{ id: webinar.accountId ?? '' }]} />
+        <p className="text-body">{testRecipients.preview ? `テスト受信者 ${testRecipients.preview.count} 人：${testRecipients.preview.recipients.map(person => person.displayName || '名前未設定').join('、')}` : testRecipients.error ? 'テスト受信者を確認できません。設定を確かめて開き直してください。' : 'テスト受信者を確認しています。'}</p>
         <p className={form.cardNote}>{dirty ? '保存していない設定を保存してから送ります。' : ''}{`対象：「${webinar.title}」の入っている通知。本文は設定済みのものを送ります。`}</p>
       </ConfirmDialog>
     </CreatePage></SaveErrorScope>

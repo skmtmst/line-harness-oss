@@ -1,5 +1,7 @@
 'use client'
 
+import { knownValue } from '@/lib/known-value'
+
 import SharedButton from '@/components/shared/button'
 import { useStaffRole, useStaffIdentity } from '@/lib/staff-role'
 import { usePathname, useRouter } from 'next/navigation'
@@ -7,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar from '@/components/shared/top-bar'
 import Notice from '@/components/shared/notice'
 import { isAccountIndependentRoute } from '@/lib/store-route-guard'
+import { resolveLineAccountEntry } from '@/lib/line-account-entry'
 import BellNotifications from './bell-notifications'
 import { loadNotificationCenter, type NotificationAccount, type NotificationScope } from './notification-center-data'
 import { useAccount } from '@/contexts/account-context'
@@ -18,6 +21,8 @@ import { logoutAndGoToLogin } from '@/lib/logout'
 import { useManualHref } from '@/lib/use-manual-href'
 import { defaultTitleForPath } from '@/lib/page-title'
 import { canReturnToHqFrom } from '@/lib/hq-return'
+import { useOnboardingAccess } from '@/components/auth-guard'
+import { SetupChip } from './setup-chip'
 
 /**
  * 共通トップバーを、いまの画面の値へつなぐ層。
@@ -112,6 +117,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function AppTopBar() {
   const pathname = usePathname() ?? '/'
+  const onboarding = useOnboardingAccess() || pathname.startsWith('/hq/onboarding/')
   const { title, crumbs: pageCrumbs } = usePageChrome()
   const router = useRouter()
   const { accounts, selectedAccountId, setSelectedAccountId, clearSelectedAccountId, loading, error, refreshing, refreshAccounts } = useAccount()
@@ -183,8 +189,10 @@ export default function AppTopBar() {
   const onlyHome = pageCrumbs === null || pageCrumbs.every((crumb) => crumb.label === 'ホーム')
   const parentCrumb = onlyHome ? parentCrumbForPath(pathname) : null
   // LINEアカウントの登録（/accounts/new）も統括の外側なので「設定」の段を足さない。
-  const crumbs = finishPageCrumbs(pathname, parentCrumb && parentCrumb.label !== shownTitle ? [parentCrumb] : pageCrumbs, shownTitle, isHqShellPath(pathname))
-  const titleHref = parentCrumb && parentCrumb.label === shownTitle ? parentCrumb.href : undefined
+  const crumbs = onboarding
+    ? (shownTitle === '利用開始の準備' ? null : [{ label: '利用開始の準備' }])
+    : finishPageCrumbs(pathname, parentCrumb && parentCrumb.label !== shownTitle ? [parentCrumb] : pageCrumbs, shownTitle, isHqShellPath(pathname))
+  const titleHref = onboarding ? undefined : parentCrumb && parentCrumb.label === shownTitle ? parentCrumb.href : undefined
   const [hqName, setHqName] = useState<string | null>(null)
   useEffect(() => {
     if (!hqShell) return
@@ -197,25 +205,37 @@ export default function AppTopBar() {
     return () => { cancelled = true }
   }, [hqShell])
   const hqPill = hqShell ? { name: hqName ?? '統括', mark: brandInitial(hqName ?? '統括') } : null
-  const roleLabel = hqShell && (staffRole === 'owner' || staffRole === 'admin') ? '統括' : (staffRole ? ROLE_LABELS[staffRole] ?? '' : '')
-  /* 統括の札から店を選んだら、その店へ入る（カードの「このアカウントへ入る」と同じ）。 */
+  const roleLabel = hqShell && (staffRole === 'owner' || staffRole === 'admin') ? '統括' : (staffRole ? knownValue(ROLE_LABELS, staffRole, '') : '')
+  const accountEntryRequest = useRef(0)
+  useEffect(() => () => { accountEntryRequest.current += 1 }, [pathname])
   const changeAccount = (accountId: string, after?: () => void) => {
     requestUnsavedAction(async () => {
+      const request = ++accountEntryRequest.current
       if (hqShell && accountId) {
         try {
-          const { api } = await import('@/lib/api')
-          const response = await api.lineAccounts.followerImportState(accountId)
-          if (!response.success || response.data.phase === 'importing_ids' || response.data.phase === 'hydrating_profiles') {
-            router.push(`/accounts/new/handover?accountId=${encodeURIComponent(accountId)}`)
+          const entry = await resolveLineAccountEntry(accountId)
+          if (request !== accountEntryRequest.current) return
+          if ('href' in entry || entry.destination === 'unavailable') {
+            router.push('href' in entry ? entry.href : `/accounts/new?resume=${encodeURIComponent(accountId)}`)
             return
           }
         } catch {
-          router.push(`/accounts/new/handover?accountId=${encodeURIComponent(accountId)}`)
+          if (request === accountEntryRequest.current) {
+            router.push(`/accounts/new/handover?accountId=${encodeURIComponent(accountId)}`)
+          }
           return
         }
       }
       setSelectedAccountId(accountId)
       if (hqShell && accountId && !after) router.push('/')
+      if (!hqShell && !after && pathname === '/' && selectedAccountId !== accountId) {
+        const params = new URLSearchParams(window.location.search)
+        const keys = ['setup', 'setupReturn', 'qr', 'guide']
+        if (keys.some(key => params.has(key))) {
+          keys.forEach(key => params.delete(key))
+          router.replace(params.size ? `/?${params}` : '/')
+        }
+      }
       after?.()
     })
   }
@@ -294,6 +314,8 @@ export default function AppTopBar() {
         <BellNotifications hqOrigin={hqShell} popover={popover} target={notificationTarget} accounts={options} onAccountChange={changeAccount} onUnreadChange={setNotificationUnread} />
       )}
       v8Chrome
+      showSidebarToggle={!onboarding}
+      showHomeBreadcrumb={!onboarding}
       chromeVariant="shell"
       crumbs={crumbs}
       titleHref={titleHref}
@@ -305,6 +327,8 @@ export default function AppTopBar() {
         （オーナー 2026-10-07・絵 zUg8S の zyFtB・l0VY4 を隠した）。互換経路は今までどおり。
       */
       showIdentity={false}
+      /* 枠 02 (C5i3rw) の「開店準備 N/9」の札。値を出す画面の間だけ出る。 */
+      leadingAction={<SetupChip />}
     />
     </div>
     {accountsLoadFailed ? (

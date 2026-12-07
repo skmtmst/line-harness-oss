@@ -134,8 +134,8 @@ function setValue(element: HTMLElement, value: string) {
 function seedDraft(extra: Record<string, unknown> = {}) {
   window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
     phoneCustomer: true,
-    customerName: '山田 花子',
-    customerPhone: '09012345678',
+    customerName: '見本 143',
+    customerPhone: '09000005678',
     petName: 'ポチ',
     friend: null,
     customer: null,
@@ -185,7 +185,7 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     api.createCustomer.mockResolvedValue({
       customer: {
         id: 'cust-ny', line_account_id: 'account-ny', friend_id: null,
-        display_name: '山田 花子', phone_last4: '5678', pet_name: 'ポチ',
+        display_name: '見本 143', phone_last4: '5678', pet_name: 'ポチ',
         is_line_linked: false,
         created_at: '2026-10-01T00:00:00.000Z', updated_at: '2026-10-01T00:00:00.000Z',
       },
@@ -202,12 +202,12 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     await mount()
     await flush()
 
-    expect(valueOf(byLabel('電話客の名前'))).toBe('山田 花子')
-    expect(valueOf(byLabel('電話客の電話番号'))).toBe('09012345678')
+    expect(valueOf(byLabel('電話客の名前'))).toBe('見本 143')
+    expect(valueOf(byLabel('電話客の電話番号'))).toBe('09000005678')
     expect(valueOf(byLabel('電話客のペット名'))).toBe('ポチ')
     expect(valueOf(byLabel('予約メニュー'))).toBe('menu-ny')
     // 担当・時刻は一覧と空き枠の到着後に確かめてから選ぶ。
-    expect(valueOf(byLabel('スタッフ'))).toBe('staff-ny')
+    expect(valueOf(byLabel('担当'))).toBe('staff-ny')
     expect(valueOf(byLabel('空いている時間'))).toBe('10:00')
     const dateInput = all('input').find((element) => element.getAttribute('name') === 'date')!
     expect(valueOf(dateInput)).toBe('2026-11-02')
@@ -259,7 +259,7 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     // 担当一覧はメニュー選択後に届く。届いた時点で display_name で照合して選ぶ。
     await act(async () => { setValue(byLabel('予約メニュー'), 'menu-ny') })
     await flush()
-    expect(valueOf(byLabel('スタッフ'))).toBe('staff-ny')
+    expect(valueOf(byLabel('担当'))).toBe('staff-ny')
     // 時刻は空き枠に実在するときだけ選ぶ。
     expect(valueOf(byLabel('空いている時間'))).toBe('10:00')
   })
@@ -274,7 +274,7 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
 
     await act(async () => { setValue(byLabel('予約メニュー'), 'menu-ny') })
     await flush()
-    expect(valueOf(byLabel('スタッフ'))).toBe('staff-ny')
+    expect(valueOf(byLabel('担当'))).toBe('staff-ny')
     // 15:00 は空き枠に無いので選ばれない。
     expect(valueOf(byLabel('空いている時間'))).toBe('')
   })
@@ -284,7 +284,7 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     window.history.replaceState(null, '', '/booking/bookings/new?date=2026-11-02&time=10:00&staffId=staff-ny&staff=old-name')
     await mount()
     await flush()
-    expect(valueOf(byLabel('スタッフ'))).toBe('staff-ny')
+    expect(valueOf(byLabel('担当'))).toBe('staff-ny')
     expect(valueOf(byLabel('空いている時間'))).toBe('10:00')
     expect(valueOf(all('input').find((element) => element.getAttribute('name') === 'date')!)).toBe('2026-11-02')
     expect(api.listMenuStaff).toHaveBeenCalledWith('account-ny', 'menu-ny')
@@ -296,7 +296,7 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     await flush()
     await act(async () => { setValue(byLabel('予約メニュー'), 'menu-ny') })
     await flush()
-    expect(valueOf(byLabel('スタッフ'))).toBe('')
+    expect(valueOf(byLabel('担当'))).toBe('')
     expect(api.getAvailability).not.toHaveBeenCalled()
   })
 
@@ -369,23 +369,23 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
   })
   it('電話の表記をそろえて保存し、予約失敗後の再確認でも台帳を二重作成しない', async () => {
     api.createProxyBooking.mockRejectedValueOnce(new Error('network'))
-    seedDraft({ customerPhone: '０９０－１２３４－５６７８' })
+    seedDraft({ customerPhone: '０９０－００００－５６７８' })
     await mount(); await flush()
     const click = async (text: string) => { await act(async () => { all('button').find((b) => b.textContent?.includes(text))!.click() }); await flush() }
     await click('予約内容を確認する'); await click('この内容で予約を入れる')
-    expect(api.createCustomer).toHaveBeenCalledWith('account-ny', expect.objectContaining({ phone: '09012345678' }), expect.any(String))
+    expect(api.createCustomer).toHaveBeenCalledWith('account-ny', expect.objectContaining({ phone: '09000005678' }), expect.any(String))
     await click('入力に戻る')
-    await act(async () => { setValue(byLabel('電話客の電話番号'), '090 1234 5678') }); await flush()
+    await act(async () => { setValue(byLabel('電話客の電話番号'), '090 0000 5678') }); await flush()
     await click('予約内容を確認する'); await click('この内容で予約を入れる')
     expect(api.createCustomer).toHaveBeenCalledTimes(1)
   })
   it('WEB304：復元した電話客の名前を直したら新しい入力で確定する', async () => {
-    seedDraft({ customer: { id: 'old', line_account_id: 'account-ny', display_name: '山田 花子', phone_last4: '5678', pet_name: 'ポチ', is_line_linked: false } })
+    seedDraft({ customer: { id: 'old', line_account_id: 'account-ny', display_name: '見本 143', phone_last4: '5678', pet_name: 'ポチ', is_line_linked: false } })
     await mount(); await flush()
-    await act(async () => { setValue(byLabel('電話客の名前'), '山田 次郎') })
+    await act(async () => { setValue(byLabel('電話客の名前'), '見本 142') })
     await act(async () => { all('button').find((b) => b.textContent?.includes('予約内容を確認する'))!.click() }); await flush()
     await act(async () => { all('button').find((b) => b.textContent?.includes('この内容で予約を入れる'))!.click() }); await flush()
-    expect(api.createCustomer).toHaveBeenCalledWith('account-ny', expect.objectContaining({ display_name: '山田 次郎' }), expect.any(String))
+    expect(api.createCustomer).toHaveBeenCalledWith('account-ny', expect.objectContaining({ display_name: '見本 142' }), expect.any(String))
   })
   it('WEB305：別の担当の候補を選んだら、空き枠の確認後も候補の時刻を残す', async () => {
     api.listMenuStaff.mockResolvedValue({ staff: [
@@ -401,8 +401,8 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     api.getAlternatives.mockResolvedValue({ conflict: { from: NY_1000, to: slot(NY_1000).endUtc, count: 1, source: 'internal_booking' }, nearbySlots: [], alternateStaff: [{ staffId: 'staff-other', displayName: '別の担当', slot: slot(NY_1000) }] })
     seedDraft(); await mount(); await flush()
     await act(async () => { all('button').find((b) => b.textContent?.includes('予約内容を確認する'))!.click() }); await flush()
-    await act(async () => { all('button').find((b) => b.textContent?.includes('この担当に変える'))!.click() }); await flush()
-    expect(valueOf(byLabel('スタッフ'))).toBe('staff-other')
+    await act(async () => { all('button').find((b) => b.textContent?.includes('この担当に変更する'))!.click() }); await flush()
+    expect(valueOf(byLabel('担当'))).toBe('staff-other')
     expect(valueOf(byLabel('空いている時間'))).toBe('10:00')
   })
   it('WEB306：未連携の電話客へ自動通知が届くとは案内しない', async () => {
@@ -434,6 +434,12 @@ describe('代理予約: 下書き・空きセル・権限（実React）', () => 
     expect(container.textContent).toContain('電話番号は0から始まる10〜11桁の数字で入れてください。')
     expect(api.createCustomer).not.toHaveBeenCalled()
     expect(api.createProxyBooking).not.toHaveBeenCalled()
+  })
+
+  it('予約の受け持ち欄は「スタッフ」ではなく「担当」で表示する', async () => {
+    await mount(); await flush()
+    expect(container.querySelector('[aria-label="担当"]')).not.toBeNull()
+    expect(container.querySelector('[aria-label="スタッフ"]')).toBeNull()
   })
 })
 

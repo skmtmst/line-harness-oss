@@ -1,8 +1,22 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
-const fixture = vi.hoisted(() => ({ allowed: true, account: 'account-a', remove: vi.fn(), crumbs: [] as unknown[] }))
+const fixture = vi.hoisted(() => ({ allowed: true, account: 'account-a', remove: vi.fn(), crumbs: [] as unknown[], confirm: null as null | (() => unknown), openTanaka: null as null | (() => void) }))
+vi.mock('@/components/shared/row-actions', async original => {
+  const actual = await original<typeof import('@/components/shared/row-actions')>()
+  return { ...actual, RowActions: (props: React.ComponentProps<typeof actual.RowActions>) => {
+    if (props.subjectName === '田中' && props.destructiveItem?.onSelect) fixture.openTanaka = props.destructiveItem.onSelect
+    return <actual.RowActions {...props} />
+  } }
+})
+vi.mock('@/components/shared/confirm-dialog', async original => {
+  const actual = await original<typeof import('@/components/shared/confirm-dialog')>()
+  return { ...actual, default: (props: React.ComponentProps<typeof actual.default>) => {
+    if (props.open && props.onConfirm) fixture.confirm = props.onConfirm
+    return <actual.default {...props} />
+  } }
+})
 vi.mock('@/lib/use-feature-access', () => ({ usePermissionAccess: () => fixture.allowed }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: fixture.account }) }))
 vi.mock('@/components/shell/page-chrome', async () => ({ ...(await import('@/test-utils/page-chrome-mock')).pageChromeMock(), usePageTitle: () => {}, usePageCrumbs: (crumbs: unknown[]) => { fixture.crumbs = crumbs } }))
@@ -13,8 +27,8 @@ vi.mock('@/lib/api', async original => ({ ...(await original<typeof import('@/li
   deleteStaff: (...args: unknown[]) => fixture.remove(...args),
 } }))
 import StaffPage from './page'
-beforeEach(() => { verifiedStaffRole('owner'); fixture.allowed = true; fixture.account = 'account-a'; fixture.crumbs = []; fixture.remove.mockReset().mockResolvedValue({ ok: true }) })
-afterEach(() => { cleanup(); verifiedStaffRole(null) })
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-18T00:00:00.000Z')); verifiedStaffRole('owner'); fixture.allowed = true; fixture.account = 'account-a'; fixture.crumbs = []; fixture.confirm = null; fixture.openTanaka = null; fixture.remove.mockReset().mockResolvedValue({ ok: true }) })
+afterEach(() => { cleanup(); verifiedStaffRole(null); vi.useRealTimers() })
 
 it('どのスタッフにもシフト1つとメニュー1つ、編集と最後の削除を保つ', async () => {
   const view = render(<StaffPage />)
@@ -86,6 +100,43 @@ it('削除は確認後だけ送り、失敗したら窓で理由を示して再�
   expect(fixture.remove).toHaveBeenCalledTimes(2)
 })
 
+it('削除中は窓を閉じられず、失敗後に開き直すと古い理由を消す', async () => {
+  let reject!: (reason: Error) => void
+  fixture.remove.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
+  render(<StaffPage />)
+  await screen.findByText('佐藤')
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+  expect(fixture.remove).toHaveBeenCalledWith('account-a', 's0')
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  await act(async () => reject(new Error('private backend detail')))
+  expect(await screen.findByText('このスタッフを削除できませんでした。状態を読み直してから、もう一度お試しください。')).toBeTruthy()
+  expect(screen.getByRole('alertdialog').textContent).not.toContain('private backend detail')
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  expect(screen.getByRole('alertdialog').textContent).not.toContain('このスタッフを削除できませんでした')
+})
+
+it('削除失敗後に店を切り替えて窓を開くと、前の店の失敗を消す', async () => {
+  fixture.remove.mockRejectedValueOnce(new Error('private backend detail'))
+  const view = render(<StaffPage />)
+  await screen.findByText('佐藤')
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+  expect(await screen.findByText('このスタッフを削除できませんでした。状態を読み直してから、もう一度お試しください。')).toBeTruthy()
+  fixture.account = 'account-b'
+  view.rerender(<StaffPage />)
+  await screen.findByText('佐藤')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  expect(screen.getByRole('alertdialog').textContent).not.toContain('このスタッフを削除できませんでした')
+})
+
 it('スタッフ削除の対象を表示し、アカウント変更後の古い確認は実行しない', async () => {
   const view = render(<StaffPage />)
   await screen.findByText('佐藤')
@@ -100,4 +151,37 @@ it('スタッフ削除の対象を表示し、アカウント変更後の古い�
   fixture.account = 'account-a'; view.rerender(<StaffPage />)
   oldConfirm({ preventDefault() {}, stopPropagation() {} })
   expect(fixture.remove).not.toHaveBeenCalled()
+})
+
+it('閉じた佐藤の確認を田中の確認中に実行しても削除しない', async () => {
+  render(<StaffPage />)
+  await screen.findByText('佐藤')
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  const oldConfirm = fixture.confirm!
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+  fireEvent.click(screen.getByRole('button', { name: '田中のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  await oldConfirm()
+  expect(fixture.remove).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+  await waitFor(() => expect(fixture.remove).toHaveBeenCalledExactlyOnceWith('account-a', 's1'))
+})
+
+it('前の削除が成功しても、次に開いたスタッフの確認を閉じない', async () => {
+  let finish!: (value: unknown) => void
+  fixture.remove.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  render(<StaffPage />)
+  await screen.findByText('佐藤')
+  expect(fixture.openTanaka).toBeTypeOf('function')
+  const openNext = fixture.openTanaka!
+  fireEvent.click(screen.getByRole('button', { name: '佐藤のその他操作' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+  fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+  await waitFor(() => expect(fixture.remove).toHaveBeenCalledExactlyOnceWith('account-a', 's0'))
+  act(() => openNext())
+  expect(screen.getByRole('alertdialog').textContent).toContain('田中')
+  await act(async () => finish({ ok: true }))
+  expect(screen.getByRole('alertdialog').textContent).toContain('田中')
+  expect(fixture.remove).toHaveBeenCalledTimes(1)
 })

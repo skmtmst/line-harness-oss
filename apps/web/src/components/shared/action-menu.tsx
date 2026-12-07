@@ -84,6 +84,7 @@ export function orderActionMenuItems(items: ActionMenuItem[]): ActionMenuItem[] 
 export type ActionMenuProps = {
   open: boolean
   items: ActionMenuItem[]
+  showGroupHeadings?: boolean
   note?: string
   onClose: () => void
   ariaLabel?: string
@@ -102,10 +103,12 @@ export type ActionMenuProps = {
    * 渡した順のまま、先頭にこの見出しを出す。
    */
   choiceHeading?: string
+  /** 開くボタンの幅より狭くしない（「よく使う絞り込み」など、ボタンの真下に開く絞り込みの箱）。 */
+  matchAnchorWidth?: boolean
 }
 
 /** Pencil ★V8 `hnuY9`「その他操作メニュー」を正本にした小型操作メニュー。 */
-export default function ActionMenu({ open, items, note, onClose, ariaLabel = '操作', inline = false, anchorRef, align = 'end', choiceHeading }: ActionMenuProps) {
+export default function ActionMenu({ open, items, showGroupHeadings = true, note, onClose, ariaLabel = '操作', inline = false, anchorRef, align = 'end', choiceHeading, matchAnchorWidth = false }: ActionMenuProps) {
   const navigationHref = useListNavigationHref()
   const leaving = useV8Leave(open, 80)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -150,6 +153,13 @@ export default function ActionMenu({ open, items, note, onClose, ariaLabel = '�
     const buttons = anchor.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
     return buttons.length > 0 ? buttons[buttons.length - 1] : null
   }
+  const [anchorWidth, setAnchorWidth] = useState<number | null>(null)
+  useEffect(() => {
+    if (!open || !matchAnchorWidth) return
+    const width = getAnchor()?.getBoundingClientRect().width
+    setAnchorWidth(width ? Math.round(width) : null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, matchAnchorWidth])
   const getAnchorRef = useRef(getFocusTarget)
   getAnchorRef.current = getFocusTarget
 
@@ -223,6 +233,9 @@ export default function ActionMenu({ open, items, note, onClose, ariaLabel = '�
     buttons[next].focus()
   }
 
+  const orderedItems = choiceHeading === undefined
+    ? orderActionMenuItems(items).map((item) => showGroupHeadings ? item : { ...item, sectionBefore: undefined })
+    : items.map((item, index) => ({ ...item, sectionBefore: index === 0 ? choiceHeading : item.sectionBefore }))
   const menu = (
     <div
       ref={menuRef}
@@ -232,6 +245,7 @@ export default function ActionMenu({ open, items, note, onClose, ariaLabel = '�
       data-closing={leaving || undefined}
       aria-label={ariaLabel}
       className={`${styles.menu} ${inline ? styles.inline : styles.menuPortal}`}
+      style={matchAnchorWidth && anchorWidth ? { minWidth: anchorWidth } : undefined}
       onKeyDown={moveFocus}
       /*
        * R13: メニューは行の中（tr の詳細遷移など）に置く。
@@ -242,7 +256,7 @@ export default function ActionMenu({ open, items, note, onClose, ariaLabel = '�
       data-design-part="action-menu"
       data-design-node="xifuV"
     >
-      {(choiceHeading === undefined ? orderActionMenuItems(items) : items.map((item, index) => ({ ...item, sectionBefore: index === 0 ? choiceHeading : undefined }))).map((item, index) => {
+      {orderedItems.map((item, index) => {
         const itemLabel = normalizeActionLabel(item.label.replace(/(?:…|\.{3})\s*$/u, ''))
         const locked = Boolean(item.lockedReason)
         const blocked = item.disabled || locked

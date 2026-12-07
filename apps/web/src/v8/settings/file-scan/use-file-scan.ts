@@ -14,7 +14,7 @@ import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { useFormErrors } from '@/lib/use-form-errors'
 import { readSaveFieldErrors } from '@/lib/api/helpers/field-errors'
 
-/** 一覧の1ページの件数。先頭50件固定だった監査 R132 の名残を残さない。 */
+/** 一覧の1ページの件数（先頭50件固定ではなくページ送りで全件を辿る）。 */
 export const FILE_SCAN_PAGE_SIZE = 50
 
 export type FileScanPhase = 'loading' | 'ready' | 'error' | 'forbidden'
@@ -35,6 +35,7 @@ export function useFileScan() {
   const canEditRef = useRef(canEdit); canEditRef.current = canEdit
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [phase, setPhase] = useState<FileScanPhase>('loading')
+  const [loadError, setLoadError] = useState<unknown>(null)
   const [items, setItems] = useState<FileScanItem[]>([])
   const [total, setTotal] = useState(0)
   const [statusFilter, setStatusFilter] = useListUrlValue('statusFilter', 'quarantined')
@@ -67,7 +68,7 @@ export function useFileScan() {
   const [secretRef, setSecretRef] = useState('')
   const [configBusy, setConfigBusy] = useState(false)
   const [stopExternal, setStopExternal] = useState(false)
-  const [stopScope, setStopScope] = useState<{ scope: typeof renderedScope; ticket: object } | null>(null)
+  const [stopScope, setStopScope] = useState<{ scope: typeof renderedScope; ticket: object; revision: number | undefined } | null>(null)
   const stopTicket = useRef<object | null>(null)
   const stopLock = useRef<object | null>(null)
   const configLock = useRef<object | null>(null)
@@ -98,12 +99,14 @@ export function useFileScan() {
     const sequence = ++loadSequence.current
     const current = () => mounted.current && renderedScope === scope.current && sequence === loadSequence.current
     if (!selectedAccountId) {
+      setLoadError(null)
       setPhase('ready')
       setItems([])
       setTotal(0)
       setCounts({ quarantined: 0, pending: 0, released: 0 })
       return
     }
+    setLoadError(null)
     setPhase('loading')
     setActionError('')
     try {
@@ -123,6 +126,8 @@ export function useFileScan() {
       ])
       if (!current()) return
       if (!me.success || !list.success || !configRes.success) {
+        const failed = !me.success ? me : !list.success ? list : configRes
+        setLoadError('error' in failed && failed.error ? new Error(failed.error) : null)
         setPhase('error')
         return
       }
@@ -138,15 +143,20 @@ export function useFileScan() {
       setItems(list.data.items)
       loadedScope.current = renderedScope
       setTotal(list.data.total)
-      /* 消す・戻すで今のページが空になったら1ページ目へ戻す（監査 R132）。 */
+      /* 削除や復元で現在のページが空になったら1ページ目へ戻す。 */
       if (list.data.items.length === 0 && page > 1) setPage(1)
+      const latestItems = list.data.items
       setConfig(configRes.data.config)
       setProvider(configRes.data.config?.externalProvider ?? '')
       setEndpoint(configRes.data.config?.externalEndpointUrl ?? '')
       setSecretRef(configRes.data.config?.externalSecretRef ?? '')
       setPhase('ready')
-    } catch {
-      if (current()) setPhase('error')
+      return latestItems
+    } catch (caught) {
+      if (current()) {
+        setLoadError(caught)
+        setPhase('error')
+      }
     }
   }, [selectedAccountId, statusFilter, deferredQuery, page, renderedScope])
 
@@ -168,11 +178,12 @@ export function useFileScan() {
       setReleaseError('理由を入力してください')
       return
     }
+    if (!releaseTarget.confirmationRevision) { setReleaseError('戻せませんでした。通信状態を確認して、もう一度お試しください。'); return }
     const current = () => mounted.current && canEditRef.current && releaseScope.scope === scope.current && releaseScope.ticket === releaseTicket.current
     releaseLock.current = true; setReleaseBusy(true)
     setReleaseError('')
     try {
-      const res = await api.fileScan.release(releaseTarget.id, selectedAccountId, releaseReason.trim())
+      const res = await api.fileScan.release(releaseTarget.id, selectedAccountId, releaseReason.trim(), releaseTarget.confirmationRevision)
       if (!current()) return
       if (!res.success) {
         setReleaseError('戻せませんでした。通信状態を確認して、もう一度お試しください。')
@@ -197,11 +208,12 @@ export function useFileScan() {
 
   async function remove() {
     if (!canEditRef.current || !selectedAccountId || !deleteTarget || !deleteScope || deleteScope.scope !== scope.current || deleteScope.ticket !== deleteTicket.current || loadedScope.current !== deleteScope.scope || !mounted.current || deleteLock.current) return
+    if (!deleteTarget.confirmationRevision) { setDeleteError('消せませんでした。通信状態を確認して、もう一度お試しください。'); return }
     const current = () => mounted.current && canEditRef.current && deleteScope.scope === scope.current && deleteScope.ticket === deleteTicket.current
     deleteLock.current = true; setDeleteBusy(true)
     setDeleteError('')
     try {
-      const res = await api.fileScan.remove(deleteTarget.id, selectedAccountId)
+      const res = await api.fileScan.remove(deleteTarget.id, selectedAccountId, deleteTarget.confirmationRevision)
       if (!current()) return
       if (!res.success) {
         setDeleteError('消せませんでした。通信状態を確認して、もう一度お試しください。')
@@ -214,8 +226,13 @@ export function useFileScan() {
       await load()
     } catch (caught) {
       if (!current()) return
+      if (caught instanceof ApiError && caught.status === 409) {
+        const latest = await load()
+        if (!current()) return
+        setDeleteTarget(latest?.find(item => item.id === deleteTarget.id) ?? null)
+      }
       setDeleteError(caught instanceof ApiError && caught.status === 409
-        ? 'しまった・使えないファイルだけ消せます。一覧を読み直してください。'
+        ? caught.code === 'file_scan_not_disposable' ? 'しまった・使えないファイルだけ消せます。一覧を読み直してください。' : '確認した内容が変わりました。一覧を読み直してください。'
         : '消せませんでした。通信状態を確認して、もう一度お試しください。')
     } finally {
       deleteLock.current = false
@@ -258,11 +275,12 @@ export function useFileScan() {
   }
 
   /*
-   * 監査 R133: 「止める」は表示を畳むのではなく、保存済みの設定を
+   * 「止める」は表示を畳むのではなく、保存済みの設定を
    * 実際に消す。空に保存すると送信は止まる（部分だけの空はAPIが弾く）。
    */
   async function stopExternalConfig() {
     if (!canEditRef.current || !selectedAccountId || !stopScope || stopScope.scope !== scope.current || stopScope.ticket !== stopTicket.current || loadedScope.current !== stopScope.scope || !mounted.current || stopLock.current || configLock.current) return
+    if (!stopScope.revision) { setStopError('設定を消せませんでした。'); return }
     const current = () => mounted.current && canEditRef.current && stopScope.scope === scope.current && stopScope.ticket === stopTicket.current
     const lock = {}; stopLock.current = lock; configLock.current = lock; setConfigBusy(true)
     setStopError('')
@@ -271,6 +289,7 @@ export function useFileScan() {
         externalProvider: null,
         externalEndpointUrl: null,
         externalSecretRef: null,
+        expectedConfirmationRevision: stopScope.revision,
       })
       if (!current()) return
       if (!res.success) {
@@ -318,19 +337,19 @@ export function useFileScan() {
   const changeReleaseTarget = (item: FileScanItem | null) => {
     if (item) {
       if (!canOpen()) return
-      const ticket = {}; releaseTicket.current = ticket; setReleaseScope({ scope: renderedScope, ticket }); setReleaseTarget(item)
+      const ticket = {}; releaseTicket.current = ticket; setReleaseScope({ scope: renderedScope, ticket }); setReleaseTarget({ ...item })
     } else if (releaseScope?.ticket === releaseTicket.current) { releaseTicket.current = null; setReleaseTarget(null) }
   }
   const changeDeleteTarget = (item: FileScanItem | null) => {
     if (item) {
       if (!canOpen()) return
-      const ticket = {}; deleteTicket.current = ticket; setDeleteScope({ scope: renderedScope, ticket }); setDeleteTarget(item)
+      const ticket = {}; deleteTicket.current = ticket; setDeleteScope({ scope: renderedScope, ticket }); setDeleteTarget({ ...item })
     } else if (deleteScope?.ticket === deleteTicket.current) { deleteTicket.current = null; setDeleteTarget(null) }
   }
   const changeStopExternal = (open: boolean) => {
     if (open) {
       if (!canOpen()) return
-      const ticket = {}; stopTicket.current = ticket; setStopScope({ scope: renderedScope, ticket }); setStopExternal(true)
+      const ticket = {}; stopTicket.current = ticket; setStopScope({ scope: renderedScope, ticket, revision: config?.confirmationRevision }); setStopExternal(true)
     } else if (stopScope?.ticket === stopTicket.current) { stopTicket.current = null; setStopExternal(false) }
   }
 
@@ -338,6 +357,7 @@ export function useFileScan() {
     canEdit,
     selectedAccountId,
     phase,
+    loadError,
     items,
     total,
     counts,

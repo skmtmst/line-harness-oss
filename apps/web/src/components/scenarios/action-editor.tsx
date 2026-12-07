@@ -1,4 +1,6 @@
 'use client'
+
+import { knownValue } from '@/lib/known-value'
 import CloseButton from '@/components/shared/close-button'
 import { eventsApi } from '@/lib/api';
 
@@ -37,6 +39,8 @@ import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-s
 import InlineSettings from '@/components/shared/inline-settings'
 import { TextField as SharedTextField, TextArea as SharedTextArea } from '@/components/shared/text-field'
 import { ToggleField } from '@/components/shared/toggle'
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
+import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 
 /*
  * シナリオのアクションを編集する窓（設計 `管理画面 5 hz9ti 送信後のアクションを設定`）。
@@ -328,7 +332,6 @@ export default function ActionEditor({
   const [pendingCount, setPendingCount] = useState(0)
   const errorRef = useRef('')
   const retryRef = useRef<(() => Promise<void>) | null>(null)
-  const closeWhenSaved = () => { if (!pendingRef.current && !errorRef.current) onClose() }
   // 任意機能の動作種は、そのaccountで機能がオフなら追加口ごと出さない。
   const actionFeatureVisibility = useFeatureVisibility(selectedAccountId)
   const [actions, setActions] = useState<ScenarioAction[]>([])
@@ -356,6 +359,14 @@ export default function ActionEditor({
   const [conditionDraft, setConditionDraft] = useState<SegmentCondition | null>(null)
   const [conditionError, setConditionError] = useState('')
   const [conditionSaving, setConditionSaving] = useState(false)
+  const conditionBaseline = useRef('null')
+  const conditionGuard = useUnsavedGuard({
+    dirty: conditionFor !== null && JSON.stringify(conditionDraft) !== conditionBaseline.current,
+    busy: conditionSaving,
+    subject: '動作の条件',
+    onDiscard: () => { setConditionFor(null); setConditionDraft(null) },
+  })
+  const closeWhenSaved = () => { if (!pendingRef.current && !errorRef.current) conditionGuard.guarded(onClose) }
   /*
    * R244: 内容編集の開閉は画面側で持つ。保存のたびに作り直して閉じない。
    * R242: キャンセルは開く前の値に戻すための、開いたときの写し。
@@ -662,6 +673,7 @@ export default function ActionEditor({
   /* R243: 条件の窓を開くとき、下書きに写して持つ。入力のたびに保存しない。 */
   const openCondition = (action: ScenarioAction) => {
     setConditionError('')
+    conditionBaseline.current = JSON.stringify(action.condition ?? null)
     setConditionDraft((action.condition as SegmentCondition | null) ?? null)
     setConditionFor(action.id)
   }
@@ -692,6 +704,7 @@ export default function ActionEditor({
         const fresh = await refresh()
         if (!await saveDraftSnapshot(fresh)) throw new Error(errorRef.current || '下書きを保存できませんでした。時間をおいて、もう一度お試しください。')
         onChanged?.()
+        conditionGuard.disarm()
         setConditionFor(null)
       } finally {
         setConditionSaving(false)
@@ -762,15 +775,15 @@ export default function ActionEditor({
   const actionChoices: ActionChoice<{ kind: (typeof ACTION_KINDS)[number]; config: unknown }>[] = ACTION_KINDS
     .filter(kind => kind.type !== 'common_var' && (!kind.feature || actionFeatureVisibility.enabled(kind.feature)))
     .map(kind => {
-      const target = kind.type === 'tag' ? { items: tags, key: 'tagIds', title: 'タグ', multiple: true }
-        : kind.type === 'support_mark' ? { items: marks, key: 'markId', title: '対応マーク' }
-        : kind.type === 'friend_field' ? { items: fields, key: 'fieldId', title: '友だち情報欄' }
-        : kind.type === 'scenario' ? { items: scenarioOpts, key: 'scenarioId', title: 'シナリオ' }
-        : kind.type === 'send_template' ? { items: templates, key: 'templateId', title: 'テンプレート' }
-        : kind.type === 'reminder' ? { items: reminders, key: 'reminderId', title: 'リマインダ' }
-        : kind.type === 'event_booking' ? { items: events, key: 'eventId', title: 'イベント' } : null
+      const target = kind.type === 'tag' ? { items: tags, key: 'tagIds', title: 'タグ', kind: 'tag' as EntityKind, multiple: true }
+        : kind.type === 'support_mark' ? { items: marks, key: 'markId', title: '対応マーク', kind: undefined }
+        : kind.type === 'friend_field' ? { items: fields, key: 'fieldId', title: '友だち情報欄', kind: undefined }
+        : kind.type === 'scenario' ? { items: scenarioOpts, key: 'scenarioId', title: 'シナリオ', kind: 'scenario' as EntityKind }
+        : kind.type === 'send_template' ? { items: templates, key: 'templateId', title: 'テンプレート', kind: 'template' as EntityKind }
+        : kind.type === 'reminder' ? { items: reminders, key: 'reminderId', title: 'リマインダ', kind: 'reminder' as EntityKind }
+        : kind.type === 'event_booking' ? { items: events, key: 'eventId', title: 'イベント', kind: 'event' as EntityKind } : null
       return { id: kind.type, label: kind.label, icon: kind.icon, make: () => ({ kind, config: kind.make() }),
-        picker: target ? { title: `${target.title}を選ぶ`, items: target.items, multiple: target.multiple,
+        picker: target ? { title: `${target.title}を選ぶ`, kind: target.kind, accountId: selectedAccountId, items: target.items, multiple: target.multiple,
           apply: (item, ids) => ({ ...item, config: { ...(item.config as object), [target.key]: target.multiple ? ids : ids[0] } }) } : undefined }
     })
   const reorder = useReorder({ items: actions, idOf: action => action.id, onReorder: ({ ids }) => {
@@ -804,16 +817,16 @@ export default function ActionEditor({
           <CloseButton onClick={closeWhenSaved} />
         </div>
 
-        {pendingCount > 0 && <p role="status">保存しています…</p>}
+        {pendingCount > 0 && <p role="status" className="text-body">保存しています…</p>}
         {error && <Button onClick={() => { const retry = retryRef.current; setError(''); if (retry) void enqueue(retry, true); else setReload(value => value + 1) }}>もう一度試す</Button>}
         {editing ? (
           <div className="flex-1 px-6 pb-5 pt-0">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <p className="text-ink text-sm font-bold">
-                {actions.indexOf(editing) + 1}. [{KIND_LABEL[editing.actionType]}] の条件設定
+                {actions.indexOf(editing) + 1}. [{knownValue(KIND_LABEL, editing.actionType, '処理')}] の条件設定
               </p>
               <div className="flex shrink-0 items-center gap-2">
-                <Button variant="secondary" className="text-ink-secondary h-9 px-4 whitespace-normal" type="button" onClick={() => setConditionFor(null)}>
+                <Button variant="secondary" className="text-ink-secondary h-9 px-4 whitespace-normal" type="button" onClick={() => conditionGuard.guarded(() => setConditionFor(null))}>
                   戻る
                 </Button>
                 <Button variant="primary" onClick={saveCondition} disabled={conditionSaving} busy={conditionSaving}>条件を保存する
@@ -862,7 +875,7 @@ export default function ActionEditor({
                     {actions.length === 0
                       ? '未設定'
                       : actions
-                          .map((action, index) => `${index + 1}. ${KIND_LABEL[action.actionType]}`)
+                          .map((action, index) => `${index + 1}. ${knownValue(KIND_LABEL, action.actionType, '処理')}`)
                           .join(' → ')}
                   </p>
                 </section>
@@ -893,7 +906,7 @@ export default function ActionEditor({
                     タグは付け直しても、加算はもう一度足したくない、といった使い分けができます。
                   </p>
                   <div className="mt-1 space-y-2">
-                    {reorder.shown.map((action, index) => <ActionRow key={action.id} number={index + 1} kind={KIND_LABEL[action.actionType]} title={describeAction(action, lookups)}
+                    {reorder.shown.map((action, index) => <ActionRow key={action.id} number={index + 1} kind={knownValue(KIND_LABEL, action.actionType, '処理')} title={describeAction(action, lookups)}
                       icon={ACTION_KINDS.find(kind => kind.type === action.actionType)?.icon} open={expandedId === action.id} onToggle={() => setExpandedId(expandedId === action.id ? null : action.id)}
                       rowProps={reorder.rowProps(action.id)} handle={<ActionDragHandle label={`${index + 1}つ目の行うこと`} ariaLabel={`${index + 1}つ目の行うことを並べ替える`} {...reorder.handle(action.id)} {...reorder.handleProps(action.id)} />}
                       menuItems={reorder.menuItems(action.id)} onRemove={() => remove(action)} extra={<>
@@ -918,6 +931,7 @@ export default function ActionEditor({
         {/* R242: キャンセルは開く前の値に戻して閉じる。反映は今の内容のまま閉じる。 */}
         {!editing && <div className="border-hairline flex justify-end gap-2 border-t px-6 py-4"><Button onClick={cancel} disabled={cancelling} busy={cancelling} busyLabel="戻しています…">キャンセル</Button><Button variant="primary" disabled={pendingCount > 0 || Boolean(error) || loading || !draftReady} onClick={closeWhenSaved}>このアクションを反映</Button></div>}
       </div>
+      <UnsavedLeaveDialog subject="動作の条件への変更" open={conditionGuard.leaveTarget !== null} busy={conditionSaving} onConfirm={conditionGuard.confirmLeave} onCancel={conditionGuard.cancelLeave} />
     </InlineSettings>
   )
 }

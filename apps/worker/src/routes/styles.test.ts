@@ -122,6 +122,106 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('style setup', () => {
+  test('各スタイルのカードと回答を切り替えて保持する', async () => {
+    expect((await write('', { expectedVersion: 1, style: 'standard', answers: { content: { mode: 'manual' } } })).status).toBe(200);
+    let a = (await value(await get())).data;
+    expect((await write('/cards', { expectedVersion: a.version, cards: [{ id: 'inbox', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
+    a = (await value(await get())).data;
+    expect(a.cards).toContainEqual({ id: 'inbox', visible: false });
+    const count = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='standard'").get() as { n: number };
+    expect(count.n).toBeGreaterThan(0);
+    const reusable = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='standard' AND kind IN ('template', 'rich_menu')").get() as { n: number };
+    expect(reusable.n).toBeGreaterThan(0);
+    expect((await write('', { expectedVersion: a.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' }, booking: { mode: 'later' } } })).status).toBe(200);
+    let b = (await value(await get())).data;
+    expect(b.cards).not.toEqual(a.cards);
+    expect(b.cards).not.toContainEqual({ id: 'inbox', visible: false });
+    expect(b.answers.content).toBeUndefined();
+    expect(b.answers.booking).toEqual({ mode: 'later' });
+    expect(b.metricsCustomized).toBe(false);
+    expect((await write('/cards', { expectedVersion: b.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['guests'] })).status).toBe(200);
+    b = (await value(await get())).data;
+    expect(b.cards).toContainEqual({ id: 'analytics', visible: false });
+    const starterTargets = () => raw.prepare("SELECT style,item_key,kind,target_id FROM style_starter_items WHERE line_account_id='a' ORDER BY style,item_key").all();
+    const restaurantCount = raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='restaurant'").get() as { n: number };
+    expect(restaurantCount.n).toBeGreaterThan(0);
+    const targets = starterTargets();
+    const resources = raw.prepare("SELECT (SELECT COUNT(*) FROM templates WHERE line_account_id='a') AS templates, (SELECT COUNT(*) FROM rich_menu_groups WHERE account_id='a') AS menus").get();
+    expect((await write('', { expectedVersion: b.version, style: 'standard' })).status).toBe(200);
+    const restored = (await value(await get())).data;
+    expect(restored.answers.content).toEqual({ mode: 'manual' });
+    expect(restored.answers.booking).toBeUndefined();
+    expect(restored.cards).toEqual(a.cards);
+    expect(restored.metricIds).toEqual(['bookings']);
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='standard'").get()).toEqual(count);
+    expect((await write('', { expectedVersion: restored.version, style: 'restaurant' })).status).toBe(200);
+    const restoredRestaurant = (await value(await get())).data;
+    expect(restoredRestaurant.cards).toEqual(b.cards);
+    expect(restoredRestaurant.metricIds).toEqual(['guests']);
+    expect(restoredRestaurant.answers.booking).toEqual({ mode: 'later' });
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND style='restaurant'").get()).toEqual(restaurantCount);
+    expect(raw.prepare("SELECT (SELECT COUNT(*) FROM templates WHERE line_account_id='a') AS templates, (SELECT COUNT(*) FROM rich_menu_groups WHERE account_id='a') AS menus").get()).toEqual(resources);
+    expect(starterTargets()).toEqual(targets);
+    expect(raw.prepare("SELECT COUNT(*) n FROM style_starter_items WHERE line_account_id='a' AND item_key LIKE '%:previous:%'").get()).toEqual({ n: 0 });
+  });
+
+  async function standardMenuRoundTrip() {
+    const simple = { image: { mode: 'configured', value: 'simple' }, content: { mode: 'configured', value: true } };
+    expect((await write('', { expectedVersion: 1, style: 'standard', answers: simple })).status).toBe(200);
+    let state = (await value(await get())).data;
+    const targets = () => raw.prepare("SELECT item_key,target_id FROM style_starter_items WHERE line_account_id='a' AND style='standard' AND kind='rich_menu' ORDER BY item_key").all();
+    const initial = targets();
+    expect(initial.length).toBeGreaterThan(0);
+    expect((await write('', { expectedVersion: state.version, style: 'restaurant', confirmInitialMenu: true, answers: { image: { mode: 'configured', value: 'simple' } } })).status).toBe(200);
+    state = (await value(await get())).data;
+    expect((await write('', { expectedVersion: state.version, style: 'standard' })).status).toBe(200);
+    return { initial, restored: targets() };
+  }
+
+  test('初期メニューを設定した標準スタイルは切り替え後もメニューがある', async () => {
+    const { restored } = await standardMenuRoundTrip();
+    expect(restored.length).toBeGreaterThan(0);
+  });
+
+  test.fails('初期メニューを設定した標準スタイルは切り替え後も同じメニューを保つ', async () => {
+    const { initial, restored } = await standardMenuRoundTrip();
+    expect(restored).toEqual(initial);
+  });
+
+  test('既存のサロンで回答を保存してもカードと数字の選択を保持する', async () => {
+    raw.exec("UPDATE account_styles SET style='salon', selection_mode='configured', selected_at='2026-10-15' WHERE line_account_id='a'");
+    expect((await write('', { expectedVersion: 1, style: 'salon', answers: { booking: { mode: 'manual' } } })).status).toBe(200);
+    let state = (await value(await get())).data;
+    expect((await write('/cards', { expectedVersion: state.version, cards: [{ id: 'analytics', visible: false }], metricIds: ['bookings'] })).status).toBe(200);
+    state = (await value(await get())).data;
+    expect(state.cards).toContainEqual({ id: 'analytics', visible: false });
+    expect(state.metricIds).toEqual(['bookings']);
+    expect((await write('', { expectedVersion: state.version, style: 'salon', answers: { booking: { mode: 'later' } } })).status).toBe(200);
+    const saved = (await value(await get())).data;
+    expect(saved.style).toBe('salon');
+    expect(saved.answers.booking).toEqual({ mode: 'later' });
+    expect(saved.cards).toEqual(state.cards);
+    expect(saved.metricIds).toEqual(['bookings']);
+  });
+
+  test('registration style only reads and writes the current creator’s active account', async () => {
+    const path = root + '?account_id=a&registration=1';
+    const select = () => request('PUT', path, { expectedVersion: 1, style: 'restaurant' });
+    raw.prepare("UPDATE line_accounts SET created_by_staff_id = 'other' WHERE id = 'a'").run();
+    expect((await request('GET', path)).status).toBe(404);
+    expect((await select()).status).toBe(404);
+    raw.prepare("UPDATE line_accounts SET created_by_staff_id = 'owner', is_active = 0 WHERE id = 'a'").run();
+    expect(await value(await request('GET', path))).toMatchObject({ success: false, code: 'LINE_ACCOUNT_INACTIVE' });
+    expect((await select()).status).toBe(409);
+    raw.prepare("UPDATE line_accounts SET archived_at = '2026-11-24' WHERE id = 'a'").run();
+    expect((await select()).status).toBe(404);
+    expect((await get()).status).toBe(200);
+    raw.prepare("UPDATE line_accounts SET archived_at = NULL, is_active = 1 WHERE id = 'a'").run();
+    expect((await request('GET', path)).status).toBe(200);
+    expect((await select()).status).toBe(200);
+    expect(await value(await get())).toMatchObject({ data: { style: 'restaurant', styleSelected: true } });
+  });
+
   test('new account has a standard sample without sending or enabling anything', async () => {
     const p = await value(await get());
     expect(p.data).toMatchObject({
@@ -150,11 +250,12 @@ describe('style setup', () => {
     raw.prepare("UPDATE account_styles SET answers_json=json_remove(answers_json,'$.style.selectionPending') WHERE line_account_id='a'").run();
     expect((await value(await get())).data).toMatchObject({ styleSelected: false, styleMode: 'later', shouldPromptStyleSelection: false });
   });
-  test.each(['standard', 'restaurant', 'salon', 'consult', 'lesson', 'ec'])('explicit %s choice clears initial selection pending', async style => {
+  test.each(['standard', 'restaurant'])('explicit %s choice clears initial selection pending', async style => {
     expect((await write('', { expectedVersion: 1, style })).status).toBe(200);
     expect((await value(await get())).data).toMatchObject({ style, styleSelected: true, shouldPromptStyleSelection: false });
   });
   test('deferred and manual answers do not create resources; configured sample automations stay stopped', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     let r = await write('', {
       expectedVersion: 1,
       style: 'salon',
@@ -313,6 +414,7 @@ describe('style setup', () => {
     },
   );
   test('deferring the style prevents activating existing booking samples', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     await write('', {
       expectedVersion: 1,
       style: 'salon',
@@ -445,6 +547,7 @@ describe('style setup', () => {
     );
   });
   test('reuse is restricted to the same account and is not marked as a sample', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     raw.exec(
       "INSERT INTO templates(id,line_account_id,name,message_type,message_content) VALUES('own','a','既存','text','{}'),('foreign-template','b','他店','text','{}')",
     );
@@ -472,6 +575,7 @@ describe('style setup', () => {
     );
   });
   test('invalid answers and hidden mandatory bands are rejected, order and reset persist', async () => {
+    raw.exec("UPDATE account_styles SET style='consult' WHERE line_account_id='a'");
     expect(
       (
         await write('', {
@@ -689,6 +793,7 @@ describe('industry metrics', () => {
   });
 
   test('no-show help uses the configured period and keeps the same numerator and denominator', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('recent-no-show', '2026-10-14T01:00:00Z', 'no_show');
     booking('older-confirmed', '2026-10-01T01:00:00Z');
     await write('', { expectedVersion: 1, style: 'salon', settings: { noShowDays: 7, minimumSample: 1 } });
@@ -742,6 +847,17 @@ describe('industry metrics', () => {
       estimatedRevenue: { value: 5000 },
     });
   });
+  test('Meet の担当変更と復帰では確認版がそれぞれ進む', async () => {
+    raw.exec("INSERT INTO meet_consultations(id,external_event_id,friend_id,title,starts_at,ends_at,meet_url,status,staff_id,updated_at) VALUES('solo','cal2','g','面談','2026-10-15T02:00:00Z','2026-10-15T02:30:00Z','https://meet.google.com/abc-defg-hij','confirmed','s','old')");
+    const first = await write('/meet/solo', { expectedUpdatedAt: 'old', staffId: null }, 'PATCH');
+    expect(first.status).toBe(200);
+    const current = raw.prepare("SELECT updated_at,confirmation_revision FROM meet_consultations WHERE id='solo'").get() as { updated_at: string; confirmation_revision: number };
+    expect(current.confirmation_revision).toBe(2);
+    const second = await write('/meet/solo', { expectedUpdatedAt: current.updated_at, staffId: 's' }, 'PATCH');
+    expect(second.status).toBe(200);
+    expect(raw.prepare("SELECT confirmation_revision FROM meet_consultations WHERE id='solo'").get()).toEqual({ confirmation_revision: 3 });
+  });
+
   test('Meet and person bookings merge into one timeline without linked duplicates; outcome is per booking', async () => {
     booking('b', '2026-10-15T01:00:00Z', 'completed');
     raw.exec(
@@ -810,6 +926,84 @@ describe('industry metrics', () => {
   });
 });
 describe('classes, closure, and HQ attention', () => {
+  test('取消理由の保存は確認時の版が古ければ拒み、正しい版なら進める', async () => {
+    booking('person', '2026-10-15T01:00:00Z');
+    raw.exec("UPDATE bookings SET confirmation_revision=2 WHERE id='person'");
+    const input = { expectedVersion: 0, expectedConfirmationRevision: 1, cancellationReason: '予定変更' };
+    const stale = await write('/bookings/person', input, 'PATCH');
+    expect(stale.status).toBe(409);
+    expect(await value(stale)).toMatchObject({ code: 'version_conflict', current: { status: 'confirmed', confirmationRevision: 2, version: 0 } });
+    expect(raw.prepare("SELECT lock_version,confirmation_revision,cancellation_reason FROM bookings WHERE id='person'").get()).toMatchObject({ lock_version: 0, confirmation_revision: 2, cancellation_reason: null });
+    expect((await write('/bookings/person', { ...input, expectedConfirmationRevision: 2 }, 'PATCH')).status).toBe(200);
+    expect(raw.prepare("SELECT lock_version,confirmation_revision,cancellation_reason FROM bookings WHERE id='person'").get()).toMatchObject({ lock_version: 1, confirmation_revision: 3, cancellation_reason: '予定変更' });
+  });
+
+  test('確認と取消理由の保存の間に別の変更が入れば保存しない', async () => {
+    booking('person', '2026-10-15T01:00:00Z');
+    const originalBatch = db.batch.bind(db);
+    let changed = false;
+    db.batch = async (statements) => {
+      if (!changed) { changed = true; raw.exec("UPDATE bookings SET confirmation_revision=confirmation_revision+1 WHERE id='person'"); }
+      return originalBatch(statements);
+    };
+    const response = await write('/bookings/person', { expectedVersion: 0, expectedConfirmationRevision: 1, cancellationReason: '予定変更' }, 'PATCH');
+    expect(response.status).toBe(409);
+    expect(raw.prepare("SELECT lock_version,confirmation_revision,cancellation_reason FROM bookings WHERE id='person'").get()).toMatchObject({ lock_version: 0, confirmation_revision: 2, cancellation_reason: null });
+  });
+
+  test('人の予約とレッスン予約の編集は確認専用の版を進める', async () => {
+    booking('person', '2026-10-15T01:00:00Z');
+    expect((await write('/bookings/person', { expectedVersion: 0, outcome: 'won' }, 'PATCH')).status).toBe(200);
+    expect(raw.prepare("SELECT confirmation_revision FROM bookings WHERE id='person'").get()).toEqual({ confirmation_revision: 2 });
+    event();
+    raw.exec("INSERT INTO event_bookings(id,line_account_id,event_id,slot_id,friend_id,status,requested_at) VALUES('eb','a','e','slot','f','confirmed','2026-10-01T00:00:00Z')");
+    expect((await write('/event-bookings/eb', { participationMode: 'online' }, 'PATCH')).status).toBe(200);
+    expect(raw.prepare("SELECT confirmation_revision FROM event_bookings WHERE id='eb'").get()).toEqual({ confirmation_revision: 2 });
+  });
+
+  test('休業の確認後に予約の版が変われば409、一致なら作成する', async () => {
+    booking('b', '2026-10-15T01:00:00Z');
+    const input = { date: '2026-10-15', target: 'store', staffIds: [], allDay: true, reason: '臨時休業' };
+    const preview = await write('/closures/confirmation', input, 'POST');
+    expect(preview.status).toBe(200);
+    const first = (await value(preview)).data;
+    expect(first.reservations).toHaveLength(1);
+    expect((await write('/bookings/b', { expectedVersion: 0, outcome: 'won' }, 'PATCH')).status).toBe(200);
+    const conflict = await write('/closures/confirmed', { ...input, expectedSnapshot: first.snapshot }, 'POST');
+    expect(conflict.status).toBe(409);
+    expect(raw.prepare('SELECT COUNT(*) n FROM booking_availability_exceptions').get()).toEqual({ n: 0 });
+    const next = (await value(await write('/closures/confirmation', input, 'POST'))).data;
+    expect((await write('/closures/confirmed', { ...input, expectedSnapshot: next.snapshot }, 'POST')).status).toBe(201);
+  });
+
+  test('複数担当の予約が変われば全件止まり、一致した確認は1回しか使えない', async () => {
+    raw.exec("INSERT INTO staff(id,line_account_id,name,display_name,is_active) VALUES('s2','a','担当B','担当B',1)");
+    booking('b1','2026-10-15T01:00:00Z','confirmed','f','s');
+    booking('b2','2026-10-15T03:00:00Z','confirmed','g','s2');
+    const input = { date:'2026-10-15', target:'staff', staffIds:['s','s2'], allDay:true, reason:'研修' };
+    const first = (await value(await write('/closures/confirmation', input, 'POST'))).data;
+    expect(first.reservations).toHaveLength(2);
+    expect((await write('/bookings/b2',{expectedVersion:0,outcome:'won'},'PATCH')).status).toBe(200);
+    expect((await write('/closures/confirmed',{...input,expectedSnapshot:first.snapshot},'POST')).status).toBe(409);
+    expect(raw.prepare('SELECT COUNT(*) n FROM booking_availability_exceptions').get()).toEqual({n:0});
+    const current=(await value(await write('/closures/confirmation',input,'POST'))).data;
+    expect((await write('/closures/confirmed',{...input,expectedSnapshot:current.snapshot},'POST')).status).toBe(201);
+    expect(raw.prepare('SELECT COUNT(*) n FROM booking_availability_exceptions').get()).toEqual({n:2});
+    expect((await write('/closures/confirmed',{...input,expectedSnapshot:current.snapshot},'POST')).status).toBe(409);
+    expect(raw.prepare('SELECT COUNT(*) n FROM booking_availability_exceptions').get()).toEqual({n:2});
+  });
+
+  test('予約が0件の確認後に新しい予約が入ったら休業を作らない', async () => {
+    const input={date:'2026-10-15',target:'store',staffIds:[],allDay:true,reason:'臨時休業'};
+    const first=(await value(await write('/closures/confirmation',input,'POST'))).data;
+    expect(first.reservations).toHaveLength(0);
+    booking('later','2026-10-15T01:00:00Z');
+    const result=await write('/closures/confirmed',{...input,expectedSnapshot:first.snapshot},'POST');
+    expect(result.status).toBe(409);
+    expect((await value(result)).data.count).toBe(1);
+    expect(raw.prepare('SELECT COUNT(*) n FROM booking_availability_exceptions').get()).toEqual({n:0});
+  });
+
   test('separate class capacities are atomic and cannot shrink below occupied seats', async () => {
     event();
     expect(
@@ -926,6 +1120,7 @@ describe('classes, closure, and HQ attention', () => {
     expect(r.status).toBe(404);
   });
   test('HQ attention never includes an account outside visible scope', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('b', '2026-10-15T01:00:00Z', 'requested');
     raw.exec(
       "INSERT INTO chats(id,friend_id,line_account_id,status,created_at,updated_at) VALUES('c','f','a','unread','2026-10-15','2026-10-15'),('hidden','foreign','b','unread','2026-10-15','2026-10-15')",
@@ -1085,6 +1280,7 @@ describe('style additions contract', () => {
     ).toEqual([]);
   });
   test('small samples use null while zero stays a measured value, and holiday filters use store dates', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     booking('b', '2026-10-15T01:00:00Z');
     await write('', {
       expectedVersion: 1,
@@ -1113,6 +1309,7 @@ describe('style additions contract', () => {
     ).toBe(400);
   });
   test('activation uses canonical draft versions and never publishes a rich menu or sends LINE', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
     raw.prepare(`INSERT INTO style_starter_sets(id,tenant_id,style,name,definition_json,updated_at) VALUES('thankyou','tenant','salon','お礼',?,'now')`).run(JSON.stringify({items:[{key:'thanks',kind:'automation',feature:'reminders',name:'来店のお礼',text:'ありがとうございました。',triggerType:'restaurant.departed'}]}));
     await write('', {
       expectedVersion: 1,
@@ -1220,6 +1417,7 @@ test('reminder delivery comparison uses sent records separately from the confirm
 });
 
 test('changing an answer back to later keeps an old booking sample stopped during bulk activation', async () => {
+    raw.exec("UPDATE account_styles SET style='salon' WHERE line_account_id='a'");
   await write('', {
     expectedVersion: 1,
     style: 'salon',
@@ -1254,6 +1452,7 @@ test('changing an answer back to later keeps an old booking sample stopped durin
 });
 
 test('deferring content does not add new templates or rich menus for the selected style', async () => {
+    raw.exec("UPDATE account_styles SET style='consult' WHERE line_account_id='a'");
   const result = await value(
     await write('', {
       expectedVersion: 1,

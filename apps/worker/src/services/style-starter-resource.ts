@@ -1,6 +1,6 @@
 import { formMediaUsageStatements } from '@line-crm/db';
 import { styleMenuActionData } from './style-menu-action-data.js';
-import { initialMenuImageKey } from '@line-crm/shared';
+import { initialMenuImageKey, restaurantGuideMenu } from '@line-crm/shared';
 import { initialFormLayout,initialFormScopeGuards } from './style-initial-form.js';
 import type { PlannedInitialForms } from './style-initial-buttons.js';
 import { publishedVersionStatement } from '@line-crm/db';
@@ -127,7 +127,7 @@ export async function overwriteResource(
       statements.push(
         db
           .prepare(
-            'UPDATE templates SET name=name WHERE id=? AND line_account_id=?',
+            'UPDATE templates SET confirmation_revision=confirmation_revision+1, name=name WHERE id=? AND line_account_id=?',
           )
           .bind(id, account),
         publishedVersionStatement(db, id, current.published_version, {}, now),
@@ -136,7 +136,7 @@ export async function overwriteResource(
     statements.push(
       db
         .prepare(
-          `UPDATE templates SET name=?,message_type='text',message_content=?,message_bubbles_json=NULL,carousel_actions_json=NULL,question_json=NULL,question_status='published',
+          `UPDATE templates SET confirmation_revision=confirmation_revision+1, name=?,message_type='text',message_content=?,message_bubbles_json=NULL,carousel_actions_json=NULL,question_json=NULL,question_status='published',
       draft_message_type=NULL,draft_message_content=NULL,draft_message_bubbles_json=NULL,draft_carousel_actions_json=NULL,draft_carousel_tap_limit_mode=NULL,draft_carousel_tap_limit_text=NULL,draft_question_json=NULL,draft_question_status=NULL,draft_revision=0,
       published_version=published_version+1,published_at=?,updated_at=? WHERE id=? AND line_account_id=?`,
         )
@@ -203,7 +203,7 @@ export async function overwriteResource(
         ),
       db
         .prepare(
-          `UPDATE automation_definitions SET name=?,status='draft',current_draft_version_id=?,updated_at=? WHERE id=? AND line_account_id=?`,
+          `UPDATE automation_definitions SET confirmation_revision = confirmation_revision + 1, name=?,status='draft',current_draft_version_id=?,updated_at=? WHERE id=? AND line_account_id=?`,
         )
         .bind(name, version, now, id, account),
     ];
@@ -212,7 +212,7 @@ export async function overwriteResource(
     const statements = [
       db
         .prepare(
-          `UPDATE rich_menu_groups SET name=?,status='draft',version=version+1,updated_at=? WHERE id=? AND account_id=?`,
+          `UPDATE rich_menu_groups SET name=?,status='draft',version=version+1,confirmation_revision=confirmation_revision+1,updated_at=? WHERE id=? AND account_id=?`,
         )
         .bind(name, now, id, account),
       db
@@ -222,7 +222,9 @@ export async function overwriteResource(
         .bind(id, account),
     ];
     const p = await profile(db, account);
-    const buttons = await styleMenuButtons(db, account, style ?? p?.style ?? 'standard', item, answersOverride ?? JSON.parse(p?.answers_json ?? '{}'), plannedForms);
+    const accountStyle = style ?? p?.style ?? 'standard';
+    const answers = answersOverride ?? JSON.parse(p?.answers_json ?? '{}') as Record<string, SetupAnswer>;
+    const buttons = await styleMenuButtons(db, account, accountStyle, item, answers, plannedForms);
     for (const [i, button] of buttons.entries()) {
       const bounds=button.bounds??{x:(i%3)*833,y:Math.floor(i/3)*843,width:833,height:843};
       statements.push(db.prepare(`INSERT INTO rich_menu_areas(id,page_id,bounds_x,bounds_y,bounds_width,bounds_height,action_type,action_data,intent,label,form_id)
@@ -230,7 +232,7 @@ export async function overwriteResource(
         .bind(crypto.randomUUID(),bounds.x,bounds.y,bounds.width,bounds.height,button.actionType,styleMenuActionData(button),button.intent,button.label,button.formId??null,id,account));
     }
     if(item.initialMenu) statements.push(db.prepare(`UPDATE rich_menu_pages SET image_r2_key=?,image_content_type='image/png' WHERE id=(SELECT default_page_id FROM rich_menu_groups WHERE id=? AND account_id=?)`)
-      .bind(initialMenuImageKey(account,item.initialMenu),id,account));
+      .bind(initialMenuImageKey(account,item.initialMenu,restaurantGuideMenu(accountStyle, answers.restaurantMenuPreset)),id,account));
     return statements;
   }
   if (item.kind === 'tag_set')
@@ -241,7 +243,7 @@ export async function overwriteResource(
     return [
       db
         .prepare(
-          `UPDATE scenarios SET name=?,is_active=0,updated_at=? WHERE id=? AND line_account_id=?`,
+          `UPDATE scenarios SET content_revision = content_revision + 1, name=?,is_active=0,updated_at=? WHERE id=? AND line_account_id=?`,
         )
         .bind(name, now, id, account),
       db

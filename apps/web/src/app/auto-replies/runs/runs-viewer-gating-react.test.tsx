@@ -5,8 +5,6 @@
  */
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runsMock = vi.hoisted(() => vi.fn())
@@ -17,7 +15,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     autoReplies: {
       runs: runsMock,
-      get: vi.fn().mockResolvedValue({ success: true, data: { id: 'rule-1', lineAccountId: null } }),
+      get: vi.fn().mockResolvedValue({ success: true, data: { id: 'rule-1', lineAccountId: null, confirmationRevision: 1 } }),
       retryRun: actions.retry,
       stop: actions.stop,
       update: vi.fn(),
@@ -187,7 +185,7 @@ describe('R530 実行結果の出し分け（役割×操作）', () => {
     await act(async () => { button('一時停止する').click() })
     const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')!
     await act(async () => { [...dialog.querySelectorAll('button')].find(b => b.textContent?.trim() === '一時停止する')!.click() })
-    expect(actions.stop).toHaveBeenCalledExactlyOnceWith('rule-1', { reason: null }, expect.any(String))
+    expect(actions.stop).toHaveBeenCalledExactlyOnceWith('rule-1', { reason: null, expectedVersion: 1 }, expect.any(String))
   })
 
   it('本人未知は帯と理由無しでdisabled、owner確定後は操作できる', async () => {
@@ -261,16 +259,24 @@ describe('R530 実行結果の出し分け（役割×操作）', () => {
   })
 })
 
-/*
- * 変更の可否は共通の出し分け（useStaffRole・canManageRole）で決める。上の描画の試験が
- * 役割ごとに押して見る。403 の権限の説明は auto-reply-runs-retry.test.tsx が見る。
- * ここは手元の保存値で決める古い形に戻さない見張りだけ。
- */
-const PAGE = readFileSync(join(__dirname, '../../../v8/auto-replies/runs.tsx'), 'utf8')
-
-describe('R530 実行結果の出し分け契約', () => {
-  it('変更の可否を手元の保存値で決めない', () => {
-    expect(PAGE).not.toContain("localStorage.getItem('lh_staff_role')")
+describe('実行結果の出し分け契約', () => {
+  it('localStorage の役割偽装を信用せず、サーバ権限が閲覧者なら再試行・停止を出さない', async () => {
+    const store = new Map<string, string>([['lh_staff_role', 'owner']])
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v) },
+      removeItem: (k: string) => { store.delete(k) },
+    })
+    try {
+      staffMeMock.mockResolvedValue({ success: true, data: { role: 'staff' } })
+      await renderPage()
+      await openMenu()
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent ?? '')
+      expect(items.some((t) => t.includes('もう一度試す') || t.includes('再試行'))).toBe(false)
+      expect(items.some((t) => t.includes('ルールを停止'))).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

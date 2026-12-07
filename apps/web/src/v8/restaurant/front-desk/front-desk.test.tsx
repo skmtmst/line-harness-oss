@@ -12,6 +12,8 @@ vi.hoisted(() => {
 const api = vi.hoisted(() => ({
   createReservation: vi.fn(), postSeatVisitMark: vi.fn(), reservationsDay: vi.fn(), openingHours: vi.fn(), customerSearch: vi.fn(),
 }))
+const floorApi = vi.hoisted(() => ({ floors: vi.fn(async () => ({ data: [] })) }))
+vi.mock('@/lib/api/helpers/reservation-board', () => ({ reservationBoardApi: floorApi }))
 vi.mock('@/lib/restaurant-test-api', () => ({ restaurantTestApi: api }))
 
 import type { RestaurantReservation, RestaurantTable } from '@/lib/restaurant-test-api'
@@ -31,7 +33,7 @@ beforeEach(() => {
   api.postSeatVisitMark.mockResolvedValue({ success: true, data: { status: 'seated' } })
   api.reservationsDay.mockResolvedValue({ success: true, data: { date: '', reservations: [] } })
   api.openingHours.mockResolvedValue({ success: true, data: { hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, periods: [{ opensAt: '17:00', closesAt: '23:00' }] })) } })
-  api.customerSearch.mockResolvedValue({ success: true, data: [{ name: '鈴木 美咲', phone: '090-1234-5678', lineUid: 'U-1' }] })
+  api.customerSearch.mockResolvedValue({ success: true, data: [{ name: '見本 183', phone: '090-0000-5678', lineUid: 'U-1' }] })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks() })
 
@@ -90,6 +92,7 @@ describe('ウォークイン（E-3）', () => {
     for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByRole('button', { name: '人数を増やす' }))
     await waitFor(() => expect(screen.queryByText('T1')).toBeNull())
     expect(screen.getByText('個室A')).not.toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /個室A/ }))
     fireEvent.click(screen.getByRole('button', { name: /入店にする/ }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ seated: true }))
     expect(api.createReservation).toHaveBeenCalledWith('acc', expect.objectContaining({ guestCount: 6, tableId: 'pa' }))
@@ -100,21 +103,22 @@ describe('電話予約（E-2）', () => {
   it('電話番号で友だちを探し、押すと名前が入り、時刻を選んで source=phone で保存する（LINE で確認を送る）', async () => {
     const onSaved = vi.fn()
     render(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" open accountId="acc" storeId="store-1" tables={T} onClose={() => {}} onSaved={onSaved} />)
-    const changeTable = screen.getByRole('button', { name: '変える' }) as HTMLButtonElement
+    await waitFor(() => expect(api.openingHours).toHaveBeenCalledWith('acc', 'store-1', '2026-10-10'))
+    const changeTable = screen.getByRole('button', { name: '変更する' }) as HTMLButtonElement
     expect(changeTable.disabled).toBe(true)
     expect(changeTable.title).toBe('空いている時刻を選ぶと卓を変えられます')
-    fireEvent.change(screen.getByRole('textbox', { name: '電話番号' }), { target: { value: '090-1234-5678' } })
-    fireEvent.click(await screen.findByRole('button', { name: /鈴木 美咲/ }))
-    expect((screen.getByRole('textbox', { name: 'お名前' }) as HTMLInputElement).value).toBe('鈴木 美咲')
+    fireEvent.change(screen.getByRole('textbox', { name: '電話番号' }), { target: { value: '090-0000-5678' } })
+    fireEvent.click(await screen.findByRole('button', { name: /見本 183/ }))
+    expect((screen.getByRole('textbox', { name: 'お名前' }) as HTMLInputElement).value).toBe('見本 183')
     fireEvent.click(screen.getByText(/明日/))
     fireEvent.click(await screen.findByRole('button', { name: '19:00' }))
-    expect((screen.getByRole('button', { name: '変える' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: '変更する' }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.getByRole('switch', { name: 'LINE で確認を送る' })).not.toBeNull()
     fireEvent.click(screen.getByRole('switch', { name: 'LINE で確認を送る' }))
     fireEvent.click(screen.getByRole('button', { name: /予約を入れる/ }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ lineFailed: false }))
     expect(api.createReservation).toHaveBeenCalledWith('acc', expect.objectContaining({
-      source: 'phone', customerName: '鈴木 美咲', customerPhone: '09012345678', lineUid: 'U-1', guestCount: 2, tableId: 't1', notifyLine: true,
+      source: 'phone', customerName: '見本 183', customerPhone: '09000005678', lineUid: 'U-1', guestCount: 2, tableId: 't1', notifyLine: true,
     }))
   })
 
@@ -156,6 +160,7 @@ it('UTCの端末でも日付と受け付ける時刻を日本時間で選ぶ', (
     expect(toYmd(now)).toBe('2026-10-11')
     expect(openTimes('2026-10-11', [{ weekday: 0, periods: [{ opensAt: '00:00', closesAt: '03:00' }] }] as Parameters<typeof openTimes>[1], now)).toEqual(['00:30', '01:00'])
     expect(openTimes('2026-10-12', [{ weekday: 1, periods: [{ opensAt: '00:00', closesAt: '03:00' }] }] as Parameters<typeof openTimes>[1], now)).toEqual(['00:00', '00:30', '01:00'])
+    expect(openTimes('2026-10-12', [{ weekday: 1, periods: [{ opensAt: '23:00', closesAt: '01:00' }] }] as Parameters<typeof openTimes>[1], now)).toEqual(['23:00'])
   } finally {
     if(previous === undefined) delete process.env.TZ
     else process.env.TZ = previous
@@ -165,19 +170,19 @@ it('UTCの端末でも日付と受け付ける時刻を日本時間で選ぶ', (
 it('顧客へのLINEは引き出しでも既定オフで、選び直しや再開で同意を引き継がない', async () => {
  const props={open:true,accountId:'acc',storeId:'store-1',tables:T,onClose:vi.fn(),onSaved:vi.fn()}
  const view=render(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props}/>)
- fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09012345678'}})
- fireEvent.click(await screen.findByRole('button',{name:/鈴木 美咲/}))
+ fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09000005678'}})
+ fireEvent.click(await screen.findByRole('button',{name:/見本 183/}))
  const toggle=()=>screen.getByRole('switch',{name:'LINE で確認を送る'})
  expect(toggle().getAttribute('aria-checked')).toBe('false')
  fireEvent.click(toggle());expect(toggle().getAttribute('aria-checked')).toBe('true')
- fireEvent.click(screen.getByRole('button',{name:/鈴木 美咲/}))
+ fireEvent.click(screen.getByRole('button',{name:/見本 183/}))
  expect(screen.queryByRole('switch',{name:'LINE で確認を送る'})).toBeNull()
- fireEvent.click(screen.getByRole('button',{name:/鈴木 美咲/}))
+ fireEvent.click(screen.getByRole('button',{name:/見本 183/}))
  expect(toggle().getAttribute('aria-checked')).toBe('false')
  fireEvent.click(toggle())
  view.rerender(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props} open={false}/>);view.rerender(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props}/>)
- fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09012345678'}})
- fireEvent.click(await screen.findByRole('button',{name:/鈴木 美咲/}))
+ fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09000005678'}})
+ fireEvent.click(await screen.findByRole('button',{name:/見本 183/}))
  expect(toggle().getAttribute('aria-checked')).toBe('false')
  fireEvent.click(screen.getByText(/明日/));fireEvent.click(await screen.findByRole('button',{name:'19:00'}))
  fireEvent.click(screen.getByRole('button',{name:/予約を入れる/}))
@@ -187,11 +192,82 @@ it('顧客へのLINEは引き出しでも既定オフで、選び直しや再開
 it.each([{accountId:'other',storeId:'store-1'},{accountId:'acc',storeId:'other'}])('引き出しの顧客へのLINE同意を別の文脈へ引き継がず、戻しても復活させない %o',async(next)=>{
  const props={open:true,accountId:'acc',storeId:'store-1',tables:T,onClose:vi.fn(),onSaved:vi.fn()}
  const view=render(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props}/>)
- fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09012345678'}})
- fireEvent.click(await screen.findByRole('button',{name:/鈴木 美咲/}))
+ fireEvent.change(screen.getByRole('textbox',{name:'電話番号'}),{target:{value:'09000005678'}})
+ fireEvent.click(await screen.findByRole('button',{name:/見本 183/}))
  const toggle=()=>screen.getByRole('switch',{name:'LINE で確認を送る'})
  fireEvent.click(toggle());expect(toggle().getAttribute('aria-checked')).toBe('true')
  view.rerender(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props} {...next}/>);expect(toggle().getAttribute('aria-checked')).toBe('false')
  view.rerender(<PhoneReservationDrawer staffRole="owner" storeName="人工店舗" {...props}/>);expect(toggle().getAttribute('aria-checked')).toBe('false')
  expect(api.createReservation).not.toHaveBeenCalled()
+})
+
+it('電話予約は中央の窓で開き、入力中のキャンセルで破棄を確認する', async () => {
+  const onClose = vi.fn()
+  render(<PhoneReservationDrawer staffRole="owner" open accountId="acc" storeId="store-1" tables={T} onClose={onClose} onSaved={vi.fn()} />)
+  expect(await screen.findByRole('dialog', { name: '電話予約を入れる' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: 'お名前' }), { target: { value: '見本 太郎' } })
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+  expect(await screen.findByRole('dialog', { name: '入力を破棄しますか？' })).toBeTruthy()
+  expect(onClose).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '編集を続ける' }))
+  expect(screen.getByRole('textbox', { name: 'お名前' })).toHaveProperty('value', '見本 太郎')
+})
+
+it('電話予約も階のタブで卓を選び、選んだ卓を保存する', async () => {
+  floorApi.floors.mockResolvedValueOnce({ data: [{ id: 'one', name: '1階' }, { id: 'terrace', name: 'テラス' }] } as never)
+  const scopedTables = T.map((table, index) => ({ ...table, floor_id: index === 1 ? 'terrace' : 'one' }))
+  const onSaved = vi.fn()
+  render(<PhoneReservationDrawer staffRole="owner" open accountId="acc" storeId="store-1" tables={scopedTables} onClose={() => {}} onSaved={onSaved} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'お名前' }), { target: { value: '見本 太郎' } })
+  fireEvent.click(screen.getByText(/明日/))
+  fireEvent.click(await screen.findByRole('button', { name: '19:00' }))
+  fireEvent.click(screen.getByRole('button', { name: '変更する' }))
+  fireEvent.click(await screen.findByRole('tab', { name: /テラス/ }))
+  expect((screen.getByRole('button', { name: /予約を入れる/ }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('radio', { name: /T2/ }))
+  expect(screen.getByRole('tab', { name: /テラス/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '決める' }))
+  expect(screen.queryByRole('tablist', { name: '階・エリア' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /予約を入れる/ }))
+  await waitFor(() => expect(api.createReservation).toHaveBeenCalledWith('acc', expect.objectContaining({ tableId: 't2', guestCount: 2 })))
+  expect(onSaved).toHaveBeenCalled()
+})
+
+it('選んだ階の卓が人数に合わなくなっても別の階の卓を勝手に選ばない', async () => {
+  floorApi.floors.mockResolvedValueOnce({ data: [{ id: 'one', name: '1階' }, { id: 'terrace', name: 'テラス' }] } as never)
+  const scoped = T.map((table, index) => ({ ...table, floor_id: index === 1 ? 'terrace' : 'one' }))
+  render(<PhoneReservationDrawer staffRole="owner" open accountId="acc" storeId="store-1" tables={scoped} onClose={() => {}} onSaved={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'お名前' }), { target: { value: '見本 太郎' } })
+  fireEvent.click(screen.getByText(/明日/))
+  fireEvent.click(await screen.findByRole('button', { name: '19:00' }))
+  fireEvent.click(screen.getByRole('button', { name: '変更する' }))
+  fireEvent.click(await screen.findByRole('tab', { name: /テラス/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /T2/ }))
+  fireEvent.click(screen.getByRole('button', { name: '人数を増やす' }))
+  expect((screen.getByRole('button', { name: /予約を入れる/ }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+  expect(api.createReservation).not.toHaveBeenCalled()
+})
+
+it('保存中に続けて押されても電話予約を二重に作らない', async () => {
+  let finish!: (value: unknown) => void
+  api.createReservation.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  render(<PhoneReservationDrawer staffRole="owner" open accountId="acc" storeId="store-1" tables={T} onClose={() => {}} onSaved={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'お名前' }), { target: { value: '見本 太郎' } })
+  fireEvent.click(screen.getByText(/明日/))
+  fireEvent.click(await screen.findByRole('button', { name: '19:00' }))
+  const submit = screen.getByRole('button', { name: /予約を入れる/ })
+  fireEvent.click(submit); fireEvent.click(submit)
+  expect(api.createReservation).toHaveBeenCalledTimes(1)
+  finish({ success: true, data: { id: 'new', lineNotice: { sent: true } } })
+  await waitFor(() => expect(api.createReservation).toHaveBeenCalledTimes(1))
+})
+
+it('閲覧のみでは予約ボタンに権限が必要な理由を付けて保存しない', async () => {
+  render(<PhoneReservationDrawer staffRole="viewer" open accountId="acc" storeId="store-1" tables={T} onClose={() => {}} onSaved={vi.fn()} />)
+  const submit = await screen.findByRole('button', { name: /予約を入れる/ })
+  expect(submit.getAttribute('aria-disabled')).toBe('true')
+  expect(submit.hasAttribute('data-permission-locked')).toBe(true)
+  fireEvent.click(submit)
+  expect(api.createReservation).not.toHaveBeenCalled()
 })

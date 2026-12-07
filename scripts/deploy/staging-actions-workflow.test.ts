@@ -25,6 +25,22 @@ describe('Deploy Cloudflare Staging workflow', () => {
       expect(workflow.slice(start, end)).toContain('node scripts/deploy/verify-staging-forward.mjs');
     }
   });
+  it('stops if the legacy deployment or migration path can still run', () => {
+    expect(workflow).toContain("github.repository == 'skmtmst/musubo'");
+    const first = workflow.indexOf('Require retired legacy staging paths before this run');
+    expect(first).toBeGreaterThan(workflow.indexOf('actions/checkout@'));
+    expect(first).toBeLessThan(workflow.indexOf('Check deployment security settings'));
+    for (const [check, publish] of [
+      ['Recheck retired legacy paths before Worker publish', 'Deploy Worker to staging'],
+      ['Recheck retired legacy paths before Admin publish', 'Deploy Admin Panel to staging'],
+    ]) {
+      const start = workflow.indexOf(`- name: ${check}`);
+      const end = workflow.indexOf(`- name: ${publish}`);
+      expect(start).toBeGreaterThan(first);
+      expect(end).toBeGreaterThan(start);
+      expect(workflow.slice(start, end)).toContain('node scripts/deploy/verify-legacy-staging-retired.mjs');
+    }
+  });
   it.each([false, true])('passes source metadata to the actual Worker deploy command (replay=%s)', (replay) => {
     const sandbox = mkdtempSync(resolve(tmpdir(), 'staging-metadata-'));
     try {
@@ -155,6 +171,13 @@ describe('Deploy Cloudflare Staging workflow', () => {
     expect(workflow).toContain('CLOUDFLARE_API_TOKEN: ${{ env.PAGES_API_TOKEN }}');
   });
 
+  it('uses a dedicated R2 configuration token for staging CORS writes', () => {
+    expect(workflow).toContain('R2_CORS_API_TOKEN: ${{ secrets.CF_R2_CORS_TOKEN }}');
+    expect(workflow).toMatch(
+      /Ensure staging R2 allows uploads from the current Admin origin[\s\S]*?CLOUDFLARE_R2_CORS_WRITE_TOKEN: \$\{\{ env\.R2_CORS_API_TOKEN \}\}/,
+    );
+  });
+
   it('can deploy Worker and Admin independently', () => {
     expect(workflow).toContain("env.DELIVERY_TARGET != 'admin'");
     expect(workflow).toContain("env.DELIVERY_TARGET != 'worker'");
@@ -164,8 +187,8 @@ describe('Deploy Cloudflare Staging workflow', () => {
     );
   });
 
-  it('keeps cron disabled and migrations in their separate workflow', () => {
-    expect(workflow).toContain("grep -q '^\\[triggers\\]'");
+  it('enforces the staging cron allowlist and keeps migrations separate', () => {
+    expect(workflow).toContain('node scripts/deploy/staging-cron-policy.mjs apps/worker/wrangler.staging.toml');
     expect(workflow).not.toContain('d1 migrations apply');
     expect(workflow).not.toContain('apply-d1-migrations');
   });

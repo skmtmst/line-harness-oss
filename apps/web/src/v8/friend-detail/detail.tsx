@@ -12,6 +12,7 @@ import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
 import { useCustomerDeletion } from '@/lib/use-customer-deletion'
 import Notice from '@/components/shared/notice'
+import { notifyToast } from '@/components/shared/toast'
 import ListState from '@/components/shared/list-state'
 import StatusBadge from '@/components/shared/status-badge'
 import TargetMissing from '@/components/shared/target-missing'
@@ -22,6 +23,7 @@ import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
 import { useAccount } from '@/contexts/account-context'
 import { useFeatureVisibility } from '@/lib/use-feature-visibility'
 import { formatDay } from '@/lib/format'
+import { knownValue } from '@/lib/known-value'
 import { useFriendDetail } from './use-friend-detail'
 import { useFriendDetailPermissions } from './permissions'
 import { useScenarioPicker, useSupportEditor } from './dialogs'
@@ -40,7 +42,8 @@ import MilesTab from './miles-tab'
 import RichMenuTab from './rich-menu-tab'
 import styles from './detail.module.css'
 import { PageHeading } from '@/components/templates/page-frame'
-import { permissionDeniedMessage } from '@/components/shared/api-error-message'
+import { forbiddenMessageForRole } from '@/components/shared/role-forbidden-message'
+import { useStaffRole } from '@/lib/staff-role'
 import { emptyValue } from '@/components/shared/empty-value'
 import { DetailLoading } from '@/components/templates/detail-page'
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
@@ -72,6 +75,7 @@ type TabKey = (typeof FRIEND_DETAIL_TABS)[number]['key']
 const LINK_ONLY_TABS: readonly TabKey[] = ['scenario', 'reminders', 'actions', 'richmenu']
 
 function FriendDetailV8Inner() {
+  const staffRole = useStaffRole()
   const params = useSearchParams()
   const router = useRouter()
   const friendId = params.get('id') ?? ''
@@ -108,14 +112,19 @@ function FriendDetailV8Inner() {
 
   const [actionMenuOpen, setActionMenuOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
-  const [supportNotice, setSupportNotice] = useState('')
   const [supportAlert, setSupportAlert] = useState('')
   const [scenarioNotice, setScenarioNotice] = useState('')
+  useEffect(() => {
+    setActionMenuOpen(false)
+    setMoreMenuOpen(false)
+    setSupportAlert('')
+    setScenarioNotice('')
+  }, [friendId, selectedAccountId])
 
   const support = useSupportEditor(
     friendId,
-    (notice) => { setSupportAlert(''); setSupportNotice(notice); void data.loadFriend() },
-    (message) => { setSupportNotice(''); setSupportAlert(message); void data.loadFriend() },
+    (notice) => { setSupportAlert(''); notifyToast(notice, { tone: 'success' }); void data.loadFriend() },
+    (message) => { setSupportAlert(message); void data.loadFriend() },
     selectedAccountId,
   )
   const scenario = useScenarioPicker(friendId, friend?.displayName ?? '', selectedAccountId, (notice) => {
@@ -162,7 +171,7 @@ function FriendDetailV8Inner() {
   }
   if (!data.loading && data.loadForbidden) {
     // 403 は見つからない案内より先に分ける（監査 228-003）。押しても直らないので再試行は出さない。
-    return <TargetMissing kind="error" title="この友だちを見る権限がありません" description={permissionDeniedMessage('store')} backHref="/friends" backLabel="友だち一覧へ戻る" />
+    return <TargetMissing kind="error" title="この友だちを見る権限がありません" description={forbiddenMessageForRole(staffRole, 'store', { error: data.loadForbiddenError })} backHref="/friends" backLabel="友だち一覧へ戻る" />
   }
   if (!data.loading && (data.friendMissing || (!data.error && !friend))) {
     return <TargetMissing kind="not-found" title="この友だちは見つかりません" description="削除されたか、別の LINE アカウントの人です。一覧から選び直してください。" accountName={selectedAccount?.name} backHref="/friends" backLabel="友だち一覧へ戻る" />
@@ -172,8 +181,9 @@ function FriendDetailV8Inner() {
   }
 
   const status = friend?.support?.status
+  const createdValid = Boolean(friend?.createdAt && Number.isFinite(Date.parse(friend.createdAt)))
   const subtitle = friend
-    ? `LINE 表示名：${friend.displayName || emptyValue('unknown')}・${friend.createdAt ? `${formatDay(friend.createdAt).replace(/（.）$/, '')}に友だち追加` : emptyValue('unknown')}・担当 ${friend.support?.operatorName ?? '未割り当て'}`
+    ? `LINE 表示名：${friend.displayName || emptyValue('unknown')}・${createdValid ? `${formatDay(friend.createdAt).replace(/（.）$/, '')}に友だち追加` : emptyValue('unknown')}・担当 ${friend.support?.operatorName ?? '未割り当て'}`
     : '読み込んでいます…'
   const realName = data.fields.find((f) => f.fixedKey === 'name')?.value ?? data.friend?.realName ?? ''
 
@@ -182,7 +192,7 @@ function FriendDetailV8Inner() {
       <PageHeading title={friend?.displayName ?? '友だち詳細'}
         help={<>{subtitle}</>}
         leading={<Avatar name={friend?.displayName} src={friend?.pictureUrl} size={52} />}
-        titleAccessory={status ? <StatusBadge tone={SUPPORT_TONES[status]}>{SUPPORT_LABELS[status]}</StatusBadge> : friend ? <span className={styles.faint}>やり取りなし</span> : null}
+        titleAccessory={status ? <StatusBadge tone={knownValue(SUPPORT_TONES, status, 'neutral')}>{knownValue(SUPPORT_LABELS, status, '状態を確認できません')}</StatusBadge> : friend ? <span className={styles.faint}>やり取りなし</span> : null}
         actions={<><span className={styles.menuAnchor}>
           <RowMenu
             label="その他の操作"
@@ -222,9 +232,9 @@ function FriendDetailV8Inner() {
       {data.error && friend ? (
         <div className={styles.notice}><Notice tone="danger" message={data.error} onClose={() => data.setError('')} /></div>
       ) : null}
-      {supportNotice || supportAlert ? (
+      {supportAlert ? (
         <div className={styles.notice}>
-          <Notice tone={supportAlert ? 'warn' : 'success'} message={supportAlert || supportNotice} onClose={() => { setSupportNotice(''); setSupportAlert('') }} />
+          <Notice tone="warn" message={supportAlert} onClose={() => setSupportAlert('')} />
         </div>
       ) : null}
 
@@ -252,7 +262,9 @@ function FriendDetailV8Inner() {
             <FriendSummaryRail friend={friend} friendId={friendId} data={data} perms={perms} fields={data.fields} values={data.values} realName={realName} onEditSupport={() => void support.openEditor()} />
             <InfoTab friendId={friendId} group={group} data={data} perms={perms} />
           </div>
-        ) : <FeatureDisabledScreen featureId="friend_fields" />
+        ) : visibility.status === 'ready' ? <FeatureDisabledScreen featureId="friend_fields" />
+          : visibility.status === 'error' ? <ListState kind="error" title="機能の設定を確認できませんでした" />
+          : <ListState kind="loading" title="機能の設定を確認しています" />
       ) : tab === 'forms' ? (
         <FormsTab data={data} />
       ) : tab === 'scenario' ? (

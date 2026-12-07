@@ -126,7 +126,7 @@ export async function publishAutoReplyDraftVersion(
     ).bind(now, input.staffId, input.idempotencyKey, now, draft.id, draft.definition_snapshot, ...stopGuardBinds),
     db.prepare(
       `UPDATE auto_replies
-          SET keyword = ?, match_type = ?, response_type = ?, response_content = ?,
+          SET confirmation_revision = confirmation_revision + 1, keyword = ?, match_type = ?, response_type = ?, response_content = ?,
               template_id = ?, line_account_id = ?, is_active = 1,
               active_from = ?, active_until = ?, cooldown_minutes = ?,
               skip_when_operator_active = ?, priority = ?, message_kinds_json = ?,
@@ -224,9 +224,8 @@ export async function ensureAutoReplyPublishedVersion(
   const id = crypto.randomUUID();
   /*
    * 実行の同一判定に混ぜない運用項目は、実行版を張り替えても引き継ぐ。
-   * 引き継がないと、従来の更新口（PUT /api/auto-replies/:id）で定義を
-   * 直したあとの初回評価で、新版に社内メモが載らず編集画面から消える
-   * （AUTOREPLY-09）。
+   * 引き継がないと、更新口（PUT /api/auto-replies/:id）で定義を更新した
+   * 後に社内メモが編集画面から消える（AUTOREPLY-09）。
    */
   const previous = current ?? (latest?.status === 'published' ? latest : null);
   let snapshotToSave = snapshot;

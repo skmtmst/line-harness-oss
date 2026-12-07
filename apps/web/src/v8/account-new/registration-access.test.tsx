@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { precheckChoice } from '@/test-utils/precheck-choice'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 /* 登録・接続確認はオーナーと管理者。スタッフ・閲覧のみは入口も直アクセスも拒否する。 */
 import React from 'react'
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const styleCalls = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
 vi.mock('@/lib/api/helpers/styles', () => ({ styleApi: styleCalls }))
+vi.mock('next/navigation', async () => ({ ...(await import('@/test-utils/navigation-mock')).navigationMock() }))
 
 const fixture = vi.hoisted(() => ({ role: { value: 'owner' as string | null } }))
 
@@ -46,7 +48,7 @@ describe('/accounts/new の登録権限', () => {
     fixture.role.value = verifiedStaffRole(role)
     render(<AccountRegisterV8 />)
     expect(screen.queryByText(MANAGER_ONLY)).toBeNull()
-    expect(screen.getByRole('radio', { name: 'はい、あります' })).toBeTruthy()
+    expect(precheckChoice('q1', 'はい')).toBeTruthy()
   })
 
   it('役割が読めるまでは読み込みを示し、下書き復元や変更を始めない', () => {

@@ -106,13 +106,6 @@
   height: var(--tpl-sd-icon);
 }
 
-/* 行の「…」のメニューの目印が行の中で段を取らないよう、横並びの箱で包む。 */
-.menuBox {
-  display: inline-flex;
-  position: relative;
-  align-items: center;
-}
-
 /* ── 競合の帯 ─────────────────────── */
 .conflictWrap {
   flex-shrink: 0;
@@ -215,19 +208,9 @@
   min-width: 0;
 }
 
-.startedLink {
-  flex-shrink: 0;
-  color: var(--color-accent-deep);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.startedLink:hover {
-  text-decoration: underline;
-}
-
 .remainderDetail {
   color: var(--color-ink-secondary);
+  font-size: var(--tpl-sd-band-size);
 }
 
 .remainderActions {
@@ -266,6 +249,7 @@
   align-items: center;
   gap: var(--tpl-sd-card-head-gap);
   margin: 0;
+  font-size: var(--tpl-sd-card-title-size);
 }
 
 .stageNum {
@@ -610,11 +594,9 @@ button.stepTitle:hover {
   gap: var(--tpl-sd-add-gap);
 }
 
-/* ── 下の帯（追従・常に画面の下） ─────────────── */
+/* ── 下の帯（ページ末尾） ─────────────── */
 .footer {
-  position: sticky;
-  bottom: var(--tpl-sd-footer-margin);
-  z-index: 20;
+  position: static;
   flex-shrink: 0;
   margin: var(--tpl-sd-footer-margin);
 }
@@ -630,6 +612,12 @@ button.stepTitle:hover {
   line-height: var(--tpl-sd-talk-lh);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.talkIntro {
+  margin: 0 0 var(--tpl-sd-talk-choice-gap);
+  font-size: var(--tpl-sd-talk-size);
+  line-height: var(--tpl-sd-talk-lh);
 }
 
 .talkChoice {

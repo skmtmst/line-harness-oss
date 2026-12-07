@@ -580,7 +580,7 @@ function addMinutes(value: string, minutes: number): string {
 
 async function requireFriend(db: D1Database, item: ItemRow) {
   const row = await db.prepare(
-    `SELECT id, line_user_id, line_account_id, is_following, metadata, is_hidden, support_mark_id
+    `SELECT id, line_platform_user_id AS line_user_id, line_account_id, is_following, metadata, is_hidden, support_mark_id
        FROM friends WHERE id = ? AND line_account_id IS ?`,
   ).bind(item.friend_id, item.line_account_id).first<{
     id: string; line_user_id: string; line_account_id: string | null; is_following: number;
@@ -898,7 +898,7 @@ async function executeUndo(
       ).bind(expectedId).first<{ id: string; status: string }>() : null;
       if (!expectedId || !current || current.status !== after?.status) conflict();
       if (before && typeof before.id === 'string') {
-        await db.prepare(`UPDATE friend_scenarios SET status = ?, updated_at = ? WHERE id = ?`)
+        await db.prepare(`UPDATE friend_scenarios SET confirmation_revision = confirmation_revision + 1, status = ?, updated_at = ? WHERE id = ?`)
           .bind(before.status, now, before.id).run();
       } else if (after && typeof after.id === 'string') {
         await db.prepare(`DELETE FROM friend_scenarios WHERE id = ?`).bind(after.id).run();

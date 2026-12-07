@@ -163,7 +163,7 @@ describe('新しい送り手の保存・承認のHTTP境界',()=>{
   expect(testDb.raw.prepare('SELECT count(*) n FROM automation_definitions').get()).toEqual({n:0});
  });
  it.each([
-  {trigger:'anniversary_before',timing:{mode:'time',offsetDays:-366,sendAtTime:'10:00'},reason:'記念日の1〜365日前の日数と、00:00〜23:59の時刻を指定してください。'},
+  {trigger:'anniversary_before',timing:{mode:'time',offsetDays:-366,sendAtTime:'10:00'},reason:'誕生日の1〜365日前の日数と、00:00〜23:59の時刻を指定してください。'},
   {trigger:'reservation_24h',timing:{mode:'countdown',offsetMinutes:0},reason:'予約前の時間は1分〜365日で指定してください。'},
   {trigger:'reservation_2h',timing:{mode:'next_day',sendAtTime:'10:00'},reason:'この送り方は日時か、予約の前の時間で指定してください。'},
   {trigger:'post_visit',timing:{mode:'countdown',offsetMinutes:-5},reason:'待つ時間は0以上・365日以内の5分単位で指定してください。'},
@@ -240,6 +240,14 @@ it('LINE未接続は版競合と区別して案内する',async()=>{
  newStore();testDb.raw.exec("UPDATE rt_stores SET line_account_id=NULL WHERE id='new'");
  const response=await requestWithMethod(path+'/rows/reservation_created'+scope,'PUT',{expectedRowVersion:1,enabled:true});
  expect(response.status).toBe(409);expect(await response.json()).toMatchObject({code:'line_account_required'});
+});
+
+it('来店フォローは長い店名を含むシナリオを作れる', async () => {
+ newStore(); const name = '長い店舗名'.repeat(14);
+ testDb.raw.prepare("UPDATE rt_stores SET name=? WHERE id='new'").run(name);
+ const response = await requestWithMethod(path+'/rows/reservation_created'+scope,'PUT',{expectedRowVersion:1,enabled:true});
+ expect(response.status).toBe(200);
+ expect(testDb.raw.prepare("SELECT name FROM scenarios WHERE line_account_id='account-1'").get()).toEqual({ name: 'LINE来店フォロー：' + name });
 });
 
 describe('来店フォローを使わない判断の保存',()=>{

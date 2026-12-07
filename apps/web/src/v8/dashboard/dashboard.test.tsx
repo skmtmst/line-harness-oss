@@ -13,9 +13,9 @@ import { trendDay, trendRangeNote } from './trend'
  */
 describe('V8 ダッシュボードの言葉', () => {
   it('あいさつは日本時間の時間帯と名前の最初の語で作る', () => {
-    expect(greeting('Kenta Kawano', new Date('2026-01-13T00:30:00Z'))).toBe('おはようございます、Kenta さん')
-    expect(greeting('Kenta Kawano', new Date('2026-01-13T03:00:00Z'))).toBe('こんにちは、Kenta さん')
-    expect(greeting('Kenta Kawano', new Date('2026-01-13T12:00:00Z'))).toBe('こんばんは、Kenta さん')
+    expect(greeting('Demo Person', new Date('2026-01-13T00:30:00Z'))).toBe('おはようございます、Demo さん')
+    expect(greeting('Demo Person', new Date('2026-01-13T03:00:00Z'))).toBe('こんにちは、Demo さん')
+    expect(greeting('Demo Person', new Date('2026-01-13T12:00:00Z'))).toBe('こんばんは、Demo さん')
     expect(greeting(null, new Date('2026-01-13T00:30:00Z'))).toBe('おはようございます')
   })
 
@@ -28,7 +28,9 @@ describe('V8 ダッシュボードの言葉', () => {
   it('はじめにやることは設定画面と同じ段を数え、未確認は済みにしない', () => {
     const steps = buildStepsFromApi([{ key: 'accounts', state: 'done', href: '/accounts', reason: null }, { key: 'featureSet', state: 'done', href: '/settings', reason: null }])
     const summary = summarizeFirstSteps(steps)
-    expect(summary).toMatchObject({ done: 2, total: 6 })
+    /* 済みの「使う機能」は一覧から外れる（承認済み Pen v09）。残るのは①接続と未了の4段。 */
+    expect(summary).toMatchObject({ done: 1, total: 5 })
+    expect(summary.steps.some((step) => step.key === 'featureSet')).toBe(false)
     expect(summary.steps.map((step) => step.label)).toEqual(steps.map((step) => step.title))
     expect(summary.steps.find((step) => step.key === 'firstMessage')).toMatchObject({ done: false, href: null })
     expect(summary.steps.some((step) => step.key === 'invite')).toBe(false)
@@ -56,11 +58,11 @@ describe('V8 ダッシュボードの言葉', () => {
 })
 
 /*
- * ダッシュボード編集の入口（2026-10-08 司令塔・確認表 ）：隠すのは閲覧のみ（role 'viewer'＝
+ * ダッシュボード編集の入口の権限仕様：隠すのは閲覧のみ（role 'viewer'＝
  * 読み取り専用でサーバーが保存を断る人）だけ。書き込みできるスタッフは自分の並びを編集できる。
  */
 describe('ダッシュボード編集の入口', () => {
-  it('スタッフ・管理者・オーナーには出す。閲覧のみには出さない。役割を読む前は隠す', () => {
+  it('スタッフ・管理者・オーナーには出し、閲覧のみと役割未取得時は隠す', () => {
     expect(canEditDashboardLayout('staff')).toBe(true)
     expect(canEditDashboardLayout('admin')).toBe(true)
     expect(canEditDashboardLayout('owner')).toBe(true)
@@ -68,10 +70,9 @@ describe('ダッシュボード編集の入口', () => {
     expect(canEditDashboardLayout('viewer')).toBe(false)
   })
 
-  it('板の頭の編集ボタンと?edit=1 の窓を同じ判定で出し入れする（配信を作るの判定と混ぜない）', () => {
+  it('編集を開く参照を一か所に保つ', () => {
+    // 画面に出ない重複参照は描画試験では検出できないため残す。
     const src = readFileSync(join(__dirname, 'dashboard.tsx'), 'utf8')
-    expect(src).toMatch(/\{canEditLayout \? <Button type="button" onClick=\{d\.openEditor\}>/)
-    expect(src).toMatch(/overlays=\{d\.editorOpen && canEditLayout \? <DashboardEditor/)
     expect(src.match(/onClick=\{d\.openEditor\}|onSelect: d\.openEditor/g)).toHaveLength(1)
   })
 })

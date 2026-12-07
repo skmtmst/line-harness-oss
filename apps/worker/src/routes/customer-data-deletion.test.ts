@@ -27,6 +27,17 @@ function app() {
 }
 function env(): Env['Bindings'] { return { DB: sqlite.db, IMAGES: { delete: remove } } as unknown as Env['Bindings']; }
 function count(table: string) { return (sqlite.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n; }
+
+it('cleans old delivery orphans after a customer deletion without touching linked items', async () => {
+  sqlite.raw.exec(`INSERT INTO rt_delivery_orders(id,account_id,store_id,service,external_order_id,order_number,received_at,created_at,updated_at)
+    VALUES ('linked-order','a','store','line','linked-order','1',1,1,1);
+    INSERT INTO rt_delivery_order_items(id,order_id,name,created_at) VALUES
+    ('old-orphan','missing-order','private',1),('linked-item','linked-order','keep',1);`);
+  const response = await app().request(friendUrl, { method:'DELETE', headers:headers('delete-friend-data') }, env());
+  expect(response.status).toBe(200);
+  expect(sqlite.raw.prepare('SELECT id FROM rt_delivery_order_items').all()).toEqual([{ id:'linked-item' }]);
+  expect(sqlite.raw.prepare("SELECT after_json FROM audit_events WHERE action='privacy.delivery_orphans.cleaned'").get()).toEqual({ after_json:'{"deletedRows":1}' });
+});
 function document(id: string, submission: string | null, friend = 'u') {
   sqlite.raw.prepare(`INSERT INTO media_file_scans (id,line_account_id,subject_kind,subject_id,filename,mime_type,size_bytes,status)
     VALUES (?, 'a','form_file',?,'secret-id.pdf','application/pdf',12,'clean')`).run(`scan-${id}`, `private/${id}`);
@@ -95,6 +106,34 @@ describe('private data deletion', () => {
     expect(count('tags')).toBe(1); expect(count('friend_tags')).toBe(1); expect(count('operation_audit')).toBe(2);
     expect(objects).toEqual(new Set(['private/other-doc']));
     expect((await app().request(friendUrl, { method: 'DELETE', headers: headers('delete-friend-data') }, env())).status).toBe(200);
+    expect(sqlite.raw.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('removes only the selected friend from live broadcast recipients', async () => {
+    sqlite.raw.exec(`INSERT INTO broadcasts(id,title,message_type,message_content,target_type,line_account_id) VALUES('br','Test','text','A','all','a');
+      INSERT INTO broadcast_ab_live_recipients(broadcast_id,friend_id,variant_key) VALUES('br','u','A'),('br','v','B');`);
+    const response = await app().request(friendUrl, { method: 'DELETE', headers: headers('delete-friend-data') }, env());
+    expect(response.status).toBe(200);
+    expect(sqlite.raw.prepare('SELECT friend_id FROM broadcast_ab_live_recipients').all()).toEqual([{ friend_id: 'v' }]);
+    expect(sqlite.raw.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('顧客データ削除で引き継ぎの移動記録も対象者だけ消す', async () => {
+    sqlite.raw.exec(`INSERT INTO account_handovers(id,from_account_id,to_account_id,code,code_expires_at,status,created_at) VALUES('move','a','b','move-code','2030-01-01','completed','now');
+      INSERT INTO account_handover_moves(handover_id,friend_id,from_account_id,to_account_id,tenant_id,moved_at) VALUES('move','u','a','b','t','now'),('move','v','a','b','t','now')`);
+    const res = await app().request(friendUrl, { method: 'DELETE', headers: headers('delete-friend-data') }, env());
+    expect(res.status).toBe(200);
+    expect(sqlite.raw.prepare('SELECT friend_id FROM account_handover_moves ORDER BY friend_id').all()).toEqual([{ friend_id: 'v' }]);
+  });
+  it('removes the selected friend’s simulated cap reservations before their sends and preserves the other friend', async () => {
+    sqlite.raw.exec("INSERT INTO users(id,tenant_id) VALUES('cap-u','t'),('cap-v','t')");
+    for (const friend of ['u','v']) {
+      sqlite.raw.prepare("INSERT INTO ec_behavior_events(id,account_id,friend_id,type,product_id,product_snapshot_json,occurred_at,received_at,dedupe_key) VALUES(?,'a',?,'cart_add','p','{}','2026-10-16','2026-10-16',?)").run(`ev-${friend}`,friend,`key-${friend}`);
+      sqlite.raw.prepare("INSERT INTO ec_auto_line_sends(id,account_id,rule_kind,friend_id,product_id,trigger_event_id,scheduled_at,original_due_at,messages_snapshot_json) VALUES(?,'a','cart',?,'p',?,'2026-10-16','2026-10-16','[]')").run(`send-${friend}`,friend,`ev-${friend}`);
+      sqlite.raw.prepare("INSERT INTO ec_auto_line_cap_reservations(id,tenant_id,user_id,account_id,friend_id,candidate_id,mode,canonical_product_id,source_product_id,day_jst,reserved_at,state) VALUES(?,'t',?,'a',?,?,'simulation','p','p','2026-10-16','2026-10-16','accepted')").run(`cap-${friend}`,`cap-${friend}`,friend,`send-${friend}`);
+    }
+    const response = await app().request(friendUrl, { method: 'DELETE', headers: headers('delete-friend-data') }, env());
+    expect(response.status).toBe(200);
+    expect(sqlite.raw.prepare('SELECT id FROM ec_auto_line_cap_reservations').all()).toEqual([{id:'cap-v'}]);
+    expect(sqlite.raw.prepare('SELECT id FROM ec_auto_line_sends').all()).toEqual([{id:'send-v'}]);
     expect(sqlite.raw.pragma('foreign_key_check')).toEqual([]);
   });
   it('purges merged restaurant events and consumed QR data while retaining other friends and stamp history', async () => {
@@ -195,7 +234,11 @@ describe('private data deletion', () => {
         const group = grouped.get(ref.id) ?? { parent: ref.table, columns: [] };
         group.columns.push({ column: ref.from, parentColumn: ref.to }); grouped.set(ref.id, group);
       }
-      if (table !== 'form_capacity_claims') expect(relation.references).toEqual([...grouped.values()]);
+      if (table === 'rt_delivery_order_items') {
+        // 注文明細の親子関係は FK が無いため、削除時に明示的にたどる。
+        expect([...grouped.values()]).toEqual([]);
+        expect(relation.references).toEqual([{ parent: 'rt_delivery_orders', columns: [{ column: 'order_id', parentColumn: 'id' }] }]);
+      } else if (table !== 'form_capacity_claims') expect(relation.references).toEqual([...grouped.values()]);
     }
     // 生成した条件式が、実スキーマに対して実行可能なことを確かめる。
     for (const table of Object.keys(relations)) sqlite.raw.prepare(`SELECT * FROM "${table}" WHERE ${friendDeletionCondition(table)}`);
