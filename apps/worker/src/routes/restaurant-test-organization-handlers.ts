@@ -269,7 +269,7 @@ export const get__api_restaurant_test_snapshot_13 = async (c: Context<Env, "/api
     dbFor(c.env).prepare(`SELECT COUNT(*) AS total FROM rt_reservations r
       JOIN rt_stores s ON s.id = r.store_id
       WHERE ${reservationFilter.where}`).bind(...reservationFilter.params).first<{ total: number }>(),
-    dbFor(c.env).prepare(`SELECT r.*, (SELECT marked_at FROM rt_seat_visit_marks WHERE reservation_id=r.id AND kind='visited' AND undone_at IS NULL ORDER BY marked_at DESC LIMIT 1) AS arrived_at, (SELECT json_group_array(table_id) FROM rt_reservation_table_links WHERE reservation_id=r.id) AS table_ids_json, s.name AS store_name, t.label AS table_label, m.name AS course_name
+    dbFor(c.env).prepare(`SELECT r.*, (SELECT checkout_amount FROM rt_reservation_departures WHERE reservation_id=r.id AND undone_at IS NULL) AS checkout_amount, (SELECT marked_at FROM rt_seat_visit_marks WHERE reservation_id=r.id AND kind='visited' AND undone_at IS NULL ORDER BY marked_at DESC LIMIT 1) AS arrived_at, (SELECT json_group_array(table_id) FROM rt_reservation_table_links WHERE reservation_id=r.id) AS table_ids_json, s.name AS store_name, t.label AS table_label, m.name AS course_name
       FROM rt_reservations r
       JOIN rt_stores s ON s.id = r.store_id
       LEFT JOIN rt_tables t ON t.id = r.table_id

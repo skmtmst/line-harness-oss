@@ -66,6 +66,7 @@ export type StyleBooking = {
   menuName?: string | null;
   storeId: string | null;
   slotId: string | null;
+  checkoutAmount?: number | null;
   departedAt?: string | null;
   partySize: number;
   price: number;
@@ -91,7 +92,10 @@ export type StyleBooking = {
   } | null;
 };
 export type StyleDailyMetrics = { date: string; metrics: Record<string, StyleMetric> };
+export type RestaurantCheckoutSummary = {total:number;average:number|null;groups:number;enteredGroups:number;missingGroups:number};
+export type RestaurantCheckoutAnalytics = {current:RestaurantCheckoutSummary;previous:RestaurantCheckoutSummary;daily:{date:string;total:number|null}[]};
 export type StyleAnalyticsData = Record<string, unknown> & {
+  checkout?: RestaurantCheckoutAnalytics;
   dailyComparison?: { current: StyleDailyMetrics[]; previous?: StyleDailyMetrics[] };
 };
 export type StyleSnapshot = {

@@ -1,3 +1,4 @@
+import { checkoutAnalytics } from './analytics-checkout'
 import { knownValue } from '@/lib/known-value'
 import { reservationBookingState } from '@/components/shared/booking-state'
 import { formatYen as yen } from '@line-crm/shared';
@@ -124,6 +125,8 @@ const STATE: Record<string, StyleBadge> = {
 }
 const ACTIVE: Record<IndustryStyle, string> = { restaurant: styleTerm('restaurant', 'V15'), salon: styleTerm('salon', 'V15'), consult: styleTerm('consult', 'V15'), lesson: styleTerm('lesson', 'V15') }
 export function bookingStatus(b: StyleBooking, style: IndustryStyle = 'restaurant'): StyleBadge {
+  if(style==='restaurant'&&b.departedAt)return {label:'退店済み',tone:'neutral'}
+  if(style==='restaurant'&&b.visited)return {label:'来店中',tone:'success'}
   if (b.status === 'seated' || (b.attendance === 'visited' && !b.visited)) return { label: ACTIVE[style], tone: 'success' }
   if (b.status === 'no_show') return { label: styleTerm(style, 'V17'), tone: 'danger' }
   if (b.visited || b.status === 'completed' || b.status === 'attended') return { label: styleTerm(style, 'V16'), tone: b.status === 'attended' ? 'success' : 'neutral' }
@@ -156,7 +159,7 @@ function rowOf(style: IndustryStyle, e: StyleScheduleEntry, sch: StyleSchedule, 
   const live = !['cancelled', 'rejected', 'expired', 'no_show'].includes(b.status)
   const past = Date.parse(b.startsAt) <= now.getTime()
   const extra = { past, live, booking: { id: b.id, friendId: b.friendId, storeId: b.storeId, kind: b.kind, version: b.version, confirmationRevision: b.confirmationRevision, updatedAt: b.updatedAt, price: b.price, partySize: b.partySize, startsAt: b.startsAt, meetingUrl: b.meetingUrl } }
-  if (style === 'restaurant') return { ...base, ...extra, reservationId: b.id, people: b.partySize, seat: (e.tableNames ?? e.columnIds.map(id => sch.columns.find(column => column.id === id && column.kind === 'table')?.name).filter(Boolean)).join('・') || '—', course: entryMenuTitle(e), courseNote: b.price ? `1人 ${yen(b.price)}` : '—', state, action: !live ? null : b.visited ? 'undo' : 'visit' }
+  if (style === 'restaurant') return { ...base, ...extra, reservationId: b.id, people: b.partySize, seat: (e.tableNames ?? e.columnIds.map(id => sch.columns.find(column => column.id === id && column.kind === 'table')?.name).filter(Boolean)).join('・') || '—', course: entryMenuTitle(e), courseNote: b.price ? `1人 ${yen(b.price)}` : '—', state, pay:b.departedAt&&b.checkoutAmount!=null?{label:yen(b.checkoutAmount),tone:'neutral'}:undefined, action: !live||b.departedAt ? null : b.visited ? 'depart' : 'visit' }
   if (style === 'consult') return { ...base, ...extra, sub: entryMenuTitle(e), meet: b.meetingMode ? knownValue(MEET, b.meetingMode, { label: '面談方法を確認できません', tone: 'neutral' }) : undefined, staff: columnNames || '—', state: b.visited && !b.outcome ? { label: '結果待ち', tone: 'warning' } : state, action: b.visited ? (b.outcome ? 'done' : 'result') : !live ? null : b.meetingUrl ? 'meet' : b.location ? 'place' : null, actionHref: b.meetingUrl ?? (b.location ? `https://maps.google.com/?q=${encodeURIComponent(b.location)}` : undefined) }
   return { ...base, ...extra, course: entryMenuTitle(e), courseNote: b.price ? yen(b.price) : undefined, staff: columnNames || '—', state, action: b.visited ? 'done' : !live ? null : ['requested', 'pending'].includes(b.status) ? 'approve' : 'visit' }
 }
@@ -374,7 +377,7 @@ type Staff = { staffId: string; bookings: number; utilization?: StyleMetric; des
 type Funnel = { route: string; friends?: number; bookings: number; performed: number; won: number }
 
 const TABS: Record<IndustryStyle, [string, string][]> = {
-  restaurant: [['reservations', '予約'], ['seats', '来店と席'], ['lost', '取りこぼし'], ['customers', 'お客さま'], ['line', 'LINE の効果'], ['payments', 'お支払い']],
+  restaurant: [['reservations', '予約'], ['seats', '来店と席'], ['lost', '取りこぼし'], ['customers', 'お客さま'], ['line', 'LINE の効果'], ['payments', 'お支払い'], ['checkout','お会計']],
   salon: [['overview', '概要'], ['customers', 'お客さま'], ['staff', styleTerm('salon', 'V29')], ['menu', 'メニュー'], ['route', '経路と LINE'], ['cancel', 'キャンセル'], ['payments', 'お支払い']],
   consult: [['overview', '概要'], ['staff', '担当者'], ['kinds', '面談の種類'], ['funnel', '流入と成果'], ['time', '時間帯'], ['cancel', '取消と無断'], ['payments', 'お支払い']],
   lesson: [['overview', '概要'], ['classes', '出席とクラス'], ['retention', '継続と退会'], ['trial', '体験と入会'], ['teachers', '講師'], ['line', 'LINE の効果'], ['payments', 'お支払い']],
@@ -389,6 +392,7 @@ const cell = (m?: StyleMetric | number | null) => {
 
 export function toAnalytics(style: IndustryStyle, s: StyleSnapshot & { analytics: StyleAnalyticsData }, tab: string, names: Record<string, string>): StyleAnalytics {
   const tabs = TABS[style].map(([id, label]) => ({ id, label }))
+  if(style==='restaurant'&&tab==='checkout')return checkoutAnalytics(s.analytics.checkout,tabs)
   if (tab === 'payments') return paymentAnalytics(s, tabs)
   const a = s.analytics
   const pm = (a.periodMetrics as Record<string, StyleMetric> | undefined) ?? s.metrics

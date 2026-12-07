@@ -688,7 +688,8 @@
     "797_scope_friend_line_user_ids.sql",
     "801_account_style_preferences.sql",
     "802_photo_safety_rechecks.sql",
-    "803_coupon_receipts.sql"
+    "803_coupon_receipts.sql",
+    "804_restaurant_checkout_amount.sql"
   ],
-  "migrationCount": 689
+  "migrationCount": 690
 }

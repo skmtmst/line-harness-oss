@@ -1,4 +1,4 @@
-import { formatDate, formatNumber } from '@/lib/format'
+import { formatDate, formatNumber, formatYen } from '@/lib/format'
 import type { StyleAlert, StyleKpi, StyleRow, StyleToday } from './model'
 import type { RestaurantReservation, RestaurantTable } from '@/lib/restaurant-test-api'
 import { isWalkIn } from '@/v8/restaurant/front-desk/public/walk-in/index'
@@ -29,8 +29,9 @@ export function restaurantRow(r: RestaurantReservation): StyleRow {
     seat: r.table_label ?? '—',
     course: r.course_name ?? '席のみ',
     courseNote: '—',
-    state: { label: state.label, tone: state.tone },
-    action: canMarkVisited(r) ? 'visit' : visited ? 'undo' : null,
+    state: { label: visited?'来店中':state.label, tone: state.tone },
+    pay: r.departed_at&&r.checkout_amount!=null?{label:formatYen(r.checkout_amount),tone:'neutral'}:undefined,
+    action: canMarkVisited(r) ? 'visit' : visited ? 'depart' : null,
   }
 }
 

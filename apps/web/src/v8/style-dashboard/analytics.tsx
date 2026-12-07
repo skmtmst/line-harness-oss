@@ -49,7 +49,7 @@ export function StyleAnalyticsView({ data, error, onTab, onRetry, onRowOpen }: {
           {data.cards.map((c) => (
             <KpiCard key={c.id} presentation="band" aria-label={c.title} title={c.title} icon={null}
               value={null} valueText={c.valueText} valueTextWithUnit unit={c.unit ?? ''}
-              help={c.help} helpDisplay="question" detail=""
+              help={c.help} helpDisplay="question" detail={c.detail??''}
               delta={c.delta && c.valueText !== '—' ? <DeltaChip tone={c.delta.tone}>{c.delta.text}</DeltaChip> : undefined} />
           ))}
         </KpiBand>}
@@ -69,7 +69,7 @@ export function StyleAnalyticsView({ data, error, onTab, onRetry, onRowOpen }: {
             <div className={styles.pairAxis}>{chart.axis.map((a) => <span key={a}>{a}</span>)}</div>
           </div>}
         </Card> : <ListEmptyMessage>日別の支払いグラフは、この画面ではまだ取得していません。</ListEmptyMessage>)}
-        {!data.availability && (table ? <Card className={styles.chartCard} contentPadding="var(--polish-space-card)" gap="var(--polish-space-field)" aria-label={table.title}>
+        {!data.availability && data.tab!=='checkout' && (table ? <Card className={styles.chartCard} contentPadding="var(--polish-space-card)" gap="var(--polish-space-field)" aria-label={table.title}>
           <h3 className={styles.sectionTitle}>{table.title}<HelpTip label={`${table.title}の説明`}>{table.help}</HelpTip><span className={styles.grow} />{table.link ? <Link className={styles.sideLink} href={table.link.href}>{table.link.label}<ArrowRight size={16} aria-hidden="true" /></Link> : null}</h3>
           <GridTable label={table.title} presentation="metrics" framed={false} design={{
             columns: `minmax(0, 1fr) repeat(${table.columns.length - 1}, auto) auto`,
