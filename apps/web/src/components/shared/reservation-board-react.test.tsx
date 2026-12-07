@@ -149,4 +149,27 @@ describe('操作が1行の台帳の［印の見方］',()=>{
   fireEvent.click(screen.getByRole('button',{name:'C1・1人卓'}))
   expect(screen.getByRole('status').textContent).toBe('選択中の卓：C1・1人卓')
  })
+ it('座席表の選択・複数階プロップを渡さない既存の呼び出しでは余分なラッパーdivを足さず従来の開く動作を保つ',()=>{
+  const floor={id:'f1',storeId:'s1',name:'1階',width:660,height:420,version:1,outline:[],fixtures:[],tables:[{id:'t1',x:60,y:80,width:110,height:76,rotation:0,shape:'rectangle' as const}]}
+  const onOpen=vi.fn()
+  const {container,rerender}=render(<ReservationBoard axis="floor" floor={floor} entries={[entry]} resources={resources} dates={['2027-02-01']} onOpen={onOpen}/>)
+  const svgDefault=container.querySelector('svg[aria-label="1階の座席表"]')!
+  const defaultParent=svgDefault.parentElement!
+  fireEvent.click(screen.getByRole('button',{name:'T1・2人卓'}))
+  expect(onOpen).toHaveBeenCalledWith('r')
+  expect(screen.getByRole('button',{name:'T1・2人卓'}).getAttribute('data-selected')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('選択中の卓：T1・2人卓')
+
+  const onSelectFloorTable=vi.fn()
+  rerender(<ReservationBoard axis="floor" floor={floor} entries={[entry]} resources={resources} dates={['2027-02-01']} onOpen={onOpen} selectedFloorTableId="t1" onSelectFloorTable={onSelectFloorTable}/>)
+  const svgWrapped=container.querySelector('svg[aria-label="1階の座席表"]')!
+  expect(svgWrapped.parentElement).not.toBe(defaultParent)
+  expect(svgWrapped.parentElement?.parentElement).toBe(defaultParent)
+  expect(screen.getByRole('button',{name:'T1・2人卓'}).getAttribute('data-selected')).toBe('true')
+
+  const floor2={...floor,id:'f2',name:'2階'}
+  rerender(<ReservationBoard axis="floor" floor={floor} floors={[floor,floor2]} entries={[entry]} resources={resources} dates={['2027-02-01']} onOpen={onOpen}/>)
+  expect(screen.getByRole('group',{name:'階・エリア'})).toBeTruthy()
+  expect(container.querySelector('svg[aria-label="1階の座席表"]')!.parentElement?.parentElement).toBe(defaultParent)
+ })
 })
