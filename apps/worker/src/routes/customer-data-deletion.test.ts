@@ -1,4 +1,4 @@
-import { upsertFriend } from '@line-crm/db';
+import { env as workerSecretFixture } from '../test-utils/cloudflare-workers-stub.js';
 import { seedExistingRestaurantFollowup } from '../test-utils/restaurant-followup-fixture.js';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import type { Env } from '../worker-env.js';
 import type { AuthenticatedStaff } from '../middleware/auth/principal/auth.js';
 import protectedRelations from '../services/customer-data-protected-relations.json';
 import relations from '../services/customer-data-relations.json';
-import { RETENTION_TABLES } from '@line-crm/db';
+import { RETENTION_TABLES, upsertFriend } from '@line-crm/db';
 let sqlite: SqliteD1;
 let staff: AuthenticatedStaff | undefined;
 let objects: Set<string>;
@@ -62,6 +62,18 @@ beforeEach(() => {
 afterEach(() => { sqlite.raw.close(); vi.restoreAllMocks(); });
 
 describe('private data deletion', () => {
+  it('照合鍵未登録は503の固定コードで示し、削除もR2も始めない',async()=>{
+    const key=workerSecretFixture.CUSTOMER_DELETION_HMAC_SECRET;
+    delete workerSecretFixture.CUSTOMER_DELETION_HMAC_SECRET;
+    try {
+      const response=await app().request(friendUrl,{method:'DELETE',headers:headers('delete-friend-data')},env());
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({success:false,code:'customer_deletion_hmac_secret_missing'});
+      expect(sqlite.raw.prepare("SELECT id FROM friends WHERE id='u'").get()).toBeTruthy();
+      expect(remove).not.toHaveBeenCalled();
+    } finally {workerSecretFixture.CUSTOMER_DELETION_HMAC_SECRET=key;}
+  });
+
   it('公開UIDを渡す削除APIも実作成したscope付き友だちを消し、他店の同UIDは残す', async () => {
     const friend=await upsertFriend(sqlite.db,{lineAccountId:'a',lineUserId:'U_public_api'});
     const other=await upsertFriend(sqlite.db,{lineAccountId:'b',lineUserId:'U_public_api'});
