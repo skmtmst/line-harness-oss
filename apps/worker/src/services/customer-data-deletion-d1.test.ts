@@ -56,6 +56,18 @@ describe('local workerd D1 binding', () => {
     expect(await deleteCustomerData(env(), target('form_response'), 'owner')).toMatchObject({ replayed: true });
     expect(remove).toHaveBeenCalledExactlyOnceWith([`private/${fileId}`]);
   }, 30_000);
+  it('native D1でも実作成したscope付き友だちの予約を公開UIDで匿名化する', async () => {
+    const uid=`U-native-${friendId}`;
+    const owner=await upsertFriend(db(),{lineAccountId:'account',lineUserId:uid});
+    await native.prepare("INSERT OR IGNORE INTO rt_organizations(id,account_id,name) VALUES ('native-org','account','Synthetic')").run();
+    await native.prepare("INSERT OR IGNORE INTO rt_stores(id,organization_id,name,code,line_account_id) VALUES ('native-store','native-org','Synthetic','native','account')").run();
+    await native.prepare(`INSERT INTO rt_reservations(id,store_id,source,customer_name,customer_phone,line_uid,guest_count,starts_at,ends_at)
+      VALUES (?,'native-store','line','Synthetic','09000000000',?,2,'2030-01-01','2030-01-02')`).bind(owner.id,uid).run();
+    await deleteCustomerData(env(),{kind:'friend_data',id:owner.id,friendId:owner.id,accountId:'account',lineUserId:owner.line_user_id},'owner');
+    expect(await native.prepare('SELECT id FROM friends WHERE id=?').bind(owner.id).first()).toBeNull();
+    expect(await native.prepare('SELECT customer_anonymized,line_uid,customer_phone FROM rt_reservations WHERE id=?').bind(owner.id).first())
+      .toEqual({customer_anonymized:1,line_uid:null,customer_phone:null});
+  },30_000);
   it('executes the full friend relation graph with D1 numbered bindings', async () => {
     expect(await deleteCustomerData(env(), target('friend_data'), 'owner')).toMatchObject({ deleted: true });
     expect(await native.prepare('SELECT id FROM friends WHERE id=?').bind(friendId).first()).toBeNull();

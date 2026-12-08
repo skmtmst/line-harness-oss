@@ -1116,6 +1116,14 @@ CREATE TABLE auth_throttles (
   updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
 );
 
+CREATE TABLE auth_trusted_logins (
+  staff_id TEXT NOT NULL REFERENCES staff_members(id) ON DELETE CASCADE,
+  marker_hash TEXT NOT NULL,
+  ip_prefix TEXT NOT NULL,
+  confirmed_at TEXT NOT NULL,
+  PRIMARY KEY (staff_id, marker_hash, ip_prefix)
+);
+
 CREATE TABLE auto_replies (
   id               TEXT PRIMARY KEY,
   keyword          TEXT NOT NULL,
@@ -1524,7 +1532,7 @@ CREATE TABLE "booking_audit_logs" (
   occurred_at     TEXT NOT NULL,   -- UTC ISO8601。Worker が書く
   request_id      TEXT,
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours'))
-);
+, customer_redacted_at TEXT);
 
 CREATE TABLE booking_availability_exceptions (
   id TEXT PRIMARY KEY,
@@ -2035,7 +2043,7 @@ CREATE TABLE "booking_payments" (
   paid_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL, refunded_at TEXT, receipt_url TEXT, refunded_amount INTEGER NOT NULL DEFAULT 0
-  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1,
+  CHECK(typeof(refunded_amount)='integer' AND refunded_amount>=0 AND refunded_amount<=amount), actor_label TEXT, action_reason TEXT, confirmation_revision INTEGER NOT NULL DEFAULT 1, customer_redacted_at TEXT,
   UNIQUE (line_account_id, idempotency_key)
 );
 
@@ -7158,6 +7166,37 @@ CREATE TABLE "reminders" (
   CHECK (lifecycle_status IN ('draft', 'published', 'stopped')), current_draft_version_id TEXT, current_published_version_id TEXT, created_from_recipe_id TEXT REFERENCES recipes(id), recipe_clone_run_id TEXT REFERENCES recipe_clone_runs(id), trigger_event_id TEXT, leap_year_policy TEXT NOT NULL DEFAULT 'mar1'
   CHECK (leap_year_policy IN ('feb28', 'mar1', 'skip')));
 
+CREATE TABLE restaurant_booking_ack_operation_items (
+  operation_id TEXT NOT NULL REFERENCES restaurant_booking_ack_operations(id) ON DELETE CASCADE,
+  booking_kind TEXT NOT NULL CHECK(booking_kind='restaurant'),
+  booking_id TEXT NOT NULL REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  PRIMARY KEY(operation_id,booking_kind,booking_id)
+);
+
+CREATE TABLE restaurant_booking_ack_operations (
+  id TEXT PRIMARY KEY NOT NULL,
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL,
+  operation_kind TEXT NOT NULL CHECK(operation_kind IN ('single','all')),
+  requested_booking_id TEXT REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK(state IN ('active','undone')),
+  acknowledged_count INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged_count>=0),
+  created_at TEXT NOT NULL,
+  CHECK((operation_kind='single' AND requested_booking_id IS NOT NULL) OR (operation_kind='all' AND requested_booking_id IS NULL))
+);
+
+CREATE TABLE restaurant_booking_acknowledgements (
+  line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL REFERENCES rt_stores(id) ON DELETE CASCADE,
+  booking_kind TEXT NOT NULL CHECK(booking_kind='restaurant'),
+  booking_id TEXT NOT NULL REFERENCES rt_reservations(id) ON DELETE CASCADE,
+  acknowledged_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL REFERENCES restaurant_booking_ack_operations(id) ON DELETE CASCADE,
+  PRIMARY KEY(line_account_id,store_id,booking_kind,booking_id)
+);
+
 CREATE TABLE restaurant_course_payment_settings (
   menu_id TEXT PRIMARY KEY REFERENCES rt_menu_items(id) ON DELETE CASCADE,
   line_account_id TEXT NOT NULL REFERENCES line_accounts(id) ON DELETE CASCADE,
@@ -8234,7 +8273,8 @@ CREATE TABLE "rt_reservations" (
   source_updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id), confirmation_revision INTEGER NOT NULL DEFAULT 1, entry_point TEXT
+, media_id TEXT REFERENCES rt_media(id), hold_expires_at TEXT, cancel_reason TEXT, stay_minutes INTEGER, media_store_code TEXT, table_label TEXT, inbound_email_id TEXT REFERENCES rt_inbound_emails(id), parser_key TEXT, parser_version TEXT, waitlist_entry_id TEXT, customer_version INTEGER NOT NULL DEFAULT 1, customer_request_id TEXT, dining_snapshot_json TEXT CHECK(dining_snapshot_json IS NULL OR json_valid(dining_snapshot_json)), departed_at TEXT, staff_id TEXT REFERENCES staff(id), confirmation_revision INTEGER NOT NULL DEFAULT 1, customer_anonymized INTEGER NOT NULL DEFAULT 0
+  CHECK (customer_anonymized IN (0, 1)), allergies_json TEXT CHECK(allergies_json IS NULL OR json_valid(allergies_json)), entry_point TEXT
   CHECK (entry_point IS NULL OR (typeof(entry_point) = 'text' AND length(entry_point) BETWEEN 1 AND 100)));
 
 CREATE TABLE rt_resource_locks (
@@ -11683,6 +11723,10 @@ CREATE INDEX idx_reminders_visible_order
   ON reminders (line_account_id, display_order, created_at)
   WHERE deleted_at IS NULL;
 
+CREATE INDEX idx_restaurant_booking_ack_operation ON restaurant_booking_acknowledgements(operation_id);
+
+CREATE INDEX idx_restaurant_booking_ack_operations_account ON restaurant_booking_ack_operations(line_account_id);
+
 CREATE INDEX idx_rich_menu_area_taps_area  ON rich_menu_area_taps(area_id, tapped_at);
 
 CREATE INDEX idx_rich_menu_area_taps_group ON rich_menu_area_taps(group_id, tapped_at);
@@ -12420,6 +12464,8 @@ BEGIN UPDATE audit_events SET security_created_at_jd = julianday(CASE WHEN subst
 
 CREATE TRIGGER audit_events_security_time_update AFTER UPDATE OF created_at ON audit_events
 BEGIN UPDATE audit_events SET security_created_at_jd = julianday(CASE WHEN substr(NEW.created_at, 20) NOT GLOB '*[Z+-]*' THEN NEW.created_at || '+09:00' ELSE NEW.created_at END) WHERE rowid = NEW.rowid; END;
+
+CREATE TRIGGER auth_trusted_logins_invalidate_credentials AFTER UPDATE OF totp_secret_enc, password_hash, is_active ON staff_members WHEN OLD.totp_secret_enc IS NOT NEW.totp_secret_enc OR OLD.password_hash IS NOT NEW.password_hash OR OLD.is_active IS NOT NEW.is_active BEGIN DELETE FROM auth_trusted_logins WHERE staff_id = NEW.id; END;
 
 CREATE TRIGGER automation_definitions_folder_delete AFTER DELETE ON folders
 BEGIN UPDATE automation_definitions SET folder_id = NULL WHERE folder_id = OLD.id; END;
@@ -13589,6 +13635,8 @@ BEGIN SELECT RAISE(ABORT,'referral_organization_conflict'); END;
 CREATE TRIGGER rt_referral_member_org_update BEFORE UPDATE ON rt_store_group_members
 WHEN NOT EXISTS(SELECT 1 FROM rt_store_groups g JOIN rt_stores s ON s.organization_id=g.organization_id WHERE g.id=NEW.group_id AND s.id=NEW.store_id)
 BEGIN SELECT RAISE(ABORT,'referral_organization_conflict'); END;
+
+CREATE TRIGGER rt_reservation_allergies_legacy_update AFTER UPDATE OF allergy_note ON rt_reservations WHEN NEW.allergy_note IS NOT OLD.allergy_note AND NEW.allergies_json IS OLD.allergies_json BEGIN UPDATE rt_reservations SET allergies_json = NULL WHERE id = NEW.id; END;
 
 CREATE TRIGGER rt_reservation_event_insert AFTER INSERT ON rt_reservations WHEN NEW.status IN('confirmed','seated','visited') BEGIN INSERT OR IGNORE INTO rt_reservation_events(id,reservation_id,store_id,event_type,reservation_version,occurred_at,request_id,line_account_id,friend_id,payload_json) SELECT 'rt:'||NEW.id||':'||NEW.customer_version||':restaurant.reservation.created',NEW.id,NEW.store_id,'restaurant.reservation.created',NEW.customer_version,strftime('%Y-%m-%dT%H:%M:%fZ','now'),NEW.id||':'||NEW.customer_version,s.line_account_id, (SELECT id FROM friends WHERE line_account_id=s.line_account_id AND line_platform_user_id=NEW.line_uid), json_object('reservationId',NEW.id,'storeId',NEW.store_id,'startsAt',NEW.starts_at,'endsAt',NEW.ends_at,'status',NEW.status,'guestCount',NEW.guest_count) FROM rt_stores s WHERE s.id=NEW.store_id; END;
 
