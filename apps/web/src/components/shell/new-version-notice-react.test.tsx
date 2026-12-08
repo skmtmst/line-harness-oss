@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /*
- * 新しい版の帯（shell/new-version-notice.tsx）。公開中の /version.json を読み、
+ * 新しいバージョンの帯（shell/new-version-notice.tsx）。公開中の /version.json を読み、
  * 開いた時の版と違うときだけ読み込み直しを案内する。取れないときは出さない。
  */
 import React, { act } from 'react'
@@ -18,7 +18,7 @@ vi.mock('next/navigation', async () => {
   }
 })
 
-import NewVersionNotice, { AUTO_RELOADED_KEY, NEW_VERSION_TEXT, NewVersionProvider, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
+import NewVersionNotice, { AUTO_RELOADED_KEY, NewVersionProvider, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
 import { UNSAVED_ACTION_EVENT } from '@/lib/unsaved-action'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
@@ -89,7 +89,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('新しい版の帯', () => {
+describe('新しいバージョンの帯', () => {
   it('公開中の版が開いた時と同じなら出さない', async () => {
     await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
@@ -102,7 +102,10 @@ describe('新しい版の帯', () => {
     await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     expect(notice()?.getAttribute('data-tone')).toBe('info')
-    expect(notice()?.textContent).toContain(NEW_VERSION_TEXT)
+    // 「いつもと違うログイン」の帯と同じ形：1行目が題、その下に説明。
+    expect(notice()?.querySelector('[data-notice-heading]')?.textContent).toBe('新しいバージョンがあります')
+    expect(notice()?.textContent).toContain('画面を読み込み直してください。')
+    expect(notice()?.textContent).not.toContain('新しい版')
     expect(Array.from(host.querySelectorAll('button')).some(b => b.textContent === '読み込み直す')).toBe(true)
   })
 
@@ -117,7 +120,7 @@ describe('新しい版の帯', () => {
     expect(notice()).toBeNull()
   })
 
-  it('閉じた後は同じ版では出さず、さらに新しい版でまた出す', async () => {
+  it('閉じた後は同じ版では出さず、さらに新しいバージョンでまた出す', async () => {
     published = json(NEWER)
     await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
@@ -187,7 +190,7 @@ describe('新しい版の帯', () => {
     }
   })
 
-  describe('新しい版が分かった後の画面の移動', () => {
+  describe('新しいバージョンが分かった後の画面の移動', () => {
     const reloadTo = vi.fn()
     beforeEach(() => reloadTo.mockClear())
     const renderWith = async (dirty = false) => {
@@ -195,7 +198,7 @@ describe('新しい版の帯', () => {
       await flush()
     }
 
-    it('新しい版あり：別の画面へ移ると、移った先の URL で全体を読み込み直す（同じ版では2回目はしない）', async () => {
+    it('新しいバージョンあり：別の画面へ移ると、移った先の URL で全体を読み込み直す（同じ版では2回目はしない）', async () => {
       published = json(NEWER)
       await renderWith()
       expect(reloadTo).not.toHaveBeenCalled()
@@ -247,7 +250,7 @@ describe('新しい版の帯', () => {
     })
 
     it.each([
-      ['新しい版なし', json(OPENED)],
+      ['新しいバージョンなし', json(OPENED)],
       ['取得失敗', async () => { throw new TypeError('Failed to fetch') }],
     ])('%sなら普通の画面移動のまま', async (_label, response) => {
       published = response as () => Promise<Response>
@@ -267,7 +270,7 @@ describe('新しい版の帯', () => {
     })
   })
 
-  it('取得が重なって古い要求の答えが後に届いても、新しい版の案内を消さない', async () => {
+  it('取得が重なって古い要求の答えが後に届いても、新しいバージョンの案内を消さない', async () => {
     const pending: Array<(commit: string) => void> = []
     published = () => new Promise<Response>((resolve) => { pending.push((commit) => resolve(new Response(JSON.stringify({ git_commit: commit }), { status: 200 }))) })
     await act(async () => { root.render(<Watched buildCommit={OPENED} />) })

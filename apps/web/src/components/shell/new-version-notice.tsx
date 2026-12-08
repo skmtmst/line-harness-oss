@@ -10,7 +10,9 @@ import { isPublicAuthPath } from '@/lib/auth-email'
 
 /** 公開中の版を読み直す間隔。開いたままの画面が古いまま操作されないようにする。 */
 export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
-export const NEW_VERSION_TEXT = '新しい版があります。画面を読み込み直してください。'
+/** 帯の題と説明（「いつもと違うログイン」の帯と同じ、太字の題＋説明の形）。 */
+export const NEW_VERSION_HEADING = '新しいバージョンがあります'
+export const NEW_VERSION_DESCRIPTION = '画面を読み込み直してください。'
 /** 自動の再読み込みを済ませた版。再読み込みの後も同じ版が新しいと出るとき、繰り返さないための印。 */
 export const AUTO_RELOADED_KEY = 'musubo:auto-reloaded-for'
 
@@ -41,15 +43,15 @@ type NewVersionState = { latest: string | null; dismissed: string | null; dismis
 const NewVersionContext = createContext<NewVersionState | null>(null)
 
 /**
- * 新しい版の見張り。店・統括の外枠と運営の外枠より上（AppShell）に1つだけ置き、
+ * 新しいバージョンの見張り。店・統括の外枠と運営の外枠より上（AppShell）に1つだけ置き、
  * 外枠をまたぐ移動でも、見つけた版と移る前の道を失わない。外枠の帯は表示だけ。
  *
  * 静的書き出しの管理画面は、読み込み直すまで開いた時のプログラムを使い続ける。
  * 開いている間は5分ごとと、タブに戻った時に /version.json を読み、開いた時の版
- *（ビルドに埋めた git の SHA。手元などで無いときは最初に読めた版）と違えば新しい版とする。
+ *（ビルドに埋めた git の SHA。手元などで無いときは最初に読めた版）と違えば新しいバージョンとする。
  * 取れないときは何もしない。
  *
- * 新しい版があると分かった後、アプリの中で別の画面へ移ったら（左メニュー・リンク・
+ * 新しいバージョンがあると分かった後、アプリの中で別の画面へ移ったら（左メニュー・リンク・
  * router.push・戻る）、移った先の URL でページ全体を読み込み直す。画面の移動は未保存の
  * 確認を通った後にしか起きないので、入力の途中で消すことはない。同じ画面の中（クエリ・
  * hash だけの変化）では読み込み直さない。
@@ -120,7 +122,7 @@ export function NewVersionProvider({
 }
 
 /**
- * 新しい版の帯（表示だけ）。見張りは上の NewVersionProvider が持つ。
+ * 新しいバージョンの帯（表示だけ）。見張りは上の NewVersionProvider が持つ。
  * ［×］で閉じた版の間は出さない。［読み込み直す］は、入力中の画面では未保存の確認を通す。
  */
 export default function NewVersionNotice({ className }: { className?: string }) {
@@ -130,7 +132,8 @@ export default function NewVersionNotice({ className }: { className?: string }) 
     <Notice
       className={className}
       tone="info"
-      message={NEW_VERSION_TEXT}
+      heading={NEW_VERSION_HEADING}
+      message={NEW_VERSION_DESCRIPTION}
       data-new-version-notice=""
       action={<Button type="button" onClick={() => requestUnsavedAction(() => window.location.reload())}>読み込み直す</Button>}
       onClose={state.dismiss}

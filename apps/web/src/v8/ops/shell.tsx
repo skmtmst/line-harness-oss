@@ -207,7 +207,7 @@ function OpsShellFrame({
             />
           </div>
           <main id="ops-main" tabIndex={-1} className={shellStyles.main}>
-            {/* 新しい版の案内と、画面を移った時の自動の再読み込み。店・統括の外枠と同じ部品。 */}
+            {/* 新しいバージョンの案内と、画面を移った時の自動の再読み込み。店・統括の外枠と同じ部品。 */}
             <NewVersionNotice className={shellStyles.securityNotice} />
             <div className={shellStyles.content} data-content-layout="ops">{children}</div>
           </main>
