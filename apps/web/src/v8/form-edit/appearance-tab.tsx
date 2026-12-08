@@ -283,6 +283,7 @@ export function AppearanceTab(props: Props) {
           <div className={styles.field}>
             <span className={styles.fieldLabel}>カードの画像</span>
             <SaveErrorField names={["ogImageUrl","props.ogImageUrl","og_image_url","props.og_image_url"]}><ImageFrame
+              id="fe-og-image"
               title="カードの画像を追加"
               previewAlt="カードの画像"
               value={props.ogImageUrl || null}
@@ -291,7 +292,7 @@ export function AppearanceTab(props: Props) {
               upload={props.accountId ? async (file, progress) => (await uploadToMediaLibrary(file, props.accountId as string, 'image', progress)).url : undefined}
               onChange={(url) => props.onChangeOgImageUrl(url ?? '')}
               onMediaPick={() => setPickerFor('ogImage')}
-              urlEntry={{ id: 'fe-og-image', value: props.ogImageUrl, onChange: props.onChangeOgImageUrl, label: 'カードの画像URL', placeholder: 'https://', open: Boolean(ogImageError) }}
+              dropsToLibrary={Boolean(props.accountId)}
             /></SaveErrorField>
           </div>
         </div>
