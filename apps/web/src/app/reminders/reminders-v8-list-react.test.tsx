@@ -257,7 +257,7 @@ test('v8 の閲覧のみは選択を隠し、作成とフォルダ追加を理�
   await act(async () => root.render(<RemindersPage />))
   await settle()
   await eventually(() => {
-    expect(host.querySelector('[data-design-node="a5C1p"]')?.textContent).toContain('閲覧のみで見ています')
+    expect(host.querySelector('[data-template-region="heading"] [data-template-region="notice"]')?.textContent).toContain('閲覧のみで見ています')
     expect(host.textContent).toContain('契約終了の前に知らせる')
   })
   const create = [...host.querySelectorAll('button')].filter(button => button.textContent?.includes('リマインダを作る'))

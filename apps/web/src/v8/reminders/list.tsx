@@ -18,7 +18,6 @@ import { RowMenu } from '@/components/shared/row-actions';
 
 import { RowNameLink } from '@/components/shared/table';
 
-import { permissionDeniedMessage } from '@/components/shared/api-error-message';
 import { formatListTimestamp, formatNumber } from '@/lib/format';
 import { useFeatureAccess } from '@/lib/use-feature-access';
 import { RovingTbody } from '@/components/shared/row-roving';
@@ -72,7 +71,6 @@ import { Field } from '@/components/shared/form-controls';
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import { useDuplicateFeedback } from '@/components/shared/use-duplicate-feedback';
 import { notifyToast } from '@/components/shared/toast';
-import ReadOnlyNotice from '@/components/shared/read-only-notice'
 import Notice from '@/components/shared/notice'
 import FriendFilterBand from '@/components/shared/friend-filter-band'
 import { friendReminderPage } from '@/lib/friend-reminder-list'
@@ -1195,15 +1193,8 @@ export default function RemindersListV8() {
       <ListPage heightMode="content" createPlacement="narrow-heading" skeleton
         boardId={narrow ? 'Iffil' : 'apLqS'} headingSize="regular" title="リマインダ"
         help="予約日時・誕生日・契約終了日などの「基準日」を決めて、その前や後に自動で送ります。"
-        tabs={friendId && filterFriend?.id === friendId || role !== null && !canEdit ? <>
-      {friendId && filterFriend?.id === friendId ? <FriendFilterBand friend={filterFriend.value} subject="リマインダ" listHref={typeof window === 'undefined' ? '/reminders' : `${window.location.pathname}${window.location.search}`} /> : null}
-
-      {/* 見るだけの人への帯（`a5C1p`）。押せない操作は置かずに隠す（2026-10-06 オーナー決定）。 */}
-      {role !== null && !canEdit && (
-        <ReadOnlyNotice role="status" data-design-node="a5C1p">閲覧のみで見ています。{permissionDeniedMessage('store')}</ReadOnlyNotice>
-      )}
-
-        </> : undefined}
+        readOnly={role !== null && !canEdit}
+        tabs={friendId && filterFriend?.id === friendId ? <FriendFilterBand friend={filterFriend.value} subject="リマインダ" listHref={typeof window === 'undefined' ? '/reminders' : `${window.location.pathname}${window.location.search}`} /> : undefined}
         stats={!friendId ? <KpiBand border="dividers" data-design="KPIs">
           {kpis.map((kpi) => (
             <KpiCard key={kpi.title} presentation="band" title={kpi.title} icon={<kpi.icon size={16} aria-hidden="true" />} value={kpi.value} unit={kpi.value == null ? '' : kpi.unit} detail={kpi.detail} action={kpi.link && !statsFailed && kpi.value !== null && kpi.value > 0 ? { label: '失敗を見る', onClick: kpi.link } : undefined} />
