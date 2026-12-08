@@ -290,15 +290,19 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
   })
 
   it('この卓に予約を入れるを押すと選んだ日付と卓を入れた状態で予約入力画面へ進む', async () => {
+    // 指定卓の17時から2時間を空け、共通窓の重複予約チェックを満たす。
+    fixture.reservationsDay.mockResolvedValue({ data: { date: '2026-10-10', reservations: todayBookings().map(row => row.id === 'r2' ? { ...row, starts_at: at(0, 19, 30) } : row) } })
     await openFloorMap()
     fireEvent.click(document.querySelector('[data-floor-table="t3"]') as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: 'この卓に予約を入れる' }))
 
-    await screen.findByRole('heading', { name: '電話の予約を入れる' })
-    fireEvent.click(screen.getByRole('button', { name: /LINE 未連携の電話番号/ }))
-    fireEvent.change(screen.getByLabelText('お名前'), { target: { value: '高橋 誠' } })
-    fireEvent.click(await screen.findByRole('button', { name: '17:00', exact: true }))
-    fireEvent.click(screen.getByRole('button', { name: '台帳に入れる' }))
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('17 : 00'))
+    fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '高橋 誠' } })
+    fireEvent.change(within(dialog).getByLabelText('電話番号'), { target: { value: '09012345678' } })
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
 
     await waitFor(() =>
       expect(fixture.createReservation).toHaveBeenCalledWith(
@@ -307,6 +311,7 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
           storeId: 'store-1',
           tableId: 't3',
           customerName: '高橋 誠',
+          startsAt: at(0, 17),
         }),
       ),
     )
@@ -444,7 +449,7 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
     expect(viewerStop.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(viewerAdd)
     fireEvent.click(viewerStop)
-    expect(screen.queryByRole('heading', { name: '電話の予約を入れる' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: '予約を入れる' })).toBeNull()
     expect(screen.queryByRole('dialog', { name: /を止めますか/ })).toBeNull()
   })
 
