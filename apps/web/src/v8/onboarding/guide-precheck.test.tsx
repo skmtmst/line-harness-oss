@@ -67,9 +67,12 @@ it('前の答えを出して変えられ、ほかの人が先に保存してい�
   choose('クーポン', '使わない')
   fireEvent.click(screen.getByRole('button', { name: '保存する' }))
   await waitFor(() => expect(net.save).toHaveBeenCalledWith('a', { coupons: false, visitStamps: true, bookingSites: false, googleBusiness: true }, 3))
-  expect(await screen.findByRole('button', { name: '読み直す' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '読み直す' }))
+  // ぶつかったら入力を捨てずに共通の帯を出し、最新を読み込むまで保存させない。
+  expect(await screen.findByText('ほかの人が先に事前確認の答えを保存しました')).toBeTruthy()
+  expect((screen.getByRole('button', { name: '保存する' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '最新を読み込んで続ける' }))
   await waitFor(() => expect(net.get).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(screen.queryByText('ほかの人が先に事前確認の答えを保存しました')).toBeNull())
 })
 
 it('答えを読めなかったら、もう一度読み込める', async () => {

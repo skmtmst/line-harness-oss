@@ -8,7 +8,8 @@ import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import RadioCard, { RadioCardGroup } from '@/components/shared/radio-card'
 import { describeApiFailure } from '@/components/shared/api-error-message'
-import { ApiError, api } from '@/lib/api'
+import { api } from '@/lib/api'
+import { SaveConflictBand, isSaveConflict } from '@/components/shared/save-conflict'
 import styles from './guide-precheck.module.css'
 
 type Draft = Partial<Record<SetupPrecheckKey, boolean>>
@@ -61,26 +62,27 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
       if (alive.current) onSaved(result.data.answers)
     } catch (caught) {
       if (!alive.current) return
-      setConflict(caught instanceof ApiError && caught.status === 409)
-      setError(describeApiFailure(caught, '保存'))
+      if (isSaveConflict(caught)) setConflict(true)
+      else setError(describeApiFailure(caught, '保存'))
     } finally {
       if (alive.current) setSaving(false)
     }
   }
 
   return (
-    <Dialog open size="large" title="事前確認" busy={saving} onCancel={onClose} cancelLabel="キャンセル"
-      confirmLabel={conflict ? '読み直す' : confirmLabel} busyLabel="保存しています…"
-      confirmDisabled={!conflict && (load.status !== 'ready' || !complete)}
-      confirmDisabledReason={load.status === 'ready' && !complete ? `あと${SETUP_PRECHECK_QUESTIONS.length - answered}つ答えると保存できます` : undefined}
-      onConfirm={conflict ? () => setReloadKey(key => key + 1) : () => void save()}>
+    <Dialog open size="large" title="事前確認" description="使うものを教えてください" busy={saving} onCancel={onClose} cancelLabel="キャンセル"
+      titleHelp={<HelpTip label="事前確認の説明">答えに合わせて、このあとの手順と選べるものを出します。あとから 設定 › 機能設定 で変えられます。</HelpTip>}
+      confirmLabel={confirmLabel} busyLabel="保存しています…"
+      confirmDisabled={conflict || load.status !== 'ready' || !complete}
+      confirmDisabledReason={conflict ? '最新の答えを読み込んでから保存してください' : load.status === 'ready' && !complete ? `あと${SETUP_PRECHECK_QUESTIONS.length - answered}つ答えると保存できます` : undefined}
+      onConfirm={() => void save()}>
       {load.status === 'loading' ? <ListState kind="loading" /> : load.status === 'error'
         ? <ListState kind="error" description={load.error} onRetry={() => setReloadKey(key => key + 1)} />
         : <div className={styles.body} data-guide-precheck="">
+          {conflict ? <SaveConflictBand title="ほかの人が先に事前確認の答えを保存しました"
+            description="あなたの答えはまだ保存されていません。最新の答えを読み込んでから、もう一度選んでください。"
+            onReload={() => setReloadKey(key => key + 1)} /> : null}
           {error ? <Notice tone="danger" role="alert">{error}</Notice> : null}
-          <p className={styles.lead}>使うものを教えてください
-            <HelpTip label="事前確認の説明">答えに合わせて、このあとの手順と選べるものを出します。あとから 設定 › 機能設定 で変えられます。</HelpTip>
-          </p>
           {SETUP_PRECHECK_QUESTIONS.map((question, index) => (
             <div key={question.key} className={styles.question}>
               <RadioCardGroup legend={`質問 ${index + 1}　${question.title}`} legendVisible columns={2} className={styles.choices}>
