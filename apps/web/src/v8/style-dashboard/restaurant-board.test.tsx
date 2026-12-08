@@ -1,0 +1,474 @@
+// @vitest-environment happy-dom
+import React from 'react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StyleSchedule, StyleSnapshot } from '@line-crm/shared'
+import type { RestaurantReservation, RestaurantSnapshot } from '@/lib/restaurant-test-api'
+import { snapshotOf, store, tables } from '@/v8/restaurant/booking-kit/test-data'
+import { firstRunPopupDismissedKey } from '@/v8/dashboard/first-run-popup'
+import { buildStepsFromApi } from '@/v8/settings/getting-started/steps'
+import { dashboardViewStorageKey } from './use-style-dashboard'
+
+const state = vi.hoisted(() => ({
+  account: 'acc-1',
+  role: 'admin' as string | null,
+  search: '',
+  replace: vi.fn(),
+  push: vi.fn(),
+}))
+
+const styleCalls = vi.hoisted(() => ({
+  get: vi.fn(),
+  summary: vi.fn(),
+  schedule: vi.fn(),
+  warnings: vi.fn(),
+  items: vi.fn(),
+}))
+
+const restaurantCalls = vi.hoisted(() => ({
+  reservationsDay: vi.fn(),
+  openingHours: vi.fn(),
+  createReservation: vi.fn(),
+  updateReservation: vi.fn(),
+  attendance: vi.fn(),
+  customerHistory: vi.fn(),
+  sendLineConfirmation: vi.fn(),
+  snapshot: vi.fn(),
+}))
+
+const storeState = vi.hoisted(() => ({
+  snapshot: null as RestaurantSnapshot | null,
+  loading: false,
+  error: null as Error | null,
+  reload: vi.fn(async () => {}),
+}))
+
+vi.mock('@/v8/onboarding/public/use-first-run/index', () => ({
+  useFirstRun: () => ({
+    status: 'ready',
+    steps: buildStepsFromApi(
+      ['accounts', 'featureSet', 'attributes', 'friendAdd', 'scenario', 'firstMessage'].map((key) => ({
+        key,
+        state: 'done',
+        href: '/getting-started',
+        reason: null,
+      })) as Parameters<typeof buildStepsFromApi>[0],
+    ),
+    firstRun: null,
+    starter: null,
+    error: null,
+    reload: vi.fn(),
+    watchExpired: false,
+    rewatch: vi.fn(),
+  }),
+}))
+
+vi.mock('@/v8/onboarding/public/style-setup-progress/index', () => ({
+  useStyleSetupProgress: (_id: string, style: string) => ({
+    status: 'ready',
+    progress: { style, steps: {} },
+    reload: vi.fn(),
+  }),
+}))
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: state.push, replace: state.replace }),
+  usePathname: () => '/restaurant-test/dashboard',
+  useSearchParams: () => new URLSearchParams(state.search),
+}))
+
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}))
+
+vi.mock('@/contexts/account-context', () => ({
+  useAccount: () => ({
+    selectedAccountId: state.account,
+    selectedAccount: { channelId: state.account, basicId: '@store', displayName: 'THE SHED' },
+  }),
+}))
+
+vi.mock('@/lib/staff-role', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/staff-role')>()),
+  useStaffRole: () => state.role,
+}))
+
+vi.mock('@/components/shell/page-chrome', () => ({
+  usePageTitle: () => {},
+  usePageCrumbs: () => {},
+}))
+
+vi.mock('@/v8/restaurant/dashboard/public/use-store-today/index', () => ({
+  useStoreToday: () => ({
+    accountId: state.account,
+    today: [],
+    closeTasks: [],
+    media: [],
+    snapshot: storeState.snapshot,
+    store: storeState.snapshot?.stores[0] ?? null,
+    tableDefinition: storeState.snapshot ? { accountId: state.account, snapshot: storeState.snapshot } : undefined,
+    loading: storeState.loading,
+    error: storeState.error,
+    reload: storeState.reload,
+  }),
+}))
+
+vi.mock('@/components/shared/preparing-dialog', () => ({
+  PREPARING_TITLE: 'preparing',
+  PREPARING_WORD: '準備中',
+  usePreparingDialog: () => ({ open: vi.fn(), dialog: null }),
+}))
+
+vi.mock('@/lib/api/helpers/styles', () => ({
+  styleApi: {
+    get: styleCalls.get,
+    summary: styleCalls.summary,
+    schedule: styleCalls.schedule,
+    warnings: styleCalls.warnings,
+    starterItems: styleCalls.items,
+    starterSet: vi.fn().mockResolvedValue({ success: true, data: { definition: { items: [] } } }),
+  },
+}))
+
+vi.mock('@/lib/restaurant-test-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/restaurant-test-api')>()
+  return {
+    ...actual,
+    restaurantTestApi: {
+      ...actual.restaurantTestApi,
+      ...restaurantCalls,
+    },
+  }
+})
+
+vi.mock('@/lib/api/helpers/reservation-board', () => ({
+  allBoardPages: vi.fn(async () => []),
+  reservationBoardApi: {
+    floors: vi.fn(async () => ({ data: [] })),
+    move: vi.fn(async () => {}),
+  },
+}))
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      entryRoutes: {
+        ...actual.api.entryRoutes,
+        list: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
+      friends: {
+        ...actual.api.friends,
+        list: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
+    },
+    bookingApi: {
+      ...actual.bookingApi,
+      getPaymentConfig: vi.fn().mockResolvedValue({ data: {} }),
+    },
+  }
+})
+
+import StyleDashboard from './style-dashboard'
+import { jstToday } from './date-range'
+
+const metric = (value: number, unit = '件') => ({
+  value,
+  status: 'available' as const,
+  unit,
+  formula: '選択した期間の実集計',
+})
+
+function buildStyleSnapshot(todayDate: string): StyleSnapshot {
+  return {
+    style: 'restaurant',
+    from: `${todayDate}T00:00:00+09:00`,
+    to: `${todayDate}T23:59:59+09:00`,
+    timeZone: 'Asia/Tokyo',
+    asOf: `${todayDate}T12:00:00+09:00`,
+    dateBasis: 'visit',
+    range: 'today',
+    metrics: {
+      bookings: metric(1),
+      guests: metric(2, '人'),
+      firstTime: metric(1),
+      regular: metric(0),
+      unseated: metric(0),
+      mediaCloseTasks: metric(0),
+      attention: metric(0),
+      freeTables: metric(3, '卓'),
+      noShowRate: metric(0.02, '%'),
+    },
+    previous: {},
+    items: [],
+    newBookings: [],
+    resultId: 'real',
+  }
+}
+
+function buildStyleSchedule(todayDate: string): StyleSchedule {
+  return {
+    style: 'restaurant',
+    from: `${todayDate}T00:00:00+09:00`,
+    to: `${todayDate}T23:59:59+09:00`,
+    timeZone: 'Asia/Tokyo',
+    asOf: `${todayDate}T12:00:00+09:00`,
+    range: 'today',
+    display: 'list',
+    calendarView: 'day',
+    entries: [],
+    columns: [],
+    days: [],
+    closures: [],
+    availability: { status: 'available', reason: null, resources: [], slots: [], closedDates: [] },
+  }
+}
+
+function sampleReservation(todayDate: string, overrides: Partial<RestaurantReservation> = {}): RestaurantReservation {
+  return {
+    id: 'res-1',
+    store_id: store.id,
+    store_name: store.name,
+    source: 'phone',
+    external_id: null,
+    customer_name: '山田 太郎',
+    customer_phone: '09012345678',
+    line_uid: null,
+    guest_count: 2,
+    starts_at: new Date(`${todayDate}T18:00:00+09:00`).toISOString(),
+    ends_at: new Date(`${todayDate}T20:00:00+09:00`).toISOString(),
+    table_id: 't1',
+    table_label: 'T1',
+    course_id: null,
+    course_name: '季節のコース',
+    status: 'confirmed',
+    allergy_note: '海老',
+    note: null,
+    sync_direction: 'inbound_only',
+    customer_version: 1,
+    ...overrides,
+  }
+}
+
+describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
+  let todayDate: string
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: [] }), { status: 200 })))
+    localStorage.clear()
+    state.account = 'acc-1'
+    state.role = 'admin'
+    state.search = ''
+    localStorage.setItem(firstRunPopupDismissedKey(state.account), '1')
+
+    // 夜のCIでも19時の予約が過去にならないよう、予約受付前の朝に固定する。
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-08T01:00:00Z'))
+    todayDate = jstToday()
+    const activeTables = tables.filter((t) => t.is_active)
+    storeState.snapshot = snapshotOf({ stores: [store], tables: activeTables }) as RestaurantSnapshot
+    storeState.loading = false
+    storeState.error = null
+
+    styleCalls.get.mockResolvedValue({
+      success: true,
+      data: {
+        style: 'restaurant',
+        styleSelected: true,
+        answers: {},
+        cards: [],
+        version: 1,
+        metricIds: ['bookings', 'attention', 'freeTables', 'noShowRate', 'newBookings'],
+      },
+    })
+    styleCalls.warnings.mockResolvedValue({ success: true, data: { count: 0, items: [] } })
+    styleCalls.items.mockResolvedValue({ success: true, data: { items: [] } })
+    styleCalls.summary.mockResolvedValue({ data: buildStyleSnapshot(todayDate) })
+    styleCalls.schedule.mockResolvedValue({ success: true, data: buildStyleSchedule(todayDate) })
+
+    restaurantCalls.reservationsDay.mockResolvedValue({
+      data: { reservations: [sampleReservation(todayDate)] },
+    })
+    restaurantCalls.openingHours.mockResolvedValue({
+      data: {
+        hours: Array.from({ length: 7 }, (_, weekday) => ({
+          weekday,
+          periods: [{ opensAt: '17:00', closesAt: '23:00' }],
+        })),
+      },
+    })
+    restaurantCalls.customerHistory.mockResolvedValue({
+      data: { visitCount: 2, visits: [] },
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    localStorage.clear()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('表示を「盤（時間×卓）」に切り替えると予約台帳の共通盤を描き、選んだ表示を端末に覚えて復元する', async () => {
+    const first = render(<StyleDashboard style="restaurant" />)
+
+    const viewSwitch = await screen.findByRole('group', { name: '表示' })
+    expect(document.querySelector('[data-reservation-board]')).toBeNull()
+
+    fireEvent.click(within(viewSwitch).getByRole('button', { name: '盤（時間×卓）' }))
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-reservation-board][data-axis="resource"]')).not.toBeNull()
+    })
+    expect(restaurantCalls.reservationsDay).toHaveBeenCalledWith(state.account, store.id, todayDate)
+    expect(screen.queryByRole('group', { name: '予約の軸' })).toBeNull()
+    expect(await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })).toBeTruthy()
+    expect(localStorage.getItem(dashboardViewStorageKey(state.account, 'restaurant'))).toBe('board')
+
+    first.unmount()
+
+    const second = render(<StyleDashboard style="restaurant" />)
+    await waitFor(() => {
+      expect(document.querySelector('[data-reservation-board][data-axis="resource"]')).not.toBeNull()
+    })
+
+    const secondSwitch = screen.getByRole('group', { name: '表示' })
+    fireEvent.click(within(secondSwitch).getByRole('button', { name: '一覧' }))
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-reservation-board]')).toBeNull()
+    })
+    expect(localStorage.getItem(dashboardViewStorageKey(state.account, 'restaurant'))).toBe('list')
+    second.unmount()
+  })
+
+  it('盤の予約帯を押すと予約の詳細が開き、［内容を変更する］から予約台帳の編集へ進む', async () => {
+    state.search = 'view=board'
+    render(<StyleDashboard style="restaurant" />)
+
+    const band = await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })
+    fireEvent.click(band)
+
+    const detail = await screen.findByRole('dialog', { name: /山田 太郎.*2名/ })
+    expect(within(detail).getByText(/季節のコース/)).toBeTruthy()
+    expect(within(detail).getByText(/アレルギー：海老/)).toBeTruthy()
+
+    fireEvent.click(within(detail).getByRole('button', { name: '内容を変更する' }))
+    expect(state.push).toHaveBeenCalledWith(
+      `/restaurant-test/reservations?date=${encodeURIComponent(todayDate)}&id=res-1`,
+    )
+  })
+
+  it.each([0, 8600])('盤の詳細から退店すると会計金額%s円と予約の版を送る', async (amount) => {
+    state.search = 'view=board'
+    restaurantCalls.reservationsDay.mockResolvedValue({
+      data: { reservations: [sampleReservation(todayDate, { status: 'visited', customer_version: 7 })] },
+    })
+    restaurantCalls.attendance.mockResolvedValue({ data: { stamp: { status: 'recorded', count: 1 } } })
+    render(<StyleDashboard style="restaurant" />)
+    fireEvent.click(await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ }))
+    const detail = await screen.findByRole('dialog', { name: /山田 太郎.*2名/ })
+    fireEvent.click(within(detail).getByRole('button', { name: '退店にする' }))
+    const checkout = await screen.findByRole('dialog', { name: '退店にしますか？' })
+    expect(restaurantCalls.attendance).not.toHaveBeenCalled()
+    fireEvent.change(within(checkout).getByRole('textbox'), { target: { value: String(amount) } })
+    fireEvent.click(within(checkout).getByRole('button', { name: '退店にする' }))
+    await waitFor(() => expect(restaurantCalls.attendance).toHaveBeenCalledWith(state.account, 'res-1', {
+      action: 'depart', expectedVersion: 7, requestId: expect.any(String), checkoutAmount: amount,
+    }))
+  })
+
+  it('盤の空いたマスを押すと日時と卓が入った「予約を入れる」窓が開き、保存すると盤を再取得する', async () => {
+    state.search = 'view=board'
+    const rows: RestaurantReservation[] = [sampleReservation(todayDate)]
+    restaurantCalls.reservationsDay.mockImplementation(async () => ({
+      data: { reservations: [...rows] },
+    }))
+    restaurantCalls.createReservation.mockImplementation(async (_accountId: string, payload: Record<string, unknown>) => {
+      const created = sampleReservation(todayDate, {
+        id: 'res-2',
+        customer_name: String(payload.customerName),
+        customer_phone: String(payload.customerPhone ?? ''),
+        guest_count: Number(payload.guestCount ?? 2),
+        starts_at: String(payload.startsAt),
+        ends_at: String(payload.endsAt),
+        table_id: String(payload.tableId),
+        table_label: 'T2',
+      })
+      rows.push(created)
+      return { data: created }
+    })
+
+    render(<StyleDashboard style="restaurant" />)
+
+    const emptySlot = await screen.findByRole('button', { name: 'T2 2名 19:00に予約を入れる' })
+    fireEvent.click(emptySlot)
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    expect((within(dialog).getByLabelText(/時間/) as HTMLInputElement).value).toBe('19 : 00')
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: '卓' }).parentElement?.querySelector('[data-choice-value]')?.textContent).toContain('T2')
+    })
+
+    fireEvent.change(within(dialog).getByLabelText(/お名前/), { target: { value: '鈴木 花子' } })
+    fireEvent.change(within(dialog).getByLabelText(/電話番号/), { target: { value: '08099998888' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '予約を入れる' }))
+
+    await waitFor(() => {
+      expect(restaurantCalls.createReservation).toHaveBeenCalledTimes(1)
+    })
+    expect(restaurantCalls.createReservation).toHaveBeenCalledWith(
+      state.account,
+      expect.objectContaining({
+        storeId: store.id,
+        tableId: 't2',
+        customerName: '鈴木 花子',
+        startsAt: new Date(`${todayDate}T19:00:00+09:00`).toISOString(),
+      }),
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '予約を入れる' })).toBeNull()
+    })
+    expect(await screen.findByRole('button', { name: /鈴木 花子 2名 19:00/ })).toBeTruthy()
+  })
+
+  it('閲覧のみでは空いたマスの追加ボタンを出さず、予約帯からは閲覧用の詳細だけを開ける', async () => {
+    state.role = 'viewer'
+    state.search = 'view=board'
+    render(<StyleDashboard style="restaurant" />)
+
+    const band = await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })
+    expect(screen.queryByRole('button', { name: /に予約を入れる$/ })).toBeNull()
+
+    fireEvent.click(band)
+    const detail = await screen.findByRole('dialog', { name: /山田 太郎.*2名/ })
+    const editBtn = within(detail).getByRole('button', { name: '内容を変更する' })
+    expect(editBtn.getAttribute('aria-disabled') === 'true' || (editBtn as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(editBtn)
+    expect(state.push).not.toHaveBeenCalled()
+    expect(restaurantCalls.createReservation).not.toHaveBeenCalled()
+  })
+
+  it('予約取得に失敗したときは空の盤に見せかけずエラーを出し、再試行で復帰する', async () => {
+    state.search = 'view=board'
+    restaurantCalls.reservationsDay
+      .mockRejectedValueOnce(new Error('通信エラー'))
+      .mockResolvedValueOnce({ data: { reservations: [sampleReservation(todayDate)] } })
+
+    render(<StyleDashboard style="restaurant" />)
+
+    const errorHeading = await screen.findByText('予約を読み込めませんでした')
+    expect(document.querySelector('[data-reservation-board]')).toBeNull()
+
+    const errorRegion = errorHeading.closest('[role="alert"], [data-list-state], section, div')?.parentElement ?? document.body
+    const retryButton = within(errorRegion as HTMLElement).getByRole('button', { name: /再読み込み|もう一度|再試行/ })
+    fireEvent.click(retryButton)
+
+    expect(await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })).toBeTruthy()
+    expect(document.querySelector('[data-reservation-board][data-axis="resource"]')).not.toBeNull()
+  })
+})

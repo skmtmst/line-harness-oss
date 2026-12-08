@@ -14,17 +14,24 @@ export const INACTIVE_STATUSES = ['cancelled', 'no_show']
 export const SOURCE_LABEL: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
   restaurant_board: 'レストランボード', reszaiko: 'RESZAIKO', hotpepper: 'Hot Pepper',
   tabelog: '食べログ', gurunavi: 'ぐるなび', ikyu: '一休', retty: 'Retty',
-  line: 'LINE', phone: '電話', manual: '手動', google_business_profile: 'Google',
+  line: 'LINE', phone: '電話', manual: '手動', other: 'その他', google_business_profile: 'Google',
 })
 
-/** 予約元の色の組。LINE・レストランボード＝緑、予約媒体＝赤、電話・手動＝灰。 */
-export function sourceKind(source: string): 'line' | 'media' | 'phone' {
+/** 予約の経路・入口を組み合わせた表示上の予約元キー。入口が「その他」の時は manual と区別する。 */
+export function reservationSourceKey(item: { source: string; entry_point?: string | null; entryPoint?: string | null }): string {
+  const entry = item.entry_point ?? item.entryPoint
+  return entry === 'other' ? 'other' : item.source
+}
+
+/** 予約元の色の組。LINE・レストランボード＝緑、予約媒体＝赤、電話・手動・その他＝灰。 */
+export function sourceKind(source: string, entryPoint?: string | null): 'line' | 'media' | 'phone' {
   if (source === 'line' || source === 'restaurant_board') return 'line'
-  if (source === 'phone' || source === 'manual') return 'phone'
+  if (source === 'phone' || source === 'manual' || source === 'other' || entryPoint === 'other') return 'phone'
   return 'media'
 }
 
-export function sourceName(source: string): string {
+export function sourceName(source: string, entryPoint?: string | null): string {
+  if (entryPoint === 'other') return 'その他'
   return knownValue(SOURCE_LABEL, source, source)
 }
 
