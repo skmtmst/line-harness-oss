@@ -59,11 +59,11 @@ it('両方使わない店には注意書きを出さず、ナチュラルと夜�
   expect(screen.queryByText(/運用開始前に/)).toBeNull()
 })
 
-it('［変える］で事前確認を開き、保存するとこの窓に戻って形が変わる', async () => {
+it('［変更する］で事前確認を開き、保存するとこの窓に戻って形が変わる', async () => {
   net.get.mockResolvedValue({ success: true, data: { version: 1, answers: answers(true, true) } })
   const view = open()
   await waitFor(() => expect(view.container.ownerDocument.querySelector('[data-guide-menu-answers]')).not.toBeNull())
-  fireEvent.click(screen.getByRole('button', { name: '変える' }))
+  fireEvent.click(screen.getByRole('button', { name: '変更する' }))
   const precheck = await screen.findByRole('dialog', { name: '事前確認' })
   const question = await within(precheck).findByRole('group', { name: /クーポンを使いますか/ })
   fireEvent.click(within(question).getByRole('radio', { name: '使わない' }))

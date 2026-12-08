@@ -96,7 +96,7 @@ export function GuideMenuPicker({ accountId, version, step, total, onLater, onCl
         <span className={styles.answersLabel}>事前確認の答え</span>
         <Chip>{`クーポン ${answers.coupons ? '使う' : '使わない'}`}</Chip>
         <Chip>{`来店ポイント ${answers.visitStamps ? '使う' : '使わない'}`}</Chip>
-        <Button size="inline" variant="text" onClick={() => setEditingAnswers(true)} disabled={saving !== null}>変える</Button>
+        <Button size="inline" variant="text" onClick={() => setEditingAnswers(true)} disabled={saving !== null}>変更する</Button>
       </div> : null}
       <SaveErrorScope errors={saveErrors}>
         <SaveErrorField names={['image', 'answers.image', 'restaurantMenuPreset', 'answers.restaurantMenuPreset', 'confirmInitialMenu']}>
