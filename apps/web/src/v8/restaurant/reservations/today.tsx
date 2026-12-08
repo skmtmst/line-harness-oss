@@ -149,7 +149,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const floorState = useLedgerFloor(selectedAccountId,storeId)
   const { floor: primaryFloor, error: floorError, reload: reloadFloor } = floorState
   const rawFloors = useMemo(
-    () => floorState.floors ?? (primaryFloor ? [primaryFloor] : []),
+    () => floorState.floors ?? (primaryFloor ? [primaryFloor] : null),
     [floorState.floors, primaryFloor],
   )
   const [selectedFloorId, setSelectedFloorId] = useState('')
@@ -188,11 +188,11 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
     return tables.filter((table) => table.is_active || used.has(table.id)).sort(compareRestaurantTables)
   }, [tables, entries])
   const visibleFloors = useMemo(
-    () => rawFloors.map(f => ({ ...f, tables: f.tables.filter(table => columns.some(column => column.id === table.id)) })),
+    () => rawFloors ? rawFloors.map(f => ({ ...f, tables: f.tables.filter(table => columns.some(column => column.id === table.id)) })) : undefined,
     [rawFloors, columns],
   )
   const visibleFloor = useMemo(
-    () => visibleFloors.find(f => f.id === selectedFloorId) ?? visibleFloors[0],
+    () => visibleFloors ? (visibleFloors.find(f => f.id === selectedFloorId) ?? visibleFloors[0]) : undefined,
     [visibleFloors, selectedFloorId],
   )
   useEffect(() => {
@@ -320,7 +320,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
       </KpiBand>
       <div className={styles.todayColumns}>
         <div className={styles.calendarWrap} role="region" aria-label={`${dayTitle(day)}の時間×卓`}>
-        <ReservationBoard singleRowToolbar renderBody={columns.length===0 ? body=><>{shown.length===0 ? <LedgerEmpty noTables={tables.length===0} inactiveTables={tables.length>0&&columns.length===0} filtered={source!=='all'} canWrite={canWrite} busy={busy} onCreate={()=>onAdd({date:day})}/> : null}{columns.length===0&&shown.length===0 ? null : body}{columns.length===0&&shown.length>0 ? <Button presentation="restaurant" onClick={()=>onView('list')}>一覧で予約を見る</Button> : null}</> : undefined} axis={axis} onAxis={v=>{setAxis(v);if(v==='list')onView('list');else if(v==='month')onView('month')}} toolbar={<>
+        <ReservationBoard singleRowToolbar renderBody={axis==='floor'&&floorError ? ()=>null : columns.length===0 ? body=><>{shown.length===0 ? <LedgerEmpty noTables={tables.length===0} inactiveTables={tables.length>0&&columns.length===0} filtered={source!=='all'} canWrite={canWrite} busy={busy} onCreate={()=>onAdd({date:day})}/> : null}{columns.length===0&&shown.length===0 ? null : body}{columns.length===0&&shown.length>0 ? <Button presentation="restaurant" onClick={()=>onView('list')}>一覧で予約を見る</Button> : null}</> : undefined} axis={axis} onAxis={v=>{setAxis(v);if(v==='list')onView('list');else if(v==='month')onView('month')}} toolbar={<>
         <IconButton aria-label="前の日" onClick={() => onDay(addDays(day, -1))}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
         <div className={styles.datePicker}><DateField aria-label="予約日" value={toYmd(day)} displayFormat="day" clearable={false} onChange={value => { if (value) onDay(new Date(`${value}T00:00:00+09:00`)) }} /></div>
         <IconButton aria-label="次の日" onClick={() => onDay(addDays(day, 1))}><ChevronRight size={16} aria-hidden="true" /></IconButton>
