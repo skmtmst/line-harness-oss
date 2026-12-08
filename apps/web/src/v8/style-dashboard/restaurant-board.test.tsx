@@ -311,6 +311,7 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     localStorage.clear()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('表示を「盤（時間×卓）」に切り替えると予約台帳の共通盤を描き、選んだ表示を端末に覚えて復元する', async () => {
