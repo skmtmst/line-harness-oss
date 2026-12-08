@@ -1663,3 +1663,4 @@
 - [スタイルを選び直す窓で未選択の店が標準を選ぶと保存されない不具合の修正の反映履歴](release-log/unreleased/382-claude-style-only-unselected-standard.md) — 反映履歴、確認 2026-12-08。
 - [キャンセル待ちから同じ店の予約台帳を開く直しの反映履歴](release-log/unreleased/386-kenta-waitlist-ledger-store.md) — 反映履歴、確認 2026-12-08。
 - [テンプレートの一覧で、少し狭い画面だと絞り込みと件数の切り替えが2行目に落ちていの反映履歴](release-log/unreleased/364-kenta-template-toolbar.md) — 反映履歴、確認 2026-12-06。
+- [予約台帳の［予約を入れる］とダッシュボードの盤（時間×卓）の反映履歴](release-log/unreleased/383-kenta-reservation-ledger-entry.md) — 反映履歴、確認 2026-12-08。

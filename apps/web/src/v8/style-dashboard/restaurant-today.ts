@@ -24,7 +24,7 @@ export function restaurantRow(r: RestaurantReservation): StyleRow {
     reservationId: r.id,
     time: hm(r.starts_at),
     name: r.customer_name,
-    sub: isWalkIn(r) ? 'ウォークイン' : sourceName(r.source),
+    sub: isWalkIn(r) ? 'ウォークイン' : sourceName(r.source, r.entry_point),
     people: r.guest_count,
     seat: r.table_label ?? '—',
     course: r.course_name ?? '席のみ',

@@ -131,7 +131,7 @@ export function bookingStatus(b: StyleBooking, style: IndustryStyle = 'restauran
 }
 
 const MEET: Record<string, StyleBadge> = { online: { label: 'オンライン', tone: 'info' }, in_person: { label: '対面', tone: 'neutral' }, customer_choice: { label: 'お客さまが選ぶ', tone: 'neutral' } }
-const SOURCE: Record<string, string> = { line: 'LINE', liff: 'LINE', phone: '電話', manual: '電話', walk_in: 'ウォークイン', web: 'Web', hotpepper: 'ホットペッパー', tabelog: '食べログ', restaurant_board: 'レストランボード', gurunavi: 'ぐるなび', ikyu: '一休', retty: 'Retty', reszaiko: 'レスザイコ', counter: '店頭', operator: 'スタッフ入力', import: '取り込み', '': '' }
+const SOURCE: Record<string, string> = { line: 'LINE', liff: 'LINE', phone: '電話', manual: '電話', other: 'その他', walk_in: 'ウォークイン', web: 'Web', hotpepper: 'ホットペッパー', tabelog: '食べログ', restaurant_board: 'レストランボード', gurunavi: 'ぐるなび', ikyu: '一休', retty: 'Retty', reszaiko: 'レスザイコ', counter: '店頭', operator: 'スタッフ入力', import: '取り込み', '': '' }
 
 /** 古い応答でも、顧客名や担当名をメニュー・卓の代わりにしない。 */
 function entryMenuTitle(entry: StyleScheduleEntry): string {
@@ -146,7 +146,7 @@ function rowOf(style: IndustryStyle, e: StyleScheduleEntry, sch: StyleSchedule, 
   const b = e.booking
   const tz = sch.timeZone
   const columnNames = e.columnIds.map((id) => sch.columns.find((c) => c.id === id)?.name).filter(Boolean).join('・')
-  const base: StyleRow = { id: e.id, time: hm(e.startsAt, tz), endTime: `〜${hm(e.endsAt, tz)}`, name: b?.name ?? e.title, sub: b ? [b.designation === 'designated' ? '指名' : null, knownValue(SOURCE, b.source, '受付元を確認できません')].filter(Boolean).join('・') : columnNames }
+  const base: StyleRow = { id: e.id, time: hm(e.startsAt, tz), endTime: `〜${hm(e.endsAt, tz)}`, name: b?.name ?? e.title, sub: b ? [b.designation === 'designated' ? '指名' : null, b.entryPoint === 'other' ? 'その他' : knownValue(SOURCE, b.source, '受付元を確認できません')].filter(Boolean).join('・') : columnNames }
   if (e.kind === 'class' || !b) {
     const slot = sch.availability.slots.find((x) => x.entryId === e.id)
     const remaining = slot ? slot.remaining : undefined
@@ -299,9 +299,10 @@ export function newBookingsPeriod(s: Pick<StyleSnapshot, 'from' | 'to' | 'range'
   return current ? `${word}入った` : `${word}に入った`
 }
 
-/** 経路の札の名前。飲食は予約台帳と同じ言葉（手入力の予約＝手動・Google など）。台帳に無い値とほかの業種は共通の札の言葉に任せる。 */
-export function sideSourceName(style: IndustryStyle, source: string): string | undefined {
+/** 経路の札の名前。飲食は予約台帳と同じ言葉（手入力の予約＝手動・その他・Google など）。台帳に無い値とほかの業種は共通の札の言葉に任せる。 */
+export function sideSourceName(style: IndustryStyle, source: string, entryPoint?: string | null): string | undefined {
   if (style !== 'restaurant' || !source) return undefined
+  if (entryPoint === 'other') return 'その他'
   const name = ledgerSourceName(source)
   return name === source ? undefined : name
 }
@@ -314,7 +315,7 @@ const UNKNOWN_SUMMARY = { text: '—', empty: true } as const
 function freshSide(style: IndustryStyle, s: StyleSnapshot, href: string, range: DashboardRange, now: Date): StyleSideCard {
   const bookings: StyleSideBooking[] = newestRequestedFirst(s.newBookings).slice(0, SIDE_BOOKINGS).map((b) => ({
     id: b.id, when: formatListTimestamp(b.startsAt, { timeZone: s.timeZone, now }), name: withHonorific(b.name, 'さま'),
-    people: style === 'restaurant' ? b.partySize : null, source: b.source, sourceName: sideSourceName(style, b.source),
+    people: style === 'restaurant' ? b.partySize : null, source: b.source, sourceName: sideSourceName(style, b.source, b.entryPoint),
   }))
   const count = s.newBookings.length
   const latest = bookings[0]

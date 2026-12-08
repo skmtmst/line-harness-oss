@@ -23,11 +23,12 @@ import TextLink from '@/components/shared/text-link'
 import { useAccount } from '@/contexts/account-context'
 import { restaurantTestApi,type ReservationQuery,type RestaurantClosure,type RestaurantReservation } from '@/lib/restaurant-test-api'
 import { canManageRole, useStaffRole } from '@/lib/staff-role'
-import { Lock,Phone } from 'lucide-react'
+import { Lock, Plus } from 'lucide-react'
 import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from 'react'
 import { ReservationDetailDialog } from '@/v8/restaurant-reservations/index'
 import { QuietError, RestaurantShell, type RestaurantV8Context } from '@/v8/restaurant/booking-kit/public/shell/index'
 import { KIND_LABEL, dayTitle, scopeText } from '@/v8/restaurant/closures/public/format/index'
+import { ReservationCreateDialog, type ReservationCreatePreset } from '@/v8/restaurant/front-desk/public/reservation-create-dialog/index'
 import { CancelReservationDialog,EditReservationDialog,InboundTrialDialog,type ReservationPatch } from './dialogs'
 import { dayRange,monthRange,sameDay,toYmd,weekRange,type LedgerView } from './format'
 import ListView,{ PAGE_SIZE } from './list'
@@ -43,16 +44,15 @@ function canWriteRole(role: string | null | undefined): boolean {
 }
 
 /* 頭の右：見方の切り替え（数はその月を取り直して今日・今週・今月で数える。遅い応答は捨てる）と主ボタン。 */
-function HeadControls({ storePicker, view, day, storeId, busy, canWrite, onView, onPhone }: {
+function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onHold }: {
   storePicker: ReactNode
-  view: LedgerView
   day: Date
   storeId: string
   busy: boolean
   /** 閲覧のみは false。押せないボタンは置かない。 */
   canWrite: boolean
-  onView: (view: LedgerView) => void
-  onPhone: (preset: PhonePreset) => void
+  onCreate: (preset: ReservationCreatePreset) => void
+  onHold: (preset: PhonePreset) => void
 }) {
   /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（スタイルの門が渡す）。 */
   const newLock = useNewBookingLockReason()
@@ -60,19 +60,36 @@ function HeadControls({ storePicker, view, day, storeId, busy, canWrite, onView,
     <div className={styles.headControls}>
       {storePicker}
 
-      {/* 絵 l9NlC0（今日）・Z3FoM（一覧）とも頭の右に置く。閲覧のみは押せないボタンを置かない。 */}
+      {/* 頭の右は「…」と主ボタン「＋ 予約を入れる」に統一する。枠を押さえる操作は「…」へまとめる。 */}
       {canWrite ? (
         <span className={styles.headButtons}>
-          <RowActions subjectName="予約台帳" menuItems={[{id:"waitlist",label:"キャンセル待ちを見る",disabled:busy||!storeId,href:seatWaitlistHref(storeId)}]}/>
-          <Button presentation="restaurant" disabled={busy} lockedReason={newLock} onClick={() => onPhone({ date: day, hold: true })}><Lock size={16} aria-hidden="true" />枠を押さえる</Button>
-          <Button presentation="restaurant" variant="primary" disabled={busy} lockedReason={newLock} onClick={() => onPhone({ date: day })}><Phone size={16} aria-hidden="true" />電話の予約を入れる</Button>
+          <RowActions
+            subjectName="予約台帳"
+            menuItems={[
+              {
+                id: 'hold',
+                label: '枠を押さえる',
+                icon: <Lock size={16} aria-hidden="true" />,
+                disabled: busy || !storeId,
+                lockedReason: newLock ?? undefined,
+                onSelect: () => { if (!newLock) onHold({ date: day, hold: true }) },
+              },
+              {
+                id: 'waitlist',
+                label: 'キャンセル待ちを見る',
+                disabled: busy || !storeId,
+                href: seatWaitlistHref(storeId),
+              },
+            ]}
+          />
+          <Button presentation="restaurant" variant="primary" disabled={busy} lockedReason={newLock} onClick={() => { if (!newLock) onCreate({ date: toYmd(day) }) }}><Plus size={16} aria-hidden="true" />予約を入れる</Button>
         </span>
       ) : null}
     </div>
   )
 }
 
-function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay, onPeriod, onStatus, onPage, onSource, onPhone,onView, pageSize, onPageSize }: {
+function LedgerBody({ ctx, view, day, period, status, page, source, phone, createPreset, onDay, onPeriod, onStatus, onPage, onSource, onPhone, onCreate, onView, pageSize, onPageSize }: {
   pageSize: number
   onPageSize: (size: number) => void
   onView:(view:LedgerView)=>void
@@ -84,12 +101,14 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
   page: number
   source: string
   phone: PhonePreset | null
+  createPreset: ReservationCreatePreset | null
   onDay: (day: Date) => void
   onPeriod: (value: string) => void
   onStatus: (value: string) => void
   onPage: (page: number) => void
   onSource: (value: string) => void
   onPhone: (preset: PhonePreset | null) => void
+  onCreate: (preset: ReservationCreatePreset | null) => void
 }) {
   const { data, store, busy, mutate, reload } = ctx
   const { selectedAccountId } = useAccount()
@@ -303,7 +322,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
           source={source}
           onSource={onSource}
           onDay={onDay}
-          onAdd={(preset) => onPhone(preset)}
+          onAdd={(preset) => onCreate({ date: toYmd(preset.date ?? day), time: preset.time, tableId: preset.tableId })}
           onOpen={setOpenId}
           onDetail={id=>{const r=rows.find(r=>r.id===id);if(r?.hold_expires_at)setOpenId(id);else setDetailId(id)}}
         />
@@ -323,7 +342,7 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
           onStatus={onStatus}
           onPage={onPage}
           onImport={() => setShowImport(true)}
-          onCreate={() => onPhone({})}
+          onCreate={() => onCreate({ date: toYmd(day) })}
           onOpen={setDetailId}
           onCancel={setCancelId}
           onRestore={(id) => { void save(() => restoreReservation(id), '予約を有効に戻しました。') }}
@@ -384,6 +403,44 @@ function LedgerBody({ ctx, view, day, period, status, page, source, phone, onDay
           return save(() => restaurantTestApi.updateReservation(accountId, id, { status: 'cancelled', expectedVersion: (rows.find(r=>r.id===id)?.customer_version ?? 1) }), cancelling && cancelling.hold_expires_at && cancelling.status === 'pending' ? '押さえを解除しました。' : '予約を取り消しました。').then((ok) => { if (ok) setCancelId('') })
         }}
       />
+      <ReservationCreateDialog
+        open={Boolean(createPreset)}
+        accountId={accountId}
+        storeId={storeId}
+        storeName={store?.name || ''}
+        staffRole={role}
+        lockedReason={newLock ?? undefined}
+        tableDefinition={ctx.tableDefinition}
+        tables={tables}
+        preset={createPreset}
+        busy={busy}
+        onClose={() => onCreate(null)}
+        onSubmit={async (payload) => {
+          if (newLock) throw new QuietError()
+          let lineFailed = false
+          await mutate(
+            async () => {
+              const res = await restaurantTestApi.createReservation(accountId, payload)
+              lineFailed = Boolean(payload.notifyLine && !res.data.lineNotice.sent)
+              if (lineFailed) {
+                setLineWarning('予約は保存しました。LINE の確認は送れていません。友だちの連携と送信の状態を確かめてください。')
+              }
+              return res
+            },
+            '予約を入れました。',
+            {
+              rethrow: () => true,
+              onCommitted: () => {
+                if (editContext.current.accountId !== accountId || editContext.current.storeId !== storeId) return false
+                onCreate(null)
+                setDayRetry((n) => n + 1)
+                return true
+              },
+            },
+          )
+          return { lineFailed }
+        }}
+      />
       <InboundTrialDialog
         open={showImport && !newLock}
         busy={busy}
@@ -424,6 +481,7 @@ export default function ReservationsPage() {
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [source, setSource] = useState('all')
   const [phone, setPhone] = useState<PhonePreset | null>(null)
+  const [createPreset, setCreatePreset] = useState<ReservationCreatePreset | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -462,8 +520,8 @@ export default function ReservationsPage() {
       <RestaurantShell initialStoreId={requestedStoreId} boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
         {(ctx) => (
           <LedgerBody onView={changeView}
-            ctx={ctx} view={view} day={day} period={period} status={status} page={page} source={source} phone={phone}
-            onDay={setDay} onPeriod={setPeriod} onStatus={setStatus} onPage={setPage} pageSize={pageSize} onPageSize={setPageSize} onSource={setSource} onPhone={setPhone}
+            ctx={ctx} view={view} day={day} period={period} status={status} page={page} source={source} phone={phone} createPreset={null}
+            onDay={setDay} onPeriod={setPeriod} onStatus={setStatus} onPage={setPage} pageSize={pageSize} onPageSize={setPageSize} onSource={setSource} onPhone={setPhone} onCreate={setCreatePreset}
           />
         )}
       </RestaurantShell>
@@ -482,25 +540,25 @@ export default function ReservationsPage() {
       headAfter={(ctx, storePicker) => (
         <HeadControls
           storePicker={storePicker}
-          view={view}
           day={day}
           storeId={ctx?.selectedStoreId ?? ''}
           busy={!ctx || ctx.busy}
           canWrite={canWrite}
-          onView={changeView}
-          onPhone={setPhone}
+          onCreate={setCreatePreset}
+          onHold={setPhone}
         />
       )}
     >
       {(ctx) => (
         <LedgerBody onView={changeView}
-          ctx={ctx} view={view} day={day} period={period} status={status} page={page} pageSize={pageSize} onPageSize={setPageSize} source={source} phone={null}
+          ctx={ctx} view={view} day={day} period={period} status={status} page={page} pageSize={pageSize} onPageSize={setPageSize} source={source} phone={null} createPreset={createPreset}
           onDay={setDay}
           onPeriod={(value) => { setPeriod(value); setPage(1) }}
           onStatus={(value) => { setStatus(value); setPage(1) }}
           onPage={setPage}
           onSource={setSource}
           onPhone={setPhone}
+          onCreate={setCreatePreset}
         />
       )}
     </RestaurantShell>
