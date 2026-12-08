@@ -517,6 +517,7 @@
 
 ## 反映履歴
 
+- [予約のアレルギー情報の追加](release-log/unreleased/215-kenta-reservation-allergy-api.md) — 反映履歴。
 - [飲食店の新着予約の確認](release-log/unreleased/214-kenta-new-booking-ack.md) — 反映履歴。
 - [顧客削除後の予約・決済の記録から個人情報を除く](release-log/unreleased/157-kenta-pii-audit.md) — 反映履歴、確認 2026-11-22。
 - [顧客削除後の送信工程の確認](release-log/unreleased/158-kenta-pii-workflow.md) — 反映履歴、確認 2026-11-22。
