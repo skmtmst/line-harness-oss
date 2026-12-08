@@ -6,8 +6,22 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import NewVersionNotice, { NEW_VERSION_TEXT, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
+
+/* 画面の移動：usePathname は下の nav.path を読み、router.push は nav.go で URL と path を変えて描き直す。 */
+const nav = vi.hoisted(() => ({ path: '/friends', listeners: new Set<() => void>(), go: (href: string) => { void href } }))
+vi.mock('next/navigation', async () => {
+  const React = await import('react')
+  return {
+    usePathname: () => React.useSyncExternalStore((cb: () => void) => { nav.listeners.add(cb); return () => nav.listeners.delete(cb) }, () => nav.path),
+    useRouter: () => ({ push: (href: string) => nav.go(href), replace: (href: string) => nav.go(href), back: () => undefined, prefetch: () => undefined, refresh: () => undefined }),
+    useSearchParams: () => new URLSearchParams(),
+  }
+})
+
+import NewVersionNotice, { AUTO_RELOADED_KEY, NEW_VERSION_TEXT, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
 import { UNSAVED_ACTION_EVENT } from '@/lib/unsaved-action'
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
+import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
 
 const OPENED = 'a'.repeat(40)
 const NEWER = 'b'.repeat(40)
@@ -27,7 +41,26 @@ const setHidden = (hidden: boolean) => {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
+nav.go = (href: string) => {
+  const url = new URL(href, window.location.href)
+  window.history.pushState(null, '', url.href)
+  nav.path = url.pathname
+  act(() => { for (const listener of nav.listeners) listener() })
+}
+
+/** 入力中の画面。dirty の間は画面の移動を未保存の確認で止める。 */
+function DirtyScreen({ dirty }: { dirty: boolean }) {
+  const { leaveTarget, confirmLeave, cancelLeave } = useUnsavedGuard({ dirty })
+  return <>
+    <a href="/broadcasts">一斉配信へ</a>
+    <UnsavedLeaveDialog open={leaveTarget !== null} onConfirm={confirmLeave} onCancel={cancelLeave} />
+  </>
+}
+
 beforeEach(() => {
+  window.history.replaceState(null, '', '/friends')
+  nav.path = '/friends'
+  sessionStorage.clear()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockClear()
@@ -141,5 +174,82 @@ describe('新しい版の帯', () => {
     } finally {
       window.removeEventListener(UNSAVED_ACTION_EVENT, guard)
     }
+  })
+
+  describe('新しい版が分かった後の画面の移動', () => {
+    const reloadTo = vi.fn()
+    beforeEach(() => reloadTo.mockClear())
+    const renderWith = async (dirty = false) => {
+      await act(async () => { root.render(<><NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} /><DirtyScreen dirty={dirty} /></>) })
+      await flush()
+    }
+
+    it('新しい版あり：別の画面へ移ると、移った先の URL で全体を読み込み直す（同じ版では2回目はしない）', async () => {
+      published = json(NEWER)
+      await renderWith()
+      expect(reloadTo).not.toHaveBeenCalled()
+      nav.go('/broadcasts?tab=draft')
+      expect(reloadTo).toHaveBeenCalledTimes(1)
+      expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/broadcasts?tab=draft`)
+      expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBe(NEWER)
+      nav.go('/scenarios')
+      expect(reloadTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('同じ画面の中（クエリだけの変化）では読み込み直さない', async () => {
+      published = json(NEWER)
+      await renderWith()
+      nav.go('/friends?tab=tags')
+      expect(reloadTo).not.toHaveBeenCalled()
+    })
+
+    it('未保存の入力があるときは、確認で「保存せずに移る」を選んだ後だけ読み込み直す', async () => {
+      published = json(NEWER)
+      await renderWith(true)
+      const link = Array.from(host.querySelectorAll('a')).find(a => a.textContent === '一斉配信へ')!
+      act(() => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+      await flush()
+      expect(document.body.textContent).toContain('保存していない変更があります')
+      expect(reloadTo).not.toHaveBeenCalled()
+      expect(nav.path).toBe('/friends')
+      const leave = Array.from(document.querySelectorAll('button')).find(b => b.textContent === '保存せずに移る') as HTMLButtonElement
+      act(() => leave.click())
+      await flush()
+      expect(nav.path).toBe('/broadcasts')
+      expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/broadcasts`)
+    })
+
+    it('未保存の確認で「編集を続ける」なら読み込み直さない', async () => {
+      published = json(NEWER)
+      await renderWith(true)
+      const link = Array.from(host.querySelectorAll('a')).find(a => a.textContent === '一斉配信へ')!
+      act(() => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+      await flush()
+      const stay = Array.from(document.querySelectorAll('button')).find(b => b.textContent === '編集を続ける') as HTMLButtonElement
+      act(() => stay.click())
+      await flush()
+      expect(nav.path).toBe('/friends')
+      expect(reloadTo).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['新しい版なし', json(OPENED)],
+      ['取得失敗', async () => { throw new TypeError('Failed to fetch') }],
+    ])('%sなら普通の画面移動のまま', async (_label, response) => {
+      published = response as () => Promise<Response>
+      await renderWith()
+      nav.go('/broadcasts')
+      expect(reloadTo).not.toHaveBeenCalled()
+    })
+
+    it('再読み込みの後の版が公開中の版と同じなら、帯も再読み込みも止まる', async () => {
+      published = json(NEWER)
+      sessionStorage.setItem(AUTO_RELOADED_KEY, NEWER)
+      await act(async () => { root.render(<NewVersionNotice buildCommit={NEWER} reloadTo={reloadTo} />) })
+      await flush()
+      expect(notice()).toBeNull()
+      nav.go('/broadcasts')
+      expect(reloadTo).not.toHaveBeenCalled()
+    })
   })
 })

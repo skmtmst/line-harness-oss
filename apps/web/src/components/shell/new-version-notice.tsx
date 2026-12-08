@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import Notice from '@/components/shared/notice'
 import Button from '@/components/shared/button'
 import { requestUnsavedAction } from '@/lib/unsaved-action'
@@ -9,6 +10,15 @@ import { commitOf, fetchPublishedCommit } from '@/lib/published-version'
 /** 公開中の版を読み直す間隔。開いたままの画面が古いまま操作されないようにする。 */
 export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
 export const NEW_VERSION_TEXT = '新しい版があります。画面を読み込み直してください。'
+/** 自動の再読み込みを済ませた版。再読み込みの後も同じ版が新しいと出るとき、繰り返さないための印。 */
+export const AUTO_RELOADED_KEY = 'musubo:auto-reloaded-for'
+
+function alreadyReloadedFor(commit: string): boolean {
+  try { return sessionStorage.getItem(AUTO_RELOADED_KEY) === commit } catch { return false }
+}
+function rememberReloadFor(commit: string) {
+  try { sessionStorage.setItem(AUTO_RELOADED_KEY, commit) } catch { /* 覚えられないときは毎回の移動で読み込み直すだけ */ }
+}
 
 /**
  * 新しい版が配備されたら、読み込み直しを案内する帯。
@@ -18,11 +28,19 @@ export const NEW_VERSION_TEXT = '新しい版があります。画面を読み�
  *（ビルドに埋めた git の SHA。手元などで無いときは最初に読めた版）と違えば帯を出す。
  * 取れないときは出さない。［×］で閉じた版の間は出さない。読み込み直しは、入力中の
  * 画面では未保存の確認を通す。
+ *
+ * 新しい版があると分かった後、アプリの中で別の画面へ移ったら（左メニュー・リンク・
+ * router.push・戻る）、移った先の URL でページ全体を読み込み直す。画面の移動は未保存の
+ * 確認を通った後にしか起きないので、入力の途中で消すことはない。同じ画面の中（クエリ・
+ * hash だけの変化）では読み込み直さない。同じ版のために2回は読み込み直さない。
  */
 export default function NewVersionNotice({
   className,
   buildCommit = process.env.APP_COMMIT_SHA_FULL,
-}: { className?: string; buildCommit?: string }) {
+  reloadTo = (url: string) => window.location.assign(url),
+}: { className?: string; buildCommit?: string; reloadTo?: (url: string) => void }) {
+  const pathname = usePathname()
+  const lastPathname = useRef(pathname)
   const baseline = useRef<string | null>(commitOf(buildCommit))
   const [latest, setLatest] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -44,6 +62,15 @@ export default function NewVersionNotice({
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [check])
+
+  // 画面を移った直後（描く前）に、移った先の URL で読み込み直す。
+  useLayoutEffect(() => {
+    if (pathname === lastPathname.current) return
+    lastPathname.current = pathname
+    if (!latest || alreadyReloadedFor(latest)) return
+    rememberReloadFor(latest)
+    reloadTo(window.location.href)
+  }, [pathname, latest, reloadTo])
 
   if (!latest || latest === dismissed) return null
   return (
