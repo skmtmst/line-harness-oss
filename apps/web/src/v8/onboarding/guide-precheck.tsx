@@ -7,6 +7,7 @@ import HelpTip from '@/components/shared/help-tip'
 import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import RadioCard, { RadioCardGroup } from '@/components/shared/radio-card'
+import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { describeApiFailure } from '@/components/shared/api-error-message'
 import { api } from '@/lib/api'
 import { SaveConflictBand, isSaveConflict } from '@/components/shared/save-conflict'
@@ -26,6 +27,7 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
   onSaved: (answers: SetupPrecheckAnswers) => void
 }) {
   const alive = useRef(true)
+  const saveErrors = useSaveFormErrors()
   const [load, setLoad] = useState<{ status: 'loading' | 'ready' | 'error'; version: number; error: string }>({ status: 'loading', version: 0, error: '' })
   const [reloadKey, setReloadKey] = useState(0)
   const [draft, setDraft] = useState<Draft>({})
@@ -55,6 +57,7 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
     if (saving || !complete || conflict || load.status !== 'ready') return
     setSaving(true)
     setError('')
+    saveErrors.reset()
     try {
       const answers = draft as SetupPrecheckAnswers
       const result = await api.accountSettings.saveSetupPrecheck(accountId, answers, load.version)
@@ -63,7 +66,7 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
     } catch (caught) {
       if (!alive.current) return
       if (isSaveConflict(caught)) setConflict(true)
-      else setError(describeApiFailure(caught, '保存'))
+      else if (!saveErrors.capture(caught)) setError(describeApiFailure(caught, '保存'))
     } finally {
       if (alive.current) setSaving(false)
     }
@@ -83,8 +86,9 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
             description="あなたの答えはまだ保存されていません。最新の答えを読み込んでから、もう一度選んでください。"
             onReload={() => setReloadKey(key => key + 1)} /> : null}
           {error ? <Notice tone="danger" role="alert">{error}</Notice> : null}
+          <SaveErrorScope errors={saveErrors}>
           {SETUP_PRECHECK_QUESTIONS.map((question, index) => (
-            <div key={question.key} className={styles.question}>
+            <SaveErrorField key={question.key} names={[question.key, `answers.${question.key}`]}><div className={styles.question}>
               <RadioCardGroup legend={`質問 ${index + 1}　${question.title}`} legendVisible columns={2} className={styles.choices}>
                 {[{ value: true, title: question.yes }, { value: false, title: question.no }].map(choice => (
                   <RadioCard key={String(choice.value)} name={`setup-precheck-${question.key}`} value={String(choice.value)}
@@ -93,8 +97,9 @@ export function GuidePrecheck({ accountId, confirmLabel = '保存して次へ', 
                     onChange={() => setDraft(current => ({ ...current, [question.key]: choice.value }))} />
                 ))}
               </RadioCardGroup>
-            </div>
+            </div></SaveErrorField>
           ))}
+          </SaveErrorScope>
         </div>}
     </Dialog>
   )
