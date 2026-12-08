@@ -4,6 +4,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
+import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
 import { forgetSessionSnapshot } from '@/lib/session-snapshot'
 import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
@@ -240,5 +241,58 @@ describe('予約台帳「一覧」の平らな表・検索・件数切替・詳�
       ).toBeTruthy(),
     )
     await waitFor(() => expect(fixture.snapshot.mock.calls.length).toBeGreaterThan(beforeSnapshotCalls))
+  })
+
+  it('閲覧のみの担当者は名前・電話番号で検索して一覧と詳細ドロワーを見られ、出ている押せないボタンは灰色と理由の吹き出しで止められる', async () => {
+    role.value = verifiedStaffRole('viewer')
+    render(<ReservationsPage />)
+    await screen.findByRole('button', { name: '山田 太郎' })
+
+    // 1. 閲覧のみでも名前・電話番号で検索でき、結果の行から詳細ドロワー（食事情報・顧客カルテ）を開いて確認できる
+    const searchInput = screen.getByRole('searchbox', { name: '名前・電話番号で探す' })
+    fireEvent.change(searchInput, { target: { value: '090-1234-5678' } })
+    await waitFor(() =>
+      expect(fixture.snapshot).toHaveBeenCalledWith(
+        'account-1',
+        expect.objectContaining({ search: '090-1234-5678', offset: 0 }),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: '山田 太郎' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('button', { name: '高橋 美咲' })).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: '山田 太郎' }))
+    const drawer = await screen.findByRole('dialog', { name: '予約の詳細' })
+    expect(within(drawer).getByRole('heading', { name: '顧客カルテ' })).toBeTruthy()
+    expect(drawer.textContent).toContain('090-****-5678')
+    // 詳細ドロワーと行・ヘッダーの変更系ボタンは閲覧のみでは置かない
+    expect(within(drawer).queryByRole('button', { name: '来店にする' })).toBeNull()
+    expect(within(drawer).queryByRole('button', { name: '内容を変更する' })).toBeNull()
+    fireEvent.click(within(drawer).getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByRole('button', { name: /電話の予約を入れる/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: '山田 太郎のその他操作' })).toBeNull()
+
+    // 2. 道具の段に出ている「受信データを試す」は灰色ロック（aria-disabled + data-permission-locked）と理由の吹き出しになり、押しても動かない
+    const importBtn = screen.getByRole('button', { name: /受信データを試す/ })
+    expect(importBtn.getAttribute('aria-disabled')).toBe('true')
+    expect(importBtn.hasAttribute('data-permission-locked')).toBe(true)
+    fireEvent.pointerEnter(importBtn, { pointerType: 'mouse' })
+    expect((await screen.findByRole('tooltip')).textContent).toBe(PERMISSION_LOCK_REASON.viewer)
+    fireEvent.click(importBtn)
+    fireEvent.pointerLeave(importBtn, { pointerType: 'mouse' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(fixture.importReservation).not.toHaveBeenCalled()
+
+    // 3. 予約が0件（絞り込みなし）の空状態に出る「電話の予約を入れる」も灰色ロック＋理由の吹き出しで止められる
+    fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ tables, reservations: [], reservationTotal: 0 }) })
+    fireEvent.change(searchInput, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '期間' }))
+    fireEvent.click(within(await screen.findByRole('option', { name: 'すべての期間' })).getByRole('button'))
+    const emptyCreateBtn = await screen.findByRole('button', { name: '電話の予約を入れる' })
+    expect(emptyCreateBtn.getAttribute('aria-disabled')).toBe('true')
+    expect(emptyCreateBtn.hasAttribute('data-permission-locked')).toBe(true)
+    fireEvent.pointerEnter(emptyCreateBtn, { pointerType: 'mouse' })
+    expect((await screen.findByRole('tooltip')).textContent).toBe(PERMISSION_LOCK_REASON.viewer)
+    fireEvent.click(emptyCreateBtn)
+    expect(fixture.createReservation).not.toHaveBeenCalled()
   })
 })

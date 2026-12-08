@@ -441,6 +441,7 @@ export default function ListView({
             {view === 'list' && onPageSize ? <PageSizeSelect value={pageSize} onChange={onPageSize} disabled={busy} /> : null}
             <PermissionGatedButton
               allowed={canImport && !newLock}
+              need="manager"
               deniedReason={newLock ?? undefined}
               size={view === 'list' ? 'compact' : undefined}
               presentation="restaurant"
