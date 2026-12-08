@@ -177,6 +177,8 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
    */
   const selectedChatIdRef = useRef<string | null>(selectedChatId)
 
+  const selectedThreadIdRef = useRef(selectedThreadId)
+  selectedThreadIdRef.current = selectedThreadId
   selectedChatIdRef.current = selectedChatId
 
   // Load/save sendMode preference (guarded — privacy-restricted browsers throw)
@@ -241,8 +243,8 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
     chats,
     setChats,
     beginChatRead,
+    beginEmailRead,
     emailItems,
-    setEmailItems,
     emailError,
     emailLoading,
     debouncedNameQuery,
@@ -557,12 +559,18 @@ function ChatsPageInner({ channel, emailInboxEnabled }: { channel: 'all' | 'line
     setSelectedChatId(null)
     setSelectedThreadId(threadId)
     clearConversationParams()
-    setEmailItems((prev) => prev.map((email) => (
-      email.threadId === threadId ? { ...email, isUnread: false } : email
-    )))
-    void fetchApi(`/api/support/email/threads/${encodeURIComponent(threadId)}/read`, {
-      method: 'POST',
-    }).catch(() => undefined)
+    const accountId = selectedAccountId
+    const finishRead = beginEmailRead(threadId)
+    void withRequestTimeout(fetchApi<{ success: boolean }>(`/api/support/email/threads/${encodeURIComponent(threadId)}/read`, {
+      method: 'POST', body: '{}',
+    })).then(res => {
+      if (!res.success) throw new Error('read failed')
+      finishRead(true)
+      window.dispatchEvent(new Event(INBOX_READ_REFRESH_EVENT))
+    }).catch(() => {
+      finishRead(false)
+      if (detailAccountRef.current === accountId && selectedThreadIdRef.current === threadId) setError('既読を保存できませんでした。会話を開き直して、もう一度お試しください。')
+    })
   }
 
   // 未選択の中央の「いちばん古い会話を開く」（ID27）。一覧の行を押した時と同じ開き方。

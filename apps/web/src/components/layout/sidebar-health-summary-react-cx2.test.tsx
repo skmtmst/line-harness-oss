@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   get: vi.fn(),
   unansweredCount: vi.fn(),
   accountId: 'account-1',
+  emailInboxEnabled: false,
   pathname: '/',
   style: 'restaurant' as AccountStyle,
 }))
@@ -32,7 +33,7 @@ vi.mock('next/link', async () => {
   const React = await import('react')
   return { default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => React.createElement('a', { href, ...props }, children) }
 })
-vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: fixture.accountId }) }))
+vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: fixture.accountId, selectedAccount: { emailInboxEnabled: fixture.emailInboxEnabled } }) }))
 vi.mock('@/lib/use-brand', () => ({ useBrand: () => ({ name: '会社', iconUrl: null }) }))
 vi.mock('@/components/layout/sidebar-identity', () => ({ default: () => <div>identity</div> }))
 vi.mock('@/components/layout/sidebar-version', () => ({ default: () => <div>version</div> }))
@@ -78,6 +79,7 @@ beforeEach(() => {
   forgetStaffIdentity()
   clearFeatureVisibilityCache()
   clearSidebarCountCache()
+  fixture.emailInboxEnabled = false
   fixture.pathname = '/'
   fixture.summary.mockReset().mockResolvedValue({ success: true, data: { warningCount: 2, dangerCount: 3 } })
   fixture.accounts.mockReset()
@@ -120,3 +122,16 @@ describe('サイドバーの運用警告', () => {
   await act(async () => { window.dispatchEvent(new Event(INBOX_READ_REFRESH_EVENT)); await Promise.resolve() })
   await waitFor(() => expect(inbox().textContent).not.toContain('2'))
  })
+
+it('メール有効時はすべての未読会話を数え、無効にしたらLINEだけに戻す', async () => {
+  fixture.emailInboxEnabled = true
+  fixture.unansweredCount.mockImplementation(async ({channel}) => ({success:true,data:{all:channel==='all'?3:1,reply:0,overdue:0}}))
+  const view = await renderSidebar()
+  const inbox = () => view.container.querySelector('a[href="/chats"]')!
+  await waitFor(() => expect(inbox().getAttribute('data-rail-count')).toBe('3'))
+  expect(fixture.unansweredCount).toHaveBeenCalledWith({accountId:fixture.accountId,unreadOnly:true,channel:'all'})
+  fixture.emailInboxEnabled = false
+  view.rerender(<Sidebar />)
+  await waitFor(() => expect(inbox().getAttribute('data-rail-count')).toBe('1'))
+  expect(fixture.unansweredCount).toHaveBeenLastCalledWith({accountId:fixture.accountId,unreadOnly:true,channel:'line'})
+})

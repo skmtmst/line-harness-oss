@@ -69,6 +69,7 @@ const SIDEBAR_GROUPS_KEY = 'lh-sidebar-groups'
  */
 interface SidebarCounts {
   unread: number
+  unreadChannel?: 'all' | 'line'
   photos: number
   operations: number
 }
@@ -95,7 +96,8 @@ export default function Sidebar({
    * 統括の「アカウント」から開く統括の画面なので、統括のメニューのままにする。
    */
   const isHq = isHqShellPath(pathname)
-  const { selectedAccountId, loading: accountLoading } = useAccount()
+  const { selectedAccountId, selectedAccount, loading: accountLoading } = useAccount()
+  const inboxCountChannel = selectedAccount?.emailInboxEnabled === true ? 'all' : 'line'
   const accountStyle = useAccountStyle(isHq ? null : selectedAccountId)
   const brand = useBrand()
   /*
@@ -467,7 +469,7 @@ export default function Sidebar({
     }
     const accountId = selectedAccountId
     const cached = sidebarCountCache.get(accountId)
-    setUnreadCount(cached?.unread ?? 0)
+    setUnreadCount(cached?.unreadChannel === inboxCountChannel ? cached.unread : 0)
     setOperationIssueCount(cached?.operations ?? 0)
     let cancelled = false
     // 連続操作で fetch が並走した際、遅い古いレスポンスが新しい値を上書きしない
@@ -480,7 +482,7 @@ export default function Sidebar({
         // 運用警告は要約APIを1回だけ呼ぶ。件数分の個別取得は呼ばない(#630)。
         // ログ本文は要らない(警告数だけ)。staff に見える分だけが返る。
         const [unread, summary] = await Promise.allSettled([
-          api.chats.quickCounts({ accountId, unreadOnly: true, channel: 'line' }),
+          api.chats.quickCounts({ accountId, unreadOnly: true, channel: inboxCountChannel }),
           api.health.summary(),
         ])
         if (cancelled || mySeq !== seq) return
@@ -490,6 +492,7 @@ export default function Sidebar({
           const accountCount = unread.value.data.all
           setUnreadCount(accountCount)
           entry.unread = accountCount
+          entry.unreadChannel = inboxCountChannel
         }
         if (summary.status === 'fulfilled' && summary.value.success) {
           const total = summary.value.data.warningCount + summary.value.data.dangerCount
@@ -512,7 +515,7 @@ export default function Sidebar({
       window.removeEventListener(UNANSWERED_REFRESH_EVENT, onRefresh)
       window.removeEventListener(INBOX_READ_REFRESH_EVENT, onRefresh)
     }
-  }, [selectedAccountId])
+  }, [selectedAccountId, inboxCountChannel])
 
   // 写真審査の件数は、写真バッジがメニューに出ているときだけ購読する。
   // 別購読なので、権限・機能で項目が無い環境では 1回も呼ばれない。
