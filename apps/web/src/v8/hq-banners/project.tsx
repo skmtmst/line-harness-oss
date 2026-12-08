@@ -62,7 +62,7 @@ import { bannerLimitKind } from './limit-notice'
 import { PendingTile,Thumb } from './project-tiles'
 import styles from './project.module.css'
 import ReferenceFrame from './reference-frame'
-import { bannerFailureMessage,tileLabel } from './words'
+import { bannerFailureMessage,generationStartFailureMessage,tileLabel } from './words'
 import { formatNumber } from '@/lib/format'
 import StatusBadge from '@/components/shared/status-badge'
 
@@ -346,7 +346,7 @@ function ProjectInner() {
       const fieldFailure = saveErrors.capture(caught)
 
       { if (!fieldFailure)
-      setGenerationError(describeApiFailure(caught, '生成の開始', { scope: 'hq' })) }
+      setGenerationError(generationStartFailureMessage(caught)) }
       void loadUsage()
     } finally {
       startingRef.current = false

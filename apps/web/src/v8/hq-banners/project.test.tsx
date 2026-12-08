@@ -7,6 +7,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api/transport/errors'
 
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://worker.test'
@@ -412,6 +413,35 @@ it('生成の拒否で内部の失敗文を出さず、条件を残して再試�
   expect(start.disabled).toBe(false)
 })
 
+
+describe('生成の開始で AI を使う店舗が無いと断られたとき', () => {
+  const startWith = async (error: unknown) => {
+    createGeneration.mockReset().mockRejectedValue(error)
+    await act(async () => { root.render(<HqBannerProjectV8 />) })
+    await flush()
+    const line = document.querySelector('input[aria-label="テキスト 1行目"], textarea[aria-label="テキスト 1行目"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(line), 'value')!.set!.call(line, '秋の新商品')
+      line.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const start = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('生成する（')) as HTMLButtonElement
+    await act(async () => { start.click() })
+    await flush()
+    expect(createGeneration).toHaveBeenCalledTimes(1)
+  }
+
+  it.each(['account_id_required', 'ACCOUNT_ID_REQUIRED'])('%s では右の欄の「AI を使うアカウント」を案内する', async (code) => {
+    await startWith(new ApiError(400, 'LINE公式アカウントを選んでください', code))
+    expect(host.textContent).toContain('AIを使う店舗を選んでください（右の欄のいちばん上「AI を使うアカウント」で選べます）')
+    expect(host.textContent).not.toContain('LINE公式アカウントを選んでください')
+  })
+
+  it('ほかの 400 の断りは今まで通り共通の言い方', async () => {
+    await startWith(new ApiError(400, 'テキストを入れてください', 'text_required'))
+    expect(host.textContent).toContain('入力を直してください。テキストを入れてください')
+    expect(host.textContent).not.toContain('AIを使う店舗を選んでください')
+  })
+})
 
 it('生成設定を畳んでも同じ入力を残し、生成に渡してから条件をクリアできる', async () => {
   createGeneration.mockRejectedValue(new Error('not available'))
