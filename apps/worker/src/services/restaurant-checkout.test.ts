@@ -36,6 +36,17 @@ it('未入力はnullのまま保ち、開始日ではなく店の退店日で集
  const report=restaurantCheckoutAnalytics(rows,Date.parse('2026-12-07T15:00Z'),Date.parse('2026-12-08T15:00Z'),0,1,'Asia/Tokyo');
  expect(report.current).toEqual({total:0,average:null,groups:1,enteredGroups:0,missingGroups:1});expect(report.daily).toEqual([{date:'2026-12-08',total:null}]);
 });
+it('税込の会計額を合計し、人数ではなく金額入力済みの組数で平均する',async()=>{
+ const visits=[{id:'r',guests:2,amount:8600},{id:'r2',guests:8,amount:4302},{id:'r3',guests:1,amount:0},{id:'r4',guests:4,amount:undefined}];
+ for(const visit of visits){
+  if(visit.id!=='r')f.raw.prepare("INSERT INTO rt_reservations(id,store_id,source,customer_name,guest_count,starts_at,ends_at,status) VALUES(?,'s','phone','架空客',?,'2026-12-07T00:00:00Z','2026-12-07T02:00:00Z','confirmed')").run(visit.id,visit.guests);
+  await setRestaurantAttendance(f.db,visit.id,'s',{action:'visited',expectedVersion:1,requestId:`visit-${visit.id}`},'staff','担当');
+  await setRestaurantAttendance(f.db,visit.id,'s',{action:'depart',expectedVersion:2,requestId:`depart-${visit.id}`,checkoutAmount:visit.amount},'staff','担当');
+ }
+ const rows=await styleRows(f.db,'a','restaurant',['restaurant']),now=Date.now();
+ expect(restaurantCheckoutAnalytics(rows,now-100000,now+100000,0,1,'Asia/Tokyo').current)
+  .toEqual({total:12902,average:4301,groups:4,enteredGroups:3,missingGroups:1});
+});
 it('退店の金額でスタンプを付け、同額の再退店では増やさず、付与後の金額変更は拒む',async()=>{
  const {saveStampCard,reconcileStampVisit,stampWallet}=await import('./visit-stamps.js');
  const tenant='00000000-0000-4000-8000-000000000001';
