@@ -33,7 +33,7 @@ export type ReservationQuery = {
 }
 export type RestaurantReservation = {
   arrived_at?:string|null; departed_at?:string|null;
-  id: string; store_id: string; store_name: string; source: string; external_id: string | null;
+  id: string; store_id: string; store_name: string; source: string; entry_point?: string | null; external_id: string | null;
   customer_name: string; customer_phone: string | null; line_uid: string | null; guest_count: number;
   starts_at: string; ends_at: string; table_id: string | null; table_label: string | null;
   course_id: string | null; course_name: string | null; status: string; allergy_note: string | null; note: string | null;

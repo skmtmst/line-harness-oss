@@ -46,6 +46,7 @@ export type ReservationCreatePreset = {
 export type ReservationCreateSubmitInput = {
   storeId: string
   source: 'phone' | 'manual'
+  entryPoint: 'other' | null
   customerName: string
   customerPhone: string | null
   lineUid: string | null
@@ -458,6 +459,7 @@ export default function ReservationCreateDialog({
     const payload: ReservationCreateSubmitInput = {
       storeId,
       source: route === 'phone' ? 'phone' : 'manual',
+      entryPoint: route === 'other' ? 'other' : null,
       customerName: name.trim(),
       customerPhone: normalizePhone(phone) || null,
       lineUid: friend?.lineUid || null,

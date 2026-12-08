@@ -107,6 +107,12 @@ export const post__api_restaurant_test_reservations_manual_3 = async (c: Context
   if (body.notifyLine !== undefined && typeof body.notifyLine !== 'boolean') {
     return inputError(c, { success: false, error: 'notifyLine は true または false を指定してください' }, 400, ["notifyLine"]);
   }
+  if (body.entryPoint !== undefined && body.entryPoint !== null && body.entryPoint !== 'other') {
+    return inputError(c, { success: false, error: '入口の指定が正しくありません' }, 400, ["entryPoint"]);
+  }
+  if (body.entryPoint === 'other' && body.source === 'phone') {
+    return inputError(c, { success: false, error: '入口「その他」は手動経路でのみ指定できます' }, 400, ["source", "entryPoint"]);
+  }
   const storeId = typeof body.storeId === 'string' ? body.storeId : '';
   if (!storeId || !await storeBelongsTo(c, organization.id, storeId)) return inputError(c, { success: false, error: '店舗が正しくありません' }, 400, ["storeId"]);
   const checked = validateInboundReservation({ ...body, externalId: `manual-${crypto.randomUUID()}` });
@@ -143,10 +149,12 @@ export const post__api_restaurant_test_reservations_manual_3 = async (c: Context
       return c.json({ success: false, error: '同じ卓に重なる時間の予約があるため登録できません' }, 409);
     }
     const id = crypto.randomUUID();
+    const savedSource = body.source === 'phone' ? 'phone' : 'manual';
+    const savedEntryPoint = body.entryPoint === 'other' ? 'other' : null;
     await capacity.commit([dbFor(c.env, storeId).prepare(`INSERT INTO rt_reservations
-      (id, store_id, source, external_id, customer_name, customer_phone, line_uid, guest_count, starts_at, ends_at, table_id, course_id, status, allergy_note, note)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
-        id, storeId, body.source === 'phone' ? 'phone' : 'manual', checked.value.externalId, checked.value.customerName, checked.value.customerPhone,
+      (id, store_id, source, entry_point, external_id, customer_name, customer_phone, line_uid, guest_count, starts_at, ends_at, table_id, course_id, status, allergy_note, note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+        id, storeId, savedSource, savedEntryPoint, checked.value.externalId, checked.value.customerName, checked.value.customerPhone,
         checked.value.lineUid, checked.value.guestCount, checked.value.startsAt, checked.value.endsAt,
         tableId, checked.value.courseId, checked.value.status, checked.value.allergyNote, checked.value.note,
       )]);
@@ -165,7 +173,16 @@ export const post__api_restaurant_test_reservations_manual_3 = async (c: Context
       courseId: checked.value.courseId ?? null, status: checked.value.status ?? 'confirmed',
     })
     : { sent: false, reason: 'not_requested' };
-  return c.json({ success: true, data: { ...saved, syncDirection: 'inbound_only', lineNotice } }, 201);
+  return c.json({
+    success: true,
+    data: {
+      ...saved,
+      source: body.source === 'phone' ? 'phone' : 'manual',
+      entryPoint: body.entryPoint === 'other' ? 'other' : null,
+      syncDirection: 'inbound_only',
+      lineNotice,
+    },
+  }, 201);
 };
 
 export const post__api_restaurant_test_reservations_walk_in_4 = async (c: Context<Env, "/api/restaurant-test/reservations/walk-in">) => {
@@ -175,6 +192,12 @@ export const post__api_restaurant_test_reservations_walk_in_4 = async (c: Contex
   const body = await c.req.json<Record<string, unknown>>();
   if (body.notifyLine !== undefined && typeof body.notifyLine !== 'boolean') {
     return inputError(c, { success: false, error: 'notifyLine は true または false を指定してください' }, 400, ["notifyLine"]);
+  }
+  if (body.entryPoint !== undefined && body.entryPoint !== null && body.entryPoint !== 'other') {
+    return inputError(c, { success: false, error: '入口の指定が正しくありません' }, 400, ["entryPoint"]);
+  }
+  if (body.entryPoint === 'other' && body.source === 'phone') {
+    return inputError(c, { success: false, error: '入口「その他」は手動経路でのみ指定できます' }, 400, ["source", "entryPoint"]);
   }
   const storeId = typeof body.storeId === 'string' ? body.storeId : '';
   if (!storeId || !await storeBelongsTo(c, organization.id, storeId)) return inputError(c, { success: false, error: '店舗が正しくありません' }, 400, ["storeId"]);

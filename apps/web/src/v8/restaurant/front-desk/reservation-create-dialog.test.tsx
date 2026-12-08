@@ -75,6 +75,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
       expect(fixture.createReservation).toHaveBeenCalledWith('account-1', {
         storeId: 'store-1',
         source: 'phone',
+        entryPoint: null,
         customerName: '山田 太郎',
         customerPhone: '09012345678',
         lineUid: null,
@@ -117,6 +118,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
         'account-1',
         expect.objectContaining({
           source: 'manual',
+          entryPoint: null,
           note: WALK_IN_NOTE,
           customerName: '鈴木 一郎',
           notifyLine: false,
@@ -147,6 +149,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
         'account-1',
         expect.objectContaining({
           source: 'manual',
+          entryPoint: 'other',
           note: null,
           customerName: '高橋 花子',
         }),
@@ -477,5 +480,81 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     expect(await within(dialog).findByText('T1 はこの時間に別の予約があります')).toBeTruthy()
     expect(dialog.textContent).toContain('この時間に空いている卓はありません')
+  })
+
+  it('経路「その他」での保存失敗時も選択と入力を残して再試行でき、閲覧のみでは送信しない', async () => {
+    const onSaved = vi.fn()
+    fixture.createReservation
+      .mockRejectedValueOnce(new ApiError(500, '一時的な通信失敗'))
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'created-other', tableId: 't2', lineNotice: { sent: false, reason: null } },
+      })
+
+    const { rerender } = render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="staff"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '19:00' }}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+
+    const otherBtn = within(dialog).getByRole('button', { name: 'その他' })
+    fireEvent.click(otherBtn)
+    expect(otherBtn.getAttribute('aria-pressed')).toBe('true')
+
+    const nameInput = within(dialog).getByLabelText('お名前') as HTMLInputElement
+    fireEvent.change(nameInput, { target: { value: 'その他 再試行' } })
+
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(fixture.createReservation).toHaveBeenCalledTimes(1))
+    expect(otherBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(nameInput.value).toBe('その他 再試行')
+    expect(onSaved).not.toHaveBeenCalled()
+
+    // 再試行で source=manual, entryPoint=other のまま保存成功する
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+    await waitFor(() => {
+      expect(fixture.createReservation).toHaveBeenLastCalledWith(
+        'account-1',
+        expect.objectContaining({
+          source: 'manual',
+          entryPoint: 'other',
+          customerName: 'その他 再試行',
+        }),
+      )
+    })
+    expect(onSaved).toHaveBeenCalledWith({ lineFailed: false })
+
+    // 閲覧のみでは「その他」初期指定でもロックされ API を呼ばない
+    fixture.createReservation.mockClear()
+    rerender(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="viewer"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '19:30', route: 'other' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    const viewerSubmit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    expect(viewerSubmit.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(viewerSubmit)
+    expect(fixture.createReservation).not.toHaveBeenCalled()
   })
 })
