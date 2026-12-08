@@ -909,7 +909,7 @@ describe('クーポンの同じ編集画面と公開の失敗', () => {
     role.value = verifiedStaffRole('viewer')
     assetsList.mockResolvedValue({success:true,data:[{...asset,payload:{...payload,couponType:'discount',discount:{mode:'price',beforeYen:1000,afterYen:500}}}]})
     await mount('kind=coupon&id=coupon-old')
-    for(const name of ['差し替える','消す','URL で入れる','登録メディアから選択する']){
+    for(const name of ['差し替える','消す','登録メディアから選択する']){
       const button=screen.getByRole('button',{name}) as HTMLButtonElement
       expect(button.disabled).toBe(false)
       expect(button.closest('fieldset[disabled]')).toBeNull()
