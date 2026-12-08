@@ -107,7 +107,7 @@ describe('最初の1通が届いた時の窓', () => {
     const next = screen.getAllByRole('link', { name: '開く' }).map((link) => link.getAttribute('href'))
     expect(next).toEqual(['/?guide=precheck', '/?guide=richMenu', '/restaurant-test/tables', '/restaurant-test/google?tab=hours', '/restaurant-test/inventory', '/restaurant-test/line-followup'])
     expect(screen.queryByText('コースとメニューを登録する')).toBeNull()
-    expect(next).toHaveLength(5)
+    expect(next).toHaveLength(6)
     for (const button of screen.getAllByRole('button', { name: '閉じる' })) fireEvent.click(button)
     expect(onClose).toHaveBeenCalled()
     expect(net.dismiss).not.toHaveBeenCalled()

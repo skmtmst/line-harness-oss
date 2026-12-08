@@ -72,3 +72,17 @@ describe('飲食の初期設定（承認済み Pen v09）', () => {
     expect(step).toMatchObject({ state: 'forbidden', action: null, blockedReason: '管理者に頼んでください' })
   })
 })
+
+describe('事前確認の行（A01）', () => {
+  it('はじめにやることの行は「答える →」で事前確認の窓を開く', async () => {
+    const { summarizeFirstSteps } = await import('@/v8/dashboard/first-steps-model')
+    const row = summarizeFirstSteps(fromApi('done'), 'restaurant', { style: 'restaurant', steps: { precheck: { complete: false } } }).steps.find(step => step.key === 'precheck')!
+    expect(row).toMatchObject({ ordinal: '2', label: '事前確認', href: '/?guide=precheck', link: '答える →', done: false })
+  })
+
+  it('飲食店以外のスタイルには事前確認を出さない', () => {
+    for (const style of ['standard', 'salon', 'consult', 'lesson', 'ec'] as const) {
+      expect(stepsForStyle(fromApi('done'), style, { style, steps: {} }).some(step => step.key === 'precheck')).toBe(false)
+    }
+  })
+})
