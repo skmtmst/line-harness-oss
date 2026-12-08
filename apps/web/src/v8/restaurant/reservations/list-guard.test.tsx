@@ -102,6 +102,8 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     fireEvent.click(importBtn)
     expect(onImport).not.toHaveBeenCalled()
 
+    expect(screen.queryByRole('button', { name: '手動で予約を作る' })).toBeNull()
+
     fireEvent.click(screen.getByRole('button', { name: '田中太郎のその他操作' }))
     const editItem = screen.getByRole('menuitem', { name: '変更' }) as HTMLButtonElement
     const visitItem = screen.getByRole('menuitem', { name: '来店にする' }) as HTMLButtonElement
@@ -253,6 +255,7 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '受信データを試す' }))
+    expect(screen.queryByRole('button', { name: '手動で予約を作る' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '田中太郎のその他操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '変更' }))
@@ -270,6 +273,7 @@ describe('予約台帳一覧の操作ガードと閲覧のみ表示', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '詳細を見る' }))
 
     expect(onImport).toHaveBeenCalledTimes(1)
+    expect(onCreate).not.toHaveBeenCalled()
     expect(onEdit).toHaveBeenCalledWith('r-live')
     expect(onAttendance).toHaveBeenCalledWith('r-live', 'visited')
     expect(onCancel).toHaveBeenCalledWith('r-live')

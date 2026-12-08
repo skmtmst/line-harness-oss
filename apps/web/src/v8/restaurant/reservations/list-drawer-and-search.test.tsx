@@ -282,12 +282,12 @@ describe('予約台帳「一覧」の平らな表・検索・件数切替・詳�
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(fixture.importReservation).not.toHaveBeenCalled()
 
-    // 3. 予約が0件（絞り込みなし）の空状態に出る「電話の予約を入れる」も灰色ロック＋理由の吹き出しで止められる
+    // 3. 予約が0件（絞り込みなし）の空状態に出る「予約を入れる」も灰色ロック＋理由の吹き出しで止められる
     fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ tables, reservations: [], reservationTotal: 0 }) })
     fireEvent.change(searchInput, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: '期間' }))
     fireEvent.click(within(await screen.findByRole('option', { name: 'すべての期間' })).getByRole('button'))
-    const emptyCreateBtn = await screen.findByRole('button', { name: '電話の予約を入れる' })
+    const emptyCreateBtn = await screen.findByRole('button', { name: '予約を入れる' })
     expect(emptyCreateBtn.getAttribute('aria-disabled')).toBe('true')
     expect(emptyCreateBtn.hasAttribute('data-permission-locked')).toBe(true)
     fireEvent.pointerEnter(emptyCreateBtn, { pointerType: 'mouse' })
