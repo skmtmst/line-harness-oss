@@ -191,6 +191,9 @@ describe('新しい版の帯', () => {
       nav.go('/broadcasts?tab=draft')
       expect(reloadTo).toHaveBeenCalledTimes(1)
       expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/broadcasts?tab=draft`)
+      // 印はページが本当に離れた時に残る。
+      expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBeNull()
+      window.dispatchEvent(new Event('pagehide'))
       expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBe(NEWER)
       nav.go('/scenarios')
       expect(reloadTo).toHaveBeenCalledTimes(1)
@@ -284,5 +287,18 @@ describe('新しい版の帯', () => {
       vi.unstubAllGlobals()
       vi.stubGlobal('fetch', fetchMock)
     }
+  })
+
+
+  it('ブラウザの離脱確認でとどまった（ページが離れなかった）ときは印を残さず、次の移動でまた試す', async () => {
+    const reloadTo = vi.fn()
+    published = json(NEWER)
+    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} />) })
+    await flush()
+    nav.go('/broadcasts')
+    expect(reloadTo).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBeNull()
+    nav.go('/scenarios')
+    expect(reloadTo).toHaveBeenCalledTimes(2)
   })
 })

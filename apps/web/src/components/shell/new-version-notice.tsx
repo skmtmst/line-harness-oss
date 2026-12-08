@@ -16,14 +16,19 @@ export const AUTO_RELOADED_KEY = 'musubo:auto-reloaded-for'
 function alreadyReloadedFor(commit: string): boolean {
   try { return sessionStorage.getItem(AUTO_RELOADED_KEY) === commit } catch { return false }
 }
-/** 印を残せたときだけ true。残せない環境では自動の再読み込みをしない（同じ版のために繰り返すおそれがある）。 */
-function rememberReloadFor(commit: string): boolean {
+/** 印を残せる環境か。残せない環境では自動の再読み込みをしない（同じ版のために繰り返すおそれがある）。 */
+function canRemember(): boolean {
   try {
-    sessionStorage.setItem(AUTO_RELOADED_KEY, commit)
-    return sessionStorage.getItem(AUTO_RELOADED_KEY) === commit
+    const previous = sessionStorage.getItem(AUTO_RELOADED_KEY)
+    sessionStorage.setItem(AUTO_RELOADED_KEY, previous ?? '')
+    if (previous === null) sessionStorage.removeItem(AUTO_RELOADED_KEY)
+    return true
   } catch {
     return false
   }
+}
+function rememberReloadFor(commit: string) {
+  try { sessionStorage.setItem(AUTO_RELOADED_KEY, commit) } catch { /* canRemember で確かめ済み */ }
 }
 
 /**
@@ -77,7 +82,10 @@ export default function NewVersionNotice({
   useLayoutEffect(() => {
     if (pathname === lastPathname.current) return
     lastPathname.current = pathname
-    if (!latest || alreadyReloadedFor(latest) || !rememberReloadFor(latest)) return
+    if (!latest || alreadyReloadedFor(latest) || !canRemember()) return
+    // 印はページが本当に離れた時に残す。ブラウザの離脱確認でとどまった時は、次の移動でまた試す。
+    const commit = latest
+    window.addEventListener('pagehide', () => rememberReloadFor(commit), { once: true })
     reloadTo(window.location.href)
   }, [pathname, latest, reloadTo])
 
