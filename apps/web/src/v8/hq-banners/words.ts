@@ -17,6 +17,9 @@ export function bannerFailureMessage(caught: unknown, action: string): string {
 /** 生成で AI を使う店舗が要求に無いときの案内。上のバーの店ではなく、右の欄の選ぶ場所を指す。 */
 export const BANNER_AI_ACCOUNT_REQUIRED = 'AIを使う店舗を選んでください（右の欄のいちばん上「AI を使うアカウント」で選べます）'
 
+/** ［生成する］を押したのに AI を使うアカウントが未選択のとき、欄の下に出す1行。 */
+export const AI_ACCOUNT_FIELD_ERROR = 'AIを使う店舗を選んでください'
+
 /** Worker が account_id_required（ACCOUNT_ID_REQUIRED も）で断ったか。 */
 export function isAiAccountRequired(caught: unknown): boolean {
   const code = isApiErrorInstance(caught) ? caught.code : caught instanceof Error ? caught.message : undefined
