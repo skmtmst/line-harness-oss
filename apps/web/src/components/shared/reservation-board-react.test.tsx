@@ -3,6 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest'
 import {cleanup,createEvent,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import type {ReservationBoardEntry} from '@line-crm/shared'
 import ReservationBoard, { ReservationDining } from './reservation-board'
+import RestaurantFloorMap from './restaurant-floor-map'
 import { BookingVisibleLegend } from './booking-presentation'
 import { bookingStateLabels } from './booking-state'
 const entry:ReservationBoardEntry={id:'r',kind:'seats',version:4,scopeId:'s',startsAt:'2027-02-01T09:00:00Z',endsAt:'2027-02-01T11:00:00Z',status:'confirmed',customerName:'予約のお客さま',guestCount:2,resourceIds:['t1'],resourceLabel:'T1',source:'phone',courseName:null,note:null,dining:null,holdExpiresAt:null}
@@ -171,5 +172,20 @@ describe('操作が1行の台帳の［印の見方］',()=>{
   rerender(<ReservationBoard axis="floor" floor={floor} floors={[floor,floor2]} entries={[entry]} resources={resources} dates={['2027-02-01']} onOpen={onOpen}/>)
   expect(screen.getByRole('group',{name:'階・エリア'})).toBeTruthy()
   expect(container.querySelector('svg[aria-label="1階の座席表"]')!.parentElement?.parentElement).toBe(defaultParent)
+ })
+ it('座席表の縮小表示は明示的に指定した呼び出し元だけに付き、ほかの呼び出し元や編集モードには付かない',()=>{
+  const floor={id:'f1',storeId:'s1',name:'1階',width:660,height:420,version:1,outline:[],fixtures:[],tables:[{id:'t1',x:60,y:80,width:110,height:76,rotation:0,shape:'rectangle' as const}]}
+  const direct=render(<RestaurantFloorMap floor={floor} labels={resources} onSelect={()=>{}} onClearSelection={()=>{}}/>)
+  expect(direct.container.querySelector('svg[aria-label="1階の座席表"]')!.getAttribute('data-fit-screen')).toBeNull()
+  direct.rerender(<RestaurantFloorMap floor={floor} labels={resources} onSelect={()=>{}} fitScreen penTableStyle/>)
+  expect(direct.container.querySelector('svg[aria-label="1階の座席表"]')!.getAttribute('data-fit-screen')).toBeNull()
+  direct.rerender(<RestaurantFloorMap floor={floor} labels={resources} onSelect={()=>{}} fitScreen/>)
+  expect(direct.container.querySelector('svg[aria-label="1階の座席表"]')!.getAttribute('data-fit-screen')).toBe('true')
+  cleanup()
+
+  const board=render(<ReservationBoard axis="floor" floor={floor} entries={[]} resources={resources} dates={['2027-02-01']} onOpen={()=>{}} onSelectFloorTable={()=>{}}/>)
+  expect(board.container.querySelector('svg[aria-label="1階の座席表"]')!.getAttribute('data-fit-screen')).toBeNull()
+  board.rerender(<ReservationBoard axis="floor" floor={floor} entries={[]} resources={resources} dates={['2027-02-01']} onOpen={()=>{}} onSelectFloorTable={()=>{}} fitFloorScreen/>)
+  expect(board.container.querySelector('svg[aria-label="1階の座席表"]')!.getAttribute('data-fit-screen')).toBe('true')
  })
 })

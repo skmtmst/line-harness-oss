@@ -525,6 +525,46 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
     expect(filteredBand.textContent).toContain('予約元の条件を変えて確認してください')
   })
 
+  it('座席表を1画面に収める縮小指定は予約0件の日だけ付き、予約がある日は従来どおり付かない', async () => {
+    await openFloorMap()
+    const busyDaySvg = document.querySelector('svg[aria-label="1階の座席表"]') as SVGSVGElement
+    expect(busyDaySvg).not.toBeNull()
+    expect(busyDaySvg.getAttribute('data-fit-screen')).toBeNull()
+
+    cleanup()
+    window.history.replaceState({}, '', '/restaurant-test/reservations?source=hotpepper')
+    render(
+      <>
+        <ToastHost />
+        <ReservationsPage />
+      </>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '座席表' }))
+    await screen.findByText('条件に合う予約はありません')
+    const filteredBusyDaySvg = document.querySelector('svg[aria-label="1階の座席表"]') as SVGSVGElement
+    expect(filteredBusyDaySvg.getAttribute('data-fit-screen')).toBeNull()
+
+    cleanup()
+    window.history.replaceState({}, '', '/restaurant-test/reservations')
+    fixture.reservationsDay.mockResolvedValue({ data: { date: '2026-10-10', reservations: [] } })
+    fixture.snapshot.mockResolvedValue({
+      success: true,
+      data: snapshotWithRevisions({ reservations: [], reservationTotal: 0 }),
+    })
+    render(
+      <>
+        <ToastHost />
+        <ReservationsPage />
+      </>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '座席表' }))
+    await waitFor(() => {
+      expect(document.querySelector('[data-floor-table="t3"]')).not.toBeNull()
+    })
+    const emptyDaySvg = document.querySelector('svg[aria-label="1階の座席表"]') as SVGSVGElement
+    expect(emptyDaySvg.getAttribute('data-fit-screen')).toBe('true')
+  })
+
   it('右欄カードが画面内に見えている時はスクロールせず、画面の下に隠れている時だけ穏やかにスクロールする', async () => {
     const originalInnerHeight = window.innerHeight
     const originalMatchMedia = window.matchMedia

@@ -284,6 +284,10 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const breakdown = `予約 ${formatNumber(countedBookings.length)}件・${guests}名 ／ LINE ${lineCount}・媒体 ${mediaCount}・電話 ${phoneCount} ／ 仮押さえ ${holds.length}枠`
 
 
+  const dayHasNoReservations = useMemo(
+    () => !live.some((item) => sameDay(new Date(item.starts_at), day)),
+    [live, day],
+  )
   const emptyFloorLead = source !== 'all' ? '条件に合う予約はありません' : '予約はまだありません'
   const emptyFloorHint = source !== 'all' ? '（予約元の条件を変えて確認してください）' : '（卓を押すとこの卓に予約を入れられます）'
   const emptyFloorNotice = axis === 'floor' && columns.length > 0 && shown.length === 0 ? (
@@ -330,7 +334,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
             onChange={onSource}
             options={[{ value: 'all', label: '予約元：すべて' }, ...Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label: `予約元：${label}` }))]}
           /></SaveErrorField>
-            </span>} notice={boardNotice} floor={visibleFloor} floors={visibleFloors} onFloorChange={setSelectedFloorId} selectedFloorTableId={selectedTableId} onSelectFloorTable={handleSelectFloorTable} dates={[toYmd(day)]}
+            </span>} notice={boardNotice} floor={visibleFloor} floors={visibleFloors} onFloorChange={setSelectedFloorId} selectedFloorTableId={selectedTableId} onSelectFloorTable={handleSelectFloorTable} fitFloorScreen={axis === 'floor' && columns.length > 0 && dayHasNoReservations} dates={[toYmd(day)]}
           onSlot={newLock ? undefined : (tableId,startsAt)=>onAdd({date:day,time:hm(startsAt),tableId})} entries={entries}
           resourceNames={Object.fromEntries(columns.map(t=>[t.id,t.label?.trim() && t.label.trim() !== t.code ? `${t.code} ${t.label.trim()}` : t.code]))}
           resources={columns.map(t=>({id:t.id,label:t.code,groupLabel:t.join_group ? `結合 ${t.join_group}` : undefined,capacity:t.max_capacity,active:!!t.is_active}))}
