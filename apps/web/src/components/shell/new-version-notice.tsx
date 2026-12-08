@@ -10,7 +10,7 @@ import { isPublicAuthPath } from '@/lib/auth-email'
 
 /** 公開中の版を読み直す間隔。開いたままの画面が古いまま操作されないようにする。 */
 export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
-/** 帯の題と説明（「いつもと違うログイン」の帯と同じ、太字の題＋説明の形）。 */
+/** 帯の題と説明（「いつもと違うログイン」の帯と同じ、注意の色・太字の題＋説明の形。題の頭の「要確認：」は Notice が付ける）。 */
 export const NEW_VERSION_HEADING = '新しいバージョンがあります'
 export const NEW_VERSION_DESCRIPTION = '画面を読み込み直してください。'
 /** 自動の再読み込みを済ませた版。再読み込みの後も同じ版が新しいと出るとき、繰り返さないための印。 */
@@ -131,7 +131,7 @@ export default function NewVersionNotice({ className }: { className?: string }) 
   return (
     <Notice
       className={className}
-      tone="info"
+      tone="warn"
       heading={NEW_VERSION_HEADING}
       message={NEW_VERSION_DESCRIPTION}
       data-new-version-notice=""

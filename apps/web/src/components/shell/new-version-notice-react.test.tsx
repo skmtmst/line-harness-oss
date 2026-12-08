@@ -101,9 +101,10 @@ describe('新しいバージョンの帯', () => {
     published = json(NEWER)
     await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
-    expect(notice()?.getAttribute('data-tone')).toBe('info')
+    // 「いつもと違うログイン」の帯と同じ注意の色（頭の丸が黄色）。
+    expect(notice()?.getAttribute('data-tone')).toBe('warn')
     // 「いつもと違うログイン」の帯と同じ形：1行目が題、その下に説明。
-    expect(notice()?.querySelector('[data-notice-heading]')?.textContent).toBe('新しいバージョンがあります')
+    expect(notice()?.querySelector('[data-notice-heading]')?.textContent).toBe('要確認：新しいバージョンがあります')
     expect(notice()?.textContent).toContain('画面を読み込み直してください。')
     expect(notice()?.textContent).not.toContain('新しい版')
     expect(Array.from(host.querySelectorAll('button')).some(b => b.textContent === '読み込み直す')).toBe(true)
