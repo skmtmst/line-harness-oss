@@ -20,12 +20,17 @@
 
 新しい文書や図を追加・移動したら、この一覧にも一度だけ登録してください。`pnpm exec tsx scripts/docs/check.ts` で未掲載・重複・ローカルリンクの欠落を検査します。コード例・外部URL・アプリの画面URLはファイルリンクと分けます。最初の引き継ぎはSTART-HEREから読みます。存在しない行き先は置きません。
 
+- [顧客データ削除時の本人照合の修正履歴](release-log/unreleased/156-kenta-pii-identity.md)
+- [面談・飲食店の予約一覧の修正履歴](release-log/unreleased/86-kenta-1360.md)
+- [外部予約同期時の顧客情報保護の反映履歴](release-log/unreleased/171-kenta-pii-ext-sync.md)
+- [飲食予約メールの再取込時の顧客情報保護の反映履歴](release-log/unreleased/169-kenta-pii-reimport.md)
 - [受信箱の表示と操作](../apps/web/src/v8/inbox-chat/BEHAVIOR.md)
 - [対応マークの動き](../apps/web/src/components/friend-fields/BEHAVIOR.md)
 - [イベント編集の文字表示を修正](release-log/unreleased/209-kenta-bare-text-size.md)
 - [試験決済の要確認通知の追加](release-log/unreleased/170-kenta-pii-stripe-review.md)
 - [列車4の画面修正の反映履歴](release-log/unreleased/243-kenta-train4-1126.md)
 - [動作確認の名前を整理](release-log/unreleased/155-kenta-q04-test-titles.md)
+- [本人のログインを確認する変更履歴](release-log/unreleased/239-kenta-trusted-login.md)
 - [動作確認の名前を整理（続き）](release-log/unreleased/159-kenta-q04-test-titles2.md)
 - [動作確認の名前を整理（3回目）](release-log/unreleased/160-kenta-q04-test-titles3.md)
 - [動作確認の名前を整理（4回目）](release-log/unreleased/163-kenta-q04-test-titles4.md)
@@ -37,7 +42,6 @@
 - [流入経路の注文状態の反映履歴](release-log/unreleased/260-kenta-inflow-order-status.md)（説明・2026-11-27確認）
 - [運営の操作履歴の表示の反映履歴](release-log/unreleased/263-kenta-ops-audit-unknown.md)（説明・2026-11-27確認）
 - [契約先の請求状態の表示の反映履歴](release-log/unreleased/265-kenta-tenant-billing-unknown.md)（説明・2026-11-27確認）
-- [面談・飲食店の予約一覧の修正履歴](release-log/unreleased/86-kenta-1360.md)
 - [開発用の説明の古い参照を修正](release-log/unreleased/151-kenta-q04-refs.md)
 
 - [内部の説明の整理の反映履歴](release-log/unreleased/164-kenta-q04-comments.md)
@@ -514,6 +518,9 @@
 
 ## 反映履歴
 
+- [予約のアレルギー情報の追加](release-log/unreleased/215-kenta-reservation-allergy-api.md) — 反映履歴。
+- [飲食店の新着予約の確認](release-log/unreleased/214-kenta-new-booking-ack.md) — 反映履歴。
+- [顧客削除後の予約・決済の記録から個人情報を除く](release-log/unreleased/157-kenta-pii-audit.md) — 反映履歴、確認 2026-11-22。
 - [顧客削除後の送信工程の確認](release-log/unreleased/158-kenta-pii-workflow.md) — 反映履歴、確認 2026-11-22。
 - [写真の受付・公開経路の一時停止の反映履歴](release-log/unreleased/348-kenta-photo-interim-stop.md)
 
@@ -1639,15 +1646,19 @@
 - [回答フォームで予約の行き先を分ける設定の反映履歴](release-log/unreleased/358-kenta-form-routing-rebuild.md) — 反映履歴、確認 2026-12-06。
 - [受信箱の未読の数・右の欄・対応マークの反映履歴](release-log/unreleased/357-kenta-inbox-head-rebuild.md) — 反映履歴、確認 2026-12-06。
 - [シナリオを作る画面の下書き読み込みの失敗を無くした反映履歴](release-log/unreleased/356-kenta-scenario-draft-404.md) — 反映履歴、確認 2026-12-06。
+- [画像の欄から「URL で入れる」を外し、枠の中で登録メディアを選ぶ変更の反映履歴](release-log/unreleased/371-claude-media-slot-library-first.md) — 反映履歴、確認 2026-12-07。
 - [見回りの直し（予約管理の担当の名前・下書きの配信の設定）の反映履歴](release-log/unreleased/355-kenta-todo-screen.md) — 反映履歴、確認 2026-12-06。
 - [開店準備ガイドの強調枠・詳細条件の窓・アカウント配布窓の表示修正の反映履歴](release-log/unreleased/353-kenta-req1205-a.md) — 反映履歴、確認 2026-12-05。
 - [シナリオ・タグ・テンプレートなどの選ぶ窓でフォルダから選べるように統一した反映履歴](release-log/unreleased/353-kenta-req1205-b.md) — 反映履歴、確認 2026-12-05。
 - [管理画面の入力欄・下部バー・操作行・面設定・スイッチ・カード余白・タブ間隔の調整の反映履歴](release-log/unreleased/353-kenta-req1205-c.md) — 反映履歴、確認 2026-12-05。
 - [クーポンの数値欄の枠と見本の収まりの修正の反映履歴](release-log/unreleased/360-claude-coupon-number-field-preview.md) — 反映履歴、確認 2026-12-06。
 - [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/353-kenta-req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。
+- [リッチメニューのテンプレートを選ぶ窓のフォルダと、バナー生成の案内の言葉の直しの反映履歴](release-log/unreleased/379-claude-template-picker-folders-banner-hint.md) — 反映履歴、確認 2026-12-07。
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
 - [LINE接続の4つの入力を［次のステップ］で1項目ずつ進める変更の反映履歴](release-log/unreleased/381-claude-line-connect-next-step.md) — 反映履歴、確認 2026-12-08。
 - [分析の機能を使っていないのに設定画面に「利用状況を読めませんでした」と出ていたのの反映履歴](release-log/unreleased/359-kenta-analytics-chip.md) — 反映履歴、確認 2026-12-06。
 - [画面の動作確認を8つに分けて並行する変更の反映履歴](release-log/unreleased/361-kenta-guard-shard.md) — 反映履歴、確認 2026-12-06。
+- [はじめのガイドの黒い帯と黒い完了カードをなくす変更の反映履歴](release-log/unreleased/380-claude-guide-remove-black-card.md) — 反映履歴、確認 2026-12-08。
 - [画面の動作確認の件数を守る変更の反映履歴](release-log/unreleased/365-kenta-guard-execution-counts.md) — 反映履歴、確認 2026-12-06。
+- [スタイルを選び直す窓で未選択の店が標準を選ぶと保存されない不具合の修正の反映履歴](release-log/unreleased/382-claude-style-only-unselected-standard.md) — 反映履歴、確認 2026-12-08。
 - [テンプレートの一覧で、少し狭い画面だと絞り込みと件数の切り替えが2行目に落ちていの反映履歴](release-log/unreleased/364-kenta-template-toolbar.md) — 反映履歴、確認 2026-12-06。
