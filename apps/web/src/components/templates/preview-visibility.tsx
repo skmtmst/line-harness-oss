@@ -14,6 +14,16 @@ const PHONE_FRAME = '[data-line-preview-part="device-frame"]'
 
 export const PREVIEW_MIN_SCALE = 0.5
 
+/** 列の上端から、縦に送れるいちばん近い親の下端までの高さ。送れる親が無ければ 0。 */
+function visibleRoom(aside: HTMLElement): number {
+  for (let parent = aside.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const overflow = window.getComputedStyle(parent).overflowY
+    if (overflow !== 'auto' && overflow !== 'scroll') continue
+    return parent.getBoundingClientRect().top + parent.clientTop + parent.clientHeight - aside.getBoundingClientRect().top
+  }
+  return 0
+}
+
 function readHidden(): boolean {
   try { return window.localStorage.getItem(STORAGE_KEY) === '1' } catch { return false }
 }
@@ -58,8 +68,11 @@ export function PreviewAside({ children, contentClassName, ...props }: HTMLAttri
       phone.style.removeProperty('zoom')
       delete aside.dataset.previewScale
       const style = window.getComputedStyle(aside)
-      const limit = Number.parseFloat(style.maxHeight)
-      if (!Number.isFinite(limit) || limit <= 0) return
+      const maxHeight = Number.parseFloat(style.maxHeight)
+      if (!Number.isFinite(maxHeight) || maxHeight <= 0) return
+      // 画面を送らなくても下まで見えるよう、いま見えている高さ（送れる親の下端まで）にも合わせる。
+      const visible = visibleRoom(aside)
+      const limit = visible > 0 ? Math.min(maxHeight, visible) : maxHeight
       const pad = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
       const natural = aside.scrollHeight - pad
       const phoneHeight = phone.getBoundingClientRect().height

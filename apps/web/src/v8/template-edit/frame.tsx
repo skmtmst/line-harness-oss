@@ -83,7 +83,7 @@ export function TemplateEditFrame({
         actions={<PreviewShowButton />}
       />
       {band ? <div className={styles.bandRow}>{band}</div> : null}
-      <div className={tpl.asideToggle}><PreviewLauncher>{dialogContent}</PreviewLauncher></div>
+      <div className={tpl.asideToggle}><PreviewLauncher label="プレビューを見る">{dialogContent}</PreviewLauncher></div>
       <div className={tpl.split} data-template-region="body">
         <div className={tpl.createContent} data-template-region="content">{children}</div>
         <PreviewAside className={styles.side} contentClassName={styles.sideContent} data-template-region="preview" data-preview-narrow="hidden">{sideContent}</PreviewAside>

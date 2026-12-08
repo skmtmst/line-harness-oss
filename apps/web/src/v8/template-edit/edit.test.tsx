@@ -218,7 +218,7 @@ describe('V8 メッセージを作る・編集', () => {
     expect(document.querySelector('[data-design-node="a1k3d"]')).toBeTruthy()
     type(screen.getByLabelText('テンプレート名'), '確認中の名前')
     type(screen.getByLabelText('本文'), '確認中の本文')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'LINEの見え方を確認' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'プレビューを見る' })) })
     await flush()
     const dialog = screen.getByRole('dialog', { name: 'LINEの見え方' })
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
@@ -597,7 +597,7 @@ describe('V8 クーポン・リサーチを作る', () => {
 it('畳んだ右欄は共通の窓で見え方を読め、保存せずに閉じられる', async () => {
   await mount()
   expect(host.querySelector('[data-template-region="preview"]')?.getAttribute('data-preview-narrow')).toBe('hidden')
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'LINEの見え方を確認' })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'プレビューを見る' })) })
   expect(screen.getByRole('dialog', { name: 'LINEの見え方' })).toBeTruthy()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '閉じる' })) })
   expect(screen.queryByRole('dialog', { name: 'LINEの見え方' })).toBeNull()
