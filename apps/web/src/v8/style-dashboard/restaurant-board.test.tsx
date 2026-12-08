@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react'
+import postcss from 'postcss'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StyleSchedule, StyleSnapshot } from '@line-crm/shared'
@@ -469,7 +470,41 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     expect(nowLine).not.toBeNull()
     expect(nowLine?.getAttribute('aria-label')).toBe('今 19:15')
     expect(nowLine?.getAttribute('data-direction')).toBe('vertical')
+    expect(nowLine?.getAttribute('data-label-position')).toBe('above')
     expect(nowLine?.style.left).toBe('37.5%')
+
+    // 実際のCSSで赤の変数（--color-danger）を使い、予約帯より奥（小さい z-index）にあることを確かめる
+    const unwrapped: HTMLStyleElement[] = []
+    for (const suffix of ['/booking-state.module.css', '/reservation-board.module.css']) {
+      const injected = document.querySelector(`style[data-vite-dev-id$="${suffix}"]`)
+      expect(injected?.textContent).toBeTruthy()
+      const parsed = postcss.parse(injected!.textContent!)
+      parsed.walkAtRules('layer', (rule) => {
+        if (rule.nodes) rule.replaceWith(...rule.nodes)
+        else rule.remove()
+      })
+      const sheet = document.createElement('style')
+      sheet.textContent = parsed.toString()
+      document.head.append(sheet)
+      unwrapped.push(sheet)
+    }
+    try {
+      document.documentElement.style.setProperty('--color-danger', '#b91c1c')
+      document.documentElement.style.setProperty('--color-canvas', '#ffffff')
+      const bandButton = screen.getByRole('button', { name: /山田 太郎 2名 18:00/ })
+      const bandWrap = bandButton.parentElement as HTMLElement
+      const pill = nowLine!.querySelector('span') as HTMLElement
+      expect(window.getComputedStyle(nowLine!).color).toBe('#b91c1c')
+      expect(window.getComputedStyle(pill).backgroundColor).toBe('#b91c1c')
+      expect(Number(window.getComputedStyle(nowLine!).zIndex)).toBeLessThan(
+        Number(window.getComputedStyle(bandWrap).zIndex),
+      )
+      expect(window.getComputedStyle(bandButton).backgroundColor).toBe('#ffffff')
+    } finally {
+      for (const sheet of unwrapped) sheet.remove()
+      document.documentElement.style.removeProperty('--color-danger')
+      document.documentElement.style.removeProperty('--color-canvas')
+    }
 
     // 別の日（翌日 10月11日）に切り替えると縦線は出ない
     fireEvent.click(screen.getByRole('button', { name: /10月10日/ }))
