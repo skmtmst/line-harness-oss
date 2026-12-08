@@ -305,6 +305,7 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -447,5 +448,47 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
 
     expect(await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })).toBeTruthy()
     expect(document.querySelector('[data-reservation-board][data-axis="resource"]')).not.toBeNull()
+  })
+
+  it('表示日が今日で現在時刻が盤の時間範囲内のときだけ現在時刻の縦線を出し、別の日や範囲外では出さない', async () => {
+    state.search = 'view=board'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-10T19:15:00+09:00'))
+
+    const fixedToday = '2026-10-10'
+    styleCalls.summary.mockResolvedValue({ data: buildStyleSnapshot(fixedToday) })
+    styleCalls.schedule.mockResolvedValue({ success: true, data: buildStyleSchedule(fixedToday) })
+    restaurantCalls.reservationsDay.mockImplementation(async (_acc: string, _storeId: string, reqDate: string) => ({
+      data: { reservations: [sampleReservation(reqDate)] },
+    }))
+
+    const first = render(<StyleDashboard style="restaurant" />)
+    await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })
+
+    const nowLine = document.querySelector('[data-booking-now]') as HTMLElement | null
+    expect(nowLine).not.toBeNull()
+    expect(nowLine?.getAttribute('aria-label')).toBe('今 19:15')
+    expect(nowLine?.getAttribute('data-direction')).toBe('vertical')
+    expect(nowLine?.style.left).toBe('37.5%')
+
+    // 別の日（翌日 10月11日）に切り替えると縦線は出ない
+    fireEvent.click(screen.getByRole('button', { name: /10月10日/ }))
+    const dateDialog = await screen.findByRole('dialog', { name: '日付を選ぶ' })
+    fireEvent.click(within(dateDialog).getByRole('button', { name: /10月11日/ }))
+    fireEvent.click(within(dateDialog).getByRole('button', { name: '確定' }))
+
+    await waitFor(() => {
+      expect(restaurantCalls.reservationsDay).toHaveBeenCalledWith(state.account, store.id, '2026-10-11')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('[data-booking-now]')).toBeNull()
+    })
+    first.unmount()
+
+    // 今日でも盤の時間範囲外（14:00）では縦線は出ない
+    vi.setSystemTime(new Date('2026-10-10T14:00:00+09:00'))
+    render(<StyleDashboard style="restaurant" />)
+    await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ })
+    expect(document.querySelector('[data-booking-now]')).toBeNull()
   })
 })
