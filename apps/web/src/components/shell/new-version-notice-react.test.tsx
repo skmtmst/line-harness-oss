@@ -252,4 +252,37 @@ describe('新しい版の帯', () => {
       expect(reloadTo).not.toHaveBeenCalled()
     })
   })
+
+  it('取得が重なって古い要求の答えが後に届いても、新しい版の案内を消さない', async () => {
+    const pending: Array<(commit: string) => void> = []
+    published = () => new Promise<Response>((resolve) => { pending.push((commit) => resolve(new Response(JSON.stringify({ git_commit: commit }), { status: 200 }))) })
+    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    act(() => setHidden(true))
+    act(() => setHidden(false))
+    expect(pending).toHaveLength(2)
+    await act(async () => { pending[1](NEWER) })
+    await flush()
+    expect(notice()).not.toBeNull()
+    await act(async () => { pending[0](OPENED) })
+    await flush()
+    expect(notice()).not.toBeNull()
+  })
+
+  it('再読み込みの印を残せない（sessionStorage が使えない）ときは、自動の再読み込みをせず帯の案内だけにする', async () => {
+    const reloadTo = vi.fn()
+    const denied = () => { throw new DOMException('denied', 'SecurityError') }
+    vi.stubGlobal('sessionStorage', { getItem: denied, setItem: denied, removeItem: denied, clear: denied, key: denied, length: 0 })
+    try {
+      published = json(NEWER)
+      await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} />) })
+      await flush()
+      nav.go('/broadcasts')
+      nav.go('/scenarios')
+      expect(reloadTo).not.toHaveBeenCalled()
+      expect(notice()).not.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubGlobal('fetch', fetchMock)
+    }
+  })
 })

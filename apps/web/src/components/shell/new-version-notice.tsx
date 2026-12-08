@@ -16,8 +16,14 @@ export const AUTO_RELOADED_KEY = 'musubo:auto-reloaded-for'
 function alreadyReloadedFor(commit: string): boolean {
   try { return sessionStorage.getItem(AUTO_RELOADED_KEY) === commit } catch { return false }
 }
-function rememberReloadFor(commit: string) {
-  try { sessionStorage.setItem(AUTO_RELOADED_KEY, commit) } catch { /* 覚えられないときは毎回の移動で読み込み直すだけ */ }
+/** 印を残せたときだけ true。残せない環境では自動の再読み込みをしない（同じ版のために繰り返すおそれがある）。 */
+function rememberReloadFor(commit: string): boolean {
+  try {
+    sessionStorage.setItem(AUTO_RELOADED_KEY, commit)
+    return sessionStorage.getItem(AUTO_RELOADED_KEY) === commit
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -33,6 +39,7 @@ function rememberReloadFor(commit: string) {
  * router.push・戻る）、移った先の URL でページ全体を読み込み直す。画面の移動は未保存の
  * 確認を通った後にしか起きないので、入力の途中で消すことはない。同じ画面の中（クエリ・
  * hash だけの変化）では読み込み直さない。同じ版のために2回は読み込み直さない。
+ * その印（sessionStorage）を残せない環境では自動の再読み込みはせず、帯の案内だけにする。
  */
 export default function NewVersionNotice({
   className,
@@ -45,9 +52,12 @@ export default function NewVersionNotice({
   const [latest, setLatest] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
 
+  // 初回・定期・タブ復帰の取得が重なっても、最後に始めた取得の答えだけを使う（古い答えで消さない）。
+  const requestSeq = useRef(0)
   const check = useCallback(async () => {
+    const seq = ++requestSeq.current
     const published = await fetchPublishedCommit()
-    if (!published) return
+    if (seq !== requestSeq.current || !published) return
     if (!baseline.current) { baseline.current = published; return }
     setLatest(published === baseline.current ? null : published)
   }, [])
@@ -67,8 +77,7 @@ export default function NewVersionNotice({
   useLayoutEffect(() => {
     if (pathname === lastPathname.current) return
     lastPathname.current = pathname
-    if (!latest || alreadyReloadedFor(latest)) return
-    rememberReloadFor(latest)
+    if (!latest || alreadyReloadedFor(latest) || !rememberReloadFor(latest)) return
     reloadTo(window.location.href)
   }, [pathname, latest, reloadTo])
 
