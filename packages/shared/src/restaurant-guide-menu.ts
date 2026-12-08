@@ -28,8 +28,8 @@ const bottomRow = (targets: readonly [MenuTarget, MenuTarget, MenuTarget]) => ta
 ));
 
 /**
- * 型の見た目は5つ。事前確認で「使わない」と答えたボタンを外した形を、同じ見た目の別の形として持つ。
- * 外した分は残りのボタンを広げ、絵の大きさは変えない。
+ * 型の見た目は5つ。事前確認で「使わない」と答えたボタンが無い形を、同じ見た目の別の形として持つ。
+ * ボタンが減る分は残りのボタンを広げ、絵の大きさは同じにする。
  */
 export const RESTAURANT_GUIDE_MENUS = {
   natural: {

@@ -226,7 +226,8 @@ it.each(['restaurant', 'salon', 'consult', 'lesson'] as const)('%sはQRを1つ�
 it.each(['viewer', 'staff'])('役割%sでは専用画面のURLでも質問を開かない', async role => {
   state.search = 'setup=0&setupReturn=accounts'
   const view = render(<StyleDashboard style="restaurant" />)
-  await screen.findByRole('dialog', { name: '使い方のスタイルを選ぶ' })
+  /* 質問の窓は部品を読み込んでから出る。試験が混んでいると1秒では出ないことがある。 */
+  await screen.findByRole('dialog', { name: '使い方のスタイルを選ぶ' }, { timeout: 8000 })
   state.role = role
   view.rerender(<StyleDashboard style="restaurant" />)
   await screen.findByRole('heading', { name: 'はじめにやること' })

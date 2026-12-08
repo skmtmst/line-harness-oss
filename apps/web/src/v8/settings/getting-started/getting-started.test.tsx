@@ -202,7 +202,7 @@ it('停止中の段と手順を再開ボタンのそばに示す', async () => {
   const resume = vi.fn()
   const guide = { phase:'paused' as const, stepKey:'attributes', procedureIndex:2, anchor:null, pausedAnchor:null, start:vi.fn(), pause:vi.fn(), resume, reset:vi.fn(), advanceProcedure:vi.fn() }
   render(<GuideSharedProvider value={{ guide, summary:null }}><GettingStarted /></GuideSharedProvider>)
-  const notice = screen.getByText('④ 卓と席を登録する・手順 2/3で停止中').closest('[data-design-part="notice"]')!
+  const notice = screen.getByText('③ 卓と席を登録する・手順 2/3で停止中').closest('[data-design-part="notice"]')!
   expect(notice.getAttribute('data-action-layout')).toBe('stack-on-narrow')
   fireEvent.click(screen.getByRole('button', { name:'ガイドを再開' }))
   expect(resume).toHaveBeenCalledOnce()
@@ -290,7 +290,7 @@ it('停止していた段が完了済みなら再開先の未完了段を示し�
   const summary = { steps: [{ key:'friendAdd', label:'コースとメニューを登録する', href:'/restaurant-test/menu', done:true }, { key:'attributes', label:'卓と席を登録する', href:'/restaurant-test/tables', done:false }], done:1, total:8 }
   const view = render(<GuideSharedProvider value={{ guide: baseGuide, summary }}><GettingStarted /></GuideSharedProvider>)
   expect(screen.queryByText(/コースとメニューを登録する.*停止中/)).toBeNull()
-  expect(screen.getByText('④ 卓と席を登録するから再開できます')).toBeTruthy()
+  expect(screen.getByText('③ 卓と席を登録するから再開できます')).toBeTruthy()
 
   view.rerender(<GuideSharedProvider value={{ guide: { ...baseGuide, anchor: null, pausedAnchor: null }, summary: { ...summary, done: 8 } }}><GettingStarted /></GuideSharedProvider>)
   expect(screen.queryByRole('button', { name: 'ガイドを再開' })).toBeNull()
