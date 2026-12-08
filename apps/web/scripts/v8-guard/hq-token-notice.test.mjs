@@ -27,7 +27,7 @@ async function hqTokenFetch(method, path) {
     return rewrite((data) => {
       if (!Array.isArray(data) || data.length < 5) return
       data[0].tokenExpiry = { status: 'expired', label: EXPIRED_LABEL, daysLeft: null }
-      data[1].tokenExpiry = { status: 'expiring', label: EXPIRING_LABEL, daysLeft: 6 }
+      data[1].tokenExpiry = { status: 'expiring', label: EXPIRING_LABEL, daysLeft: 5 }
       delete data[2].tokenExpiry
       data[4].connection = undefined
     })

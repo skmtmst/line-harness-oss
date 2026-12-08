@@ -105,7 +105,7 @@ describe('カードの知らせ1つ', () => {
   })
 
   test('自動取り替え未完了だけの時も同じ形で出す', () => {
-    const notice = connectionNoticeLine({ ...healthy, tokenExpiry: { status: 'expiring', label: 'トークンの期限が近づいています', daysLeft: 7 } }, false)!
+    const notice = connectionNoticeLine({ ...healthy, tokenExpiry: { status: 'expiring', label: 'LINE のトークンを自動で取り替えられていません。アカウントの資格情報を確かめてください', daysLeft: 5 } }, false)!
     expect(notice.text).toBe('LINE のトークンを自動で取り替えられていません。資格情報を確かめてください')
   })
 

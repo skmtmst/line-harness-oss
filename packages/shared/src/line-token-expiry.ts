@@ -1,7 +1,8 @@
 import { lineObservationTime } from './line-observation-time.js'
 
 export const LINE_TOKEN_REFRESH_DAYS = 7
-export const LINE_TOKEN_CAUTION_DAYS = LINE_TOKEN_REFRESH_DAYS
+// 5分ごとの取り替えと一時的な失敗からの回復を1日待ってから知らせる。
+export const LINE_TOKEN_CAUTION_DAYS = LINE_TOKEN_REFRESH_DAYS - 1
 
 export type LineTokenExpiry = { status: 'unknown' | 'expired' | 'expiring' | 'valid'; label: string; daysLeft: number | null }
 
