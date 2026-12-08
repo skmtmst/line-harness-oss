@@ -264,6 +264,9 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     state.search = ''
     localStorage.setItem(firstRunPopupDismissedKey(state.account), '1')
 
+    // 夜のCIでも19時の予約が過去にならないよう、予約受付前の朝に固定する。
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-08T01:00:00Z'))
     todayDate = jstToday()
     const activeTables = tables.filter((t) => t.is_active)
     storeState.snapshot = snapshotOf({ stores: [store], tables: activeTables }) as RestaurantSnapshot
@@ -306,6 +309,7 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     cleanup()
     localStorage.clear()
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('表示を「盤（時間×卓）」に切り替えると予約台帳の共通盤を描き、選んだ表示を端末に覚えて復元する', async () => {
