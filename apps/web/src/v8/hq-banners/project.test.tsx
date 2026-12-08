@@ -432,14 +432,14 @@ describe('生成の開始で AI を使う店舗が無いと断られたとき', 
 
   it.each(['account_id_required', 'ACCOUNT_ID_REQUIRED'])('%s では右の欄の「AI を使うアカウント」を案内する', async (code) => {
     await startWith(new ApiError(400, 'LINE公式アカウントを選んでください', code))
-    expect(host.textContent).toContain('AIを使う店舗を選んでください（右の欄のいちばん上「AI を使うアカウント」で選べます）')
+    expect(host.textContent).toContain('AIを使うアカウントを選んでください（右の欄のいちばん上「AI を使うアカウント」で選べます）')
     expect(host.textContent).not.toContain('LINE公式アカウントを選んでください')
   })
 
   it('ほかの 400 の断りは今まで通り共通の言い方', async () => {
     await startWith(new ApiError(400, 'テキストを入れてください', 'text_required'))
     expect(host.textContent).toContain('入力を直してください。テキストを入れてください')
-    expect(host.textContent).not.toContain('AIを使う店舗を選んでください')
+    expect(host.textContent).not.toContain('AIを使うアカウントを選んでください')
   })
 })
 
@@ -613,7 +613,7 @@ describe('AI を使うアカウントが未選択で［生成する］を押し�
       expect(scrolls[0].block).toBe('center')
       expect(field().getAttribute('aria-invalid')).toBe('true')
       const describedBy = field().getAttribute('aria-describedby')!.split(' ')
-      const message = describedBy.map((id) => document.getElementById(id)).find((node) => node?.textContent === 'AIを使う店舗を選んでください')
+      const message = describedBy.map((id) => document.getElementById(id)).find((node) => node?.textContent === 'AIを使うアカウントを選んでください')
       expect(message).toBeTruthy()
       expect(message!.getAttribute('role')).toBe('alert')
     } finally {
@@ -628,10 +628,10 @@ describe('AI を使うアカウントが未選択で［生成する］を押し�
     await typeLine('秋の新商品')
     const button = () => Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('生成する（')) as HTMLButtonElement
     await act(async () => { button().click() }); await flush(); await nextFrame()
-    expect(host.textContent).toContain('AIを使う店舗を選んでください')
+    expect(host.textContent).toContain('AIを使うアカウントを選んでください')
     await choose('大阪店')
     expect(field().getAttribute('aria-invalid')).not.toBe('true')
-    expect(host.textContent).not.toContain('AIを使う店舗を選んでください')
+    expect(host.textContent).not.toContain('AIを使うアカウントを選んでください')
     await act(async () => { button().click() }); await flush()
     expect(createGeneration).toHaveBeenCalledTimes(1)
     expect(createGeneration.mock.calls[0][2]).toEqual({ accountId: 'a2' })
