@@ -302,8 +302,11 @@ export default function HqHomeV8() {
     const now = Date.now()
     const stale = accounts.filter(account => {
       if (isArchived(account)) return false
-      const checkedAt = lineObservationTime(account.connection?.checkedAt)
-      return !Number.isFinite(checkedAt) || now - checkedAt >= 6 * 60 * 60_000
+      const connection = account.connection
+      const unconfirmed = !connection?.status || connection.status === 'unknown'
+      const inquiryFailed = connection?.issues?.some(issue => issue.kind === 'bot_info' && issue.result === 'failed' && issue.httpStatus == null)
+      const checkedAt = lineObservationTime(connection?.checkedAt)
+      return unconfirmed || inquiryFailed || !Number.isFinite(checkedAt) || now - checkedAt >= 6 * 60 * 60_000
     })
     // 開いた時だけ。失敗や一覧の読み直しで何度も LINE に問い合わせない。
     void refreshConnectionInfoRef.current(stale)

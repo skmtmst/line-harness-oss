@@ -309,7 +309,7 @@ describe('統括のアカウント', () => {
   })
 
   it('自動取り替え未完了だけのカードも同じ形の知らせを1つ出す', async () => {
-    accounts.mockResolvedValue({ success: true, data: [{ ...warnedAccount, connection: { status: 'ok', issues: [] }, tokenExpiry: { status: 'expiring', label: 'トークンの期限が近づいています' } }] })
+    accounts.mockResolvedValue({ success: true, data: [{ ...warnedAccount, connection: { status: 'ok', issues: [] }, tokenExpiry: { status: 'expiring', label: 'LINE のトークンを自動で取り替えられていません。アカウントの資格情報を確かめてください' } }] })
     await render()
     const card = container.querySelector('article')!
     const notices = card.querySelectorAll('[data-design-part="notice"]')
@@ -321,7 +321,7 @@ describe('統括のアカウント', () => {
   it('一覧の上の期限の行は共通の知らせで出す', async () => {
     accounts.mockResolvedValue({ success: true, data: [
       { ...warnedAccount, tokenExpiry: { status: 'expired', label: 'トークンの期限が切れています' } },
-      { ...warnedAccount, id: 'acc-2', name: '二号店', displayName: '二号店', connection: { status: 'ok', issues: [] }, tokenExpiry: { status: 'expiring', label: 'トークンの期限が近づいています' } },
+      { ...warnedAccount, id: 'acc-2', name: '二号店', displayName: '二号店', connection: { status: 'ok', issues: [] }, tokenExpiry: { status: 'expiring', label: 'LINE のトークンを自動で取り替えられていません。アカウントの資格情報を確かめてください' } },
     ] })
     await render()
     const bands = [...container.querySelectorAll('[data-design-part="notice"]')]
@@ -570,6 +570,28 @@ describe('統括のアカウント', () => {
     expect(container.querySelector('article [data-design-part="notice"]')).toBeNull()
     const problem = [...container.querySelectorAll('[data-kpi-strip] > *')].find(el => el.textContent?.includes('接続に問題'))!
     expect(problem.querySelector('[data-kpi-number]')?.textContent).toBe('0')
+  })
+
+  it.each([
+    { status: 'warn', issues: [{ kind: 'bot_info', result: 'failed', expectedUrl: null, registeredUrl: null, webhookActive: null, httpStatus: null }] },
+    { status: 'unknown', issues: [] },
+    { status: undefined, issues: [] },
+  ])('前回が問い合わせ失敗・未確認なら日時が新しくても開くたび1回だけ確かめる：%j', async connection => {
+    accounts.mockResolvedValue({ success: true, data: [{ ...warnedAccount, connection: { ...connection, checkedAt: new Date().toISOString() } }] })
+    await render()
+    expect(checkConnection).toHaveBeenCalledTimes(1)
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="表"]')!.click() })
+    expect(checkConnection).toHaveBeenCalledTimes(1)
+    await act(async () => { root.unmount() })
+    root = createRoot(container)
+    await render()
+    expect(checkConnection).toHaveBeenCalledTimes(2)
+  })
+
+  it('HTTP応答でトークンが無効と分かった直後は再確認を繰り返さない', async () => {
+    accounts.mockResolvedValue({ success: true, data: [{ ...warnedAccount, connection: { status: 'warn', checkedAt: new Date().toISOString(), issues: [{ kind: 'bot_info', result: 'failed', expectedUrl: null, registeredUrl: null, webhookActive: null, httpStatus: 401 }] } }] })
+    await render()
+    expect(checkConnection).not.toHaveBeenCalled()
   })
 
   it('新しい確認の記録があれば接続確認を送らない', async () => {
