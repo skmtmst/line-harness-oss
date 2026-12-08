@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { isSaveConflict } from '@/components/shared/save-conflict'
+import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import Dialog from '@/components/shared/dialog'
 import { Field } from '@/components/shared/form-controls'
 import { AffixedTextField } from '@/components/shared/text-field'
@@ -14,6 +15,7 @@ export function CheckoutDialog({ description, canWrite, onClose, onSave, onReloa
  description:string; canWrite:boolean; onClose:()=>void
  onSave:(amount:number,requestId:string)=>Promise<unknown>; onReload?:()=>void
 }) {
+ const saveErrors=useSaveFormErrors()
  const [amount,setAmount]=useState('')
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState<unknown>(null)
@@ -29,18 +31,18 @@ export function CheckoutDialog({ description, canWrite, onClose, onSave, onReloa
   if(!/^\d+$/.test(amount)||!Number.isSafeInteger(Number(amount))||Number(amount)>100000000){setInvalid('0〜100,000,000円の整数を入れてください。');return}
   const value=Number(amount)
   if(!operation.current||operation.current.amount!==value)operation.current={amount:value,id:crypto.randomUUID()}
-  working.current=true;setBusy(true);setError(null);setInvalid('')
+  working.current=true;setBusy(true);setError(null);setInvalid('');saveErrors.reset()
   try {
    const result=await onSave(value,operation.current.id)
    if(result&&typeof result==='object'&&'error' in result)throw result.error
    if(result&&typeof result==='object'&&'savedButUnread' in result&&result.savedButUnread){setError(new ApiError(409,'保存しました。最新の予約を読み直してください。'));return}
    if(active.current)onClose()
-  }catch(caught){setError(caught)}finally{working.current=false;setBusy(false)}
+  }catch(caught){if(!saveErrors.capture(caught))setError(caught)}finally{working.current=false;setBusy(false)}
  }
- return <Dialog open contentLayout="form" title="退店にしますか？" description={description} designWidth={480} busy={busy} confirmLabel="退店にする" confirmDisabled={!canWrite||conflict} onCancel={()=>{if(!working.current)onClose()}} onConfirm={()=>void save()}>
+ return <SaveErrorScope errors={saveErrors}><Dialog open contentLayout="form" title="退店にしますか？" description={description} designWidth={480} busy={busy} confirmLabel="退店にする" confirmDisabled={!canWrite||conflict} onCancel={()=>{if(!working.current)onClose()}} onConfirm={()=>void save()}>
   <Field label="お会計の金額（税込）" required error={invalid} note="分析と来店スタンプに使います。">
-   <AffixedTextField layout="field" startAdornment="¥" inputMode="numeric" value={amount} disabled={busy||!canWrite||conflict} onChange={event=>{setAmount(event.target.value);setInvalid('')}} placeholder="例：8600" />
+   <SaveErrorField names={['checkoutAmount','checkout_amount']}><AffixedTextField layout="field" startAdornment="¥" inputMode="numeric" value={amount} disabled={busy||!canWrite||conflict} onChange={event=>{setAmount(event.target.value);setInvalid('')}} placeholder="例：8600" /></SaveErrorField>
   </Field>
   {error?<Notice tone="danger" role="alert" message={describeApiFailure(error,'退店の記録')} action={onReload?<Button size="compact" onClick={onReload}>読み直す</Button>:undefined}/>:null}
- </Dialog>
+ </Dialog></SaveErrorScope>
 }
