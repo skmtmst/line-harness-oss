@@ -42,7 +42,7 @@ export default function ReservationMonthDay({ date, entries, resources = [], onC
             <Td><TruncatedText value={entry.customerName} /><TruncatedText value={`${entry.guestCount}名・${entry.resourceIds.length > 1 ? entry.resourceIds.map(id => resources.find(resource => resource.id === id)?.label || '卓を確認').join('＋') : entry.resourceLabel || resources.find(resource => resource.id === entry.resourceIds[0])?.label || '未配席'}`} /></Td>
             <Td><BookingStatus state={reservationBookingState(entry)}>{reservationStatusLabel(entry, reservationBookingState(entry))}</BookingStatus></Td>
           </Tr>)}
-        </tbody></DataTable> : <p>この日の予約はありません。</p>}
+        </tbody></DataTable> : <p className="text-caption">この日の予約はありません。</p>}
       </DetailSection>
     </DetailContent>
   </Drawer>
