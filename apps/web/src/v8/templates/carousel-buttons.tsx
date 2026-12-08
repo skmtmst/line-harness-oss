@@ -39,9 +39,8 @@ export default function CarouselButtons({ actions, selectedIndex, fields, hqHost
       <TextField value={action.label} placeholder="ボタンの文字" aria-label={`カード${selectedIndex + 1}のボタン${ai + 1}の文字`} onChange={event => setAction({ label: event.target.value })} />
     </SaveErrorField></Field>
     const editActions = () => <InlineActionList actions={action.actions} {...actionOptions} onChange={next => setAction({ actions: next })} />
-    const tap = <Field label={host ? '押したら・中身' : undefined}><SaveErrorField names={['action']}><TapActionField
+    const tap = <Field label="押したときの動き"><SaveErrorField names={['action']}><TapActionField
       name={`カード${selectedIndex + 1}のボタン${ai + 1}`} kindLabel={`カード${selectedIndex + 1}のボタン${ai + 1}の動き`}
-      labelControl={host ? undefined : label}
       allowExtras accountId={hqHost ? null : folderAccountId} extrasError={fields.error(`card-${selectedIndex}-button-${ai}`)}
       value={{ kind: action.kind, uri: action.uri, text: action.text, refId: action.formId, tapExtras: action.tapExtras }}
       onChange={patch => setAction({
@@ -61,7 +60,7 @@ export default function CarouselButtons({ actions, selectedIndex, fields, hqHost
     return <Fragment key={ai}>
       <CardHeader size="stacked" headingLevel={3} title={`ボタン ${ai + 1}`} />
       <div {...fields.bind(`card-${selectedIndex}-button-${ai}`)} aria-describedby={fields.invalid(`card-${selectedIndex}-button-${ai}`) ? `cr-button-${ai}-error` : undefined}>
-        {host ? <SettingsFormRow layout="columns">{label}{tap}</SettingsFormRow> : tap}
+        <SettingsFormRow layout="columns">{label}{tap}</SettingsFormRow>
       </div>
       <FieldError id={`cr-button-${ai}-error`}>{fields.error(`card-${selectedIndex}-button-${ai}`)}</FieldError>
       {actions.length > 1 ? <div><Button variant="text" textTone="danger" aria-label={`カード${selectedIndex + 1}のボタン${ai + 1}を外す`} onClick={() => { setEditing(null); onChange(actions.filter((_, index) => index !== ai)) }}>このボタンを消す</Button></div> : null}
