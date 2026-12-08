@@ -59,7 +59,7 @@ test('狭い作成画面の見え方は1回で開き、二重の入口を出さ�
     // 作成・編集の実際の入口と保存済みID。古い一覧URLを板の名前で測らない。
     for (const [board, label, title, url = map.boards[board].url] of roles) cases.push({ board, url, label, title, phone: false })
     cases.push({ board: 'j7PP04', url: '/webinars/new' })
-    for (const { board, url, label = 'LINEの見え方を確認', title = 'LINEの見え方', phone = true } of cases) for (const width of [1152, 1440]) {
+    for (const { board, url, label = 'プレビューを見る', title = 'LINEの見え方', phone = true } of cases) for (const width of [1152, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 1128 } })
       console.log(`preview ${board} ${width}`)
       const phoneSelector = board === 'research' ? '[data-liff-phone-frame]' : '[data-line-preview-part="phone"]'
