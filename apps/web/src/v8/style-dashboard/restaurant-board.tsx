@@ -8,6 +8,7 @@ import ListState from '@/components/shared/list-state'
 import { ListToolbarSearchSlot } from '@/components/shared/list-toolbar'
 import Notice from '@/components/shared/notice'
 import ReservationBoard from '@/components/shared/reservation-board'
+import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import { notifyToast } from '@/components/shared/toast'
 import { allBoardPages, reservationBoardApi } from '@/lib/api/helpers/reservation-board'
 import { formatDate } from '@/lib/format'
@@ -80,6 +81,7 @@ export function RestaurantTimeTableBoard({
   const [dayError, setDayError] = useState<{ baseScope: string; error: unknown } | null>(null)
   const [detailTarget, setDetailTarget] = useState<{ baseScope: string; id: string } | null>(null)
   const [working, setWorking] = useState(false)
+  const saveErrors = useSaveFormErrors()
   const activeRef = useRef(true)
 
   useEffect(() => {
@@ -212,6 +214,7 @@ export function RestaurantTimeTableBoard({
   const handleRestore = async (id: string) => {
     const target = dayRows.find((r) => r.id === id)
     if (!canWrite || busy || working || !target) return
+    saveErrors.reset()
     setWorking(true)
     try {
       await restaurantTestApi.updateReservation(accountId, id, {
@@ -225,7 +228,9 @@ export function RestaurantTimeTableBoard({
       onReloadDashboard()
     } catch (caught) {
       if (!activeRef.current) return
-      notifyToast(japaneseDetailOf(caught) || '予約を有効に戻せませんでした。', { tone: 'error' })
+      if (!saveErrors.capture(caught)) {
+        notifyToast(japaneseDetailOf(caught) || '予約を有効に戻せませんでした。', { tone: 'error' })
+      }
     } finally {
       if (activeRef.current) setWorking(false)
     }
@@ -252,7 +257,7 @@ export function RestaurantTimeTableBoard({
   const isBusy = busy || working
 
   return (
-    <>
+    <SaveErrorScope errors={saveErrors}>
       <div role="region" aria-label={`${dayLabel}の時間×卓`}>
         <ReservationBoard
           singleRowToolbar
@@ -315,7 +320,10 @@ export function RestaurantTimeTableBoard({
           }
           canWrite={writable}
           busy={isBusy}
-          onOpen={(id) => setDetailTarget({ baseScope, id })}
+          onOpen={(id) => {
+            saveErrors.reset()
+            setDetailTarget({ baseScope, id })
+          }}
           onSlot={writable ? (tableId, startsAt) => onSlot(tableId, hm(startsAt)) : undefined}
           onMove={
             writable
@@ -348,7 +356,10 @@ export function RestaurantTimeTableBoard({
         courses={courses}
         busy={isBusy}
         canWrite={writable}
-        onClose={() => setDetailTarget(null)}
+        onClose={() => {
+          saveErrors.reset()
+          setDetailTarget(null)
+        }}
         onReload={() => {
           setRetryCount((n) => n + 1)
           onReloadDashboard()
@@ -366,6 +377,6 @@ export function RestaurantTimeTableBoard({
           onEditReservation(id)
         }}
       />
-    </>
+    </SaveErrorScope>
   )
 }

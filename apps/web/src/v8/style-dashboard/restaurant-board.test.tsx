@@ -388,7 +388,7 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     expect((within(dialog).getByLabelText(/時間/) as HTMLInputElement).value).toBe('19 : 00')
     await waitFor(() => {
-      expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toContain('T2')
+      expect(within(dialog).getByRole('button', { name: '卓' }).parentElement?.querySelector('[data-choice-value]')?.textContent).toContain('T2')
     })
 
     fireEvent.change(within(dialog).getByLabelText(/お名前/), { target: { value: '鈴木 花子' } })

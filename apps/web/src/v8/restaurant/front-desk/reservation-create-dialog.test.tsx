@@ -62,7 +62,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('18 : 30'))
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toBe('T3・4人卓')
+    expect(within(dialog).getByRole('button', { name: '卓' }).parentElement?.querySelector('[data-choice-value]')?.textContent).toBe('T3・4人卓')
 
     fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '山田 太郎' } })
     fireEvent.change(within(dialog).getByLabelText('電話番号'), { target: { value: '090-1234-5678' } })
@@ -286,7 +286,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect((within(dialog).getByLabelText('人数') as HTMLInputElement).value).toBe('1'))
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toBe('C1・1人卓')
+    expect(within(dialog).getByRole('button', { name: '卓' }).parentElement?.querySelector('[data-choice-value]')?.textContent).toBe('C1・1人卓')
   })
 
   it('卓の一覧に空いていない卓も灰色・選択不可で理由付きで出し、空いている卓はコード・人数で選べる', async () => {
@@ -314,24 +314,23 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
     await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
 
     const trigger = within(dialog).getByRole('button', { name: '卓' })
+    const selectedText = () => trigger.parentElement?.querySelector('[data-choice-value]')?.textContent
     fireEvent.click(trigger)
 
-    const listbox = await screen.findByRole('listbox', { name: '卓' })
-    const options = within(listbox).getAllByRole('option')
-    const t1Option = options.find((el) => el.textContent?.includes('T1・2人卓'))!
-    expect(t1Option).toBeTruthy()
-    expect(t1Option.textContent).toContain('この時間は別の予約があります')
-    const t1Button = t1Option.querySelector('button')!
-    expect(t1Button.disabled).toBe(true)
-    fireEvent.click(t1Button)
-    expect(trigger.textContent).toBe('自動で入れる（空いている卓）')
+    const picker = await screen.findByRole('dialog', { name: '卓を選ぶ' })
+    const t1Radio = within(picker).getByRole('radio', { name: 'T1・2人卓' }) as HTMLInputElement
+    expect(t1Radio.disabled).toBe(true)
+    const t1Card = t1Radio.closest('label')!
+    expect(t1Card.getAttribute('data-disabled')).toBe('true')
+    expect(t1Card.textContent).toContain('この時間は別の予約があります')
+    fireEvent.click(t1Radio)
+    expect(selectedText()).toBe('自動で入れる（空いている卓）')
 
-    const t2Option = options.find((el) => el.textContent?.includes('T2・2人卓'))!
-    expect(t2Option).toBeTruthy()
-    const t2Button = t2Option.querySelector('button')!
-    expect(t2Button.disabled).toBe(false)
-    fireEvent.click(t2Button)
-    expect(trigger.textContent).toBe('T2・2人卓')
+    const t2Radio = within(picker).getByRole('radio', { name: 'T2・2人卓' }) as HTMLInputElement
+    expect(t2Radio.disabled).toBe(false)
+    fireEvent.click(t2Radio)
+    fireEvent.click(within(picker).getByRole('button', { name: '選択する' }))
+    expect(selectedText()).toBe('T2・2人卓')
   })
 
   it('選んだ卓が予約と重なる時は欄の下に理由と空いている卓の札を出し、日にち・時間・人数を変えると可否を読み直す', async () => {
@@ -385,10 +384,12 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
     expect(within(dialog).queryByText('空いている卓')).toBeNull()
 
     // T2・2人卓を選んで日にちを翌日に変えると、翌日の予約を読み直してT2の重複と空き卓T1・2人卓を示す
+    const selectedText = () => trigger.parentElement?.querySelector('[data-choice-value]')?.textContent
     fireEvent.click(trigger)
-    const listbox = await screen.findByRole('listbox', { name: '卓' })
-    fireEvent.click(within(listbox).getAllByRole('option').find((el) => el.textContent?.includes('T2・2人卓'))!.querySelector('button')!)
-    expect(trigger.textContent).toBe('T2・2人卓')
+    const picker = await screen.findByRole('dialog', { name: '卓を選ぶ' })
+    fireEvent.click(within(picker).getByRole('radio', { name: 'T2・2人卓' }))
+    fireEvent.click(within(picker).getByRole('button', { name: '選択する' }))
+    expect(selectedText()).toBe('T2・2人卓')
 
     fireEvent.click(within(dialog).getByRole('button', { name: /日にち/ }))
     const dateDialog = await screen.findByRole('dialog', { name: '日付を選ぶ' })
@@ -398,7 +399,7 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
     await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalledWith('account-1', 'store-1', '2026-10-11'))
     await waitFor(() => expect(within(dialog).getByText('T2 はこの時間に別の予約があります')).toBeTruthy())
     fireEvent.click(within(dialog).getByRole('button', { name: 'T1・2人卓' }))
-    expect(trigger.textContent).toBe('T1・2人卓')
+    expect(selectedText()).toBe('T1・2人卓')
     expect(within(dialog).queryByText('T2 はこの時間に別の予約があります')).toBeNull()
   })
 

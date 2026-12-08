@@ -398,7 +398,7 @@ describe('予約台帳の初期状態', () => {
     fireEvent.click(slot)
     const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
     await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('18 : 00'))
-    expect(within(dialog).getByRole('button', { name: '卓' }).textContent).toContain('T2')
+    expect(within(dialog).getByRole('button', { name: '卓' }).parentElement?.querySelector('[data-choice-value]')?.textContent).toContain('T2')
     expect(fixture.createReservation).not.toHaveBeenCalled()
   })
   it('月と一覧の見方でも卓の設定案内を出す', async () => {
