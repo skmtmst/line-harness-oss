@@ -27,7 +27,7 @@ const COLUMNS: Record<IndustryStyle, Column[]> = {
     { key: 'course', label: 'コース', width: 'var(--tpl-sd-col-course)' },
     { key: 'pay', label: '支払', width: 'var(--tpl-sd-col-state)' },
     { key: 'state', label: '状態', width: 'var(--tpl-sd-col-restaurant-state)' },
-    { key: 'action', label: '来店', width: 'var(--tpl-sd-col-action)' },
+    { key: 'action', label: '来店', width: 'var(--tpl-sd-col-action-wide)' },
   ],
   salon: [
     { key: 'time', label: '時刻', width: 'var(--tpl-sd-col-time)' },
