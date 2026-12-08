@@ -417,7 +417,7 @@ export default function ListView({
               ? [
                   <ListToolbarSearchSlot
                     key="search"
-                    width={240}
+                    width={220}
                     search={{
                       label: '名前・電話番号で探す',
                       placeholder: '名前・電話番号で探す',
