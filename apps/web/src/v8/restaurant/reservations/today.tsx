@@ -16,7 +16,7 @@ import {useAccount} from '@/contexts/account-context'
  * 内訳・つながる先。1152 では右の欄が表の下に積まれる（CSS だけ）。
  * 箱は予約元の色（LINE・レストランボード＝緑、予約媒体＝赤、電話＝灰）、承認待ちは黄の枠、押さえは灰の枠。
  */
-import { useEffect,useId,useMemo,useState } from 'react'
+import { useEffect,useId,useMemo,useRef,useState } from 'react'
 import type {ReservationAxis} from '@line-crm/shared'
 import KpiCard from '@/components/shared/kpi-card'
 import Link from '@/components/shared/list-navigation'
@@ -38,7 +38,8 @@ import KpiBand from '@/components/shared/kpi-band'
 import { INACTIVE_STATUSES, SOURCE_LABEL, dayShort, dayTitle, hm, isHold, mdWeek, minutesOf, addDays, sameDay, shortCourse, slotLabel, sourceName, dayRange, toYmd } from './format'
 import styles from './reservations.module.css'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
-import Notice from '@/components/shared/notice'
+import Notice, { NoticeStack } from '@/components/shared/notice'
+import { scrollMotion } from '@/components/shared/overlay-utils'
 import { formatNumber } from '@/lib/format'
 import { useNewBookingLockReason } from '@/components/shared/style-gate'
 
@@ -88,6 +89,30 @@ function tableBookingCustomerLabel(item: RestaurantReservation): string {
   return withHonorific(raw, 'さま')
 }
 
+function findScrollableAncestor(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = window.getComputedStyle(node)
+    if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+      return node
+    }
+    node = node.parentElement
+  }
+  return null
+}
+
+function isCardHiddenBelowScreen(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect()
+  const viewportBottom = window.innerHeight || document.documentElement.clientHeight
+  const scroller = findScrollableAncestor(el)
+  const scrollerBottom = scroller ? scroller.getBoundingClientRect().bottom : 0
+  const visibleBottom =
+    viewportBottom > 0 && scrollerBottom > 0
+      ? Math.min(viewportBottom, scrollerBottom)
+      : viewportBottom || scrollerBottom
+  return visibleBottom > 0 && rect.bottom > visibleBottom
+}
+
 export default function TodayView({ rows, later, tables, day, isToday, busy, canWrite, canManage = canWrite, snapshotReady = true, source, onSource, onDay, onAdd, onOpen, onDetail, onStopTable, onReload, storeId,storeName,onView }: {
   onView:(view:import('./format').LedgerView)=>void
   /** その日の予約（取消・無断も含む。表と数では除く）。 */
@@ -129,7 +154,23 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   )
   const [selectedFloorId, setSelectedFloorId] = useState('')
   const [selectedTableId, setSelectedTableId] = useState('')
+  const [selectionRevealSeq, setSelectionRevealSeq] = useState(0)
+  const pendingRevealRef = useRef<{ tableId: string; seq: number } | null>(null)
+  const sideRef = useRef<HTMLDivElement>(null)
+  const handleSelectFloorTable = (tableId: string) => {
+    setSelectedTableId(tableId)
+    if (tableId) {
+      setSelectionRevealSeq(prev => {
+        const next = prev + 1
+        pendingRevealRef.current = { tableId, seq: next }
+        return next
+      })
+    } else {
+      pendingRevealRef.current = null
+    }
+  }
   useEffect(() => {
+    pendingRevealRef.current = null
     setSelectedFloorId('')
     setSelectedTableId('')
   }, [selectedAccountId, storeId])
@@ -176,6 +217,15 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const selectedTable = axis === 'floor' && selectedTableId
     ? columns.find(t => t.id === selectedTableId && (!visibleFloor || visibleFloor.tables.some(ft => ft.id === t.id))) ?? null
     : null
+  useEffect(() => {
+    const pending = pendingRevealRef.current
+    if (!selectedTable || !pending || pending.tableId !== selectedTable.id || pending.seq !== selectionRevealSeq) return
+    pendingRevealRef.current = null
+    const el = sideRef.current
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    if (!isCardHiddenBelowScreen(el)) return
+    el.scrollIntoView({ behavior: scrollMotion(), block: 'nearest' })
+  }, [selectedTable, selectionRevealSeq])
   const selectedTableBookings = useMemo(() => {
     if (!selectedTable) return []
     return shown
@@ -234,6 +284,28 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const breakdown = `予約 ${formatNumber(countedBookings.length)}件・${guests}名 ／ LINE ${lineCount}・媒体 ${mediaCount}・電話 ${phoneCount} ／ 仮押さえ ${holds.length}枠`
 
 
+  const emptyFloorLead = source !== 'all' ? '条件に合う予約はありません' : '予約はまだありません'
+  const emptyFloorHint = source !== 'all' ? '（予約元の条件を変えて確認してください）' : '（卓を押すとこの卓に予約を入れられます）'
+  const emptyFloorNotice = axis === 'floor' && columns.length > 0 && shown.length === 0 ? (
+    <Notice tone="info" compact title={`${emptyFloorLead}${emptyFloorHint}`}>
+      <span>{emptyFloorLead}</span>
+      <span>{emptyFloorHint}</span>
+    </Notice>
+  ) : null
+  const stoppedTablesNotice = hidden.length > 0 ? (
+    <Notice tone="warn">{`${hidden.map((table) => table.code).join('・')} は停止中のため出していません`}</Notice>
+  ) : null
+  const boardNotice = floorError ? (
+    <ListState kind="error" title="座席表を読み込めませんでした" error={floorError} onRetry={reloadFloor} />
+  ) : stoppedTablesNotice && emptyFloorNotice ? (
+    <NoticeStack>
+      {stoppedTablesNotice}
+      {emptyFloorNotice}
+    </NoticeStack>
+  ) : (
+    stoppedTablesNotice ?? emptyFloorNotice
+  )
+
   return (
     <>
       <KpiBand data-restaurant-fusion>
@@ -244,7 +316,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
       </KpiBand>
       <div className={styles.todayColumns}>
         <div className={styles.calendarWrap} role="region" aria-label={`${dayTitle(day)}の時間×卓`}>
-        <ReservationBoard singleRowToolbar renderBody={columns.length===0 || axis==='floor' && shown.length===0 ? body=><>{shown.length===0 ? <LedgerEmpty noTables={tables.length===0} inactiveTables={tables.length>0&&columns.length===0} filtered={source!=='all'} canWrite={canWrite} busy={busy} onCreate={()=>onAdd({date:day})}/> : null}{columns.length===0&&shown.length===0 ? null : body}{columns.length===0&&shown.length>0 ? <Button presentation="restaurant" onClick={()=>onView('list')}>一覧で予約を見る</Button> : null}</> : undefined} axis={axis} onAxis={v=>{setAxis(v);if(v==='list')onView('list');else if(v==='month')onView('month')}} toolbar={<>
+        <ReservationBoard singleRowToolbar renderBody={columns.length===0 ? body=><>{shown.length===0 ? <LedgerEmpty noTables={tables.length===0} inactiveTables={tables.length>0&&columns.length===0} filtered={source!=='all'} canWrite={canWrite} busy={busy} onCreate={()=>onAdd({date:day})}/> : null}{columns.length===0&&shown.length===0 ? null : body}{columns.length===0&&shown.length>0 ? <Button presentation="restaurant" onClick={()=>onView('list')}>一覧で予約を見る</Button> : null}</> : undefined} axis={axis} onAxis={v=>{setAxis(v);if(v==='list')onView('list');else if(v==='month')onView('month')}} toolbar={<>
         <IconButton aria-label="前の日" onClick={() => onDay(addDays(day, -1))}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
         <div className={styles.datePicker}><DateField aria-label="予約日" value={toYmd(day)} displayFormat="day" clearable={false} onChange={value => { if (value) onDay(new Date(`${value}T00:00:00+09:00`)) }} /></div>
         <IconButton aria-label="次の日" onClick={() => onDay(addDays(day, 1))}><ChevronRight size={16} aria-hidden="true" /></IconButton>
@@ -258,9 +330,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
             onChange={onSource}
             options={[{ value: 'all', label: '予約元：すべて' }, ...Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label: `予約元：${label}` }))]}
           /></SaveErrorField>
-            </span>} notice={floorError ? <ListState kind="error" title="座席表を読み込めませんでした" error={floorError} onRetry={reloadFloor}/> : hidden.length > 0 ? <Notice tone="warn">
-              {`${hidden.map((table) => table.code).join('・')} は停止中のため出していません`}
-            </Notice> : null} floor={visibleFloor} floors={visibleFloors} onFloorChange={setSelectedFloorId} selectedFloorTableId={selectedTableId} onSelectFloorTable={setSelectedTableId} dates={[toYmd(day)]}
+            </span>} notice={boardNotice} floor={visibleFloor} floors={visibleFloors} onFloorChange={setSelectedFloorId} selectedFloorTableId={selectedTableId} onSelectFloorTable={handleSelectFloorTable} dates={[toYmd(day)]}
           onSlot={newLock ? undefined : (tableId,startsAt)=>onAdd({date:day,time:hm(startsAt),tableId})} entries={entries}
           resourceNames={Object.fromEntries(columns.map(t=>[t.id,t.label?.trim() && t.label.trim() !== t.code ? `${t.code} ${t.label.trim()}` : t.code]))}
           resources={columns.map(t=>({id:t.id,label:t.code,groupLabel:t.join_group ? `結合 ${t.join_group}` : undefined,capacity:t.max_capacity,active:!!t.is_active}))}
@@ -270,7 +340,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
           loadPrintEntries={selectedAccountId?()=>allBoardPages('seats',selectedAccountId,dayRange(day).from,dayRange(day).to,storeId).then(es=>es.filter(e=>!INACTIVE_STATUSES.includes(e.status)&&(source==='all'||e.source===source))):undefined}
         />
         </div>
-        <div className={styles.side}>
+        <div ref={sideRef} data-ledger-side="" className={styles.side}>
           {selectedTable ? (() => {
             const heading = formatSelectedTableHeading(selectedTable)
             const addLockedReason = !canWrite

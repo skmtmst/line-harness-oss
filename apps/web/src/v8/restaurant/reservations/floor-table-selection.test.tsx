@@ -197,6 +197,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.history.replaceState({}, '', '/restaurant-test/reservations')
   cleanup()
   clearToastsForTest()
   verifiedStaffRole(null)
@@ -470,7 +471,7 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
     expect(screen.getByRole('heading', { name: '今日の確認' })).toBeTruthy()
   })
 
-  it('その日の予約が0件でも座席表の卓を押せば選択でき、空案内と予約追加・停止操作を出す', async () => {
+  it('予約が0件の日でも座席表タブだけは大きな空状態を出さず1行の控えめな案内帯にし、卓選択や予約元の絞り込みも効く', async () => {
     fixture.reservationsDay.mockResolvedValue({ data: { date: '2026-10-10', reservations: [] } })
     fixture.snapshot.mockResolvedValue({
       success: true,
@@ -483,18 +484,140 @@ describe('予約台帳の座席表における卓選択と右欄切替', () => {
         <ReservationsPage />
       </>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: '座席表' }))
+    await screen.findByRole('button', { name: '座席表' })
+    expect(screen.queryByText('予約はまだありません')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '座席表' }))
     await waitFor(() => {
       expect(document.querySelector('[data-floor-table="t3"]')).not.toBeNull()
     })
 
+    expect(document.querySelector('[data-list-state="empty"]')).toBeNull()
+    const emptyText = screen.getByText('予約はまだありません')
+    const compactBand = emptyText.closest('[data-design-part="notice"]') as HTMLElement
+    expect(compactBand).not.toBeNull()
+    expect(compactBand.getAttribute('data-compact')).toBe('true')
+    expect(compactBand.textContent).toContain('卓を押すとこの卓に予約を入れられます')
+
     const t3 = document.querySelector('[data-floor-table="t3"]') as HTMLElement
     fireEvent.click(t3)
-
     expect(t3.getAttribute('data-selected')).toBe('true')
     expect(screen.getByRole('heading', { name: 'T3 窓側4人卓（4席）' })).toBeTruthy()
     expect(screen.getByText('この卓の今日の予約はありません。')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'この卓に予約を入れる' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'この卓を止める' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '時間×卓' }))
+    expect(screen.queryByText('予約はまだありません')).toBeNull()
+
+    cleanup()
+    window.history.replaceState({}, '', '/restaurant-test/reservations?source=line')
+    render(
+      <>
+        <ToastHost />
+        <ReservationsPage />
+      </>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '座席表' }))
+    const filteredText = await screen.findByText('条件に合う予約はありません')
+    const filteredBand = filteredText.closest('[data-design-part="notice"]') as HTMLElement
+    expect(filteredBand.getAttribute('data-compact')).toBe('true')
+    expect(filteredBand.textContent).toContain('予約元の条件を変えて確認してください')
+  })
+
+  it('右欄カードが画面内に見えている時はスクロールせず、画面の下に隠れている時だけ穏やかにスクロールする', async () => {
+    const originalInnerHeight = window.innerHeight
+    const originalMatchMedia = window.matchMedia
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent: () => false,
+      })),
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollSpy })
+
+    try {
+      await openFloorMap()
+      const sideContainer = document.querySelector('[data-ledger-side]') as HTMLElement
+      expect(sideContainer).not.toBeNull()
+
+      let cardBottom = 560
+      vi.spyOn(sideContainer, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: cardBottom - 260, bottom: cardBottom, left: 0, right: 300, width: 300, height: 260, x: 0, y: cardBottom - 260, toJSON: () => ({}) }) as DOMRect,
+      )
+
+      const t3 = document.querySelector('[data-floor-table="t3"]') as HTMLElement
+      fireEvent.click(t3)
+      expect(screen.getByRole('heading', { name: 'T3 窓側4人卓（4席）' })).toBeTruthy()
+      expect(scrollSpy).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.getByRole('heading', { name: '今日の確認' })).toBeTruthy()
+      expect(scrollSpy).not.toHaveBeenCalled()
+
+      cardBottom = 1140
+      fireEvent.click(t3)
+      expect(screen.getByRole('heading', { name: 'T3 窓側4人卓（4席）' })).toBeTruthy()
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' })
+
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia })
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: originalScrollIntoView })
+    }
+  })
+
+  it('動きを減らす設定では右欄カードが画面の下に隠れていてもアニメーションせず即座にスクロールする', async () => {
+    const originalInnerHeight = window.innerHeight
+    const originalMatchMedia = window.matchMedia
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent: () => false,
+      })),
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollSpy })
+
+    try {
+      await openFloorMap()
+      const sideWrapper = document.querySelector('[data-ledger-side]') as HTMLElement
+      expect(sideWrapper).not.toBeNull()
+
+      vi.spyOn(sideWrapper, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: 910, bottom: 1170, left: 0, right: 860, width: 860, height: 260, x: 0, y: 910, toJSON: () => ({}) }) as DOMRect,
+      )
+
+      fireEvent.click(document.querySelector('[data-floor-table="t3"]') as HTMLElement)
+      expect(screen.getByRole('heading', { name: 'T3 窓側4人卓（4席）' })).toBeTruthy()
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' })
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia })
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: originalScrollIntoView })
+    }
   })
 })

@@ -1,6 +1,7 @@
 @layer properties, theme, base, components, utilities;
 @layer components {
 .map{width:calc(100% - var(--tpl-floor-map-inset) * 2);margin:var(--polish-space-card) var(--tpl-floor-map-inset) var(--polish-space-card);height:auto;display:block;background:var(--color-surface-pearl);touch-action:none;}
+.fitScreen{width:auto;max-width:calc(100% - var(--tpl-floor-map-inset) * 2);max-height:calc(46dvh - var(--space-24));margin-inline:auto;background:transparent;}
 .outline{fill:var(--color-canvas);stroke:var(--color-ink);stroke-width:var(--tpl-floor-outline-w);}
 .fixture{fill:var(--color-surface-pearl);stroke:var(--color-control-border);}
 .table rect,.table ellipse,.table circle{fill:var(--color-canvas);stroke:var(--color-control-border);}.stopped rect,.stopped ellipse,.stopped circle{fill:var(--color-shell);stroke:var(--color-control-border);}
