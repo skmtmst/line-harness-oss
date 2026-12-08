@@ -17,7 +17,7 @@ import {seatBoardEntry} from '@line-crm/shared'
  * 受信データを試す・手動で予約を作る → 予約タイムラインの表（時刻・予約元・お客さま・人数・卓・
  * コース・注意事項・状態・操作）→ ページ送り（一覧だけ）。
  */
-import { Inbox, Plus } from 'lucide-react'
+import { Inbox } from 'lucide-react'
 import KpiCard from '@/components/shared/kpi-card'
 import Card from '@/components/shared/card'
 import { Field } from '@/components/shared/form-controls'
@@ -166,7 +166,6 @@ export default function ListView({ accountStyle = 'standard', view, rows, total,
 </>} trailingToolbar={<>        <span className={styles.dateSpacer} />
         {view === 'list' && onPageSize ? <Select aria-label="1ページに出す件数" size="page-size" value={String(pageSize)} onChange={(value) => onPageSize(Number(value))} options={PAGE_SIZE_SELECT_OPTIONS} /> : null}
         {<PermissionGatedButton allowed={canImport && !newLock} deniedReason={newLock ?? undefined} presentation="restaurant" disabled={busy} onClick={handleImport}><Inbox size={16} aria-hidden="true" />受信データを試す</PermissionGatedButton>}
-        {<PermissionGatedButton allowed={canWrite && !newLock} deniedReason={newLock ?? undefined} presentation="restaurant" aria-label="手動で予約を作る" disabled={busy} onClick={handleCreate}><Plus size={16} aria-hidden="true" />手動予約</PermissionGatedButton>}
       </>} renderBody={body=><DetailColumns asideLayout="detail" variant="restaurant-ledger" asideLabel="予約の詳細を見る" expanded={detailExpanded} onExpandedChange={setDetailExpanded} aside={detail}>
         {tables.length===0 ? <LedgerEmpty noTables canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : rows.length===0 ? <LedgerEmpty noTables={false} filtered={status!=='all'||view==='list'&&period!=='all'} canWrite={canWrite} busy={busy} onCreate={handleCreate}/> : null}
         {(rows.length===0 && axis!=='month') || axis==='floor' && floorError ? null : body}

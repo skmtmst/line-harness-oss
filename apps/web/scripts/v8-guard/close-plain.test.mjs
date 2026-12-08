@@ -36,7 +36,7 @@ test('共通の窓と右欄の閉じる操作は枠なしで、枠を付ける�
     await button.evaluate(el => { el.style.border = '' })
     await button.click()
     await page.getByRole('dialog', { name: '電話予約を入れる' }).waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'ウォークイン' }).click()
+    await page.getByRole('button', { name: 'ウォークイン', exact: true }).click()
     await page.getByRole('dialog', { name: 'ウォークインを入れる' }).locator('[data-close-control]').waitFor()
     await page.mouse.move(0, 0)
     assert.deepEqual(await page.evaluate(scan), [])
