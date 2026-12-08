@@ -62,6 +62,12 @@ function DirtyScreen({ dirty }: { dirty: boolean }) {
   </>
 }
 
+/** /friends にいる間だけ出る入力中の画面（本物と同じく、画面を移ると外れる）。 */
+function RoutedDirtyScreen({ dirty }: { dirty: boolean }) {
+  const path = React.useSyncExternalStore((cb: () => void) => { nav.listeners.add(cb); return () => nav.listeners.delete(cb) }, () => nav.path)
+  return path === '/friends' ? <DirtyScreen dirty={dirty} /> : null
+}
+
 beforeEach(() => {
   window.history.replaceState(null, '', '/friends')
   nav.path = '/friends'
@@ -185,7 +191,7 @@ describe('新しい版の帯', () => {
     const reloadTo = vi.fn()
     beforeEach(() => reloadTo.mockClear())
     const renderWith = async (dirty = false) => {
-      await act(async () => { root.render(<><Watched buildCommit={OPENED} reloadTo={reloadTo} /><DirtyScreen dirty={dirty} /></>) })
+      await act(async () => { root.render(<><Watched buildCommit={OPENED} reloadTo={reloadTo} /><RoutedDirtyScreen dirty={dirty} /></>) })
       await flush()
     }
 
@@ -307,33 +313,53 @@ describe('新しい版の帯', () => {
     expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/broadcasts`)
   })
 
-  it('ブラウザの離脱確認で取り消された時だけ「処理中」を戻し、次の移動でまた試す（印は残さない）', async () => {
+  it('確認で「保存せずに移る」を選び、読み込みの応答待ちの間にもう一度移っても、読み込み直しは1回だけ（ブラウザの離脱確認の合図では戻さない）', async () => {
+    // 本物と同じく、離脱確認を出す要求（preventDefault）をする聞き手が先にいる形にする。
     const preventing = (event: Event) => event.preventDefault()
     window.addEventListener('beforeunload', preventing)
-    const reloadTo = vi.fn(() => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })) })
     try {
+      const reloadTo = vi.fn()
       published = json(NEWER)
-      await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
+      await act(async () => { root.render(<><Watched buildCommit={OPENED} reloadTo={reloadTo} /><RoutedDirtyScreen dirty /></>) })
       await flush()
-      nav.go('/broadcasts')
+      const link = Array.from(host.querySelectorAll('a')).find(a => a.textContent === '一斉配信へ')!
+      act(() => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+      await flush()
+      act(() => (Array.from(document.querySelectorAll('button')).find(b => b.textContent === '保存せずに移る') as HTMLButtonElement).click())
+      await flush()
       expect(reloadTo).toHaveBeenCalledTimes(1)
+      // 離脱確認を出す要求（preventDefault）が来ても、取り消しとは扱わない（「移動する」を選んだかは分からない）。
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-      expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBeNull()
       nav.go('/scenarios')
-      expect(reloadTo).toHaveBeenCalledTimes(2)
+      nav.go('/tags')
+      expect(reloadTo).toHaveBeenCalledTimes(1)
     } finally {
       window.removeEventListener('beforeunload', preventing)
     }
   })
 
-  it('離脱確認が出なかった（そのまま離れていく）時は「処理中」のまま、重ねて始めない', async () => {
-    const reloadTo = vi.fn(() => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })) })
+  it('移った後も入力が残っている時は、始める前にアプリの確認を出す。取り消せば始めず、次の移動でまた確認し、移るを選べば1回だけ', async () => {
+    const reloadTo = vi.fn()
     published = json(NEWER)
-    await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
+    await act(async () => { root.render(<><Watched buildCommit={OPENED} reloadTo={reloadTo} /><DirtyScreen dirty /></>) })
     await flush()
     nav.go('/broadcasts')
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    await flush()
+    expect(document.body.textContent).toContain('保存していない変更があります')
+    expect(reloadTo).not.toHaveBeenCalled()
+    act(() => (Array.from(document.querySelectorAll('button')).find(b => b.textContent === '編集を続ける') as HTMLButtonElement).click())
+    await flush()
+    expect(reloadTo).not.toHaveBeenCalled()
     nav.go('/scenarios')
+    await flush()
+    expect(document.body.textContent).toContain('保存していない変更があります')
+    act(() => (Array.from(document.querySelectorAll('button')).find(b => b.textContent === '保存せずに移る') as HTMLButtonElement).click())
+    await flush()
+    expect(reloadTo).toHaveBeenCalledTimes(1)
+    expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/scenarios`)
+    nav.go('/tags')
+    await flush()
     expect(reloadTo).toHaveBeenCalledTimes(1)
   })
 

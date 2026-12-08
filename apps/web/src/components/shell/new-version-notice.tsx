@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import Notice from '@/components/shared/notice'
 import Button from '@/components/shared/button'
@@ -53,8 +53,8 @@ const NewVersionContext = createContext<NewVersionState | null>(null)
  * router.push・戻る）、移った先の URL でページ全体を読み込み直す。画面の移動は未保存の
  * 確認を通った後にしか起きないので、入力の途中で消すことはない。同じ画面の中（クエリ・
  * hash だけの変化）では読み込み直さない。
- * - 読み込み直しを始めたら、その場で「処理中」にして、待っている間の移動で重ねて始めない。
- *   ブラウザの離脱確認で取り消された時だけ「処理中」を戻し、次の移動でまた試す。
+ * - 始める前にアプリの未保存の確認を通す。取り消すと始めず、次の移動でまた試す。
+ * - 始めたら「処理中」にして、待っている間の移動で重ねて始めない（ページが離れるまで戻さない）。
  * - 同じ版のために2回は読み込み直さない（ページが離れた時に sessionStorage へ印を残す）。
  *   印を残せない環境では自動の再読み込みはせず、帯の案内だけにする。
  */
@@ -91,23 +91,27 @@ export function NewVersionProvider({
     }
   }, [check])
 
-  // 画面を移った直後（描く前）に、移った先の URL で読み込み直す。
-  useLayoutEffect(() => {
+  /*
+   * 画面を移ったら、移った先の URL で読み込み直す。
+   * 移る前の画面の後片づけ（未保存の確認の取り外し）が済んだ後に動くよう、描いた後の効果で見る。
+   * 始める前にアプリの未保存の確認を通す（残っている入力がある時だけ確認の窓が出る）。
+   * 「移る」を選ぶと確認が外れるので、ブラウザの離脱確認は出ない。取り消すと始めない。
+   * 始めたら「処理中」にして、読み込みを待っている間の移動で重ねて始めない（ページが離れるまで戻さない）。
+   */
+  useEffect(() => {
     const from = lastPathname.current
     if (pathname === from) return
     lastPathname.current = pathname
     if (!latest || reloading.current || !framedPath(from) || !framedPath(pathname)) return
     if (alreadyReloadedFor(latest) || !canRemember()) return
-    reloading.current = true
     const commit = latest
-    // 印はページが本当に離れた時に残す。
-    window.addEventListener('pagehide', () => rememberReloadFor(commit), { once: true })
-    // 未保存の確認がブラウザの離脱確認を出した時は、取り消されたかを確かめて「処理中」を戻す。
-    // 確認の窓が出ている間はタイマーが止まり、取り消すとすぐ動く（離れればページごと消える）。
-    window.addEventListener('beforeunload', (event) => {
-      if (event.defaultPrevented) window.setTimeout(() => { reloading.current = false }, 0)
-    }, { once: true })
-    reloadTo(window.location.href)
+    requestUnsavedAction(() => {
+      if (reloading.current) return
+      reloading.current = true
+      // 同じ版で2回はしない印は、ページが本当に離れた時に残す。
+      window.addEventListener('pagehide', () => rememberReloadFor(commit), { once: true })
+      reloadTo(window.location.href)
+    })
   }, [pathname, latest, reloadTo])
 
   const dismiss = useCallback(() => setDismissed(latest), [latest])
