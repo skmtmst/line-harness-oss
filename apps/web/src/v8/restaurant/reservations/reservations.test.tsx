@@ -46,7 +46,7 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 import { forgetSessionSnapshot } from '@/lib/session-snapshot'
 import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
-import { at, reservation, snapshotOf, tables } from '../booking-kit/test-data'
+import { at, reservation, snapshotOf, store, tables } from '../booking-kit/test-data'
 
 /* 今日：佐藤（LINE・T1）・山田（食べログ・承認待ち・T3・乳）・押さえ（T4）。 */
 const reservationsToday = () => [
@@ -77,7 +77,7 @@ beforeEach(() => {
   fixture.customerSearch.mockResolvedValue({ data: [] })
   fixture.customerHistory.mockResolvedValue({ data: { visitCount: 0, visits: [] } })
 })
-afterEach(() => { cleanup(); clearToastsForTest(); verifiedStaffRole(null); forgetSessionSnapshot(); vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/restaurant-test/reservations'); clearToastsForTest(); verifiedStaffRole(null); forgetSessionSnapshot(); vi.useRealTimers(); vi.clearAllMocks() })
 
 describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
   it('今日のこれからの予約を現在進行中と誤表示しない', async () => {
@@ -637,4 +637,35 @@ it('来店の処理が終わるまで窓の中に処理中を示す', async () =
   expect(within(dialog).queryByText(/来店にしました。/)).toBeNull()
   await act(async () => { finish({ data: { stamp: { status: 'recorded', count: 2 } } }) })
   expect(await within(dialog).findByText(/来店スタンプ 2 個を確認しました。/)).toBeTruthy()
+})
+
+
+it('キャンセル待ちから店を指定すると、2店舗でも指定の店の台帳を開く', async () => {
+  window.history.replaceState(null, '', '/restaurant-test/reservations?date=2026-10-10&store=store-2')
+  fixture.snapshot.mockResolvedValue({ data: snapshotOf({
+    stores: [store, { ...store, id: 'store-2', name: '見本 第2店', code: 'ZZZ' }],
+    tables: [...tables, { ...tables[0], id: 'second-table', store_id: 'store-2', label: '第2店の卓' }],
+  }) })
+  render(<ReservationsPage />)
+  await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+  expect(fixture.reservationsDay.mock.calls.every(([, storeId]) => storeId === 'store-2')).toBe(true)
+  expect(screen.getAllByText(/見本 第2店/).length).toBeGreaterThan(0)
+  expect(screen.queryByText('窓側4人卓')).toBeNull()
+})
+
+it.each(['not-visible', 'not-existing'])('URLの店 %s が見られる店にない時は別の店の台帳を開かず選び直しを案内する', async (storeId) => {
+  window.history.replaceState(null, '', `/restaurant-test/reservations?store=${storeId}`)
+  fixture.snapshot.mockResolvedValue({ data: snapshotOf({ stores: [store, { ...store, id: 'store-2', name: '見本 第2店' }] }) })
+  render(<ReservationsPage />)
+  expect(await screen.findByText('指定された店舗を確認できません')).toBeTruthy()
+  expect(screen.getByText('アカウントと店舗を確かめて、もう一度開いてください。')).toBeTruthy()
+  expect(fixture.reservationsDay).not.toHaveBeenCalled()
+  expect((screen.getByRole('button', { name: '電話の予約を入れる' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it.each(['', '?store=store-1'])('1店舗の台帳はURLの店舗指定%sでも今までどおり開く', async (query) => {
+  window.history.replaceState(null, '', `/restaurant-test/reservations${query}`)
+  render(<ReservationsPage />)
+  await screen.findByText('見本 141')
+  expect(fixture.reservationsDay.mock.calls.every(([, storeId]) => storeId === 'store-1')).toBe(true)
 })

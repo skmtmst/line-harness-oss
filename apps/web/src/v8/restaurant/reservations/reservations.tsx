@@ -411,9 +411,11 @@ const DESCRIPTION: Record<'today' | 'list', string> = {
 /*
  * 見方（今日・今週・今月・一覧）と電話の予約を切り替える。口への絞り込みは器（shell）へ渡す：
  * 今日・今週・今月は月の取り直し、一覧は期間・状態・ページ送り（今と同じ口）。
- * `?view=list|week|month` と `?date=YYYY-MM-DD` と `?source=<予約元>` を受け付ける。
+ * `?view=list|week|month`・`?date=YYYY-MM-DD`・`?source=<予約元>`・`?store=<店舗>` を受け付ける。
  */
 export default function ReservationsPage() {
+  // URLを読む前に外枠を開くと、先頭の店舗が一度選ばれるため、読めてから開く。
+  const [requestedStoreId, setRequestedStoreId] = useState<string | null>(null)
   const [view, setView] = useState<LedgerView>('today')
   const [day, setDay] = useState<Date>(() => new Date())
   const [period, setPeriod] = useState('upcoming')
@@ -425,6 +427,7 @@ export default function ReservationsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    setRequestedStoreId(params.get('store') ?? '')
     const v = params.get('view')
     if (v === 'list' || v === 'week' || v === 'month') setView(v)
     const d = params.get('date')
@@ -452,9 +455,11 @@ export default function ReservationsPage() {
   const changeView = (next: LedgerView) => { setView(next); setPage(1) }
   const canWrite = canWriteRole(useStaffRole())
 
+  if (requestedStoreId === null) return <ListState kind="loading" />
+
   if (phone) {
     return (
-      <RestaurantShell boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
+      <RestaurantShell initialStoreId={requestedStoreId} boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
         {(ctx) => (
           <LedgerBody onView={changeView}
             ctx={ctx} view={view} day={day} period={period} status={status} page={page} source={source} phone={phone}
@@ -467,6 +472,7 @@ export default function ReservationsPage() {
 
   return (
     <RestaurantShell
+      initialStoreId={requestedStoreId}
       templateHeading boundary={false}
       boardId={view === 'today' ? 'l9NlC0' : 'Z3FoM'}
       title="予約台帳"

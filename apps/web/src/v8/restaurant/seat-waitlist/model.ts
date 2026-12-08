@@ -94,10 +94,14 @@ export function countSeatWaitlist(entries: readonly SeatWaitlistEntry[], now: Da
   }
 }
 
-/** 予約台帳のその日（`?date=YYYY-MM-DD`）。日時が読めない時は台帳の既定の日。 */
-export function ledgerDayHref(startsAt: string): string {
+/** 予約台帳のその日と店舗。日時が読めない時は台帳の既定の日（店舗は保持）。 */
+export function ledgerDayHref(startsAt: string, storeId?: string): string {
   const day = formatYmd(startsAt)
-  return day ? `/restaurant-test/reservations?date=${day}` : '/restaurant-test/reservations'
+  const params = new URLSearchParams()
+  if (day) params.set('date', day)
+  if (storeId) params.set('store', storeId)
+  const query = params.toString()
+  return `/restaurant-test/reservations${query ? `?${query}` : ''}`
 }
 
 /** キャンセル待ちの一覧の URL。店を指定すると同じ店を開く。 */

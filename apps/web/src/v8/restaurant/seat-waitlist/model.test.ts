@@ -84,6 +84,8 @@ describe('行き先', () => {
   it('その日の予約台帳と、同じ店のキャンセル待ちの一覧', () => {
     expect(ledgerDayHref('2026-10-01T16:00:00Z')).toBe('/restaurant-test/reservations?date=2026-10-02')
     expect(ledgerDayHref('broken')).toBe('/restaurant-test/reservations')
+    expect(ledgerDayHref('2026-10-01T16:00:00Z', 'store B&1')).toBe('/restaurant-test/reservations?date=2026-10-02&store=store+B%261')
+    expect(ledgerDayHref('broken', 'store-2')).toBe('/restaurant-test/reservations?store=store-2')
     expect(seatWaitlistHref('store 1')).toBe('/restaurant-test/reservations/waitlist?store=store%201')
     expect(seatWaitlistHref('')).toBe('/restaurant-test/reservations/waitlist')
   })

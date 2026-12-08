@@ -125,7 +125,7 @@ describe('キャンセル待ちの一覧：読み込みと表示', () => {
   it('終わった待ちの「…」はその日の予約台帳だけ（取り消しは出さない）', async () => {
     render(<SeatWaitlistPage />)
     await openMenu('見本 44さま')
-    expect((await screen.findByRole('menuitem', { name: '予約台帳でこの日を見る' })).getAttribute('href')).toBe('/restaurant-test/reservations?date=2026-10-01')
+    expect((await screen.findByRole('menuitem', { name: '予約台帳でこの日を見る' })).getAttribute('href')).toBe('/restaurant-test/reservations?date=2026-10-01&store=fixture-store')
     expect(screen.queryByRole('menuitem', { name: '取り消す' })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: '予約にする' })).toBeNull()
   })

@@ -14,7 +14,7 @@ export function seatWaitlistMenuItems(entry: SeatWaitlistEntry, { lockedReason, 
   onConvert: (entry: SeatWaitlistEntry) => void
   onCancel: (entry: SeatWaitlistEntry) => void
 }): ActionMenuItem[] {
-  const items: ActionMenuItem[] = [{ id: 'ledger', label: '予約台帳でこの日を見る', href: ledgerDayHref(entry.starts_at) }]
+  const items: ActionMenuItem[] = [{ id: 'ledger', label: '予約台帳でこの日を見る', href: ledgerDayHref(entry.starts_at, entry.store_id) }]
   if (!isActiveEntry(entry)) return items
   return [
     ...items,
