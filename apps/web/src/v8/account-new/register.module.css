@@ -344,7 +344,8 @@ html:root .precheckVerifyLink[data-shared-button] { align-self: flex-start; widt
 /* 今の項目のカードの右下：［戻る］［次のステップ］。 */
 .connectionNav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-8); }
 /* まだ入力できない次の項目。 */
-.connectionLocked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--tpl-htn-note-pad); border: 1px solid var(--color-hairline); border-radius: var(--polish-radius-card); color: var(--color-ink-tertiary); }
+/* 枠・角・影は共通の Card に任せ、ここでは並びと文字の色だけ決める。 */
+.connectionLocked { flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); color: var(--color-ink-tertiary); }
 .connectionLocked .connectionLabel { color: var(--color-ink-tertiary); }
 .connectionLockedNote { font-size: var(--text-caption); }
 .connectionSummary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }

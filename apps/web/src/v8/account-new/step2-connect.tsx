@@ -208,10 +208,10 @@ export default function Step2Connect({
           <strong className={styles.connectionLabel}>{card.short}</strong><span className={`${styles.connectionSummaryValue} ${styles.connectionValue}`}>{done[index] ? summaries[index] : '未完了'}</span>
           <Button type="button" aria-label={`${card.short}を変更する`} onClick={() => onBackTo(index + 1)}>変更する</Button>
         </Card>
-        : <div key={card.short} className={styles.connectionLocked} data-connection-locked={index + 1}>
+        : <Card key={card.short} surface="standard" layout="horizontal" className={styles.connectionLocked} data-connection-locked={index + 1}>
           <strong className={styles.connectionLabel}>{card.short}</strong>
           <span className={styles.connectionLockedNote}>前の項目が終わると入力できます</span>
-        </div>)}
+        </Card>)}
       {result}
     </div>
   </CreateStepColumns>
