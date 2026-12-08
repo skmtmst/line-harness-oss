@@ -13,7 +13,7 @@ import NumberField from '@/components/shared/number-field'
 import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import SegmentedControl from '@/components/shared/segmented'
-import Select, { type SelectOption } from '@/components/shared/select'
+import EntitySelect, { type EntitySelectOption } from '@/components/shared/entity-select'
 import { TextField } from '@/components/shared/text-field'
 import Toggle from '@/components/shared/toggle'
 import { getApiErrorCode } from '@/lib/api'
@@ -351,8 +351,8 @@ export default function ReservationCreateDialog({
       ? explicitTable
       : null
 
-  const tableOptions = useMemo<SelectOption[]>(() => {
-    const base: SelectOption[] = [{ value: 'auto', label: '自動で入れる（空いている卓）' }]
+  const tableOptions = useMemo<EntitySelectOption[]>(() => {
+    const base: EntitySelectOption[] = [{ value: 'auto', label: '自動で入れる（空いている卓）' }]
     const seen = new Set<string>(['auto'])
     const list = [...activeSortedTables]
     if (tableId !== 'auto' && !list.some((t) => t.id === tableId)) {
@@ -364,14 +364,14 @@ export default function ReservationCreateDialog({
       seen.add(item.id)
       const label = tableOptionLabel(item)
       if (!item.is_active) {
-        base.push({ value: item.id, label, disabled: true, trailing: '停止中' })
+        base.push({ value: item.id, label, disabled: true, hint: '停止中' })
       } else if (occupiedTableIds.has(item.id)) {
-        base.push({ value: item.id, label, disabled: true, trailing: 'この時間は別の予約があります' })
+        base.push({ value: item.id, label, disabled: true, hint: 'この時間は別の予約があります' })
       } else if (dayReady && time && !tableFitsGuests(item, parsedGuests)) {
         const capNote = item.min_capacity === item.max_capacity
           ? `${item.max_capacity}名用`
           : `${item.min_capacity}〜${item.max_capacity}名用`
-        base.push({ value: item.id, label, disabled: true, trailing: capNote })
+        base.push({ value: item.id, label, disabled: true, hint: capNote })
       } else {
         base.push({ value: item.id, label })
       }
@@ -692,10 +692,11 @@ export default function ReservationCreateDialog({
             <Field label="卓" htmlFor="rc-table" optional>
               <span {...fields.bind('table')}>
                 <SaveErrorField names={['tableId', 'table_id']}>
-                  <Select
+                  <EntitySelect
                     id="rc-table"
                     aria-label="卓"
                     size="full"
+                    hideSelectedMeta
                     value={tableId}
                     invalid={Boolean(tableConflictMessage) || fields.invalid('table')}
                     options={tableOptions}
