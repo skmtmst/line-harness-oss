@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MENU_SECTIONS } from '@/lib/menu'
-import { UNANSWERED_REFRESH_EVENT } from '@/lib/events'
+import { INBOX_READ_REFRESH_EVENT, UNANSWERED_REFRESH_EVENT } from '@/lib/events'
 
 const fixture = vi.hoisted(() => ({
   summary: vi.fn(), accounts: vi.fn(), getHealth: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock('@/lib/api', () => ({
       visibility: fixture.visibility,
       get: fixture.get,
     },
-    inbox: { unanswered: { count: fixture.unansweredCount } },
+    chats: { quickCounts: fixture.unansweredCount },
     nenMembers: { overview: vi.fn(async () => ({ success: true, data: { pendingPhotos: 0 } })) },
     health: { summary: fixture.summary, accounts: fixture.accounts, getHealth: fixture.getHealth },
   },
@@ -84,7 +84,7 @@ beforeEach(() => {
   fixture.getHealth.mockReset()
   fixture.visibility.mockResolvedValue({ success: true, data: { features: ALL_FEATURES_ON } })
   fixture.get.mockResolvedValue({ success: true, data: { features: ALL_FEATURES_ON, sidebarOrder: null, sidebarItemOrder: null, specializedFeatureKeys: [] } })
-  fixture.unansweredCount.mockResolvedValue({ success: true, data: { total: 0, byAccount: [] } })
+  fixture.unansweredCount.mockResolvedValue({ success: true, data: { all: 0, reply: 0, overdue: 0 } })
   window.localStorage.clear()
   window.localStorage.setItem('lh_staff_role', 'owner')
   rememberStaffIdentity({ role: 'owner' } as StaffMember)
@@ -109,3 +109,14 @@ describe('サイドバーの運用警告', () => {
     expect(fixture.summary).toHaveBeenCalledTimes(3)
   })
 })
+
+ it('左メニューは選択した店の個人未読会話数を表示し、既読保存後に更新する', async () => {
+  fixture.unansweredCount.mockResolvedValue({ success: true, data: { all: 2, reply: 0, overdue: 0 } })
+  const view = await renderSidebar()
+  const inbox = () => view.container.querySelector('a[href="/chats"]')!
+  await waitFor(() => expect(inbox().textContent).toContain('2'))
+  expect(fixture.unansweredCount).toHaveBeenCalledWith({ accountId: fixture.accountId, unreadOnly: true, channel: 'line' })
+  fixture.unansweredCount.mockResolvedValue({ success: true, data: { all: 0, reply: 0, overdue: 0 } })
+  await act(async () => { window.dispatchEvent(new Event(INBOX_READ_REFRESH_EVENT)); await Promise.resolve() })
+  await waitFor(() => expect(inbox().textContent).not.toContain('2'))
+ })

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /*
  * 受信箱：会話を開いたら既読。未読の点と太字が消え、既読の口は1回だけ呼ぶ。
- * 既読の口が失敗しても会話は開き、次の読み直しで口の未読へ戻る。
+ * 既読の口が失敗しても会話は開き、未読を残して再試行を案内する。
  * LINE で取れない「既読」「届いた」「リアクション」の印は一覧に出さない。
  */
 import React, { act } from 'react'
@@ -54,6 +54,7 @@ function responseFor(url: URL, init?: RequestInit): Response | Promise<Response>
   if (url.pathname === '/api/operators') return json({ success: true, data: [] })
   if (url.pathname === '/api/inbox/saved-views') return json({ success: true, data: [] })
   if (url.pathname === '/api/chats/friend-a/read' && init?.method === 'POST') {
+    expect(init.body).toBe('{}')
     fixture.readCalls.push(url.pathname)
     if (fixture.readStatus !== 200) return json({ success: false, error: 'boom' }, fixture.readStatus)
     const save = () => { fixture.savedRead = true; return json({ success: true, data: { isUnread: false } }) }
@@ -147,7 +148,7 @@ describe('受信箱：開いたら既読', () => {
     expect(unreadDot()).toBeNull()
   })
 
-  it('既読の保存中に古い一覧が届いても未読へ戻らず、保存後も既読を保つ', async () => {
+  it('保存中は未読を残し、保存成功後は古い一覧に既読を戻されない', async () => {
     fixture.delayRead = true
     await renderUnread()
     await act(async () => { row().click() })
@@ -155,7 +156,7 @@ describe('受信箱：開いたら既読', () => {
     const before = fixture.listCalls
     await act(async () => { window.dispatchEvent(new Event(UNANSWERED_REFRESH_EVENT)) })
     await eventually(() => expect(fixture.listCalls).toBeGreaterThan(before))
-    expect(unreadDot()).toBeNull()
+    expect(unreadDot()?.textContent).toBe('3')
     await act(async () => { fixture.finishRead!() })
     await eventually(() => expect(fixture.savedRead).toBe(true))
     await eventually(() => expect(unreadDot()).toBeNull())
@@ -167,11 +168,33 @@ describe('受信箱：開いたら既読', () => {
     await act(async () => { row().click() })
     await eventually(() => expect(host.textContent).toContain('会話の本文です'))
     expect(fixture.readCalls).toHaveLength(1)
+    expect(unreadDot()?.textContent).toBe('3')
+    expect(host.textContent).toContain('既読を保存できませんでした')
     // 読み直し（一覧の取り直しの合図）で、口の返す未読のまま戻る。
     const before = fixture.listCalls
     await act(async () => { window.dispatchEvent(new Event(UNANSWERED_REFRESH_EVENT)) })
     await eventually(() => expect(fixture.listCalls).toBeGreaterThan(before), 3_000)
     await eventually(() => expect(unreadDot()).toBeTruthy())
+  })
+
+  it('保存失敗後は同じ会話を押して再試行できる', async () => {
+    fixture.readStatus = 500
+    await renderUnread()
+    await act(async () => row().click())
+    await eventually(() => expect(host.textContent).toContain('既読を保存できませんでした'))
+    expect(unreadDot()?.textContent).toBe('3')
+    fixture.readStatus = 200
+    await act(async () => row().click())
+    await eventually(() => expect(fixture.readCalls).toHaveLength(2))
+    await eventually(() => expect(unreadDot()).toBeNull())
+  })
+
+  it('URLで会話を開いた場合も個人別既読を保存する', async () => {
+    fixture.params = new URLSearchParams('friend=friend-a')
+    await act(async () => root.render(<ChatsPage />))
+    await eventually(() => expect(host.textContent).toContain('会話の本文です'))
+    await eventually(() => expect(fixture.readCalls).toEqual(['/api/chats/friend-a/read']))
+    await eventually(() => expect(unreadDot()).toBeNull())
   })
 
   it('LINE で取れない「既読」「届いた」「リアクション」の印を一覧に出さない', async () => {

@@ -50,7 +50,7 @@ it('未読のみでは既読にすると一覧から消える', async () => {
   await waitFor(() => expect(result.current.chats).toHaveLength(1))
   let finish!: (success?: boolean) => void
   act(() => { finish = result.current.beginChatRead('f1') })
-  expect(result.current.chats).toHaveLength(0)
+  expect(result.current.chats).toHaveLength(1)
   fx.list.mockResolvedValue({ success: true, data: [] })
   await act(async () => finish(true))
   expect(result.current.chats).toHaveLength(0)
