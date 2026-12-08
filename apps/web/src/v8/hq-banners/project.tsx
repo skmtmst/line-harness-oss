@@ -718,7 +718,7 @@ function ProjectInner() {
                   indeterminate={visible.some((image) => selectedImages.includes(image.id)) && !visible.every((image) => selectedImages.includes(image.id))}
                   disabled={visible.length === 0}
                   onCheckedChange={(checked) => setSelectedImages((current) => checked ? [...new Set([...current, ...visible.map((image) => image.id)])] : current.filter((id) => !visible.some((image) => image.id === id)))}>すべて選ぶ</Checkbox></SaveErrorField>
-                <span className={styles.hint}>選ぶと下からまとめて配れます</span>
+                <span className={styles.hint}>選ぶと下の帯からまとめて配れます</span>
               </div> : null}
             </div>
 
