@@ -22,8 +22,10 @@ export const AI_ACCOUNT_FIELD_ERROR = 'AIを使うアカウントを選んでく
 
 /** Worker が account_id_required（ACCOUNT_ID_REQUIRED も）で断ったか。 */
 export function isAiAccountRequired(caught: unknown): boolean {
-  const code = isApiErrorInstance(caught) ? caught.code : caught instanceof Error ? caught.message : undefined
-  return typeof code === 'string' && code.toLowerCase() === 'account_id_required'
+  if (isApiErrorInstance(caught)) return caught.code?.toLowerCase() === 'account_id_required'
+  // 旧形式の Error もコードとの一致だけを調べ、本文は画面へ返さない。
+  const matches = caught instanceof Error && /^account_id_required$/i.test(caught.message)
+  return matches
 }
 
 /** 生成の開始の失敗文。AI を使うアカウントが無い断りだけバナー生成の言葉にし、ほかは共通の対応表のまま。 */
