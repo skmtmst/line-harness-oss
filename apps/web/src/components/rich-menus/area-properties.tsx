@@ -491,6 +491,8 @@ export function AreaProperties({
             <SaveErrorField names={["templateId","area.templateId"]}><EntityKindField
               kind="template"
               label="送るテンプレート"
+              /* 見え方は画面の右のスマホで確かめる。窓は見本を並べず、ほかの選ぶ窓と同じ幅で左にフォルダを出す。 */
+              noPreview
               accountId={accountId}
               options={templates}
               value={area.templateId ?? ''}
