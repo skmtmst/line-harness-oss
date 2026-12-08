@@ -10,6 +10,7 @@ import RootLandingGate from './root-landing-gate'
 import StoreSelectionGate from './store-selection-gate'
 import FeatureDisabledGate from './feature-disabled-gate'
 import AppTopBar from './shell/app-top-bar'
+import NewVersionNotice from './shell/new-version-notice'
 import { PageChromeProvider, usePageChrome } from './shell/page-chrome'
 import styles from './app-shell.module.css'
 import { isPublicAuthPath } from '@/lib/auth-email'
@@ -218,6 +219,8 @@ export function Workspace({ children }: { children: React.ReactNode }) {
       <main id="main-content" tabIndex={-1} className={`${styles.main} ${onboarding ? styles.onboardingMain : ''}`}>
         {/* V-2: いつもと違う端末・場所からのログイン。そのログイン中だけ、白いカードで出す。 */}
         <UnfamiliarLoginNotice className={styles.securityNotice} />
+        {/* 新しい版が配備されたら読み込み直しを案内する。取れない（手元など）ときは出さない。 */}
+        <NewVersionNotice className={styles.securityNotice} />
         {/* V6 共通メニュー J33xq と同じ256pxサイドバーを基準にする。 */}
         <div
           data-design-shell="v6-1920"
