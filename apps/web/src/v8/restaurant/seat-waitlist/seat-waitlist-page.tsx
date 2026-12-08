@@ -123,6 +123,7 @@ export default function SeatWaitlistPage() {
     <ListPage
       boardId="CHV89"
       heightMode="content"
+      toolbarInset
       title="キャンセル待ち"
       help={SEAT_WAITLIST_HELP}
       readOnly={role === 'viewer'}
