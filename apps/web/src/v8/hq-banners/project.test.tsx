@@ -414,7 +414,7 @@ it('生成の拒否で内部の失敗文を出さず、条件を残して再試�
 })
 
 
-describe('生成の開始で AI を使う店舗が無いと断られたとき', () => {
+describe('生成の開始で AI を使うアカウントが無いと断られたとき', () => {
   const startWith = async (error: unknown) => {
     createGeneration.mockReset().mockRejectedValue(error)
     await act(async () => { root.render(<HqBannerProjectV8 />) })
@@ -621,7 +621,7 @@ describe('AI を使うアカウントが未選択で［生成する］を押し�
     }
   })
 
-  it('店舗を選ぶと赤い枠と1行が消え、選んだ店舗で生成を送る', async () => {
+  it('アカウントを選ぶと赤い枠と1行が消え、選んだアカウントで生成を送る', async () => {
     twoStores()
     createGeneration.mockImplementation(() => new Promise(() => undefined))
     act(() => root.render(<HqBannerProjectV8 />)); await flush()

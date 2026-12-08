@@ -10,7 +10,7 @@ import RootLandingGate from './root-landing-gate'
 import StoreSelectionGate from './store-selection-gate'
 import FeatureDisabledGate from './feature-disabled-gate'
 import AppTopBar from './shell/app-top-bar'
-import NewVersionNotice from './shell/new-version-notice'
+import NewVersionNotice, { NewVersionProvider } from './shell/new-version-notice'
 import { PageChromeProvider, usePageChrome } from './shell/page-chrome'
 import styles from './app-shell.module.css'
 import { isPublicAuthPath } from '@/lib/auth-email'
@@ -38,7 +38,8 @@ import PagePending from './templates/page-pending'
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  return <PagePendingLayout {...routePendingForPath(pathname)}><AppShellContent pathname={pathname}>{children}</AppShellContent></PagePendingLayout>
+  // 新しい版の見張りは、店・統括と運営の両方の外枠より上に1つだけ置く（外枠をまたいでも状態を保つ）。
+  return <NewVersionProvider><PagePendingLayout {...routePendingForPath(pathname)}><AppShellContent pathname={pathname}>{children}</AppShellContent></PagePendingLayout></NewVersionProvider>
 }
 
 function AppShellContent({ children, pathname }: { children: React.ReactNode; pathname: string }) {

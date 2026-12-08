@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import Notice from '@/components/shared/notice'
 import Button from '@/components/shared/button'
 import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { commitOf, fetchPublishedCommit } from '@/lib/published-version'
+import { isPublicAuthPath } from '@/lib/auth-email'
 
 /** 公開中の版を読み直す間隔。開いたままの画面が古いまま操作されないようにする。 */
 export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000
@@ -31,31 +32,43 @@ function rememberReloadFor(commit: string) {
   try { sessionStorage.setItem(AUTO_RELOADED_KEY, commit) } catch { /* canRemember で確かめ済み */ }
 }
 
+/** 外枠の付く画面か。ログイン・2要素認証の設定などから移る時は読み込み直さない。 */
+function framedPath(pathname: string | null): boolean {
+  return Boolean(pathname) && !isPublicAuthPath(pathname) && pathname !== '/ops/two-factor'
+}
+
+type NewVersionState = { latest: string | null; dismissed: string | null; dismiss: () => void }
+const NewVersionContext = createContext<NewVersionState | null>(null)
+
 /**
- * 新しい版が配備されたら、読み込み直しを案内する帯。
+ * 新しい版の見張り。店・統括の外枠と運営の外枠より上（AppShell）に1つだけ置き、
+ * 外枠をまたぐ移動でも、見つけた版と移る前の道を失わない。外枠の帯は表示だけ。
  *
  * 静的書き出しの管理画面は、読み込み直すまで開いた時のプログラムを使い続ける。
  * 開いている間は5分ごとと、タブに戻った時に /version.json を読み、開いた時の版
- *（ビルドに埋めた git の SHA。手元などで無いときは最初に読めた版）と違えば帯を出す。
- * 取れないときは出さない。［×］で閉じた版の間は出さない。読み込み直しは、入力中の
- * 画面では未保存の確認を通す。
+ *（ビルドに埋めた git の SHA。手元などで無いときは最初に読めた版）と違えば新しい版とする。
+ * 取れないときは何もしない。
  *
  * 新しい版があると分かった後、アプリの中で別の画面へ移ったら（左メニュー・リンク・
  * router.push・戻る）、移った先の URL でページ全体を読み込み直す。画面の移動は未保存の
  * 確認を通った後にしか起きないので、入力の途中で消すことはない。同じ画面の中（クエリ・
- * hash だけの変化）では読み込み直さない。同じ版のために2回は読み込み直さない。
- * その印（sessionStorage）を残せない環境では自動の再読み込みはせず、帯の案内だけにする。
+ * hash だけの変化）では読み込み直さない。
+ * - 読み込み直しを始めたら、その場で「処理中」にして、待っている間の移動で重ねて始めない。
+ *   ブラウザの離脱確認で取り消された時だけ「処理中」を戻し、次の移動でまた試す。
+ * - 同じ版のために2回は読み込み直さない（ページが離れた時に sessionStorage へ印を残す）。
+ *   印を残せない環境では自動の再読み込みはせず、帯の案内だけにする。
  */
-export default function NewVersionNotice({
-  className,
+export function NewVersionProvider({
+  children,
   buildCommit = process.env.APP_COMMIT_SHA_FULL,
   reloadTo = (url: string) => window.location.assign(url),
-}: { className?: string; buildCommit?: string; reloadTo?: (url: string) => void }) {
+}: { children: ReactNode; buildCommit?: string; reloadTo?: (url: string) => void }) {
   const pathname = usePathname()
   const lastPathname = useRef(pathname)
   const baseline = useRef<string | null>(commitOf(buildCommit))
   const [latest, setLatest] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
+  const reloading = useRef(false)
 
   // 初回・定期・タブ復帰の取得が重なっても、最後に始めた取得の答えだけを使う（古い答えで消さない）。
   const requestSeq = useRef(0)
@@ -80,16 +93,35 @@ export default function NewVersionNotice({
 
   // 画面を移った直後（描く前）に、移った先の URL で読み込み直す。
   useLayoutEffect(() => {
-    if (pathname === lastPathname.current) return
+    const from = lastPathname.current
+    if (pathname === from) return
     lastPathname.current = pathname
-    if (!latest || alreadyReloadedFor(latest) || !canRemember()) return
-    // 印はページが本当に離れた時に残す。ブラウザの離脱確認でとどまった時は、次の移動でまた試す。
+    if (!latest || reloading.current || !framedPath(from) || !framedPath(pathname)) return
+    if (alreadyReloadedFor(latest) || !canRemember()) return
+    reloading.current = true
     const commit = latest
+    // 印はページが本当に離れた時に残す。
     window.addEventListener('pagehide', () => rememberReloadFor(commit), { once: true })
+    // 未保存の確認がブラウザの離脱確認を出した時は、取り消されたかを確かめて「処理中」を戻す。
+    // 確認の窓が出ている間はタイマーが止まり、取り消すとすぐ動く（離れればページごと消える）。
+    window.addEventListener('beforeunload', (event) => {
+      if (event.defaultPrevented) window.setTimeout(() => { reloading.current = false }, 0)
+    }, { once: true })
     reloadTo(window.location.href)
   }, [pathname, latest, reloadTo])
 
-  if (!latest || latest === dismissed) return null
+  const dismiss = useCallback(() => setDismissed(latest), [latest])
+  const value = useMemo(() => ({ latest, dismissed, dismiss }), [latest, dismissed, dismiss])
+  return <NewVersionContext.Provider value={value}>{children}</NewVersionContext.Provider>
+}
+
+/**
+ * 新しい版の帯（表示だけ）。見張りは上の NewVersionProvider が持つ。
+ * ［×］で閉じた版の間は出さない。［読み込み直す］は、入力中の画面では未保存の確認を通す。
+ */
+export default function NewVersionNotice({ className }: { className?: string }) {
+  const state = useContext(NewVersionContext)
+  if (!state?.latest || state.latest === state.dismissed) return null
   return (
     <Notice
       className={className}
@@ -97,7 +129,7 @@ export default function NewVersionNotice({
       message={NEW_VERSION_TEXT}
       data-new-version-notice=""
       action={<Button type="button" onClick={() => requestUnsavedAction(() => window.location.reload())}>読み込み直す</Button>}
-      onClose={() => setDismissed(latest)}
+      onClose={state.dismiss}
     />
   )
 }

@@ -18,7 +18,7 @@ vi.mock('next/navigation', async () => {
   }
 })
 
-import NewVersionNotice, { AUTO_RELOADED_KEY, NEW_VERSION_TEXT, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
+import NewVersionNotice, { AUTO_RELOADED_KEY, NEW_VERSION_TEXT, NewVersionProvider, VERSION_CHECK_INTERVAL_MS } from './new-version-notice'
 import { UNSAVED_ACTION_EVENT } from '@/lib/unsaved-action'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { UnsavedLeaveDialog } from '@/lib/unsaved-leave-dialog'
@@ -46,6 +46,11 @@ nav.go = (href: string) => {
   window.history.pushState(null, '', url.href)
   nav.path = url.pathname
   act(() => { for (const listener of nav.listeners) listener() })
+}
+
+/** 見張り（外枠より上）と帯（外枠の中）を組んだ形。 */
+function Watched({ buildCommit, reloadTo }: { buildCommit?: string; reloadTo?: (url: string) => void }) {
+  return <NewVersionProvider buildCommit={buildCommit} reloadTo={reloadTo}><NewVersionNotice /></NewVersionProvider>
 }
 
 /** 入力中の画面。dirty の間は画面の移動を未保存の確認で止める。 */
@@ -80,7 +85,7 @@ afterEach(() => {
 
 describe('新しい版の帯', () => {
   it('公開中の版が開いた時と同じなら出さない', async () => {
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     expect(fetchMock).toHaveBeenCalledWith('/version.json', expect.objectContaining({ cache: 'no-store' }))
     expect(notice()).toBeNull()
@@ -88,7 +93,7 @@ describe('新しい版の帯', () => {
 
   it('公開中の版が違えば、情報の帯と［読み込み直す］を出す', async () => {
     published = json(NEWER)
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     expect(notice()?.getAttribute('data-tone')).toBe('info')
     expect(notice()?.textContent).toContain(NEW_VERSION_TEXT)
@@ -101,14 +106,14 @@ describe('新しい版の帯', () => {
     ['形が違う（unknown）', json('unknown')],
   ])('version.json が%sときは出さない', async (_label, response) => {
     published = response as () => Promise<Response>
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     expect(notice()).toBeNull()
   })
 
   it('閉じた後は同じ版では出さず、さらに新しい版でまた出す', async () => {
     published = json(NEWER)
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     act(() => { (host.querySelector('[aria-label="通知を閉じる"]') as HTMLButtonElement).click() })
     expect(notice()).toBeNull()
@@ -122,7 +127,7 @@ describe('新しい版の帯', () => {
   })
 
   it('タブに戻った時に読み直して、配備された版に気づく', async () => {
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     expect(notice()).toBeNull()
     published = json(NEWER)
@@ -136,7 +141,7 @@ describe('新しい版の帯', () => {
   })
 
   it('5分ごとに読み直す（隠れている間は読まない）', async () => {
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     published = json(NEWER)
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
@@ -151,7 +156,7 @@ describe('新しい版の帯', () => {
   })
 
   it('ビルドの版が無い（手元）ときは、最初に読めた版を開いた時の版にする', async () => {
-    await act(async () => { root.render(<NewVersionNotice buildCommit="local" />) })
+    await act(async () => { root.render(<Watched buildCommit="local" />) })
     await flush()
     expect(notice()).toBeNull()
     published = json(NEWER)
@@ -162,7 +167,7 @@ describe('新しい版の帯', () => {
 
   it('読み込み直しは未保存の確認を通す（入力中の画面が止めたら読み込み直さない）', async () => {
     published = json(NEWER)
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     await flush()
     const held: Array<() => void> = []
     const guard = (event: Event) => { event.preventDefault(); held.push((event as CustomEvent<{ run: () => void }>).detail.run) }
@@ -180,7 +185,7 @@ describe('新しい版の帯', () => {
     const reloadTo = vi.fn()
     beforeEach(() => reloadTo.mockClear())
     const renderWith = async (dirty = false) => {
-      await act(async () => { root.render(<><NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} /><DirtyScreen dirty={dirty} /></>) })
+      await act(async () => { root.render(<><Watched buildCommit={OPENED} reloadTo={reloadTo} /><DirtyScreen dirty={dirty} /></>) })
       await flush()
     }
 
@@ -248,7 +253,7 @@ describe('新しい版の帯', () => {
     it('再読み込みの後の版が公開中の版と同じなら、帯も再読み込みも止まる', async () => {
       published = json(NEWER)
       sessionStorage.setItem(AUTO_RELOADED_KEY, NEWER)
-      await act(async () => { root.render(<NewVersionNotice buildCommit={NEWER} reloadTo={reloadTo} />) })
+      await act(async () => { root.render(<Watched buildCommit={NEWER} reloadTo={reloadTo} />) })
       await flush()
       expect(notice()).toBeNull()
       nav.go('/broadcasts')
@@ -259,7 +264,7 @@ describe('新しい版の帯', () => {
   it('取得が重なって古い要求の答えが後に届いても、新しい版の案内を消さない', async () => {
     const pending: Array<(commit: string) => void> = []
     published = () => new Promise<Response>((resolve) => { pending.push((commit) => resolve(new Response(JSON.stringify({ git_commit: commit }), { status: 200 }))) })
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} />) })
     act(() => setHidden(true))
     act(() => setHidden(false))
     expect(pending).toHaveLength(2)
@@ -277,7 +282,7 @@ describe('新しい版の帯', () => {
     vi.stubGlobal('sessionStorage', { getItem: denied, setItem: denied, removeItem: denied, clear: denied, key: denied, length: 0 })
     try {
       published = json(NEWER)
-      await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} />) })
+      await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
       await flush()
       nav.go('/broadcasts')
       nav.go('/scenarios')
@@ -290,15 +295,79 @@ describe('新しい版の帯', () => {
   })
 
 
-  it('ブラウザの離脱確認でとどまった（ページが離れなかった）ときは印を残さず、次の移動でまた試す', async () => {
+  it('読み込みを待っている間に続けて別の画面へ移っても、読み込み直しは1回だけ始める', async () => {
     const reloadTo = vi.fn()
     published = json(NEWER)
-    await act(async () => { root.render(<NewVersionNotice buildCommit={OPENED} reloadTo={reloadTo} />) })
+    await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
     await flush()
     nav.go('/broadcasts')
-    expect(reloadTo).toHaveBeenCalledTimes(1)
-    expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBeNull()
     nav.go('/scenarios')
-    expect(reloadTo).toHaveBeenCalledTimes(2)
+    nav.go('/tags')
+    expect(reloadTo).toHaveBeenCalledTimes(1)
+    expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/broadcasts`)
+  })
+
+  it('ブラウザの離脱確認で取り消された時だけ「処理中」を戻し、次の移動でまた試す（印は残さない）', async () => {
+    const preventing = (event: Event) => event.preventDefault()
+    window.addEventListener('beforeunload', preventing)
+    const reloadTo = vi.fn(() => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })) })
+    try {
+      published = json(NEWER)
+      await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
+      await flush()
+      nav.go('/broadcasts')
+      expect(reloadTo).toHaveBeenCalledTimes(1)
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+      expect(sessionStorage.getItem(AUTO_RELOADED_KEY)).toBeNull()
+      nav.go('/scenarios')
+      expect(reloadTo).toHaveBeenCalledTimes(2)
+    } finally {
+      window.removeEventListener('beforeunload', preventing)
+    }
+  })
+
+  it('離脱確認が出なかった（そのまま離れていく）時は「処理中」のまま、重ねて始めない', async () => {
+    const reloadTo = vi.fn(() => { window.dispatchEvent(new Event('beforeunload', { cancelable: true })) })
+    published = json(NEWER)
+    await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
+    await flush()
+    nav.go('/broadcasts')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    nav.go('/scenarios')
+    expect(reloadTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('外枠をまたぐ移動（店・統括の外枠⇔運営の外枠で帯が作り直される）でも読み込み直す', async () => {
+    const reloadTo = vi.fn()
+    const StoreFrame = () => <section data-frame="store"><NewVersionNotice /></section>
+    const OpsFrame = () => <main data-frame="ops"><NewVersionNotice /></main>
+    function Frames() {
+      const path = React.useSyncExternalStore((cb: () => void) => { nav.listeners.add(cb); return () => nav.listeners.delete(cb) }, () => nav.path)
+      return path.startsWith('/ops') ? <OpsFrame /> : <StoreFrame />
+    }
+    published = json(NEWER)
+    await act(async () => { root.render(<NewVersionProvider buildCommit={OPENED} reloadTo={reloadTo}><Frames /></NewVersionProvider>) })
+    await flush()
+    expect(host.querySelector('[data-frame="store"] [data-new-version-notice]')).not.toBeNull()
+    nav.go('/ops/tenants')
+    expect(reloadTo).toHaveBeenCalledWith(`${window.location.origin}/ops/tenants`)
+    expect(host.querySelector('[data-frame="ops"] [data-new-version-notice]')).not.toBeNull()
+  })
+
+  it('ログインなど外枠の無い画面からの移動では読み込み直さない', async () => {
+    const reloadTo = vi.fn()
+    window.history.replaceState(null, '', '/login')
+    nav.path = '/login'
+    published = json(NEWER)
+    await act(async () => { root.render(<Watched buildCommit={OPENED} reloadTo={reloadTo} />) })
+    await flush()
+    nav.go('/friends')
+    expect(reloadTo).not.toHaveBeenCalled()
+  })
+
+  it('見張りが無い所では帯は何も出さない', async () => {
+    await act(async () => { root.render(<NewVersionNotice />) })
+    await flush()
+    expect(notice()).toBeNull()
   })
 })

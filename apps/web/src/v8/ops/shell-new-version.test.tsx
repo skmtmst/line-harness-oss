@@ -6,7 +6,7 @@ import type { OpsMe } from '@/lib/api'
 vi.mock('next/navigation', async () => (await import('@/test-utils/navigation-mock')).navigationMock())
 vi.mock('@/lib/logout', () => ({ logoutAndGoToLogin: vi.fn(async () => {}) }))
 import OpsShellV8 from './shell'
-import { NEW_VERSION_TEXT } from '@/components/shell/new-version-notice'
+import { NEW_VERSION_TEXT, NewVersionProvider } from '@/components/shell/new-version-notice'
 
 const me = { id: 'ops-1', name: '運営担当', email: null, readOnly: false, totpEnabled: true, lineLinked: false, legacy: false, impersonation: null } as OpsMe
 const props = { me, meError: '', onRetryMe: () => {}, pathname: '/ops/members', children: <p>中身</p> }
@@ -19,7 +19,7 @@ describe('運営コンソールの新しい版の案内', () => {
     vi.stubEnv('APP_COMMIT_SHA_FULL', 'a'.repeat(40))
     const fetchMock = published('b'.repeat(40))
     vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(<OpsShellV8 {...props} />)
+    const { container } = render(<NewVersionProvider><OpsShellV8 {...props} /></NewVersionProvider>)
     await waitFor(() => expect(screen.getByText(NEW_VERSION_TEXT)).toBeTruthy())
     expect(fetchMock).toHaveBeenCalledWith('/version.json', expect.objectContaining({ cache: 'no-store' }))
     const notice = container.querySelector('[data-new-version-notice]')!
@@ -31,7 +31,7 @@ describe('運営コンソールの新しい版の案内', () => {
     vi.stubEnv('APP_COMMIT_SHA_FULL', 'a'.repeat(40))
     const fetchMock = published('a'.repeat(40))
     vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(<OpsShellV8 {...props} />)
+    const { container } = render(<NewVersionProvider><OpsShellV8 {...props} /></NewVersionProvider>)
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     await Promise.resolve()
     expect(container.querySelector('[data-new-version-notice]')).toBeNull()
