@@ -190,7 +190,17 @@ export async function bookingNoticeMessages(db: D1Database, input: {
     validateNoticeParts(rendered);
     return buildMessages(rendered);
   } catch {
-    logger.warn(`booking_notice_template_fallback_${input.kind}`);
+    const fallbackCode = input.kind === 'requested' ? 'booking_notice_template_fallback_requested'
+      : input.kind === 'approved' ? 'booking_notice_template_fallback_approved'
+      : input.kind === 'rejected' ? 'booking_notice_template_fallback_rejected'
+      : input.kind === 'expired' ? 'booking_notice_template_fallback_expired'
+      : input.kind === 'changed' ? 'booking_notice_template_fallback_changed'
+      : input.kind === 'day_before' ? 'booking_notice_template_fallback_day_before'
+      : input.kind === 'hours_before' ? 'booking_notice_template_fallback_hours_before'
+      : input.kind === 'waitlist_invite' ? 'booking_notice_template_fallback_waitlist_invite'
+      : input.kind === 'cancelled_by_admin' ? 'booking_notice_template_fallback_cancelled_by_admin'
+      : 'booking_notice_template_fallback';
+    logger.warn(fallbackCode);
     return input.fallback;
   }
 }

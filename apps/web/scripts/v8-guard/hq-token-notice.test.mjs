@@ -183,6 +183,19 @@ for (const width of [1152, 1440]) test(`統括のアカウントは知らせの�
     await page.locator('[data-bare-fault]').evaluate(el => el.remove())
     checkCards(await page.evaluate(cardNoticeState, labels))
 
+    const tableControlPositions = await page.locator('button[aria-label="表"]').evaluate(async element => {
+      await document.fonts.ready
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      const positions = []
+      for (let frame = 0; frame < 16; frame++) {
+        await new Promise(requestAnimationFrame)
+        const { x, y, width, height } = element.getBoundingClientRect()
+        positions.push(JSON.stringify({ x, y, width, height }))
+      }
+      return positions
+    })
+    assert.equal(new Set(tableControlPositions).size, 1, '表の切り替えが段を往復せず、位置が安定する')
     await page.locator('button[aria-label="表"]').click()
     await page.locator('tbody tr').first().waitFor()
     checkTable(await page.evaluate(tableTokenState))

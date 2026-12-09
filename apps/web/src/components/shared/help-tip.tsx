@@ -11,6 +11,11 @@ import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } f
 import { CircleHelp } from 'lucide-react'
 import styles from './help-tip.module.css'
 
+/** ラベルの文字と補足の印を、共通の間隔で並べる。 */
+export function HelpTipLabel({ label, help }: { label: string; help: ReactNode }) {
+  return <span className={styles.labelWithHelp}><span>{label}</span><HelpTip label={`${label}の説明`}>{help}</HelpTip></span>
+}
+
 const CLOSE_OTHERS_EVENT = 'help-tip-open'
 
 /**

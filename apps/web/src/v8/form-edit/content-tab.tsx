@@ -1,6 +1,6 @@
 'use client'
 
-import HelpTip from '@/components/shared/help-tip'
+import { HelpTipLabel } from '@/components/shared/help-tip'
 
 import { AddGrid,blockIcon } from './content-add-grid';
 
@@ -468,7 +468,7 @@ function SaveTo({ block, refs, set }: { block: FormInputBlock; refs: FormRefs; s
   if (fixedKey) {
     const fixedLabel = `${FIXED_FRIEND_FIELDS.find(f => f.key === fixedKey)?.label ?? ''}（決まった欄）`
     return <div className={styles.saveTo}>
-      <span className={styles.fieldLabel}>答えを保存する先<HelpTip label="答えを保存する先の説明">選んだ答えを友だち情報のどの項目に残すかを選びます。残すと絞り込みや差し込みに使えます。本名・表示名・メモへの保存は「詳しい設定」で設定します。</HelpTip></span>
+      <span className={styles.fieldLabel}><HelpTipLabel label="答えを保存する先" help={<>選んだ答えを友だち情報のどの項目に残すかを選びます。残すと絞り込みや差し込みに使えます。本名・表示名・メモへの保存は「詳しい設定」で設定します。</>} /></span>
       <span className={styles.saveSelect}>
         <EntitySelect aria-label="答えを保存する先" size="full" readOnly actionHidden value={fixedKey} onChange={() => {}} options={[{ value: fixedKey, label: fixedLabel }]} />
       </span>
@@ -482,7 +482,7 @@ function SaveTo({ block, refs, set }: { block: FormInputBlock; refs: FormRefs; s
   if (current && !refs.friendFields.some((f) => f.id === current)) options.push({ value: current, label: '友だち情報「（消えた項目）」', disabled: false })
   return (
     <div className={styles.saveTo}>
-      <span className={styles.fieldLabel}>答えを保存する先<HelpTip label="答えを保存する先の説明">選んだ答えを友だち情報のどの項目に残すかを選びます。残すと絞り込みや差し込みに使えます。本名・表示名・メモへの保存は「詳しい設定」で設定します。</HelpTip></span>
+      <span className={styles.fieldLabel}><HelpTipLabel label="答えを保存する先" help={<>選んだ答えを友だち情報のどの項目に残すかを選びます。残すと絞り込みや差し込みに使えます。本名・表示名・メモへの保存は「詳しい設定」で設定します。</>} /></span>
       <span className={styles.saveSelect}>
         <SaveErrorField names={["current"]}><EntitySelect
           aria-label="答えを保存する先"
