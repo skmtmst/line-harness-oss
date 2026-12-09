@@ -180,7 +180,9 @@ describe('テンプレート一覧のstaffゲート (N-144)', () => {
     expect(screen.queryByLabelText('置き場')).toBeNull()
     expect(screen.getAllByText('未分類').length).toBeGreaterThan(0)
     // 名前を押しても編集欄は開かない
-    fireEvent.click(within(screen.getByRole('dialog')).getByText('来店お礼', { selector: 'h2' }))
+    const title = within(screen.getByRole('dialog')).getByRole('heading', { level: 2 })
+    const name = within(title).getByText('来店お礼', { exact: true })
+    fireEvent.click(name)
     await act(async () => { await Promise.resolve() })
     expect(screen.queryByDisplayValue('来店お礼')).toBeNull()
   })

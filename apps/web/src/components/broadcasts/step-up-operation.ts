@@ -4,7 +4,7 @@ import { isStepUpRequired, useStepUpGate } from '@/components/step-up-prompt'
 import type { StepUpPurpose } from '@/lib/api'
 
 export class StepUpCancelled extends Error {}
-/** 確認前は従来と同じ引数を渡す。 */
+/** 本人確認の前には、トークン引数を渡さない。 */
 export const stepUpArgs = (token?: string): [string?] => token ? [token] : []
 export type StepUpRunner = <T>(operation: (token?: string) => Promise<T>, purpose?: StepUpPurpose, current?: () => boolean) => Promise<T>
 

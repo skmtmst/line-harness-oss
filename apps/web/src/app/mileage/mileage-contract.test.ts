@@ -160,7 +160,7 @@ beforeEach(() => {
       measuredAt: '2026-10-01T00:00:00Z',
     },
   })
-  mocks.testEarningRule.mockResolvedValue({ success: true, data: { wouldGrant: true, amount: 50, reason: '対象です' } })
+  mocks.testEarningRule.mockResolvedValue({ success: true, data: { matchedFriends: 1, estimatedTotalMiles: 50, maxPerFriend: 50, initialStatus: 'available', expirationExampleAt: null, overlappingRuleNames: [] } })
   mocks.scoreFriends.mockResolvedValue({
     success: true,
     data: {
