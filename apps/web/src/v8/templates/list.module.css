@@ -397,11 +397,7 @@
 }
 
 /* フォルダへ移す窓の中身。 */
-.moveBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tpl-cell-gap-half);
-}
+
 
 .moveLabel {
   color: var(--color-ink-secondary);
