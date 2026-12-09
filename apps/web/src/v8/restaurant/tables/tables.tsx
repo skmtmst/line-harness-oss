@@ -86,7 +86,8 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
   if (scope.current.accountId !== selectedAccountId || scope.current.storeId !== store?.id) scope.current = { accountId: selectedAccountId, storeId: store?.id, generation: scope.current.generation + 1 }
   const renderedScope = scope.current
   const [floors,setFloors]=useState<RestaurantFloor[]>([])
-  useEffect(()=>{let active=true;if(selectedAccountId&&store)void reservationBoardApi.floors(selectedAccountId,store.id).then(r=>{if(active){setFloors(r.data);setFloorFilter(current=>current==='all'||r.data.some(f=>f.id===current)?current:'all')}}).catch(()=>{});return ()=>{active=false}},[selectedAccountId,store?.id,data.tables])
+  // 座席図と卓の作成候補で同じ取得結果を使い、追加直後の古い候補を残さない。
+  useEffect(()=>{setFloorFilter(current=>current==='all'||floors.some(f=>f.id===current)?current:'all')},[floors])
   const role = useStaffRole()
   /* 閲覧のみ権限には、追加・変更・停止・再開・並べ替えを置かない。 */
   const canEdit = canManageRole(role)
@@ -429,7 +430,7 @@ function TablesBoard({ ctx, initialAutomationOpen = false }: { ctx: RestaurantV8
           </ul>
         </DetailPreview>} asideLayout="detail">
         <RestaurantFloorPanel>
-          {store&&selectedAccountId?<RestaurantFloorEditor accountId={selectedAccountId} storeId={store.id} refreshKey={JSON.stringify(rows.map(t=>[t.id,t.floor_id,t.floor_version,t.label,t.min_capacity,t.max_capacity,t.shape,t.width,t.height,t.smoking_policy,t.shoes_allowed,t.visible_on_map,t.chair_arrangement,t.chair_side,t.is_active]))} resources={rows.map(t=>({id:t.id,code:t.code,label:t.label,capacity:t.max_capacity,active:!!t.is_active}))} existingCodes={rows.map(t=>t.code)} canEdit={canEdit} onSelect={setSelectedId} onCreate={openNew} selectedId={selectedId} duplicateRequest={duplicateRequest} onCreated={async()=>{await ctx.reload()}}/>:null}
+          {store&&selectedAccountId?<RestaurantFloorEditor accountId={selectedAccountId} storeId={store.id} refreshKey={JSON.stringify(rows.map(t=>[t.id,t.floor_id,t.floor_version,t.label,t.min_capacity,t.max_capacity,t.shape,t.width,t.height,t.smoking_policy,t.shoes_allowed,t.visible_on_map,t.chair_arrangement,t.chair_side,t.is_active]))} resources={rows.map(t=>({id:t.id,code:t.code,label:t.label,capacity:t.max_capacity,active:!!t.is_active}))} existingCodes={rows.map(t=>t.code)} canEdit={canEdit} onSelect={setSelectedId} onCreate={openNew} selectedId={selectedId} duplicateRequest={duplicateRequest} onFloorsChange={setFloors} onCreated={async()=>{await ctx.reload()}}/>:null}
         </RestaurantFloorPanel>
       </DetailColumns>
       {automationOpen && selectedAccountId && store ? <TableAutoAssignmentDialog key={`${selectedAccountId}:${store.id}`} accountId={selectedAccountId} storeId={store.id} canEdit={canEdit} onClose={() => setAutomationOpen(false)} /> : null}
