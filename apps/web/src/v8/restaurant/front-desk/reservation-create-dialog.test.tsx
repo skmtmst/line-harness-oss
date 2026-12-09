@@ -577,4 +577,49 @@ describe('飲食店の共通「予約を入れる」ダイアログ', () => {
     fireEvent.click(viewerSubmit)
     expect(fixture.createReservation).not.toHaveBeenCalled()
   })
+
+  it('卓が重なった時は理由の文を卓の欄の下1か所だけに出し、入力不足時のボタン下の理由表示は維持する', async () => {
+    fixture.reservationsDay.mockResolvedValue({
+      data: {
+        date: '2026-10-10',
+        reservations: [
+          reservation('r-busy-t1', { table_id: 't1', starts_at: at(0, 18), ends_at: at(0, 20) }),
+        ],
+      },
+    })
+
+    render(
+      <ReservationCreateDialog
+        open
+        accountId="account-1"
+        storeId="store-1"
+        staffRole="owner"
+        tables={tables}
+        preset={{ date: '2026-10-10', time: '18:00', tableId: 't1' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect(within(dialog).getByText('T1 はこの時間に別の予約があります')).toBeTruthy())
+
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' }) as HTMLButtonElement
+    const footer = dialog.querySelector('[data-window-actions]') as HTMLElement
+    const tableError = dialog.querySelector('#rc-table-error') as HTMLElement
+
+    // お名前が未入力の間はボタンが押せない状態で、ボタン下には入力不足の理由1行だけが出る（卓重複の文は卓欄の下1か所のみ）
+    expect(submit.disabled).toBe(true)
+    expect(tableError.textContent).toBe('T1 はこの時間に別の予約があります')
+    expect(within(footer).getByRole('status').textContent).toBe('お名前を入れてください。')
+    expect(within(dialog).getAllByText(/この時間に別の予約があります/)).toHaveLength(1)
+
+    // お名前を入力して必須項目が揃った後も、卓重複の理由は卓欄の下1か所だけに出てボタンの下には重複しない
+    fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '山田 太郎' } })
+    expect(submit.disabled).toBe(true)
+    expect(tableError.textContent).toBe('T1 はこの時間に別の予約があります')
+    expect(within(footer).queryByRole('status')).toBeNull()
+    expect(footer.textContent).not.toContain('この時間に別の予約があります')
+    expect(within(dialog).getAllByText(/この時間に別の予約があります/)).toHaveLength(1)
+  })
 })
