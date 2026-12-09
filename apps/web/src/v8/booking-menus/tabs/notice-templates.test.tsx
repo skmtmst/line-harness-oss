@@ -100,3 +100,24 @@ it('飲食店には承認済み来店フォローを優先する説明を表示�
   await screen.findByText('来店フォローは承認済みのシナリオ・リマインダの本文で送ります')
   expect(screen.getByText('イベント予約の取り消し')).toBeTruthy()
 })
+
+it('保存の欄エラーを該当のお知らせへ返し、選択を残して再保存できる', async () => {
+  render(<Harness />); await pickText()
+  mocks.save.mockRejectedValueOnce({ status: 422, fields: { 'templates.approved': '公開中の案内を選び直してください' } })
+  fireEvent.click(screen.getByRole('button', { name: '保存する' }))
+  await screen.findByText('公開中の案内を選び直してください')
+  expect(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })[1]!.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByRole('button', { name: '文字の案内' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '保存する' }))
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(screen.queryByText('公開中の案内を選び直してください')).toBeNull())
+})
+
+it('技術的な保存エラーをそのまま表示せず、選択を残して案内する', async () => {
+  render(<Harness />); await pickText()
+  mocks.save.mockRejectedValueOnce(new Error('API error: 500'))
+  fireEvent.click(screen.getByRole('button', { name: '保存する' }))
+  await screen.findByText(/お知らせの保存に失敗しました/)
+  expect(screen.queryByText(/API error: 500/)).toBeNull()
+  expect(screen.getByRole('button', { name: '文字の案内' })).toBeTruthy()
+})

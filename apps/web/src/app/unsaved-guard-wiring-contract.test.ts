@@ -300,6 +300,8 @@ const COVERED_BY_PARENT: Record<string, string | readonly string[]> = {
   'v8/booking-menus/tabs/hours-tab.tsx': 'v8/booking-menus/settings.tsx',
   'v8/booking-menus/tabs/holidays-tab.tsx': 'v8/booking-menus/settings.tsx',
   'v8/booking-menus/tabs/rules-tab.tsx': 'v8/booking-menus/settings.tsx',
+  // お知らせの変更もルールの編集状態へ合流し、設定画面の離脱確認で守る。
+  'v8/booking-menus/tabs/notice-templates.tsx': 'v8/booking-menus/settings.tsx',
   // ★V8 ウェビナーの編集（src/v8/webinar-edit）の段。onDirtyChange で edit.tsx へ報告し、番兵は edit.tsx が持つ。
   'v8/webinar-edit/basic.tsx': 'v8/webinar-edit/edit.tsx',
   'v8/webinar-edit/comments.tsx': 'v8/webinar-edit/edit.tsx',

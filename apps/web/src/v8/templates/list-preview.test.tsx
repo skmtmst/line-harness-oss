@@ -44,7 +44,7 @@ vi.mock('@/lib/api', () => ({
     templates: { list: listTemplates, get: getTemplate, usages: vi.fn(), delete: vi.fn() },
     friendFields: { list: () => Promise.resolve({ success: true, data: [] }) },
     commonVars: { list: () => Promise.resolve({ success: true, data: [] }) },
-    broadcastMessageAssets: { counts: () => Promise.resolve({ success: true, data: {} }) },
+    broadcastMessageAssets: { list: async () => ({ success: true, data: [] }), folders: { list: async () => ({ success: true, data: [] }) }, counts: () => Promise.resolve({ success: true, data: { card_message: 0 } }) },
     folders: { list: () => Promise.resolve({ success: true, data: [], unfiledCount: 0 }) },
   },
 }))
@@ -132,9 +132,13 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
 
     expect(document.querySelector('tr[data-row-id="image"] [data-list-name-description]')?.textContent).toBe('画像 1枚')
     expect(document.querySelector('tr[data-row-id="flex"] [data-list-name-description]')?.textContent).toBe('秋の新メニュー')
-    expect(document.querySelector('tr[data-row-id="carousel"] [data-list-name-description]')?.textContent).toBe('A（2枚）')
     expect(document.querySelector('tr[data-row-id="broken"] [data-list-name-description]')?.textContent).toBe('カード型')
     expect(screen.getByRole('button', { name: 'テンプレート「テンプレートbroken」の操作' })).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /^カルーセル/ })) })
+    const carouselName = await screen.findByRole('link', { name: 'テンプレートcarousel' })
+    const carouselExcerpt = carouselName.closest('tr')!.querySelector('[data-list-name-description]')!
+    expect(carouselExcerpt.textContent).toBe('A（2枚）')
+    expect(carouselExcerpt.getAttribute('title')).toBe('A（2枚）')
   })
 
   it('見本の行を押すと右の欄が開いて実物のスマホ枠に差し込み済みの見え方が出て、名前リンクは編集画面を指す', async () => {
@@ -219,7 +223,9 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
       ],
     })
     await renderList()
-    const carouselUrl = new URL(screen.getByRole('link', { name: '【見本】商品紹介' }).getAttribute('href') ?? '', 'https://example.test')
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /^カルーセル/ })) })
+    const carouselLink = await screen.findByRole('link', { name: '【見本】商品紹介' })
+    const carouselUrl = new URL(carouselLink.getAttribute('href') ?? '', 'https://example.test')
     expect(carouselUrl.pathname).toBe('/templates/carousel')
     expect(carouselUrl.searchParams.get('id')).toBe('car-1')
     await act(async () => {
@@ -228,6 +234,18 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
     const questionUrl = new URL(screen.getByRole('link', { name: '【見本】好みアンケート' }).getAttribute('href') ?? '', 'https://example.test')
     expect(questionUrl.pathname).toBe('/templates/questions/new')
     expect(questionUrl.searchParams.get('id')).toBe('q-1')
+  })
+
+  it('閲覧のみの人も専用タブのカルーセルを読めるが、編集へは進めない', async () => {
+    role.value = verifiedStaffRole('staff')
+    listTemplates.mockResolvedValue({ success: true, data: [row('read-carousel', 'carousel', '[{"title":"読むカード"}]')] })
+    await renderList()
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /^カルーセル/ })) })
+    const link = await screen.findByRole('link', { name: 'テンプレートread-carousel' })
+    const destination = new URL(link.getAttribute('href') ?? '', 'https://example.test')
+    expect(destination.pathname).toBe('/templates/detail')
+    expect(destination.searchParams.get('id')).toBe('read-carousel')
+    expect(screen.queryByRole('button', { name: 'テンプレートread-carouselの操作' })).toBeNull()
   })
 
   it('狭い幅でも「LINEでの見え方」の列を出さず、種類の列と名前・抜粋を表示する', async () => {

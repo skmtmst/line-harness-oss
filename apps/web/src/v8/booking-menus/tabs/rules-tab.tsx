@@ -1,5 +1,5 @@
 'use client'
-import { ApiError } from '@/lib/api/transport/errors'
+import { isSaveConflict } from '@/components/shared/api-error-message'
 import { BookingNoticeTemplates, useBookingNoticeTemplates } from './notice-templates'
 import { notifySaved } from '@/components/shared/toast'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -276,7 +276,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
     } catch (cause) {
       if (!alive()) return
       feedback.failure(bookingRulesErrorMessage(cause, '保存'), completedSteps, remainingSteps)
-      if (cause instanceof ApiError && cause.status === 409) {
+      if (isSaveConflict(cause)) {
         setSaveError('ほかの担当者が先に保存しました。最新の内容を読み直してから、もう一度変更してください。')
         return
       }

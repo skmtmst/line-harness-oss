@@ -29,14 +29,14 @@ import Notice from '@/components/shared/notice'
 import Pagination from '@/components/shared/pagination'
 import { RowMenu } from '@/components/shared/row-actions'
 import StatusBadge from '@/components/shared/status-badge'
-import { DataTable, TableHeadRow, Td, Th, Tr } from '@/components/shared/table'
+import { DataTable, NameCell, RowNameLink, TableHeadRow, Td, Th, Tr } from '@/components/shared/table'
 import { Field } from '@/components/shared/form-controls'
 import { TextField } from '@/components/shared/text-field'
 import TruncatedText from '@/components/shared/truncated-text'
 import { ListPage } from '@/components/templates'
 import { api, type BroadcastAssetKind, type BroadcastMessageAsset } from '@/lib/api'
 import { formatNumber, formatDateTime } from '@/lib/format'
-import { KIND_CARDS, type Template } from './list-model'
+import { KIND_CARDS, excerptOf, type Template } from './list-model'
 import { useListNavigationRouter } from '@/components/shared/list-navigation'
 
 export type AssetTableProps = {
@@ -84,7 +84,7 @@ function CarouselAssetLayout({ state, ...props }: Props & { state: BroadcastAsse
   const nativeItems: CarouselListItem[] = native?.items.map(item => ({
     id: `template:${item.id}`, kind: 'card_message', name: item.name,
     lineAccountId: item.accountId ?? null, folderId: item.folderId ? `template:${item.folderId}` : null,
-    payload: { description: '横にめくるカード' }, hasDraft: item.hasDraft,
+    payload: { description: excerptOf(item) }, hasDraft: item.hasDraft,
     status: item.publishedAt ? (item.hasDraft ? 'published_with_draft' : 'published') : 'draft',
     createdAt: item.createdAt, updatedAt: item.updatedAt, nativeTemplate: item,
   })) ?? []
@@ -270,9 +270,13 @@ function AssetTable({ items, label, canMutate, lockedReason, onEdit, onDelete }:
   return <DataTable aria-label={`${label}一覧`} columnWeights={[4, 4, 2, 3, 1]}>
     <thead><TableHeadRow><Th>{label}</Th><Th>内容</Th><Th>公開</Th><Th>更新</Th>
       <Th columnKind="menu" aria-label="操作" /></TableHeadRow></thead>
-    <tbody>{items.map(item => <Tr key={item.id}>
-      <Td><TruncatedText value={item.name} /></Td>
-      <Td><TruncatedText value={assetDescription(item)} /></Td>
+    <tbody>{items.map(item => {
+      const native = (item as CarouselListItem).nativeTemplate
+      return <Tr key={item.id}>
+      {native ? <NameCell name={<RowNameLink href={`/templates/${canMutate ? 'carousel' : 'detail'}?id=${encodeURIComponent(native.id)}`}
+        title={native.name} onClick={event => event.stopPropagation()}><TruncatedText value={native.name} /></RowNameLink>}
+        description={assetDescription(item)} /> : <Td><TruncatedText value={item.name} /></Td>}
+      <Td><TruncatedText value={native ? '横にめくるカード' : assetDescription(item)} /></Td>
       <Td>{item.status ? <StatusBadge tone={item.status === 'published' || item.status === 'published_with_draft' ? 'success' : 'neutral'}>
         {item.status === 'published_with_draft' ? '未公開の変更' : item.status === 'published' ? (item.hasDraft ? '未公開の変更' : '公開中') : item.status === 'draft' ? '下書き' : '状態を確認できません'}
       </StatusBadge> : '—'}</Td>
@@ -285,6 +289,6 @@ function AssetTable({ items, label, canMutate, lockedReason, onEdit, onDelete }:
         { id: 'delete', label: '削除する', tone: 'danger', disabled: !canMutate, lockedReason,
           onSelect: () => { if (canMutate) onDelete(item) } },
       ]} /> : null}</Td>
-    </Tr>)}</tbody>
+    </Tr>})}</tbody>
   </DataTable>
 }

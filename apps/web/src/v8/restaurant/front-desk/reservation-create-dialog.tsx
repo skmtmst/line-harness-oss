@@ -418,7 +418,7 @@ export default function ReservationCreateDialog({
   })
   fields.define('name', 'お名前', () => (name.trim() ? null : 'お名前を入れてください。'), { required: true })
   fields.define('phone', '電話番号', () => phoneProblem(phone) || null)
-  fields.define('course', 'コース', () => courseId && !course ? 'コースを選び直してください。' : null)
+  fields.define('course', 'コース', () => courseId && !course ? 'コースを選び直してください。' : null, { required: false })
 
   const describedBy = (key: string) => (fields.invalid(key) ? `rc-${key}-error` : undefined)
 

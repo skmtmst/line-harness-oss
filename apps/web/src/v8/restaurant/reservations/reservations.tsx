@@ -15,6 +15,7 @@ import { usePermissionAccess } from '@/lib/use-feature-access'
 import { CheckoutDialog } from '@/v8/restaurant-reservations/public/checkout'
 import { ApiError } from '@/lib/api'
 import Button from '@/components/shared/button'
+import { copyText } from '@/components/shared/copy-text-button'
 import ListState from '@/components/shared/list-state'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import Notice from '@/components/shared/notice'
@@ -75,7 +76,7 @@ export function HeadControls({ storePicker, day, storeId, busy, canWrite, onCrea
     try {
       const response = await restaurantTestApi.reservationLink(selectedAccountId, storeId)
       if (scope !== copyScope.current) return
-      await navigator.clipboard.writeText(response.data.url)
+      await copyText(response.data.url)
       if (scope === copyScope.current) notifySaved('LINE予約のリンクをコピーしました。')
     } catch {
       if (scope === copyScope.current) notifyToast('リンクをコピーできませんでした。店舗のLINE設定を確認して、もう一度お試しください。', { tone: 'error' })

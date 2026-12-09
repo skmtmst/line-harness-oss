@@ -12,9 +12,12 @@ import ListState from '@/components/shared/list-state'
 import { SettingsFormRow } from '@/components/shared/settings-form-card'
 import { Field } from '@/components/shared/form-controls'
 import MessagePhonePreview from '@/components/shared/message-phone-preview'
+import { describeApiFailure } from '@/components/shared/api-error-message'
 import styles from '../settings.module.css'
+import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 
 export function useBookingNoticeTemplates(accountId: string) {
+  const saveErrors = useSaveFormErrors()
   const [saved, setSaved] = useState<BookingNoticeSettings | null>(null)
   const [draft, setDraft] = useState<BookingNoticeTemplates>({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -26,19 +29,20 @@ export function useBookingNoticeTemplates(accountId: string) {
   const [loadedAccountId, setLoadedAccountId] = useState(accountId)
   useEffect(() => {
     let active = true
-    setLoadedAccountId(accountId); setSaved(null); setDraft({}); setDetails({}); setStatus('loading'); setError(null)
+    saveErrors.reset(); setLoadedAccountId(accountId); setSaved(null); setDraft({}); setDetails({}); setStatus('loading'); setError(null)
     bookingNoticeApi.get(accountId).then(res => {
       if (!active) return
       if (!res.success) throw new Error('load')
       setSaved(res.data); setDraft(res.data.templates); setStatus('ready')
     }).catch(() => { if (active) setStatus('error') })
     return () => { active = false }
-  }, [accountId, attempt])
+  }, [accountId, attempt, saveErrors])
   const current = loadedAccountId === accountId
   const dirty = current && !!saved && JSON.stringify(draft) !== JSON.stringify(saved.templates)
   async function save() {
     if (!dirty || !saved) return
     const captured = scope.current.generation
+    saveErrors.reset(); setError(null)
     try {
       const res = await bookingNoticeApi.save(accountId, saved.version, draft)
       if (scope.current.generation !== captured) return
@@ -46,12 +50,13 @@ export function useBookingNoticeTemplates(accountId: string) {
       setSaved(previous => ({ ...res.data, defaultPreviews: previous?.defaultPreviews })); setDraft(res.data.templates); setError(null)
     } catch (cause) {
       if (scope.current.generation !== captured) return
-      const message = cause instanceof Error ? cause.message : 'お知らせの設定を保存できませんでした'
-      setError(message); throw cause
+      const message = describeApiFailure(cause, 'お知らせの保存')
+      if (!saveErrors.capture(cause)) setError(message)
+      throw cause
     }
   }
-  return { accountId, saved: current ? saved : null, draft: current ? draft : {}, setDraft, status: current ? status : 'loading' as const, dirty, error, setError, details: current ? details : {}, setDetails, save,
-    reset: () => { setDraft(saved?.templates ?? {}); setError(null) }, reload: () => setAttempt(value => value + 1) }
+  return { saveErrors, accountId, saved: current ? saved : null, draft: current ? draft : {}, setDraft, status: current ? status : 'loading' as const, dirty, error, setError, details: current ? details : {}, setDetails, save,
+    reset: () => { saveErrors.reset(); setDraft(saved?.templates ?? {}); setError(null) }, reload: () => setAttempt(value => value + 1) }
 }
 
 type Control = ReturnType<typeof useBookingNoticeTemplates>
@@ -110,7 +115,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
       control.setDetails(previous => ({ ...previous, [id]: res.data }))
       control.setDraft(previous => ({ ...previous, [kind]: id }))
       setPreview(kind); setPicker(null)
-    } catch (cause) { if (scope.current.generation === generation) control.setError(cause instanceof Error ? cause.message : 'テンプレートを確認できませんでした') }
+    } catch (cause) { if (scope.current.generation === generation) control.setError(describeApiFailure(cause, 'テンプレートの確認')) }
     finally { if (scope.current.generation === generation) setPicking(false) }
   }
   const selectedId = control.draft[preview]
@@ -121,7 +126,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
           messageBubbles={detail?.messageBubbles} tokenNames={{ vars: { staff_name: '見本の担当者', menu_name: '見本のメニュー' } }} title={BOOKING_NOTICE_LABELS[preview]} caption={detail ? '差し込みは見本の値です' : selectedId && !unavailablePreview ? 'テンプレートの見本を読み込めませんでした' : 'いつもの文面（種類に応じた案内を送ります）'} />
   ), [selectedId, unavailablePreview, detail, preview, catalogStatus, control.saved?.defaultPreviews])
   useEffect(() => { onPreview?.(previewNode); return () => onPreview?.(null) }, [onPreview, previewNode])
-  return <Card layout="vertical" padding="roomy" gap="normal">
+  return <SaveErrorScope errors={control.saveErrors}><Card layout="vertical" padding="roomy" gap="normal">
     <h2 className={styles.sectionTitle}>お知らせの文面</h2>
     <Notice tone="info">公開済みのテンプレートから選べます。選んでいない種類は、いつもの文面で送ります。テンプレートを選んだときは、イベントの「末尾に足す文」は付けません。</Notice>
     {control.saved?.usesApprovedRestaurantFollowup ? <Notice tone="info">来店フォローは承認済みのシナリオ・リマインダの本文で送ります</Notice> : null}
@@ -135,7 +140,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
             return <Field key={kind} label={BOOKING_NOTICE_LABELS[kind]} optional={false}>
               <SettingsFormRow layout="compact">
                 <Button fullWidth actionWording={false} onClick={() => setPreview(kind)} title={name}><TruncatedText value={name} /></Button>
-                <Button lockedReason={!canEdit ? '予約の設定を変える権限がありません' : undefined} disabled={busy || loading || picking} onClick={() => void open(kind)}>テンプレートを選ぶ</Button>
+                <SaveErrorField names={[kind, `templates.${kind}`]}><Button aria-label="テンプレートを選ぶ" lockedReason={!canEdit ? '予約の設定を変える権限がありません' : undefined} disabled={busy || loading || picking} onClick={() => void open(kind)}>テンプレートを選ぶ</Button></SaveErrorField>
                 {id ? <Button lockedReason={!canEdit ? '予約の設定を変える権限がありません' : undefined} disabled={busy || picking} onClick={() => {
                   if (!canEdit || busy) return
                   control.setDraft(previous => { const next = { ...previous }; delete next[kind]; return next }); setPreview(kind)
@@ -156,5 +161,5 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
     }} initialId={control.draft[picker]} confirmLabel={picking ? '確認しています…' : 'このテンプレートを使う'} confirmDisabled={picking || busy}
       confirmLockedReason={!canEdit ? '予約の設定を変える権限がありません' : undefined} canChangeNow={() => scope.current.accountId === control.accountId && scope.current.canEdit && !scope.current.busy}
       onConfirm={id => void choose(id)} onCancel={() => { if (!picking) setPicker(null) }} /> : null}
-  </Card>
+  </Card></SaveErrorScope>
 }

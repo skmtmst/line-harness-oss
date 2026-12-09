@@ -2995,7 +2995,9 @@
           "components": [
             "CopyTextButton"
           ],
-          "vars": []
+          "vars": [
+            "copyText"
+          ]
         },
         "pen": [],
         "status": "Pen の部品 ID が無い"
