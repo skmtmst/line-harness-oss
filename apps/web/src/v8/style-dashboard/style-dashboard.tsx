@@ -337,7 +337,7 @@ export default function StyleDashboard({ style }: { style: IndustryStyle }) {
       <div className={styles.content}><CalendarPeriod period={view === 'calendar' && today ? range === 'month' ? date.slice(0, 7) : today.week?.days[0]?.date ?? date : ''} scope={`${accountId}/${style}/${view}/${range}`}>{body}</CalendarPeriod></div>
       {style === 'restaurant' && store.store ? (
         <>
-          <ReservationCreateDialog staffRole={role} storeName={store.store.name} tableDefinition={store.tableDefinition} open={phoneOpen} accountId={store.accountId} storeId={store.store.id} tables={tables} preset={reservationPreset} onClose={() => { setPhoneOpen(false); setReservationPreset(null) }}
+          <ReservationCreateDialog staffRole={role} storeName={store.store.name} tableDefinition={store.tableDefinition} open={phoneOpen} accountId={store.accountId} storeId={store.store.id} tables={tables} courses={store.snapshot?.menuItems ?? []} preset={reservationPreset} onClose={() => { setPhoneOpen(false); setReservationPreset(null) }}
             onSaved={({ lineFailed }) => { setPhoneOpen(false); setReservationPreset(null); bumpBoardRevision?.(); notifyToast(lineFailed ? '予約は入れました。LINE の確認は送れていません。' : '予約を入れました。', lineFailed ? { tone: 'error' } : undefined); void reload() }} />
           <WalkInDialog tableDefinition={store.tableDefinition} open={walkInOpen} accountId={store.accountId} storeId={store.store.id} tables={tables} onClose={() => setWalkInOpen(false)}
             onSaved={({ seated }) => { setWalkInOpen(false); bumpBoardRevision?.(); notifyToast(seated ? '入店にしました。' : '席は取りました。来店の印は付けられませんでした。表の［来店］を押してください。', seated ? undefined : { tone: 'error' }); void reload() }} />

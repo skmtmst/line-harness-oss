@@ -18,7 +18,7 @@ import { TextField } from '@/components/shared/text-field'
 import Toggle from '@/components/shared/toggle'
 import { getApiErrorCode } from '@/lib/api'
 import { compareRestaurantTables } from '@/lib/restaurant-table-order'
-import { restaurantTestApi, type RestaurantReservation, type RestaurantTable } from '@/lib/restaurant-test-api'
+import { restaurantTestApi, type RestaurantMenuItem, type RestaurantReservation, type RestaurantTable } from '@/lib/restaurant-test-api'
 import { useFormErrors } from '@/lib/use-form-errors'
 import { DialogNote } from '../booking-kit/parts'
 import { phoneReservationFailure } from '../booking-kit/phone-error'
@@ -56,6 +56,7 @@ export type ReservationCreateSubmitInput = {
   tableId: string | null
   note: string | null
   notifyLine: boolean
+  courseId?: string | null
 }
 
 export type ReservationCreateResult = {
@@ -117,6 +118,7 @@ export default function ReservationCreateDialog({
   lockedReason,
   tableDefinition,
   tables,
+  courses = [],
   preset,
   busy: externalBusy = false,
   onClose,
@@ -131,6 +133,7 @@ export default function ReservationCreateDialog({
   lockedReason?: string
   tableDefinition?: RestaurantTableDefinition
   tables: RestaurantTable[]
+  courses?: RestaurantMenuItem[]
   preset?: ReservationCreatePreset | null
   busy?: boolean
   onClose: () => void
@@ -165,6 +168,10 @@ export default function ReservationCreateDialog({
   const [autoTime, setAutoTime] = useState('')
   const [guestsInput, setGuestsInput] = useState(() => defaultGuestsForTable(tables, preset?.tableId))
   const [tableId, setTableId] = useState(() => preset?.tableId || 'auto')
+  const [courseId, setCourseId] = useState('')
+  const activeCourses = courses.filter(course => course.store_id === storeId && course.kind === 'course' && course.status === 'active')
+  const course = activeCourses.find(course => course.id === courseId)
+  const durationMinutes = course?.duration_minutes && course.duration_minutes > 0 ? course.duration_minutes : STAY_MINUTES
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [friends, setFriends] = useState<MatchedFriend[]>([])
@@ -232,6 +239,7 @@ export default function ReservationCreateDialog({
     setAutoTime('')
     setGuestsInput(nextGuests)
     setTableId(nextTableId)
+    setCourseId('')
     setName('')
     setPhone('')
     setFriends([])
@@ -300,7 +308,7 @@ export default function ReservationCreateDialog({
     }
   }, [open, accountId, storeId, phone])
 
-  const availableSlots = useMemo(() => (date && hours ? openTimes(date, hours, now) : []), [date, hours, now])
+  const availableSlots = useMemo(() => (date && hours ? openTimes(date, hours, now, durationMinutes) : []), [date, hours, now, durationMinutes])
   const [hoursYear, hoursMonth, hoursDay] = date.split('-').map(Number)
   const hoursWeekday = hoursYear && hoursMonth && hoursDay ? new Date(Date.UTC(hoursYear, hoursMonth - 1, hoursDay)).getUTCDay() : -1
   const closedDay = Boolean(hours && hoursWeekday >= 0 && !hours.find((d) => d.weekday === hoursWeekday)?.periods.length)
@@ -309,18 +317,18 @@ export default function ReservationCreateDialog({
   useEffect(() => {
     if (!open || timeTouched || !hours || !dayReady || availableSlots.length === 0) return
     const guestForPick = parsedGuests ?? 2
-    const firstFree = availableSlots.find((slot) => freeTables(tables, guestForPick, startOf(date, slot), dayRows).length > 0) ?? availableSlots[0] ?? ''
+    const firstFree = availableSlots.find((slot) => freeTables(tables, guestForPick, startOf(date, slot), dayRows, now.getTime(), durationMinutes).length > 0) ?? availableSlots[0] ?? ''
     if (firstFree && firstFree !== time) {
       setTime(firstFree)
       setAutoTime(firstFree)
     }
-  }, [open, timeTouched, hours, dayReady, availableSlots, parsedGuests, tables, date, dayRows, time])
+  }, [open, timeTouched, hours, dayReady, availableSlots, parsedGuests, tables, date, dayRows, time, now, durationMinutes])
 
   const slotStart = useMemo(() => (date && time ? startOf(date, time) : Number.NaN), [date, time])
   const occupiedTableIds = useMemo(() => {
     const occupied = new Set<string>()
     if (dayReady && Number.isFinite(slotStart)) {
-      const slotEnd = slotStart + STAY_MINUTES * 60_000
+      const slotEnd = slotStart + durationMinutes * 60_000
       for (const item of tables) {
         if (tableBusy(item.id, slotStart, slotEnd, dayRows, now.getTime())) {
           occupied.add(item.id)
@@ -331,13 +339,13 @@ export default function ReservationCreateDialog({
       occupied.add(serverConflict.tableId)
     }
     return occupied
-  }, [dayReady, slotStart, tables, dayRows, now, serverConflict, scopeKey, time])
+  }, [dayReady, slotStart, tables, dayRows, now, serverConflict, scopeKey, time, durationMinutes])
 
   const candidates = useMemo(
     () => (time && date && parsedGuests
-      ? freeTables(tables, parsedGuests, startOf(date, time), dayRows, now.getTime()).filter((t) => !occupiedTableIds.has(t.id))
+      ? freeTables(tables, parsedGuests, startOf(date, time), dayRows, now.getTime(), durationMinutes).filter((t) => !occupiedTableIds.has(t.id))
       : []),
-    [tables, parsedGuests, time, date, dayRows, now, occupiedTableIds],
+    [tables, parsedGuests, time, date, dayRows, now, occupiedTableIds, durationMinutes],
   )
 
   const sortedCandidates = useMemo(() => [...candidates].sort(compareRestaurantTables), [candidates])
@@ -382,7 +390,7 @@ export default function ReservationCreateDialog({
     return base
   }, [activeSortedTables, tableId, tables, occupiedTableIds, dayReady, time, parsedGuests])
 
-  const validTime = Boolean(date && time && hours && openTimes(date, hours, now).includes(time))
+  const validTime = Boolean(date && time && hours && openTimes(date, hours, now, durationMinutes).includes(time))
   const tableConflictMessage = explicitTableOccupied
     ? `${explicitTable?.code ?? '選択した卓'} はこの時間に別の予約があります`
     : null
@@ -410,6 +418,7 @@ export default function ReservationCreateDialog({
   })
   fields.define('name', 'お名前', () => (name.trim() ? null : 'お名前を入れてください。'), { required: true })
   fields.define('phone', '電話番号', () => phoneProblem(phone) || null)
+  fields.define('course', 'コース', () => courseId && !course ? 'コースを選び直してください。' : null)
 
   const describedBy = (key: string) => (fields.invalid(key) ? `rc-${key}-error` : undefined)
 
@@ -432,6 +441,7 @@ export default function ReservationCreateDialog({
     || time !== effectiveInitialTime
     || guestsInput !== initialRef.current.guestsInput
     || tableId !== initialRef.current.tableId
+    || courseId !== ''
     || name !== ''
     || phone !== ''
     || notify
@@ -451,13 +461,14 @@ export default function ReservationCreateDialog({
       setError('日付が変わりました。予約日時を確認してください。')
       return
     }
-    if (!dayReady || !hours || !date || !time || !parsedGuests || !openTimes(date, hours, currentNow).includes(time) || !chosenTable) return
+    if (!dayReady || !hours || !date || !time || !parsedGuests || !openTimes(date, hours, currentNow, durationMinutes).includes(time) || !chosenTable) return
 
     const submittedSlot = { scopeKey, time, guestsInput, tableId }
     const submittedTableId = chosenTable.id
     const startsAt = new Date(startOf(date, time))
     const payload: ReservationCreateSubmitInput = {
       storeId,
+      ...(courseId ? { courseId } : {}),
       source: route === 'phone' ? 'phone' : 'manual',
       entryPoint: route === 'other' ? 'other' : null,
       customerName: name.trim(),
@@ -465,7 +476,7 @@ export default function ReservationCreateDialog({
       lineUid: friend?.lineUid || null,
       guestCount: parsedGuests,
       startsAt: startsAt.toISOString(),
-      endsAt: new Date(startsAt.getTime() + STAY_MINUTES * 60_000).toISOString(),
+      endsAt: new Date(startsAt.getTime() + durationMinutes * 60_000).toISOString(),
       tableId: submittedTableId,
       note: route === 'walk_in' ? WALK_IN_NOTE : null,
       notifyLine: canOfferLineNotice && notify,
@@ -528,6 +539,8 @@ export default function ReservationCreateDialog({
 
   const disabledReason = hoursFailure === scopeKey || (hoursReady && hours === null)
     ? '営業時間を確認してください。'
+    : courseId && !course
+      ? 'コースを選び直してください。'
     : closedDay
       ? 'この曜日は休みです。'
       : inputReason || (!dayReady || !hours ? '営業時間と予約を確認しています。' : timeReason || tableReason)
@@ -539,6 +552,7 @@ export default function ReservationCreateDialog({
     || !dayReady
     || !hours
     || !validTime
+    || Boolean(courseId && !course)
     || Boolean(inputReason)
     || !chosenTable
   )
@@ -578,6 +592,16 @@ export default function ReservationCreateDialog({
               </SaveErrorField>
             </span>
           </div>
+
+          <Field label="コース" requirement={fields.requirement('course')}>
+            <SaveErrorField names={['courseId', 'course_id']}>
+              <EntitySelect aria-label="コース" size="full" value={courseId} disabled={busy || !canWrite} onChange={setCourseId} options={[
+                { value: '', label: '席のみ' },
+                ...activeCourses.map(course => ({ value: course.id, label: `${course.name} ${course.price.toLocaleString('ja-JP')}円` })),
+              ]} />
+            </SaveErrorField>
+            <FieldError id="rc-course-error">{fields.error('course')}</FieldError>
+          </Field>
 
           <div className={styles.dateTimeRow}>
             <div className={styles.field}>

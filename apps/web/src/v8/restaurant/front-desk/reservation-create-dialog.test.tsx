@@ -44,6 +44,25 @@ afterEach(() => {
 })
 
 describe('飲食店の共通「予約を入れる」ダイアログ', () => {
+  it('公開コースを選ぶと、そのコースと所要時間を保存する', async () => {
+    const menu = snapshotOf().menuItems[0]
+    render(<ReservationCreateDialog open accountId="account-1" storeId="store-1" staffRole="owner" tables={tables}
+      courses={[{ ...menu, id: 'course-90', store_id: 'store-1', kind: 'course', name: '季節のコース', price: 3000, duration_minutes: 90, status: 'active' }]}
+      preset={{ date: '2026-10-10', time: '18:30', tableId: 't3' }} onClose={vi.fn()} />)
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'コース' }))
+    const picker = await screen.findByRole('dialog', { name: 'コースを選ぶ' })
+    fireEvent.click(within(picker).getByRole('radio', { name: '季節のコース 3,000円' }))
+    fireEvent.click(within(picker).getByRole('button', { name: '選択する' }))
+    fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: 'QA-1209-予約' } })
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+    await waitFor(() => expect(fixture.createReservation).toHaveBeenCalledWith('account-1', expect.objectContaining({
+      courseId: 'course-90', startsAt: '2026-10-10T09:30:00.000Z', endsAt: '2026-10-10T11:00:00.000Z',
+    })))
+  })
+
   it('空きマスから渡された日にち・時間・卓を初期値に入れ、そのまま保存できる', async () => {
     const onSaved = vi.fn()
     render(
