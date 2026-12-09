@@ -1,6 +1,7 @@
 'use client'
+import { BookingNoticeTemplates, useBookingNoticeTemplates } from './notice-templates'
 import { notifySaved } from '@/components/shared/toast'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Card from '@/components/shared/card'
 import Button from '@/components/shared/button'
 import TextLink from '@/components/shared/text-link'
@@ -117,8 +118,9 @@ function RuleNumberFieldV8({ name, error, label, unit, min, max, value, onChange
   )
 }
 
-export function RulesTabV8({ accountId, settings, status, error, staff, staffReady, canEdit, onSaved, onReload }: {
+export function RulesTabV8({ accountId, settings, status, error, staff, staffReady, canEdit, onSaved, onReload, onNoticePreview }: {
   accountId: string
+  onNoticePreview?: (node: ReactNode | null) => void
   settings: BookingSettings | null
   status: LoadStatus
   error: string | null
@@ -129,6 +131,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
   onSaved: (settings: BookingSettings) => void
   onReload: () => void
 }) {
+  const notices = useBookingNoticeTemplates(accountId)
   const saveErrors = useSaveFormErrors()
   const feedback = useSaveFeedback()
   const completedRules = useRef<{ accountId: string; payload: string; settings: BookingSettings } | null>(null)
@@ -163,7 +166,8 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
   }, [staffReady, initialNoAssign])
 
   const dirty = draft !== null && settings !== null && (
-    JSON.stringify(draft) !== JSON.stringify(settings)
+    notices.dirty
+    || JSON.stringify(draft) !== JSON.stringify(settings)
     || cutoffEmpty
     || cancelEmpty
     || (noAssign !== null && noAssign !== initialNoAssign)
@@ -178,6 +182,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
     onSave: () => void submit(),
     onReset: () => {
       if (settings) setDraft(settings)
+      notices.reset()
       setNoAssign(initialNoAssign)
       setCutoffEmpty(false)
       setCancelEmpty(false)
@@ -240,7 +245,10 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
       setDraft(response.data)
       settingsSaved = true
       completedSteps.push('予約のルール')
-      remainingSteps[0] = '残った担当の設定'
+      remainingSteps[0] = 'お知らせと残った担当の設定'
+      await notices.save()
+      if (!alive()) return
+      completedSteps.push('お知らせの設定')
       /* 「指名なし」の切替は全スタッフの is_designation_optional を揃える。 */
       if (noAssign !== null && noAssign !== initialNoAssign) {
         const targets = staff.filter((person) => person.is_active && (savedStaff.current.get(person.id) ?? Boolean(person.is_designation_optional)) !== noAssign)
@@ -267,7 +275,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
       const fieldFailure = saveErrors.capture(cause)
 
       { if (!fieldFailure)
-      setSaveError(settingsSaved ? `ルールは保存しました。担当の更新を完了できませんでした。もう一度保存すると、残った担当だけ更新します。${bookingRulesErrorMessage(cause, '保存')}` : bookingRulesErrorMessage(cause, '保存')) }
+      setSaveError(settingsSaved ? `ルールは保存しました。お知らせまたは担当の更新を完了できませんでした。もう一度保存すると、残った設定を更新します。${bookingRulesErrorMessage(cause, '保存')}` : bookingRulesErrorMessage(cause, '保存')) }
     } finally {
       if (alive()) {
         inFlightRef.current = false
@@ -461,6 +469,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
               <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={onReload}>最新の内容を読み直す</Button>
             ) : null}</Notice>
         ) : null}
+        <BookingNoticeTemplates onPreview={onNoticePreview} control={notices} canEdit={canEdit} busy={saving} />
       </div>
     </div></SaveErrorScope>
   )

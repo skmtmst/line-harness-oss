@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
+import { BOOKING_NOTICE_KINDS } from '@line-crm/shared';
+import type { Env } from '../worker-env.js';
+import { createTestD1, type SqliteD1 } from '../test-utils/d1-sqlite.js';
+import booking from './booking.js';
+import { bookingNoticeMessages } from '../features/booking/booking-notice-template.js';
+import { sendBookingNotification } from '../features/booking/booking-notifier.js';
+import { notifyForBooking } from '../features/booking/booking-notification.js';
+import { processDueReminders } from '../features/booking/booking-reminders.js';
+import { prepareEventNotification } from '../services/event-notification-plan.js';
+vi.mock('../services/feature-enforcement.js', () => ({ featureJobCanRun: async () => true }));
+const access = vi.hoisted(() => ({ allowed: true }));
+vi.mock('../services/account-access.js', () => ({ canAccessAllLineAccounts: async () => access.allowed }));
+let t: SqliteD1;
+const now = new Date('2026-12-10T00:00:00Z');
+const ctx = { menuName: '面談', staffName: '担当者', startsAt: '2026-12-12 14:00', daysUntil: 2, hoursUntil: 48 };
+const fallback = [{ type: 'text' as const, text: 'いつもの文面' }];
+const path = '/api/booking/admin/notice-templates?account_id=a';
+function app(view = false) {
+  const a = new Hono<Env>();
+  a.use('*', async (c, next) => { c.set('staff', { id: 's', name: '担当', role: view ? 'staff' : 'owner', readOnly: view,
+    viewPermissionKeys: ['booking.settings'] }); await next(); });
+  a.route('/', booking); return a;
+}
+function request(method: string, data?: unknown, view = false) {
+  return app(view).request(path, { method, ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}) }, { DB: t.db });
+}
+async function save(templates: Record<string, string>, expectedVersion = 0) {
+  const res = await request('PUT', { templates, expectedVersion });
+  expect(res.status).toBe(200); return res;
+}
+function template(id = 'tpl', type = 'text', content = 'ご予約 {{var.reservation_datetime}} {{var.course_name}} {{var.staff_name}} {{var.guest_count}} {{account.name}} {{var.reservation_url}} {{name}}') {
+  t.raw.prepare(`INSERT INTO templates(id,line_account_id,name,message_type,message_content,published_version) VALUES(?,'a',?,?,?,1)`)
+    .run(id, id, type, content);
+}
+const build = (kind: typeof BOOKING_NOTICE_KINDS[number] = 'approved') => bookingNoticeMessages(t.db, { accountId: 'a', to: 'U-f', kind,
+  values: { reservation_datetime: ctx.startsAt, course_name: ctx.menuName, staff_name: ctx.staffName, guest_count: '2', reservation_url: 'https://example.com/booking' }, fallback, now });
+beforeEach(() => {
+  vi.useFakeTimers(); vi.setSystemTime(now); access.allowed = true;
+  t = createTestD1();
+  t.raw.exec(`INSERT INTO line_accounts(id,channel_id,name,channel_access_token,channel_secret,liff_id) VALUES('a','c','本店','token','secret','liff-a'),('other','d','他店','','',NULL);
+    INSERT INTO friends(id,line_user_id,line_account_id,is_following,display_name) VALUES('f','U-f','a',1,'見本 花子');
+    INSERT INTO staff(id,line_account_id,name,display_name) VALUES('s','a','担当者','担当者');
+    INSERT INTO menus(id,line_account_id,name,duration_minutes,base_price) VALUES('m','a','面談',60,0);
+    INSERT INTO booking_settings(id,line_account_id,timezone) VALUES('bs','a','Asia/Tokyo');
+    INSERT INTO bookings(id,line_account_id,friend_id,staff_id,menu_id,starts_at,ends_at,block_ends_at,status,price_at_booking,requested_at)
+    VALUES('b','a','f','s','m','2026-12-12T05:00:00Z','2026-12-12T06:00:00Z','2026-12-12T06:00:00Z','confirmed',0,'2026-12-01');`);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+});
+afterEach(() => { t.raw.close(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+it('既定は空・閲覧できるが閲覧のみは保存できない・他店は拒否', async () => {
+  const initial = await request('GET', undefined, true); expect(initial.status).toBe(200);
+  expect(await initial.json()).toMatchObject({ data: { version: 0, templates: {}, unavailable: [] } });
+  expect((await request('PUT', { expectedVersion: 0, templates: {} }, true)).status).toBe(403);
+  access.allowed = false; expect((await request('GET')).status).toBe(403);
+});
+it('全種類の設定を保存・読み直し・競合拒否・解除できる', async () => {
+  template(); const templates = Object.fromEntries(BOOKING_NOTICE_KINDS.map(kind => [kind, 'tpl']));
+  await save(templates);
+  expect(await (await request('GET')).json()).toMatchObject({ data: { version: 1, templates, unavailable: [] } });
+  expect((await request('PUT', { templates: {}, expectedVersion: 0 })).status).toBe(409);
+  await save({}, 1); expect(await build()).toEqual(fallback);
+});
+it.each(BOOKING_NOTICE_KINDS)('%s：未選択は既定・選択は予約本人の値で送り・公開停止は既定', async kind => {
+  expect(await build(kind)).toEqual(fallback); template(); await save({ [kind]: 'tpl' });
+  const messages = await build(kind);
+  expect(messages).toEqual([{ type: 'text', text: 'ご予約 2026-12-12 14:00 面談 担当者 2 本店 https://example.com/booking 見本 花子' }]);
+  await sendBookingNotification({ channelAccessToken: 'token', toLineUserId: 'U-f', kind, ctx, messages });
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body)); expect(body.messages).toEqual(messages);
+  t.raw.exec('UPDATE templates SET published_version=0'); expect(await build(kind)).toEqual(fallback);
+  expect(await (await request('GET')).json()).toMatchObject({ data: { unavailable: [kind] } });
+});
+it.each(['draft','other','deleted'])('保存時：%sは選べない', async mode => {
+  template();
+  if (mode === 'draft') t.raw.exec('UPDATE templates SET published_version=0');
+  if (mode === 'other') t.raw.exec("UPDATE templates SET line_account_id='other'");
+  if (mode === 'deleted') t.raw.exec("UPDATE templates SET deleted_at='2026-12-09'");
+  expect((await request('PUT', { expectedVersion: 0, templates: { approved: 'tpl' } })).status).toBe(400);
+  expect(t.raw.prepare("SELECT count(*) n FROM account_settings WHERE key='booking.notification_templates'").get()).toEqual({ n: 0 });
+});
+it('削除後は警告を返し、送る本文は既定に戻る', async () => {
+  template(); await save({ approved: 'tpl' }); t.raw.exec("UPDATE templates SET deleted_at='2026-12-09'");
+  expect(await build()).toEqual(fallback); expect(await (await request('GET')).json()).toMatchObject({ data: { unavailable: ['approved'] } });
+});
+it('Flexの引用符・改行は壊れず、下書きは送らない', async () => {
+  template('card','flex',JSON.stringify({ type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [{ type: 'text', text: '{{var.course_name}}', wrap: true }] } }));
+  t.raw.exec("UPDATE templates SET draft_message_content='下書き',draft_message_type='text',draft_revision=1");
+  await save({ approved: 'card' });
+  const messages = await bookingNoticeMessages(t.db, { accountId: 'a', to: 'U-f', kind: 'approved', values: { course_name: '見本"\\\n$&' }, fallback });
+  expect(messages[0]).toMatchObject({ type: 'flex', contents: { body: { contents: [{ text: '見本"\\\n$&' }] } } });
+  expect(JSON.stringify(messages)).not.toContain('下書き');
+});
+it('カルーセルを選ぶ時に上限検査し、送る時の壊れた本文は既定へ戻す', async () => {
+  const col = { text: 'ご予約 {{var.course_name}}', actions: [{ type: 'uri', label: '予約を見る', uri: 'https://example.com' }] };
+  template('carousel','carousel',JSON.stringify([col])); await save({ approved: 'carousel' });
+  expect(await build()).toMatchObject([{ type: 'template', template: { type: 'carousel', columns: [{ text: 'ご予約 面談' }] } }]);
+  t.raw.prepare('UPDATE templates SET message_content=?').run(JSON.stringify(Array(11).fill(col)));
+  expect((await request('PUT', { expectedVersion: 1, templates: { approved: 'carousel' } })).status).toBe(400);
+  expect(await build()).toEqual(fallback);
+});
+it('ない値は既存の空文字規約で展開し、別予約の値を引かない', async () => {
+  template('tpl','text','[{{var.staff_name}}][{{var.guest_count}}] {{reservation_datetime}}'); await save({ approved: 'tpl' });
+  expect(await bookingNoticeMessages(t.db, { accountId: 'a', to: 'U-f', kind: 'approved', values: { reservation_datetime: '今回の日時' }, fallback })).toEqual([{ type: 'text', text: '[][] 今回の日時' }]);
+});
+it('実予約通知とリマインドにテンプレートが接続されている', async () => {
+  template('tpl','text','予約：{{var.reservation_datetime}} {{var.course_name}} {{var.guest_count}}'); await save({ approved: 'tpl', day_before: 'tpl' });
+  await notifyForBooking(t.db, 'b', 'approved');
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body));
+  expect(body.messages).toEqual([{ type: 'text', text: '予約：2026-12-12 14:00 面談 1' }]);
+  t.raw.exec("INSERT INTO booking_reminders(id,booking_id,kind,scheduled_at) VALUES('r','b','day_before','2026-12-10T00:00:00.000Z')");
+  const sender = vi.fn(async () => {}); await processDueReminders(t.db, { now, sender });
+  expect(sender).toHaveBeenCalledWith(expect.objectContaining({ messages: [{ type: 'text', text: '予約：2026-12-12 14:00 面談 1' }] }));
+});
+it('イベントの公開テンプレートは末尾追記を付けず、既存の送信写しに固定する', async () => {
+  template('tpl','text','参加：{{var.course_name}} {{var.guest_count}}'); await save({ approved: 'tpl' });
+  t.raw.exec(`INSERT INTO events(id,line_account_id,name) VALUES('e','a','教室');
+    INSERT INTO event_slots(id,event_id,starts_at,ends_at,capacity) VALUES('es','e','2026-12-12T05:00:00Z','2026-12-12T06:00:00Z',10);
+    INSERT INTO event_bookings(id,line_account_id,event_id,slot_id,friend_id,status,requested_at,party_size) VALUES('eb','a','e','es','f','confirmed','2026-12-09',2);`);
+  await (await prepareEventNotification(t.db, { accountId: 'a', operationId: 'event-template', to: 'U-f', kind: 'confirmed', ctx: { eventName: '教室', startsAtJst: ctx.startsAt, confirmationExtra: '追加文' }, subject: { bookingId: 'eb', slotId: 'es', status: 'confirmed' }, now })).run();
+  const row = t.raw.prepare("SELECT input_json FROM workflow_steps WHERE subject_id='event-template'").get() as { input_json: string };
+  const input = JSON.parse(row.input_json);
+  expect(input.snapshot.messages).toEqual([{ type: 'text', text: '参加：教室 2' }]);
+  expect(JSON.stringify(input.snapshot.messages)).not.toContain('追加文');
+});
+
+it('複数吹き出しのテンプレートは順番どおり文字とカードを送る', async () => {
+  template('pack','text','先頭');
+  t.raw.prepare('UPDATE templates SET message_bubbles_json=?').run(JSON.stringify([
+    { id: 'one', type: 'text', content: { text: '日時 {{var.reservation_datetime}}' } },
+    { id: 'two', type: 'flex', content: { flexJson: JSON.stringify({ type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [{ type: 'text', text: '{{var.course_name}}' }] } }) } },
+  ]));
+  await save({ approved: 'pack' });
+  const messages = await build();
+  expect(messages).toMatchObject([{ type: 'text', text: '日時 2026-12-12 14:00' }, { type: 'flex', contents: { body: { contents: [{ text: '面談' }] } } }]);
+  await sendBookingNotification({ channelAccessToken: 'token', toLineUserId: 'U-f', kind: 'approved', ctx, messages });
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body)).messages).toEqual(messages);
+});
+it('リッチメッセージをLINEの画像マップとして送り、タップ範囲の上限を超えたものは選べない', async () => {
+  const action = { type: 'uri', linkUri: 'https://example.com', area: { x: 0, y: 0, width: 1040, height: 1040 } };
+  const content = { baseUrl: 'https://example.com/notice', baseSize: { width: 1040, height: 1040 }, actions: [action], altText: '予約のご案内' };
+  template('rich', 'imagemap', JSON.stringify(content)); await save({ approved: 'rich' });
+  expect(await build()).toMatchObject([{ type: 'imagemap', baseUrl: content.baseUrl, actions: [action] }]);
+  t.raw.prepare('UPDATE templates SET message_content=?').run(JSON.stringify({ ...content, actions: Array(51).fill(action) }));
+  expect((await request('PUT', { expectedVersion: 1, templates: { approved: 'rich' } })).status).toBe(400);
+  expect(await build()).toEqual(fallback);
+});
+
+it('イベント予約のINSERT前でも申込時の人数で通知を固定できる', async () => {
+  template('tpl', 'text', '受付人数：{{var.guest_count}}'); await save({ requested: 'tpl' });
+  t.raw.exec(`INSERT INTO events(id,line_account_id,name) VALUES('e','a','教室');
+    INSERT INTO event_slots(id,event_id,starts_at,ends_at,capacity) VALUES('es','e','2026-12-12T05:00:00Z','2026-12-12T06:00:00Z',10);`);
+  const plan = await prepareEventNotification(t.db, { accountId: 'a', operationId: 'event-before-insert', to: 'U-f', kind: 'received_pending',
+    ctx: { eventName: '教室', startsAtJst: ctx.startsAt, partySize: 3 }, subject: { bookingId: 'new-eb', slotId: 'es', status: 'requested' }, now });
+  t.raw.exec(`INSERT INTO event_bookings(id,line_account_id,event_id,slot_id,friend_id,status,requested_at,party_size) VALUES('new-eb','a','e','es','f','requested','2026-12-09',3)`);
+  await plan.run();
+  const row = t.raw.prepare("SELECT input_json FROM workflow_steps WHERE subject_id='event-before-insert'").get() as { input_json: string };
+  expect(JSON.parse(row.input_json).snapshot.messages).toEqual([{ type: 'text', text: '受付人数：3' }]);
+});

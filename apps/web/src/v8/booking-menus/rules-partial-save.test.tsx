@@ -5,6 +5,7 @@ import {vi,it,expect,afterEach} from 'vitest';
 const m=vi.hoisted(()=>({save:vi.fn(),staff:vi.fn(),onSave:null as null|(()=>void),saved:vi.fn()}));
 vi.mock('@/lib/api',async(original)=>{const a=await original<typeof import('@/lib/api')>();return {...a,api:{},bookingApi:{saveSettings:m.save,updateStaff:m.staff}}});
 vi.mock('@/v8/booking-menus/tabs/shared',async(original)=>({...await original<typeof import('@/v8/booking-menus/tabs/shared')>(),useV8TabEdit:(o:Parameters<typeof import('@/v8/booking-menus/tabs/shared').useV8TabEdit>[0])=>{m.onSave=o.onSave}}));
+vi.mock('@/lib/api/booking-notice-templates', () => ({ bookingNoticeApi: { get: async () => ({ success: true, data: { version: 0, templates: {}, unavailable: [], names: {} } }) } }));
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn()}),useSearchParams:()=>new URLSearchParams()}));
 import {RulesTabV8} from '@/v8/booking-menus/tabs/rules-tab';
 afterEach(()=>{cleanup();vi.clearAllMocks()});

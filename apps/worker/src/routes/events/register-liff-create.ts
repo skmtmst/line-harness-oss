@@ -333,7 +333,7 @@ events.post('/api/liff/events/:id/bookings', inputJsonBoundary(), async (c) => {
   const notificationKind:EventNotificationKind=status==='requested'?'received_pending':'received_confirmed';
   const notificationPlan=await prepareEventNotification(c.env.DB,{
     accountId:account_id,operationId:`event-booking:${id}:${notificationKind}:${slot.id}`,to:callerLineUserId,
-    kind:notificationKind,ctx:{eventName:event.name,startsAtJst:startsAtJst(slot.starts_at),venueName:event.venue_name,
+    kind:notificationKind,ctx:{partySize,eventName:event.name,startsAtJst:startsAtJst(slot.starts_at),venueName:event.venue_name,
       venueUrl:event.venue_url,confirmationExtra:event.confirmation_message_extra},subject:{bookingId:id,slotId:slot.id,status,startsAt:slot.starts_at},now:new Date(nowIso),
   });
   const reminderPlans=status==='confirmed'?prepareEventReminders(c.env.DB,id,computeRemindersForBooking({

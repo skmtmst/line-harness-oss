@@ -1,3 +1,4 @@
+import { eventNoticeMessages } from './event-notice-template.js';
 import type { AccountStyle } from '@line-crm/shared';
 import { notificationWords, readNotificationStyle } from './notification-words.js';
 import { currentEventNotificationSubject,type EventNotificationSubject } from './event-notification-subject.js';
@@ -21,6 +22,8 @@ export type EventNotificationKind =
 
 export interface EventNotificationContext {
   style?:AccountStyle;
+  /** INSERT前の受付通知も、申込時に検査した人数を使う。 */
+  partySize?: number;
   eventName: string;
   startsAtJst: string;
   venueName?: string | null;
@@ -98,6 +101,8 @@ export function renderEventNotificationText(
 export interface SendEventNotificationParams {
   channelAccessToken: string;
   signal?: AbortSignal;
+  /** 送信前に固定した本文。再試行で再描画しない。 */
+  messages?: Message[];
   delivery?: { db: D1Database; accountId: string; operationId: string; subject?:EventNotificationSubject; authorize?: () => Promise<boolean>; deadlineAt?: number };
   /** 同じ論理的な自動通知では識別子を固定する。 */
   retryKey?: string;
@@ -120,7 +125,8 @@ export async function sendEventBookingNotification(
   const ctx=params.ctx.style||!params.delivery?params.ctx
     :{...params.ctx,style:await readNotificationStyle(params.delivery.db,params.delivery.accountId)};
   const snapshot = { to: params.toLineUserId, kind: params.kind, ctx,
-    messages:[{type:'text' as const,text:renderEventNotificationText(params.kind,ctx)}],
+    messages:params.messages ?? (params.delivery ? await eventNoticeMessages(params.delivery.db,{ accountId:params.delivery.accountId,to:params.toLineUserId,kind:params.kind,ctx,subject:params.delivery.subject,
+      fallback:[{type:'text',text:renderEventNotificationText(params.kind,ctx)}] }) : [{type:'text' as const,text:renderEventNotificationText(params.kind,ctx)}]),
     ...(params.delivery?.subject?{subject:params.delivery.subject}:{}) };
   const send = async (signal: AbortSignal | undefined, saved: typeof snapshot, key?: string) => {
     await sendPreparedEventBookingNotification(params.channelAccessToken, saved, signal, key);
