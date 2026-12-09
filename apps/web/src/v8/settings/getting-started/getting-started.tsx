@@ -93,8 +93,7 @@ export default function GettingStartedV8() {
   const guideMatchesAccount = !shared?.setup || shared.setup.accountId === selectedAccountId
   const needsReview = shared?.guide.stepKey === 'richMenu' ||
     (shared?.guide.stepKey === 'attributes' && shared.guide.procedureIndex === 3) ||
-    shared?.guide.stepKey === 'hours' ||
-    (shared?.guide.stepKey === 'scenario' && shared.guide.procedureIndex === 2)
+    shared?.guide.stepKey === 'hours'
   const savedPausedStep = steps.find(step => step.key === shared?.guide.stepKey)
   const fallbackResumeKey = savedPausedStep?.action && savedPausedStep.state !== 'forbidden' &&
     (savedPausedStep.state !== 'done' || (profile.data?.style === 'restaurant' && needsReview))

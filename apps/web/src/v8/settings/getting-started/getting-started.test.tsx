@@ -122,10 +122,10 @@ it('店舗の完了判定を確認するまで暫定の済み数を表示しな�
   state.style = 'restaurant'
   state.progressStatus = 'loading'
   const view = render(<GettingStarted />)
-  expect(screen.queryByText(/\d+ \/ 8 済み/)).toBeNull()
+  expect(screen.queryByText(/\d+ \/ 9 済み/)).toBeNull()
   state.progressStatus = 'ready'
   view.rerender(<GettingStarted />)
-  expect(screen.getByText(/\d+ \/ 8 済み/)).toBeTruthy()
+  expect(screen.getByText(/\d+ \/ 9 済み/)).toBeTruthy()
 })
 
 it('一時停止したガイドを設定画面から再開する', async () => {
@@ -212,17 +212,17 @@ it('業種進捗がidleまたは別業種の間は暫定の済み数や次の札
   state.style = 'restaurant'
   state.progressStatus = 'idle'
   const view = render(<GettingStarted />)
-  expect(screen.queryByText(/\d+ \/ 8 済み/)).toBeNull()
+  expect(screen.queryByText(/\d+ \/ 9 済み/)).toBeNull()
   expect(screen.queryByText('次はここ')).toBeNull()
 
   state.progressStatus = 'ready'
   state.progressStyle = 'salon'
   view.rerender(<GettingStarted />)
-  expect(screen.queryByText(/\d+ \/ 8 済み/)).toBeNull()
+  expect(screen.queryByText(/\d+ \/ 9 済み/)).toBeNull()
 
   state.progressStyle = 'restaurant'
   view.rerender(<GettingStarted />)
-  expect(screen.getByText(/\d+ \/ 8 済み/)).toBeTruthy()
+  expect(screen.getByText(/\d+ \/ 9 済み/)).toBeTruthy()
 })
 
 it('保存後の再確認中は札の数を保ったまま、はじめの設定の一覧だけ古い済みを隠す', async () => {
