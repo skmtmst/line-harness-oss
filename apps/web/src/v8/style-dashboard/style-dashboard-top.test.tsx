@@ -128,7 +128,7 @@ it.each(['restaurant', 'salon', 'consult', 'lesson'] as const)('%sの専用画�
   const view = render(<StyleDashboard style={style} />)
   const title = await screen.findByRole('heading', { name: 'はじめにやること' })
   const card = title.closest('section')!
-  expect(card.querySelectorAll('#first-steps-list > li')).toHaveLength(style === 'restaurant' ? 9 : 7)
+  expect(card.querySelectorAll('#first-steps-list > li')).toHaveLength(style === 'restaurant' ? 10 : 7)
   const band = view.container.querySelector('[data-style-dashboard]')!
   expect(card.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -251,7 +251,7 @@ it.each(['admin','staff','viewer'])('飲食のホームでも復旧案内を出�
 
 it('飲食の手順が全部済むとカードを隠し、未確認があれば出す', async () => {
   firstRun.steps = buildStepsFromApi(['accounts', 'featureSet', 'attributes', 'friendAdd', 'scenario', 'firstMessage'].map(key => ({ key, state: 'done', href: '/getting-started', reason: null })) as Parameters<typeof buildStepsFromApi>[0])
-  firstRun.progressSteps = Object.fromEntries(['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu'].map(key => [key, { complete: true }]))
+  firstRun.progressSteps = Object.fromEntries(['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu', 'precheck'].map(key => [key, { complete: true }]))
   const view = render(<StyleDashboard style="restaurant" />)
   await screen.findByText('未配席 1・枠閉じ 2')
   expect(screen.queryByRole('heading', { name: 'はじめにやること' })).toBeNull()
@@ -262,7 +262,7 @@ it('飲食の手順が全部済むとカードを隠し、未確認があれば�
 
 it('飲食は全手順が完了していても設定の取得中と失敗時は案内を残し、復旧後に隠す', async () => {
   firstRun.steps = buildStepsFromApi(['accounts', 'featureSet', 'attributes', 'friendAdd', 'scenario', 'firstMessage'].map(key => ({ key, state: 'done', href: '/getting-started', reason: null })) as Parameters<typeof buildStepsFromApi>[0])
-  firstRun.progressSteps = Object.fromEntries(['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu'].map(key => [key, { complete: true }]))
+  firstRun.progressSteps = Object.fromEntries(['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu', 'precheck'].map(key => [key, { complete: true }]))
   let reject!: (reason: Error) => void
   state.warnings.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
   render(<StyleDashboard style="restaurant" />)

@@ -151,7 +151,7 @@ for (const width of [390, 430, 1152, 1440]) test(`getting started rows do not ov
     await waitForNavigationContent(page, pending, 15000)
     const table = page.getByRole('table', { name: 'はじめの設定の順路' })
     await table.waitFor()
-    await page.waitForFunction(() => document.querySelectorAll('[aria-label="はじめの設定の順路"] [role="row"]')[2]?.getAttribute('data-step-state') === 'todo')
+    await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="はじめの設定の順路"] [role="row"]')].find(row => row.textContent.includes('座席・卓を開く'))?.getAttribute('data-step-state') === 'todo')
     await page.evaluate(async () => { await document.fonts.ready })
     await page.screenshot({ path: join(dir, 'settings.png'), fullPage: true, animations: 'disabled' })
     const bounds = await table.evaluate(node => [...node.querySelectorAll('[role="row"]')].map(row => {

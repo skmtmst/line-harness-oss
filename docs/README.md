@@ -1628,6 +1628,7 @@
 - [来店スタンプの押せる店に入っていない店での押印の修正の反映履歴](release-log/unreleased/366-claude-visit-stamp-grant-scope.md) — 反映履歴、確認 2026-12-07。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/349-kenta-edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [設定画面の題の文字の大きさと位置をそろえる反映履歴](release-log/unreleased/349-kenta-sns-title.md) — 反映履歴、確認 2026-12-04。
+- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
 - [テンプレート一覧のスマホプレビュー・列整理・見本行の編集遷移](release-log/unreleased/349-kenta-templates-list.md) — 反映履歴、確認 2026-12-04。
 - [スタイル選びの窓で文字入りのデモ動画を表示する反映履歴](release-log/unreleased/349-kenta-style-video.md) — 反映履歴、確認 2026-12-04。

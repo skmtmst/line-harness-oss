@@ -337,7 +337,9 @@ export function useGuideEngine(accountId: string | null, summary: GuideSummary |
       const connected = summary?.steps.some(step => step.key === 'accounts' && step.done)
       const firstMenu = scripted && connected && summary?.steps.some(step => step.key === 'richMenu' && step.href)
       setSkipped(EMPTY_SKIPPED)
-      commit(state.phase === 'active' ? 'advance' : 'start', firstMenu ? 'richMenu' : guideAnchor(summary)?.key ?? null)
+      /* 事前確認（A01）がまだなら、リッチメニューより先にそこから始める。 */
+      const precheck = scripted && connected && summary?.steps.some(step => step.key === 'precheck' && step.href && !step.done)
+      commit(state.phase === 'active' ? 'advance' : 'start', precheck ? 'precheck' : firstMenu ? 'richMenu' : guideAnchor(summary)?.key ?? null)
     }, [commit, scripted, summary, state.phase]),
     /**
      * 選んだ段からガイドを始める（枠08b の行の「開く」）。
