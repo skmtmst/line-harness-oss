@@ -10,7 +10,7 @@ function isAdminUri(button: StyleMenuButton): boolean {
   } catch { return false; }
 }
 
-/** 新規作成とその見本だけ。保存済みの操作を読み直したり更新する口では使わない。 */
+/** 新規作成とその見本だけ。保存済みの操作の再取得・更新には使わない。 */
 export async function newStyleMenuButtons(
   db: D1Database, account: string, style: AccountStyle, item: StarterItem,
   answers: Record<string, SetupAnswer>, plannedForms?: PlannedInitialForms,

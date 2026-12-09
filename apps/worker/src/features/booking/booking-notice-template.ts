@@ -3,7 +3,7 @@ import { BOOKING_NOTICE_KINDS, type BookingNoticeKind, type BookingNoticeTemplat
 import { getTemplateById, type TemplateRow } from '@line-crm/db';
 import { logger } from '@line-crm/shared/server';
 import type { Message } from '@line-crm/line-sdk';
-import { parseBroadcastMessageParts, buildMessages, renderMessageParts, type BroadcastMessagePart } from '../broadcasts/broadcast-message-set.js';
+import { parseBroadcastMessageParts, buildMessages, renderMessageParts, type BroadcastMessagePart } from '../broadcasts/broadcast-message-set/index.js';
 import { renderBroadcastMessageContent } from '../../services/render-message.js';
 import { resolveSendInterpolationExtra } from '../../services/interpolation-context.js';
 

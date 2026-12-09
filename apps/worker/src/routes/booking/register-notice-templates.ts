@@ -1,6 +1,6 @@
 import type { TemplateRow } from '@line-crm/db';
 import { renderEventNotificationText } from '../../services/event-booking-notifier.js';
-import { renderNotificationText } from '../../features/booking/booking-notifier.js';
+import { renderNotificationText } from '../../features/booking/booking-notifier/index.js';
 import { BOOKING_NOTICE_KINDS } from '@line-crm/shared';
 import { readNotificationStyle } from '../../services/notification-words.js';
 import { BOOKING_SETTINGS_KEY } from '@line-crm/shared';
@@ -8,7 +8,7 @@ import type { Hono } from 'hono';
 import type { Env } from '../../worker-env.js';
 import { requirePermission } from '../../middleware/role-guard.js';
 import { resolveAccountIdAdmin } from './identity.js';
-import { readBookingNoticeSettings, readNoticeTemplates, saveBookingNoticeSettings, noticeTemplate, noticeTemplateParts } from '../../features/booking/booking-notice-template.js';
+import { readBookingNoticeSettings, readNoticeTemplates, saveBookingNoticeSettings, noticeTemplate, noticeTemplateParts } from '../../features/booking/booking-notice-template/index.js';
 import { logger } from '@line-crm/shared/server';
 import { inputJsonBoundary } from '../../lib/input-errors.js';
 

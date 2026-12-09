@@ -1,10 +1,10 @@
 import { validateTemplateMessage } from './template-message-validation.js'
 import { getTemplateById, validateScenarioActionReferences } from '@line-crm/db'
 import { questionActionsError, type QuestionChoiceAction } from '@line-crm/shared'
-import { isScenarioActionComplete } from '../features/scenarios/scenario-actions.js'
-import { validateAutoReplyOperatorAction, type AutoReplyExecutionAction } from '../features/auto-replies/auto-reply-operator-action.js'
+import { isScenarioActionComplete } from '../features/scenarios/scenario-actions/index.js'
+import { validateAutoReplyOperatorAction, type AutoReplyExecutionAction } from '../features/auto-replies/auto-reply-operator-action/index.js'
 import { validateActionConfig } from '../routes/scenarios-definition.js'
-import type { ScenarioQuestion } from '../features/scenarios/scenario-question.js'
+import type { ScenarioQuestion } from '../features/scenarios/scenario-question/index.js'
 
 export function questionActionRow(action: QuestionChoiceAction, id: string, scenarioId: string): AutoReplyExecutionAction {
   return { id, scenario_id: scenarioId, hook: 'choice_selected', step_id: null, choice_index: null,

@@ -1,4 +1,4 @@
-import { parseQuestion } from '../features/scenarios/scenario-question.js';
+import { parseQuestion } from '../features/scenarios/scenario-question/index.js';
 import { prepareQuestionActions } from '../services/question-choice-actions.js';
 import { validateConditionForStorage } from './scenario-condition-validation.js';
 import { hasDeliveryAccess } from '@line-crm/shared';

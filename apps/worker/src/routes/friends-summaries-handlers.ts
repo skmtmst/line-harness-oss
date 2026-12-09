@@ -1,4 +1,4 @@
-import { getBookingReminderUpcomingItems } from '../features/friends/friend-upcoming-items.js';
+import { getBookingReminderUpcomingItems } from '../features/friends/friend-upcoming-items/index.js';
 import { serializeFriend } from './friend-display.js';
 import { patchFriendMetadata } from '../features/friends/friend-metadata/index.js';
 import { inputError } from '../lib/input-errors.js';

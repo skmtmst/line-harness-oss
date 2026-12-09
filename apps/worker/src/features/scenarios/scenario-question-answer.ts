@@ -1,6 +1,6 @@
 import type { Env } from '../../worker-env.js'
 import { prepareQuestionActions, questionRuntimeRow } from '../../services/question-choice-actions.js'
-import { runAutoReplyAction } from '../auto-replies/auto-reply-operator-action.js'
+import { runAutoReplyAction } from '../auto-replies/auto-reply-operator-action/index.js'
 import { logger } from '@line-crm/shared/server';
 import { attachTagAndFireSideEffects, detachTagAndFireSideEffects } from '../friends/friend-tag-attach/index.js';
 import { applyTapExtras } from '../../services/tap-extras.js'

@@ -36,7 +36,7 @@ it('テンプレートを使った招待は本文と宛先を固定し、設定�
   expect(send.mock.calls).toHaveLength(1);
   const first = send.mock.calls[0]![1];
   expect(first.messages).toMatchObject([{ type: 'flex', contents: { body: { contents: [{ text: '空き 試験メニュー' }] } } }]);
-  test.raw.exec("UPDATE booking_waitlist SET notification_claim_until=NULL; UPDATE templates SET message_content='公開し直した文',message_type='text'");
+  test.raw.exec("UPDATE booking_waitlist SET notification_claim_until=NULL; UPDATE templates SET message_content='変更後の公開文',message_type='text'");
   send.mockResolvedValue(true); await dispatchWaitlistInvites(env, 'a');
   expect(send.mock.calls[1]![1].messages).toEqual(first.messages);
   expect(send.mock.calls[1]![1].retryKey).toBe(first.retryKey);

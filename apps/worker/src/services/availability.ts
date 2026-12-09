@@ -1,5 +1,5 @@
 import { logger } from '@line-crm/shared/server';
-import {toMin,fromMin,overlaps,intInRange,isHhmm} from './availability-time-values.js';
+import {toMin,fromMin,overlaps,intInRange,isHhmm,eachDate} from './availability-time-values.js';
 import { sqlIdSet } from '@line-crm/db/id-queries';
 // computeSlots は区間だけを受ける純粋関数とし、勤務・埋まりの取得や締切・仮担当者の条件は getAvailability で接続する。
 
@@ -227,17 +227,6 @@ export async function getAccountTimeZone(
     .bind(lineAccountId)
     .first<{ timezone: string | null }>();
   return normalizeTimeZone(row?.timezone ?? FALLBACK_TIME_ZONE);
-}
-
-function eachDate(from: string, to: string): string[] {
-  const out: string[] = [];
-  const cur = new Date(`${from}T00:00:00Z`);
-  const end = new Date(`${to}T00:00:00Z`);
-  while (cur <= end) {
-    out.push(cur.toISOString().slice(0, 10));
-    cur.setUTCDate(cur.getUTCDate() + 1);
-  }
-  return out;
 }
 
 export interface GetAvailabilityParams {

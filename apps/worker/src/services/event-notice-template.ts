@@ -1,8 +1,8 @@
 import { logger } from '@line-crm/shared/server';
 import { type BookingNoticeKind } from '@line-crm/shared';
 import type { Message } from '@line-crm/line-sdk';
-import { bookingNoticeMessages, bookingNoticeHistoryUrl } from '../features/booking/booking-notice-template.js';
-import type { EventNotificationKind, EventNotificationContext } from './event-booking-notifier.js';
+import { bookingNoticeMessages, bookingNoticeHistoryUrl } from '../features/booking/booking-notice-template/index.js';
+import type { EventNotificationKind, EventNotificationContext } from './event-notification-types.js';
 import type { EventNotificationSubject } from './event-notification-subject.js';
 
 const EVENT_NOTICE_KINDS: Partial<Record<EventNotificationKind, BookingNoticeKind>> = {

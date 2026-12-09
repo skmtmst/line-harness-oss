@@ -33,7 +33,7 @@ test.each([0, 2, null])('イベントの取消期限 %s を保存して読み直
   expect(await read.json()).toMatchObject({ cancel_deadline_hours_before: deadline });
 });
 
-// #405/#408 の共通通信修正で本文 {} が補われるまで、現行の空本文は拒否される。
+// JSONの本文がない要求は、予約を変更せず拒否する。
 test('本文なしの管理側取消要求はINVALID_JSONになり、予約操作へ進まない', async () => {
   const response = await app.request('/api/events/admin/events/e/bookings/b/cancel?account_id=a', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '' }, { DB: database.db });
   expect(response.status).toBe(400);
