@@ -33,7 +33,7 @@ import Select from '@/components/shared/select'
 
 import type { RestaurantReservation, RestaurantTable } from '@/lib/restaurant-test-api'
 import KpiBand from '@/components/shared/kpi-band'
-import { INACTIVE_STATUSES, SOURCE_LABEL, dayShort, dayTitle, hm, isHold, mdWeek, minutesOf, addDays, sameDay, shortCourse, slotLabel, sourceName, dayRange, toYmd } from './format'
+import { INACTIVE_STATUSES, SOURCE_LABEL, dayShort, dayTitle, hm, isHold, mdWeek, minutesOf, addDays, reservationSourceKey, sameDay, shortCourse, slotLabel, sourceName, dayRange, toYmd } from './format'
 import styles from './reservations.module.css'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 import Notice from '@/components/shared/notice'
@@ -71,7 +71,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const [axis,setAxis]=useState<ReservationAxis>('resource')
   const {floor,error:floorError,reload:reloadFloor}=useLedgerFloor(selectedAccountId,storeId)
   const live = useMemo(() => rows.filter((item) => !INACTIVE_STATUSES.includes(item.status)), [rows])
-  const shown = useMemo(() => (source === 'all' ? live : live.filter((item) => item.source === source)), [live, source])
+  const shown = useMemo(() => (source === 'all' ? live : live.filter((item) => reservationSourceKey(item) === source)), [live, source])
   const bookings = useMemo(() => shown.filter((item) => !isHold(item)), [shown])
   const countedBookings = useMemo(() => bookings.filter((item) => sameDay(new Date(item.starts_at), day)), [bookings, day])
   const holds = useMemo(() => shown.filter((item) => isHold(item) && sameDay(new Date(item.starts_at), day)), [shown, day])
@@ -98,7 +98,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
     const sorted = (list: RestaurantReservation[]) => list
       .filter((item) => !INACTIVE_STATUSES.includes(item.status) && !isHold(item) && new Date(item.starts_at).getTime() >= nowMs)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-    return sorted(bookings)[0] ?? sorted(later.filter((item) => source === 'all' || item.source === source))[0] ?? null
+    return sorted(bookings)[0] ?? sorted(later.filter((item) => source === 'all' || reservationSourceKey(item) === source))[0] ?? null
   }, [bookings, later, isToday, day, source, now])
   const nextOtherDay = next ? !sameDay(new Date(next.starts_at), day) : false
 
@@ -126,7 +126,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
   const phoneCount = countedBookings.filter((item) => item.source === 'phone' || item.source === 'manual').length
   const mediaCount = countedBookings.length - lineCount - phoneCount
   const unseated = countedBookings.filter((item) => !item.departed_at && seatBoardEntry(item as unknown as Record<string,unknown>).resourceIds.length === 0).length
-  const pendingSources = [...new Set(pending.map((item) => sourceName(item.source)))].join('・')
+  const pendingSources = [...new Set(pending.map((item) => sourceName(item.source, item.entry_point)))].join('・')
   const sideId = useId()
   const { folded: sideFolded, toggle: toggleSide } = useTodayCheckFolded(selectedAccountId, 'restaurant', `reservations:${storeId}`)
   const { isOpen: sideOpen, setOpen: setSideOpen } = useTodayCheckOpen(selectedAccountId, 'restaurant', [], `reservations:${storeId}`, ['next', 'care', 'breakdown', 'links'])
@@ -169,7 +169,7 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
           canWrite={canWrite} busy={busy} onOpen={onDetail}
           onMove={async(id,move)=>{if(!selectedAccountId)throw new Error('アカウント未取得');await reservationBoardApi.move(selectedAccountId,id,move);onReload()}}
           printContext={`${storeName??storeId} ／ ${source==='all'?'予約元：すべて':SOURCE_LABEL[source]??source} ／ 有効な予約・押さえ`} title={`${dayTitle(day)}の予約`}
-          loadPrintEntries={selectedAccountId?()=>allBoardPages('seats',selectedAccountId,dayRange(day).from,dayRange(day).to,storeId).then(es=>es.filter(e=>!INACTIVE_STATUSES.includes(e.status)&&(source==='all'||e.source===source))):undefined}
+          loadPrintEntries={selectedAccountId?()=>allBoardPages('seats',selectedAccountId,dayRange(day).from,dayRange(day).to,storeId).then(es=>es.filter(e=>!INACTIVE_STATUSES.includes(e.status)&&(source==='all'||reservationSourceKey(e)===source))):undefined}
         />
         </div>
         <div className={styles.side}>
@@ -186,10 +186,10 @@ export default function TodayView({ rows, later, tables, day, isToday, busy, can
                 {next ? <><div className={styles.nextBox}>
                   <p className={styles.nextName}>{`${withHonorific(next.customer_name)}・${next.guest_count}名`}</p>
                   <p className={styles.nextMeta}>{`${nextOtherDay ? `${mdWeek(new Date(next.starts_at))} ` : ''}${hm(next.starts_at)}〜${hm(next.ends_at)}・${next.table_id ? tableById.get(next.table_id)?.code ?? next.table_label : '未配席'}・${shortCourse(next.course_name)}`}</p>
-                </div><div className={styles.nextActions}><ReservationSource value={next.source}/><Button presentation="restaurant" onClick={() => onDetail(next.id)}>詳細を見る</Button></div></> : <p className={styles.sideText}>{nextSummary}</p>}
+                </div><div className={styles.nextActions}><ReservationSource value={next.source} entryPoint={next.entry_point} note={next.note}/><Button presentation="restaurant" onClick={() => onDetail(next.id)}>詳細を見る</Button></div></> : <p className={styles.sideText}>{nextSummary}</p>}
               </DisclosureItem>
               <DisclosureItem title={isToday ? '今日 気をつけること' : '気をつけること'} summary={careSummary} empty={!careCount} tone={careCount ? 'warning' : undefined} open={sideOpen('care')} onOpenChange={value => setSideOpen('care', value)}>
-                <p className={styles.sideText}>{pending.length > 0 ? `・承認待ちが ${formatNumber(pending.length)} 件（${pending.map((item) => `${withHonorific(item.customer_name.split(/\s+/)[0])}・${sourceName(item.source)}`).join('、')}）` : '・承認待ちはありません'}</p>
+                <p className={styles.sideText}>{pending.length > 0 ? `・承認待ちが ${formatNumber(pending.length)} 件（${pending.map((item) => `${withHonorific(item.customer_name.split(/\s+/)[0])}・${sourceName(item.source, item.entry_point)}`).join('、')}）` : '・承認待ちはありません'}</p>
                 {allergies.length > 0 ? <p className={`${styles.sideText} ${styles.sideAlert}`}>{`・アレルギー ${formatNumber(allergies.length)} 件（${allergies.map((item) => (item.allergy_note ?? '').replace(/・/g, '')).join('・')}）`}</p> : null}
                 {peak >= 0 ? <p className={styles.sideText}>{freeAtPeak.length === 0 ? `・${slotLabel(peak)} に空いている卓はありません` : `・${slotLabel(peak)} に空いているのは ${freeAtPeak.map((table) => `${table.code}（${table.max_capacity}名）`).join('・')}${freeAtPeak.length === 1 ? 'だけ' : ''}`}</p> : null}
               </DisclosureItem>
