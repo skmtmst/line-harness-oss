@@ -30,7 +30,6 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { paymentGet, paymentWrite } from './payment-fixtures.mjs'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 // Web と同じ QR 生成器を使う。画像の口を JSON で返すと小窓が壊れる。
 const QRCode = createRequire(new URL('../../apps/web/package.json', import.meta.url))('qrcode')
 import { QA_CLOCK, storeAt, storeYmd } from './qa-clock.mjs'
@@ -52,6 +51,7 @@ import { SNS_CONNECTION_PATHS, snsConnectionBody } from './sns-multi-mode.mjs'
 import { BILLING_INVOICES, BILLING_SUMMARY, BILLING_METRICS } from './billing-fixture.mjs'
 import { opsFirstRunMock } from './ops-first-run-mock.mjs'; import { photoSafetyPreviewMock } from './photo-safety-mock.mjs'
 import { gettingStartedGuideRead, gettingStartedGuideWrite } from './getting-started-guide-mock.mjs'
+import { seatWaitlistRead } from './mock-seat-waitlist.mjs'
 import {
   mileageWriteResponse,
   MILEAGE_REWARDS,
@@ -918,7 +918,6 @@ const FRIEND_ADD_RULE_MATCHES = new Map([
 ])
 
 /** 期間の端。**時計を読まない**（読むと画像が毎回変わる）。 */
-const FIXED_FROM = '2026-01-01'
 const FIXED_TO = '2026-01-13'
 
 /**
@@ -3005,6 +3004,7 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
   if (method === 'GET' && pathname === '/api/restaurant-test/store-context') {
     return { success: true, data: { selectedStore: { id: 'store-sby', name: '見本 渋谷店' } } }
   }
+  { const waitlist = seatWaitlistRead(method, pathname, query); if (waitlist) return waitlist }
   if (method === 'GET' && pathname === '/api/restaurant-test/reservations/day') {
     const storeId = query.get('storeId') || 'store-sby'
     const date = query.get('date') || ''

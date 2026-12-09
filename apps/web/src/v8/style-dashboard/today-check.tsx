@@ -19,7 +19,7 @@ import styles from './style-dashboard.module.css'
  * 行き先（一覧・準備中の窓）は開閉とは別の押し口。書く操作は今までの右の列と同じく書ける人だけに出し、閲覧のみ・役割の確認中は出さない。
  * 開き方は useTodayCheckOpen が本人・アカウント・スタイルごとに覚える。
  */
-export function TodayCheck({ cards, accountId, style, canWrite, onAction, extra }: {
+export function TodayCheck({ cards, accountId, style, canWrite, onAction, extra, bodies }: {
   cards: StyleSideCard[]
   accountId: string | null
   style: IndustryStyle
@@ -28,6 +28,8 @@ export function TodayCheck({ cards, accountId, style, canWrite, onAction, extra 
   onAction: (card: StyleSideCard) => void
   /** 項目の中身の下に添える物（お支払いの試験モードの印など）。 */
   extra?: Partial<Record<string, ReactNode>>
+  /** 項目の中身を別の口から読んだ行に差し替える（席のキャンセル待ちなど）。渡さない項目は値の行のまま。 */
+  bodies?: Partial<Record<string, ReactNode>>
 }) {
   const titleId = useId()
   const contentId = useId()
@@ -58,8 +60,9 @@ export function TodayCheck({ cards, accountId, style, canWrite, onAction, extra 
           <DisclosureItem key={card.id} id={`today-check-${card.id}`} title={card.title}
             summary={card.summary?.text} tone={card.summary?.tone} empty={card.summary?.empty}
             help={card.help ? <HelpTip label={`${card.title}の説明`}>{card.help}</HelpTip> : undefined}
+            badge={card.badge ? <StatusBadge tone={card.badge.tone}>{card.badge.label}</StatusBadge> : undefined}
             action={actionOf(card)} open={isOpen(card.id)} onOpenChange={(next) => setOpen(card.id, next)}>
-            {card.bookings ? <BookingRows card={card} /> : <ValueRows card={card} />}
+            {bodies?.[card.id] ?? (card.bookings ? <BookingRows card={card} /> : <ValueRows card={card} />)}
             {extra?.[card.id] ?? null}
           </DisclosureItem>
         ))}
