@@ -1,3 +1,4 @@
+import { closeBookingTriggeredReminders, restoreBookingTriggeredReminders, rollbackBookingClose } from './close-reminders.js';
 import type { Env } from '../../worker-env.js';
 import type { Hono } from 'hono';
 import { sqlIdSet } from '@line-crm/db/id-queries';
@@ -163,9 +164,9 @@ booking.post('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'admi
     return inputError(c, { error: 'late_minutes_not_needed' }, 400, ["late_minutes"]);
   }
   const row = await c.env.DB
-    .prepare(`SELECT id, status FROM bookings WHERE id = ? AND line_account_id = ?`)
+    .prepare(`SELECT id,status,starts_at,friend_id,decided_at,confirmation_revision FROM bookings WHERE id = ? AND line_account_id = ?`)
     .bind(id, accountId)
-    .first<{ id: string; status: BookingStatus }>();
+    .first<{ id:string;status:BookingStatus;starts_at:string;friend_id:string|null;decided_at:string|null;confirmation_revision:number }>();
   if (!row) return c.json({ error: 'not_found' }, 404);
   const action = kind === 'visited' ? 'complete' : kind === 'no_show' ? 'no_show' : null;
   let next = row.status;
@@ -180,13 +181,20 @@ booking.post('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'admi
         WHERE id = ? AND status = ?`)
         .bind(next, new Date().toISOString(), id, row.status),
       c.env.DB.prepare(`UPDATE booking_reminders
-        SET last_error=json_object('closedBy','visit','previousStatus',status,'previousError',last_error), status='cancelled'
+        SET last_error=json_object('closedBy','visit','previousStatus',status,'previousError',last_error,'closedRevision',(SELECT confirmation_revision FROM bookings WHERE id=booking_reminders.booking_id)), status='cancelled'
         WHERE booking_id=? AND status IN ('pending','failed')
           AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)
         .bind(id,id,accountId,next),
     ]);
     if ((updated.meta?.changes ?? 0) === 0) {
       return c.json({ error: 'concurrent_update' }, 409);
+    }
+    const closing={id,accountId,status:row.status,startsAt:row.starts_at,friendId:row.friend_id,decidedAt:row.decided_at,revision:row.confirmation_revision};
+    try { await closeBookingTriggeredReminders(c.env.DB,closing,next); }
+    catch(error) {
+      await rollbackBookingClose(c.env.DB,closing,next);
+      if(error instanceof Error&&error.message==='REMINDER_SEND_IN_FLIGHT')return c.json({error:'send_in_flight_retry'},409);
+      throw error;
     }
   } else if (row.status === 'cancelled' || row.status === 'rejected' || row.status === 'expired'
     || row.status === 'completed' || row.status === 'no_show') {
@@ -254,6 +262,7 @@ booking.delete('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'ad
   let next = row.status;
   if (mark.kind === 'visited' && row.status === 'completed') next = 'confirmed';
   else if (mark.kind === 'no_show' && row.status === 'no_show') next = 'confirmed';
+  else if ((mark.kind==='visited'||mark.kind==='no_show')&&row.status==='confirmed') next='confirmed'; // 復元途中の失敗後の再試行
   else if (mark.kind !== 'late') return c.json({ error: 'status_changed' }, 409);
   if (next !== row.status) {
     const [updated] = await c.env.DB.batch([
@@ -273,6 +282,7 @@ booking.delete('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'ad
       return c.json({ error: 'concurrent_update' }, 409);
     }
   }
+  if(next==='confirmed')await restoreBookingTriggeredReminders(c.env.DB,id,accountId);
   await c.env.DB
     .prepare(`DELETE FROM booking_visit_marks WHERE id = ?`)
     .bind(mark.id)
