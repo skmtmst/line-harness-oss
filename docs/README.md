@@ -1643,6 +1643,7 @@
 - [作る画面の右のプレビューの開閉と、来店スタンプのお客さまの見え方の移動の反映履歴](release-log/unreleased/376-claude-preview-toggle.md) — 反映履歴、確認 2026-12-07。
 - [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/347-kenta-hq-unfiled.md) — 反映履歴、確認 2026-12-04。
 - [統括の一括配信のタグを選ぶ窓に「よく使う」を足す変更の反映履歴](release-log/unreleased/370-claude-hq-tag-picker-frequent.md) — 反映履歴、確認 2026-12-07。
+- [投稿の画像の切り取りで全体を見せ、形を選べるようにする変更の反映履歴](release-log/unreleased/416-claude-google-post-image-crop.md) — 反映履歴、確認 2026-12-09。
 - [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
 - [バナー生成の月間上限をLINEアカウント数で決める変更の反映履歴](release-log/unreleased/367-claude-banner-monthly-limit.md) — 反映履歴、確認 2026-12-07。
 - [バナー生成の「アカウントへ配る」を画面と確かめの窓に変える変更の反映履歴](release-log/unreleased/368-claude-banner-distribute-page.md) — 反映履歴、確認 2026-12-07。
