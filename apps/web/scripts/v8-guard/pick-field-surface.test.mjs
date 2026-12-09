@@ -85,6 +85,8 @@ const SWEEP_ROUTES = [
   ['friends', '/friends'], ['broadcasts', '/broadcasts'], ['scenarios', '/scenarios'],
   ['templates', '/templates'], ['settings', '/settings'], ['hq', '/hq'], ['chats', '/chats'],
   ['booking', '/booking/bookings'], ['broadcast-new', '/broadcasts/new'], ['staff', '/staff'],
+  // 一覧の絞り込みがメニューへ移っても、各機能の入力・選択欄を広く走査する。
+  ['auto-replies', '/auto-replies', 1], ['forms', '/form-submissions', 1], ['reminders', '/reminders', 1],
 ]
 
 test('全画面の選ぶ欄は白い勾配、文字を打つ欄は平ら', async () => {
@@ -92,10 +94,11 @@ test('全画面の選ぶ欄は白い勾配、文字を打つ欄は平ら', async
   try {
     const adapter = { newPage: async (options) => { const p = await browser.newPage(options); await stubApi(p, mockFetch); return p } }
     let total = 0
-    for (const [name, route] of SWEEP_ROUTES) {
+    for (const [name, route, minCount = 0] of SWEEP_ROUTES) {
       const page = await openPage(adapter, { baseUrl: process.env.V8_GUARD_BASE || 'http://127.0.0.1:4310', route, width: 1440, stable: true, requireSuccess: true })
       try {
         const found = await page.evaluate(sweepInk)
+        assert.ok(found.count >= minCount, `${name}の欄を走査できる（${found.count}）`)
         total += found.count
         assert.deepEqual(found.bad, [], `${name}の欄の地が役割と一致する`)
       } finally {

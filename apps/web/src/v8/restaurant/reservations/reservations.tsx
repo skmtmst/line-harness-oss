@@ -29,14 +29,14 @@ import { ReservationDetailDialog } from '@/v8/restaurant-reservations/index'
 import { QuietError, RestaurantShell, type RestaurantV8Context } from '@/v8/restaurant/booking-kit/public/shell/index'
 import { KIND_LABEL, dayTitle, scopeText } from '@/v8/restaurant/closures/public/format/index'
 import { ReservationCreateDialog, type ReservationCreatePreset } from '@/v8/restaurant/front-desk/public/reservation-create-dialog/index'
-import { CancelReservationDialog,EditReservationDialog,InboundTrialDialog,type ReservationPatch } from './dialogs'
+import { CancelReservationDialog,EditReservationDialog,InboundTrialDialog,StopTableDialog,type ReservationPatch } from './dialogs'
 import { dayRange,monthRange,sameDay,toYmd,weekRange,type LedgerView } from './format'
 import ListView,{ PAGE_SIZE } from './list'
 import ReservationListDetailDrawer from './list-detail-drawer'
 import PhoneReservation from './phone'
 import styles from './reservations.module.css'
 import TodayView,{ type PhonePreset } from './today'
-import SeatWaitlistDialog from './waitlist'
+import { seatWaitlistHref } from '@/v8/restaurant/seat-waitlist/public/links/index'
 import { isReservationInputError } from './edit-save-result'
 
 /** 予約を変えられる役割か（口は owner・admin・staff。閲覧のみは 403）。読めるまでは出す（最後の守りは口の 403）。 */
@@ -55,11 +55,8 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
   onCreate: (preset: ReservationCreatePreset) => void
   onHold: (preset: PhonePreset) => void
 }) {
-  const {selectedAccountId}=useAccount()
   /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（スタイルの門が渡す）。 */
   const newLock = useNewBookingLockReason()
-  const [waitOpen,setWaitOpen]=useState(false)
-  useEffect(()=>setWaitOpen(false),[storeId,selectedAccountId])
   return (
     <div className={styles.headControls}>
       {storePicker}
@@ -82,14 +79,13 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
                 id: 'waitlist',
                 label: 'キャンセル待ちを見る',
                 disabled: busy || !storeId,
-                onSelect: () => setWaitOpen(true),
+                href: seatWaitlistHref(storeId),
               },
             ]}
           />
           <Button presentation="restaurant" variant="primary" disabled={busy} lockedReason={newLock} onClick={() => { if (!newLock) onCreate({ date: toYmd(day) }) }}><Plus size={16} aria-hidden="true" />予約を入れる</Button>
         </span>
       ) : null}
-      {waitOpen&&selectedAccountId&&canWrite?<SeatWaitlistDialog accountId={selectedAccountId} storeId={storeId} onClose={()=>setWaitOpen(false)}/>:null}
     </div>
   )
 }
@@ -118,7 +114,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
   onCreate: (preset: ReservationCreatePreset | null) => void
 }) {
   const { data, store, busy, mutate, reload } = ctx
-  const { selectedAccountId } = useAccount()
+  const { selectedAccountId, accounts = [] } = useAccount()
   const role = useStaffRole()
   /* 予約の口は owner・admin・staff に開いている（閲覧のみは 403）。受信データの試し（媒体の受信口）は owner・admin だけ。 */
   const canWrite = canWriteRole(role)
@@ -133,6 +129,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
   const menuItems = useMemo(() => data.menuItems.filter((m) => !store || m.store_id === store.id), [data.menuItems, store])
   const [dayError, setDayError] = useState<unknown>(null)
   const [dayRetry, setDayRetry] = useState(0)
+  const [monthRevision, setMonthRevision] = useState(0)
   const [todayRows, setTodayRows] = useState<RestaurantReservation[] | null>(null)
   /* その日（今日の見方は選んだ日・ほかの見方は今日）の臨時休業・貸切。日の読み出しの口に入っている。 */
   const [dayClosures, setDayClosures] = useState<{ day: string; closures: RestaurantClosure[] } | null>(null)
@@ -163,7 +160,14 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
   }
   const cancelId = cancelTarget?.generation === cancelScope.current.generation ? cancelTarget.id : ''
   const [showImport, setShowImport] = useState(false)
+  const [stopTarget, setStopTarget] = useState<{ id: string; accountId: string; storeId: string; generation: number } | null>(null)
+  const setStopTableId = (id: string) => {
+    if (cancelGeneration !== cancelScope.current.generation) return
+    setStopTarget(id ? { id, ...cancelScope.current } : null)
+  }
+  const stopTableId = stopTarget?.generation === cancelScope.current.generation ? stopTarget.id : ''
   const [lineWarning, setLineWarning] = useState('')
+  const snapshotReady = Boolean(!ctx.tableDefinition || (ctx.tableDefinition.accountId === accountId && ctx.tableDefinition.snapshot === data))
 
   useEffect(() => {
     let current = true
@@ -208,6 +212,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
 
   const save = useCallback(async (action: () => Promise<unknown>, success: string, onCommitted?: () => boolean) => {
     const ok = await mutate(action, success, onCommitted ? { onCommitted } : undefined)
+    if (ok) setMonthRevision(revision => revision + 1)
     /* 失敗時は取り直す（競合 409 の古い表示で残さない）。 */
     if (!ok) void reload()
     return ok
@@ -328,6 +333,16 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
     }
   }
 
+  const stopDialogReservations = useMemo(() => {
+    const byId = new Map<string, RestaurantReservation>()
+    for (const item of store ? data.reservations.filter(r => r.store_id === store.id) : data.reservations) byId.set(item.id, item)
+    for (const item of todayRows ?? []) {
+      const prev = byId.get(item.id)
+      if (!prev || (item.confirmation_revision ?? 0) >= (prev.confirmation_revision ?? 0)) byId.set(item.id, item)
+    }
+    return [...byId.values()]
+  }, [data.reservations, store, todayRows])
+
   if (phone) {
     return (
       <PhoneReservation accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} staffRole={role} canUseAlternateBooking={canUseAlternateBooking}
@@ -373,15 +388,18 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           isToday={sameDay(day, new Date())}
           busy={busy}
           canWrite={canWrite}
+          canManage={canImport}
+          snapshotReady={snapshotReady}
           source={source}
           onSource={onSource}
           onDay={onDay}
           onAdd={(preset) => onCreate({ date: toYmd(preset.date ?? day), time: preset.time, tableId: preset.tableId })}
           onOpen={setOpenId}
           onDetail={id=>{const r=rows.find(r=>r.id===id);if(r?.hold_expires_at)setOpenId(id);else setDetailId(id)}}
+          onStopTable={setStopTableId}
         />
       ) : (
-        <ListView accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailed?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name}
+        <ListView monthRevision={monthRevision} accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailed?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name}
           view={view}
           rows={rows}
           total={total}
@@ -508,6 +526,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
               onCommitted: () => {
                 if (editContext.current.accountId !== accountId || editContext.current.storeId !== storeId) return false
                 onCreate(null)
+                setMonthRevision(revision => revision + 1)
                 setDayRetry((n) => n + 1)
                 return true
               },
@@ -531,21 +550,33 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           }), '受信専用のデータとして取り込みました。').then((ok) => { if (ok) setShowImport(false) })
         }}
       />
+      <StopTableDialog
+        table={stopTableId ? tables.find(t => t.id === stopTableId && t.is_active) ?? null : null}
+        accountId={accountId}
+        accountName={accounts.find(a => a.id === accountId)?.name}
+        store={store ?? null}
+        tables={tables}
+        reservations={stopDialogReservations}
+        busy={busy}
+        canManage={canImport}
+        snapshotReady={snapshotReady}
+        mutate={mutate}
+        onReload={() => { setDayRetry(n => n + 1); void reload() }}
+        onClose={() => setStopTableId('')}
+        onStopped={() => { setDayRetry(n => n + 1) }}
+      />
     </>
   )
-}
-
-const DESCRIPTION: Record<'today' | 'list', string> = {
-  today: '予約サイト・LINE・電話の予約を、時間と卓で確認します。',
-  list: '予約サイト・LINE・電話の予約を、一つの時間軸で確認します。',
 }
 
 /*
  * 見方（今日・今週・今月・一覧）と電話の予約を切り替える。口への絞り込みは器（shell）へ渡す：
  * 今日・今週・今月は月の取り直し、一覧は期間・状態・ページ送り（今と同じ口）。
- * `?view=list|week|month` と `?date=YYYY-MM-DD` と `?source=<予約元>` を受け付ける。
+ * `?view=list|week|month`・`?date=YYYY-MM-DD`・`?source=<予約元>`・`?store=<店舗>` を受け付ける。
  */
 export default function ReservationsPage() {
+  // URLを読む前に外枠を開くと、先頭の店舗が一度選ばれるため、読めてから開く。
+  const [requestedStoreId, setRequestedStoreId] = useState<string | null>(null)
   const [view, setView] = useState<LedgerView>('today')
   const [day, setDay] = useState<Date>(() => new Date())
   const [period, setPeriod] = useState('upcoming')
@@ -559,6 +590,7 @@ export default function ReservationsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    setRequestedStoreId(params.get('store') ?? '')
     const v = params.get('view')
     if (v === 'list' || v === 'week' || v === 'month') setView(v)
     const d = params.get('date')
@@ -596,9 +628,11 @@ export default function ReservationsPage() {
   const changeView = (next: LedgerView) => { setView(next); setPage(1) }
   const canWrite = canWriteRole(useStaffRole())
 
+  if (requestedStoreId === null) return <ListState kind="loading" />
+
   if (phone) {
     return (
-      <RestaurantShell boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
+      <RestaurantShell initialStoreId={requestedStoreId} boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
         {(ctx) => (
           <LedgerBody onView={changeView}
             ctx={ctx} view={view} day={day} period={period} status={status} search={search} page={page} source={source} phone={phone} createPreset={null}
@@ -611,6 +645,7 @@ export default function ReservationsPage() {
 
   return (
     <RestaurantShell
+      initialStoreId={requestedStoreId}
       templateHeading boundary={false}
       boardId={view === 'today' ? 'l9NlC0' : 'Z3FoM'}
       title="予約台帳"

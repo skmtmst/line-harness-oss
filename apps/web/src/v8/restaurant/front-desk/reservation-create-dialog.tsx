@@ -518,8 +518,9 @@ export default function ReservationCreateDialog({
   }
 
   const timeReason = time && hours && !validTime ? '営業時間内の時間を選んでください。' : undefined
-  const tableReason = tableConflictMessage
-    ? `${tableConflictMessage}。`
+  const tableFieldHasMessage = Boolean(tableConflictMessage || fields.error('table'))
+  const tableReason = tableFieldHasMessage
+    ? undefined
     : tableId !== 'auto' && dayReady && time && parsedGuests && !explicitTableValid
       ? '選んだ卓はこの時間・人数では使えません。'
       : !chosenTable

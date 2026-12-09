@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 
 import React from 'react'
+import { seatBoardEntry } from '@line-crm/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({
   snapshot: vi.fn(), reservationsDay: vi.fn(), updateReservation: vi.fn(), createReservation: vi.fn(), holdReservation: vi.fn(),
-  floors: vi.fn(), importReservation: vi.fn(), openingHours: vi.fn(), customerSearch: vi.fn(), customerHistory: vi.fn(),
+  monthPages: vi.fn(), floors: vi.fn(), importReservation: vi.fn(), openingHours: vi.fn(), customerSearch: vi.fn(), customerHistory: vi.fn(),
   attendance: vi.fn(),
 }))
 const role = vi.hoisted(() => ({ value: 'owner' as string | null }))
@@ -14,7 +15,7 @@ const detailAttendance = vi.hoisted(() => ({ current: null as null | ((id: strin
 const mutationEntry = vi.hoisted(() => ({ enabled: false, called: vi.fn() }))
 const notifications = vi.hoisted(() => vi.fn())
 
-vi.mock('@/lib/api/helpers/reservation-board',async importOriginal=>{const original=await importOriginal<typeof import('@/lib/api/helpers/reservation-board')>();return {...original,reservationBoardApi:{...original.reservationBoardApi,floors:fixture.floors}}})
+vi.mock('@/lib/api/helpers/reservation-board',async importOriginal=>{const original=await importOriginal<typeof import('@/lib/api/helpers/reservation-board')>();return {...original,allBoardPages:fixture.monthPages,reservationBoardApi:{...original.reservationBoardApi,floors:fixture.floors}}})
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, replace() {}, prefetch() {} }), usePathname: () => '/restaurant-test/reservations', useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/contexts/account-context', () => ({ useAccount: () => ({ selectedAccountId: 'account-1', accounts: [] }) }))
 vi.mock('@/hooks/use-account-style', () => ({ useAccountStyle: () => ({ data: { style: 'restaurant' }, stale: false }) }))
@@ -46,7 +47,7 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 import { forgetSessionSnapshot } from '@/lib/session-snapshot'
 import { PERMISSION_LOCK_REASON } from '@/components/shared/permission-lock'
 import ToastHost, { clearToastsForTest } from '@/components/shared/toast'
-import { at, reservation, snapshotOf, tables } from '../booking-kit/test-data'
+import { at, reservation, snapshotOf, store, tables } from '../booking-kit/test-data'
 
 /* 今日：佐藤（LINE・T1）・山田（食べログ・承認待ち・T3・乳）・押さえ（T4）。 */
 const reservationsToday = () => [
@@ -69,6 +70,7 @@ beforeEach(() => {
   role.value = verifiedStaffRole('owner')
   fixture.floors.mockResolvedValue({success:true,data:[]})
   fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: today, reservationTotal: 3 }) })
+  fixture.monthPages.mockImplementation(async () => { const result = await fixture.snapshot.mock.results.at(-1)?.value; return (result?.data.reservations ?? []).map((row: Record<string, unknown>) => seatBoardEntry(row)) })
   fixture.reservationsDay.mockResolvedValue({ data: { date: '', reservations: today } })
   fixture.openingHours.mockResolvedValue({ data: { storeId: 'store-1', hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, periods: [{ opensAt: '17:00', closesAt: '23:00' }] })), version: 1, updatedBy: null, updatedAt: null } })
   for (const fn of [fixture.updateReservation, fixture.importReservation]) fn.mockResolvedValue({ success: true })
@@ -77,7 +79,7 @@ beforeEach(() => {
   fixture.customerSearch.mockResolvedValue({ data: [] })
   fixture.customerHistory.mockResolvedValue({ data: { visitCount: 0, visits: [] } })
 })
-afterEach(() => { cleanup(); clearToastsForTest(); verifiedStaffRole(null); forgetSessionSnapshot(); vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/restaurant-test/reservations'); clearToastsForTest(); verifiedStaffRole(null); forgetSessionSnapshot(); vi.useRealTimers(); vi.clearAllMocks() })
 
 describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
   it('今日のこれからの予約を現在進行中と誤表示しない', async () => {
@@ -181,6 +183,35 @@ describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
     await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
     fireEvent.click(submit)
     await waitFor(() => expect(fixture.createReservation).toHaveBeenCalledWith('account-1', expect.objectContaining({ customerName: '見本 184', customerPhone: '09000001111', guestCount: 2, source: 'phone', startsAt: '2026-10-10T08:00:00.000Z', endsAt: '2026-10-10T10:00:00.000Z' })))
+  })
+
+  it('月から共通窓で予約を保存すると日ごとの件数を取り直す', async () => {
+    const monthRows = [...today]
+    fixture.monthPages.mockImplementation(async () => monthRows.map(row => seatBoardEntry(row)))
+    fixture.createReservation.mockImplementationOnce(async (_account, body) => {
+      monthRows.push(reservation('month-new', {
+        customer_name: body.customerName, source: 'phone', table_id: body.tableId ?? 't2',
+        starts_at: body.startsAt, ends_at: body.endsAt,
+      }))
+      fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: monthRows, reservationTotal: monthRows.length }) })
+      return { success: true, data: { id: 'month-new', tableId: 't2', lineNotice: { sent: true, reason: null } } }
+    })
+    render(<ReservationsPage />)
+    await screen.findByText('見本 141')
+    fireEvent.click(screen.getByRole('button', { name: '月', exact: true }))
+    await screen.findByRole('button', { name: '2026-10-10・予約2件' })
+    const previousReads = fixture.monthPages.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: '予約を入れる' }))
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('17 : 00'))
+    fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '月の新しい予約' } })
+    fireEvent.change(within(dialog).getByLabelText('電話番号'), { target: { value: '09000001111' } })
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+    await screen.findByRole('button', { name: '2026-10-10・予約3件' })
+    expect(fixture.monthPages.mock.calls.length).toBeGreaterThan(previousReads)
+    expect(fixture.createReservation).toHaveBeenCalledTimes(1)
   })
 
   it('予約の保存成功後は再読込を待たずダイアログを閉じて台帳に戻り、更新中を知らせる', async () => {
@@ -427,7 +458,8 @@ describe('予約台帳の初期状態', () => {
     render(<ReservationsPage />)
     fireEvent.click(await screen.findByRole('button', { name: '月', exact: true }))
     expect(await screen.findByText('2026年10月')).toBeTruthy()
-    for (const weekday of ['日', '月', '火', '水', '木', '金', '土']) expect(within(screen.getByLabelText('曜日')).getByText(weekday, { exact: true })).toBeTruthy()
+    const weekdays = await screen.findByLabelText('曜日')
+    for (const weekday of ['日', '月', '火', '水', '木', '金', '土']) expect(within(weekdays).getByText(weekday, { exact: true })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '前の月' }))
     expect(await screen.findByText('2026年9月')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '次の月' }))
@@ -656,4 +688,35 @@ it('来店の処理が終わるまで窓の中に処理中を示す', async () =
   expect(within(dialog).queryByText(/来店にしました。/)).toBeNull()
   await act(async () => { finish({ data: { stamp: { status: 'recorded', count: 2 } } }) })
   expect(await within(dialog).findByText(/来店スタンプ 2 個を確認しました。/)).toBeTruthy()
+})
+
+
+it('キャンセル待ちから店を指定すると、2店舗でも指定の店の台帳を開く', async () => {
+  window.history.replaceState(null, '', '/restaurant-test/reservations?date=2026-10-10&store=store-2')
+  fixture.snapshot.mockResolvedValue({ data: snapshotOf({
+    stores: [store, { ...store, id: 'store-2', name: '見本 第2店', code: 'ZZZ' }],
+    tables: [...tables, { ...tables[0], id: 'second-table', store_id: 'store-2', label: '第2店の卓' }],
+  }) })
+  render(<ReservationsPage />)
+  await waitFor(() => expect(fixture.reservationsDay).toHaveBeenCalled())
+  expect(fixture.reservationsDay.mock.calls.every(([, storeId]) => storeId === 'store-2')).toBe(true)
+  expect(screen.getAllByText(/見本 第2店/).length).toBeGreaterThan(0)
+  expect(screen.queryByText('窓側4人卓')).toBeNull()
+})
+
+it.each(['not-visible', 'not-existing'])('URLの店 %s が見られる店にない時は別の店の台帳を開かず選び直しを案内する', async (storeId) => {
+  window.history.replaceState(null, '', `/restaurant-test/reservations?store=${storeId}`)
+  fixture.snapshot.mockResolvedValue({ data: snapshotOf({ stores: [store, { ...store, id: 'store-2', name: '見本 第2店' }] }) })
+  render(<ReservationsPage />)
+  expect(await screen.findByText('指定された店舗を確認できません')).toBeTruthy()
+  expect(screen.getByText('アカウントと店舗を確かめて、もう一度開いてください。')).toBeTruthy()
+  expect(fixture.reservationsDay).not.toHaveBeenCalled()
+  expect((screen.getByRole('button', { name: '予約を入れる' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it.each(['', '?store=store-1'])('1店舗の台帳はURLの店舗指定%sでも今までどおり開く', async (query) => {
+  window.history.replaceState(null, '', `/restaurant-test/reservations${query}`)
+  render(<ReservationsPage />)
+  await screen.findByText('見本 141')
+  expect(fixture.reservationsDay.mock.calls.every(([, storeId]) => storeId === 'store-1')).toBe(true)
 })
