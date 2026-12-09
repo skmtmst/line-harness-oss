@@ -168,7 +168,7 @@ export default function Booking() {
           <PartyMenuStep menu={menu!} party={party} onParty={changeParty} onChangeMenu={() => setChangingMenu(true)} />
         )}
         {step === 'menu' && !partyMode && (
-          <div data-design-node="IruGD" className="space-y-3.5">
+          <div data-design-node="IruGD" className="flex flex-col gap-3.5">
             <RepeatCard
               onRepeat={(m, s) => {
                 pickMenu(m);
