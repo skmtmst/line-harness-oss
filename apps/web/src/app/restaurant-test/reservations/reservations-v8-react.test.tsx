@@ -108,14 +108,18 @@ test('v8 では今日（時間×卓）が出て、表の列と操作は出ない
   expect(host.querySelector('[data-design-node="l9NlC0"]')).not.toBeNull()
 })
 
-test('v8 の一覧に切り替えると予約タイムラインと顧客カルテが出る', async () => {
+test('v8 の一覧に切り替えると平らな予約一覧が出て、行を押すと予約の詳細ドロワーに顧客カルテが出る', async () => {
   document.documentElement.dataset.theme = 'v8'
   await renderPage()
   click('一覧')
   await act(async () => {})
   expect(host.querySelector('[data-reservation-board][data-axis="list"]')).not.toBeNull()
   expect(text()).toContain('見本 122')
-  expect(text()).toContain('顧客カルテ')
+  expect(document.body.textContent || '').not.toContain('顧客カルテ')
+  click('見本 122')
+  await act(async () => {})
+  expect(document.body.textContent || '').toContain('予約の詳細')
+  expect(document.body.textContent || '').toContain('顧客カルテ')
   expect(host.querySelector('[data-design-node="Z3FoM"]')).not.toBeNull()
 })
 
