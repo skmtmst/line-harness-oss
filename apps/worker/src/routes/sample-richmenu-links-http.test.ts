@@ -118,3 +118,28 @@ it('管理画面の予約・履歴・スタンプも同じ店の既存の行き�
   expect(new URL(JSON.parse(areas().find(a=>a.label==='履歴')!.action_data).uri).searchParams.get('view')).toBe('mine');
   expect(new URL(JSON.parse(areas().find(a=>a.label==='スタンプ')!.action_data).uri).searchParams.get('page')).toBe('visit-stamps');
 });
+it('統括が未編集の既存見本へ新版を配る時も、管理画面URIと暗黙クーポンを顧客用へ解決する',async()=>{
+  const hq='/api/hq/style-starter-sets/restaurant';
+  const definition={items:[{key:'menu',kind:'rich_menu',name:'お店のメニュー',buttons:[{label:'クーポン',feature:'coupons',actionType:'uri',actionData:'https://liff.line.me/shop-liff/?page=coupons'}]}]};
+  expect((await request(hq,'PUT',{expectedVersion:0,definition,autoInsert:true})).status).toBe(200);
+  const created=await request('/api/dashboard/style?account_id=a','PUT',{expectedVersion:0,style:'restaurant',answers:{image:{mode:'configured'},content:{mode:'configured',value:true},coupons:{mode:'configured',value:true}}});
+  expect(created.status,JSON.stringify(await created.clone().json())).toBe(200);
+  const before=sql.raw.prepare("SELECT target_id FROM style_starter_items WHERE line_account_id='a' AND item_key='menu'").get();
+  const next={items:[{key:'menu',kind:'rich_menu',name:'お店の新しいメニュー',buttons:[
+    {label:'クーポン',feature:'coupons',actionType:'uri',actionData:'https://stg-admin.musubo.jp/'},
+    {label:'クーポン一覧',feature:'coupons'},
+    {label:'未指定の案内',feature:'content',actionType:'uri',actionData:'https://admin.musubo.jp/templates'},
+  ]}]};
+  expect((await request(hq,'PUT',{expectedVersion:1,definition:next,autoInsert:true})).status).toBe(200);
+  const plan=await request(hq+'/preflight','POST',{expectedVersion:2,target:{accountIds:['a']}});
+  expect(plan.status,JSON.stringify(await plan.clone().json())).toBe(200);
+  const {data}=await plan.json() as {data:{token:string;editedCount:number}};
+  expect(data.editedCount).toBe(0);
+  const applied=await request(hq+'/distribute','POST',{expectedVersion:2,target:{accountIds:['a']},token:data.token,confirmed:true});
+  expect(applied.status,JSON.stringify(await applied.clone().json())).toBe(200);
+  expect(sql.raw.prepare("SELECT target_id FROM style_starter_items WHERE line_account_id='a' AND item_key='menu'").get()).toEqual(before);
+  expect(sql.raw.prepare("SELECT COUNT(*) n FROM rich_menu_groups WHERE account_id='a'").get()).toEqual({n:1});
+  expect(areas()).toHaveLength(3);
+  for(const label of ['クーポン','クーポン一覧']) expect(JSON.parse(areas().find(area=>area.label===label)!.action_data).uri).toBe('https://liff.line.me/shop-liff/?page=coupons');
+  expect(JSON.parse(areas().find(area=>area.label==='未指定の案内')!.action_data).uri).toBe('');
+});
