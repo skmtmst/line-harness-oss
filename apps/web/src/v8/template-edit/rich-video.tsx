@@ -265,7 +265,7 @@ setError(describeApiFailure(cause, '保存')) }}
       {draft.buttonEnabled?<span className={videoStyles.action}>{draft.actionLabel}</span>:null}
     </div></div>
   </LinePreview>
-  const side=(inDialog:boolean)=><><section className={styles.sideCard}><h2 className={styles.sideTitle}>リッチメッセージとの違い</h2><p className={styles.sideText}>リッチビデオはトークで自動で流れる動画です。画像を面に分けて押した所ごとに動かしたいときは、リッチメッセージを使います。</p></section><h2 className={styles.previewHead}>届き方</h2><div className={inDialog ? styles.previewDialog : styles.phone}>{phone}</div></>
+  const side=(inDialog:boolean)=><><h2 className={styles.previewHead}>届き方</h2><div className={inDialog ? styles.previewDialog : styles.phone}>{phone}</div></>
   return <SaveErrorScope errors={saveErrors}><>
     <TemplateEditFrame inputReason={inputReason} composerHost={host ? { ...host, busy: busy || loading || Boolean(host.busy), onCancel: () => guarded(host.onCancel) } : undefined} onComposerInsert={(alsoSave)=>void save(alsoSave)} boardId={hqHost?'Ni0V8':'oIFk7'} title={id?'リッチビデオを編集':'リッチビデオを作る'} description={host?.description ?? 'トーク画面で自動で流れる動画。見終わったらボタンで案内'} side={side}
       band={!canMutate && role ? <ReadOnlyNotice />:undefined}
