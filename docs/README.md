@@ -1686,3 +1686,4 @@
 
 - [友だち・統括の画面修正の反映履歴](release-log/unreleased/402-kenta-friends-hq.md)（説明・2026-12-09確認。PR番号は司令塔の採番後に置換）
 - [テンプレート関連の保存・一覧・見え方の修正の反映履歴](release-log/unreleased/403-kenta-templates.md) — 反映履歴、確認 2026-12-09。
+- [座席のエリア追加と広告連携の利用案内](release-log/unreleased/404-kenta-booking.md)
