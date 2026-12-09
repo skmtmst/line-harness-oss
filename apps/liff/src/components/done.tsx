@@ -2,7 +2,7 @@ import { useCustomerWords } from './customer-style-scope.js';
 import PaymentPreparingNote from './payment-preparing-note.js';
 import { PAYMENT_UNKNOWN } from '../lib/customer-words.js';
 import { isCalendarDate } from '@line-crm/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import liff from '@line/liff';
 import { addMinutesHm, formatJpLong } from '../lib/datetime.js';
@@ -48,6 +48,24 @@ export default function Done({
   /** お支払いへ進む：starting | phone（決済が無い店）| failed。 */
   const [payState, setPayState] = useState<'idle' | 'starting' | 'phone' | 'failed'>('idle');
 
+  const [reminderNotice, setReminderNotice] = useState('お知らせの予定を確認しています。');
+  useEffect(() => {
+    let alive = true;
+    setReminderNotice('お知らせの予定を確認しています。');
+    if (status !== 'confirmed' || !bookingId) {
+      setReminderNotice('お知らせの予定は予約の履歴をご確認ください。');
+      return;
+    }
+    void Promise.resolve().then(() => api.bookingReminders(bookingId)).then((result) => {
+      const format = new Intl.DateTimeFormat('ja-JP', {timeZone:result.timeZone,month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+      const dates = result.reminders.map(r => format.format(new Date(r.scheduled_at)));
+      if (alive) setReminderNotice(dates.length ? `${dates.join('・')}に LINE でお知らせします。` : '予約前のお知らせは予定されていません。');
+    }).catch(() => {
+      if (alive) setReminderNotice('お知らせの予定を取得できませんでした。予約の履歴をご確認ください。');
+    });
+    return () => { alive = false; };
+  }, [bookingId, status]);
+
   async function startPayment() {
     if (!bookingId || (payState === 'starting' || payState === 'failed')) return;
     setPayState('starting');
@@ -81,7 +99,7 @@ export default function Done({
         <p className="mt-3.5 text-[13px] leading-[21px] text-pretty text-liff-sub">
           {status === 'confirmed' ? (
             <>
-              前日と 1 時間前に LINE でお知らせします。
+              {reminderNotice}
               <br />
               この画面は閉じてかまいません。
             </>
