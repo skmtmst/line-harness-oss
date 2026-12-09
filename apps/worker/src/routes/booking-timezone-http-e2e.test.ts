@@ -273,6 +273,45 @@ describe('非JST店舗の予約作成 HTTP E2E（実DB・America/New_York）', (
     );
   }
 
+  test.each(['requested', 'confirmed'])('管理画面から予約時刻を変更できる（%s）', async (status) => {
+    const created = await adminCreate(NY_NOV2_1000, 'admin-change-1209');
+    expect(created.status).toBe(201);
+    const row = sqlite.prepare('SELECT id,lock_version FROM bookings').get() as { id: string; lock_version: number };
+    sqlite.prepare('UPDATE bookings SET status=? WHERE id=?').run(status, row.id);
+    const changed = await app.request(`/api/booking/admin/bookings/${row.id}?account_id=account-ny`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lock_version: row.lock_version, starts_at: NY_NOV2_1400, send_change_notification: false }),
+    }, env, execCtx);
+    expect(await changed.clone().text()).not.toContain('Internal Server Error');
+    expect(changed.status).toBe(200);
+    expect(sqlite.prepare('SELECT starts_at FROM bookings WHERE id=?').get(row.id)).toEqual({ starts_at: NY_NOV2_1400 });
+  });
+
+  // 既知の不具合: 管理ログイン(staff_members)と予約担当(staff)は別のID。
+  // 修正には変更者の参照先のDB設計判断が必要なため、承認待ちとして残す。
+  test.fails('管理ログインのIDが予約担当と異なっていても予約時刻を変更できる', async () => {
+    const created = await adminCreate(NY_NOV2_1000, 'admin-member-change-1209');
+    expect(created.status).toBe(201);
+    const row = sqlite.prepare('SELECT id,lock_version FROM bookings').get() as { id: string; lock_version: number };
+    sqlite.prepare("INSERT INTO staff_members(id,name,role,api_key) VALUES('login-owner','QA管理者','owner','qa-key')").run();
+    const memberApp = new Hono<Env>();
+    memberApp.use('*', async (c, next) => {
+      c.set('staff', { id: 'login-owner', name: 'QA管理者', role: 'owner', readOnly: false });
+      await next();
+    });
+    memberApp.onError((error, c) => {
+      console.info('予約時刻変更の再現:', error.message);
+      return c.json({ error: 'INTERNAL_SERVER_ERROR' }, 500);
+    });
+    memberApp.route('/', booking);
+    const response = await memberApp.request(`/api/booking/admin/bookings/${row.id}?account_id=account-ny`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lock_version: row.lock_version, starts_at: NY_NOV2_1400, send_change_notification: false }),
+    }, env, execCtx);
+    expect(response.status).toBe(200);
+    expect(sqlite.prepare('SELECT starts_at FROM bookings WHERE id=?').get(row.id)).toEqual({ starts_at: NY_NOV2_1400 });
+  });
+
   function resourceSnapshot(bookingId: string) {
     return sqlite.prepare(`SELECT booking_id,resource_id,quantity,snapshot_source
       FROM booking_resource_consumptions WHERE booking_id=? ORDER BY resource_id`).all(bookingId);
