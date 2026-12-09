@@ -1693,3 +1693,5 @@
 
 - [本文のない操作の通信エラー修正履歴](release-log/unreleased/405-kenta-empty-post-body.md)
 - [統括のアカウントの要確認を減らし接続を開いた時に自動で確かめる変更の反映履歴](release-log/unreleased/393-kenta-hq-auto-check.md) — 反映履歴、確認 2026-12-09。
+
+- [受信箱の未読表示と既読反映の修正](release-log/unreleased/395-kenta-inbox-unread.md) — 反映履歴、確認 2026-12-09。
