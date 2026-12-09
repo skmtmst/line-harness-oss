@@ -6,6 +6,7 @@ import CheckCard from '@/components/shared/check-card'
 import CopyTextButton from '@/components/shared/copy-text-button'
 import { Field } from '@/components/shared/form-controls'
 import Notice from '@/components/shared/notice'
+import { ProgressBar } from '@/components/shared/progress'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 import StatusBadge from '@/components/shared/status-badge'
 import { TextField } from '@/components/shared/text-field'
@@ -23,6 +24,13 @@ const cards = [
   { title: 'プロバイダーID', short: 'プロバイダーID', node: 'cJScy' },
   { title: 'Webhookの設定', short: 'Webhookの設定', node: 'mS2r8' },
   { title: 'LINEログインのチャネルIDとチャネルシークレット', short: 'LINEログイン', node: 'NZxjR' },
+] as const
+
+/** ［次のステップ］を押せないときの理由（項目ごと）。 */
+const NEXT_REASON = [
+  'チャネルIDとチャネルシークレットを入れると次へ進めます',
+  'プロバイダーIDを入れると次へ進めます',
+  'チェックを入れると次へ進めます',
 ] as const
 
 export function connectionCardsDone(values: InputValues, acks: Acknowledgements) {
@@ -85,7 +93,7 @@ function ConfirmSettings({ items, acks, errors, onChange }: {
 }
 
 export default function Step2Connect({
-  sub, values, fieldErrors, touchedFields, acks, usesOtherTool, onUpdate, onValidateField, onToggleAck, onBackTo, result, account,
+  sub, values, fieldErrors, touchedFields, acks, usesOtherTool, onUpdate, onValidateField, onToggleAck, onBackTo, onNext, result, account,
 }: {
   sub: number
   values: InputValues
@@ -94,9 +102,11 @@ export default function Step2Connect({
   acks: Acknowledgements
   usesOtherTool: boolean
   onUpdate: (key: Step2Field, value: string) => void
-  onValidateField: (key: Step2Field, advance?: boolean) => void
+  onValidateField: (key: Step2Field) => void
   onToggleAck: (key: string, next: boolean) => void
   onBackTo: (step: number) => void
+  /** ［次のステップ］。入力やチェックでは進めず、このボタンを押したときだけ次の項目へ移る。 */
+  onNext: () => void
   result?: ReactNode
   account?: ReactNode
 }) {
@@ -113,15 +123,12 @@ export default function Step2Connect({
             inputMode={secret ? undefined : 'numeric'} value={values[key]} placeholder={placeholder} required
             aria-invalid={Boolean(fieldErrors[key]) || undefined} aria-describedby={warning ? `warning-${id}` : undefined}
             onChange={event => onUpdate(key, event.target.value)}
-            onBlur={event => {
-              const sameCard = event.relatedTarget instanceof HTMLElement
-                && event.currentTarget.closest('[data-connection-input]')?.contains(event.relatedTarget)
-              onValidateField(key, sameCard ? false : undefined)
-            }}
+            onBlur={() => onValidateField(key)}
             onKeyDown={event => {
+              // Enter では次の項目へ進めない。欄の確かめだけ行う。
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
               event.preventDefault()
-              onValidateField(key, true)
+              onValidateField(key)
             }} />
         </SaveErrorField>
       </Field>
@@ -181,17 +188,31 @@ export default function Step2Connect({
   return <CreateStepColumns previewTitle="用意するもの・困ったときは" preview={<ConnectionHelp />} data-design-node={cards[sub - 1]?.node ?? 'NZxjR'}>
     <div className={styles.connectionStack}>
       {account}
+      <div className={styles.connectionProgress}>
+        <StatusBadge dot={false}>入力 {sub} / 4</StatusBadge>
+        <ProgressBar className={styles.connectionProgressBar} appearance="onboarding" label="入力の進み具合" value={done.filter(Boolean).length} max={cards.length} />
+      </div>
       {cards.map((card, index) => index + 1 === sub
         ? <Card key={card.short} as="section" surface="standard" layout="vertical" contentPadding="var(--tpl-htn-panel-pad)" gap="var(--tpl-htn-panel-gap)" aria-label={card.title} data-connection-input={index + 1}>
-          <StatusBadge dot={false}>入力 {index + 1} / 4</StatusBadge>
           <h2 data-step-heading tabIndex={-1} className={styles.panelTitle}>{card.title}</h2>
           {content[index]}
+          <div className={styles.connectionNav}>
+            {index > 0 ? <Button type="button" aria-label={`${cards[index - 1].short}へ戻る`} onClick={() => onBackTo(index)}>戻る</Button> : null}
+            {index < cards.length - 1 ? <Button type="button" variant="primary" disabled={!done[index]}
+              disabledReason={!done[index] ? NEXT_REASON[index] : undefined} onClick={onNext}>次のステップ</Button> : null}
+          </div>
         </Card>
-        : (done[index] || index + 1 <= sub) && <Card key={card.short} surface="standard" layout="horizontal"
+        : done[index] || index + 1 <= sub ? <Card key={card.short} surface="standard" layout="horizontal"
           contentPadding="var(--tpl-htn-note-pad)" gap="var(--tpl-htn-gap-s)" className={styles.connectionSummary}>
           {done[index] ? <span className={styles.connectionCheck}><Check size={16} aria-hidden="true" /></span> : null}
           <strong className={styles.connectionLabel}>{card.short}</strong><span className={`${styles.connectionSummaryValue} ${styles.connectionValue}`}>{done[index] ? summaries[index] : '未完了'}</span>
           <Button type="button" aria-label={`${card.short}を変更する`} onClick={() => onBackTo(index + 1)}>変更する</Button>
+        </Card>
+        : <Card key={card.short} surface="standard" layout="horizontal" data-connection-locked={index + 1}>
+          <div className={styles.connectionLocked}>
+            <strong className={styles.connectionLabel}>{card.short}</strong>
+            <span className={styles.connectionLockedNote}>前の項目が終わると入力できます</span>
+          </div>
         </Card>)}
       {result}
     </div>

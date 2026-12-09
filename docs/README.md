@@ -1628,6 +1628,8 @@
 - [来店スタンプの押せる店に入っていない店での押印の修正の反映履歴](release-log/unreleased/366-claude-visit-stamp-grant-scope.md) — 反映履歴、確認 2026-12-07。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/349-kenta-edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [設定画面の題の文字の大きさと位置をそろえる反映履歴](release-log/unreleased/349-kenta-sns-title.md) — 反映履歴、確認 2026-12-04。
+- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
+- [リッチメニューを選ぶ位置と、事前確認の答えに合う形の変更の反映履歴](release-log/unreleased/392-claude-guide-rich-menu-order.md) — 反映履歴、確認 2026-12-08。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
 - [テンプレート一覧のスマホプレビュー・列整理・見本行の編集遷移](release-log/unreleased/349-kenta-templates-list.md) — 反映履歴、確認 2026-12-04。
 - [スタイル選びの窓で文字入りのデモ動画を表示する反映履歴](release-log/unreleased/349-kenta-style-video.md) — 反映履歴、確認 2026-12-04。
@@ -1635,6 +1637,7 @@
 - [機能の設定で畳んだ組のカードの高さを開いた組の見出しとそろえる反映履歴](release-log/unreleased/349-kenta-features-collapsed.md) — 反映履歴、確認 2026-12-04。
 - [LINEとつなぐの手順と用意するものの文字サイズ修正の反映履歴](release-log/unreleased/347-kenta-line-connect-text.md) — 反映履歴、確認 2026-12-04。
 - [友だち一覧の注目の星の位置修正の反映履歴](release-log/unreleased/347-kenta-friends-star.md) — 反映履歴、確認 2026-12-04。
+- [作る画面の右のプレビューの開閉と、来店スタンプのお客さまの見え方の移動の反映履歴](release-log/unreleased/376-claude-preview-toggle.md) — 反映履歴、確認 2026-12-07。
 - [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/347-kenta-hq-unfiled.md) — 反映履歴、確認 2026-12-04。
 - [統括の一括配信のタグを選ぶ窓に「よく使う」を足す変更の反映履歴](release-log/unreleased/370-claude-hq-tag-picker-frequent.md) — 反映履歴、確認 2026-12-07。
 - [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
@@ -1644,6 +1647,7 @@
 - [左メニューの友だち追加URL・デリバリー受注・運用状態の整理の反映履歴](release-log/unreleased/362-claude-sidebar-friend-url-ops.md) — 反映履歴、確認 2026-12-06。
 - [統合前の検査の切り替えの準備と毎晩の見張りの直しの反映履歴](release-log/unreleased/352-kenta-ci-split.md) — 反映履歴、確認 2026-12-05。
 - [回答フォームで予約の行き先を分ける設定の反映履歴](release-log/unreleased/358-kenta-form-routing-rebuild.md) — 反映履歴、確認 2026-12-06。
+- [今ある統括を新料金の契約へ移す運営の処理の反映履歴](release-log/unreleased/378-claude-musubo-existing-tenant-switch.md) — 反映履歴、確認 2026-12-07。
 - [受信箱の未読の数・右の欄・対応マークの反映履歴](release-log/unreleased/357-kenta-inbox-head-rebuild.md) — 反映履歴、確認 2026-12-06。
 - [シナリオを作る画面の下書き読み込みの失敗を無くした反映履歴](release-log/unreleased/356-kenta-scenario-draft-404.md) — 反映履歴、確認 2026-12-06。
 - [画像の欄から「URL で入れる」を外し、枠の中で登録メディアを選ぶ変更の反映履歴](release-log/unreleased/371-claude-media-slot-library-first.md) — 反映履歴、確認 2026-12-07。
@@ -1653,8 +1657,10 @@
 - [管理画面の入力欄・下部バー・操作行・面設定・スイッチ・カード余白・タブ間隔の調整の反映履歴](release-log/unreleased/353-kenta-req1205-c.md) — 反映履歴、確認 2026-12-05。
 - [クーポンの数値欄の枠と見本の収まりの修正の反映履歴](release-log/unreleased/360-claude-coupon-number-field-preview.md) — 反映履歴、確認 2026-12-06。
 - [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/353-kenta-req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。
+- [登録メディアを選ぶ窓を選ぶ窓の形にそろえる変更の反映履歴](release-log/unreleased/374-claude-media-picker-window.md) — 反映履歴、確認 2026-12-07。
 - [リッチメニューのテンプレートを選ぶ窓のフォルダと、バナー生成の案内の言葉の直しの反映履歴](release-log/unreleased/379-claude-template-picker-folders-banner-hint.md) — 反映履歴、確認 2026-12-07。
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
+- [LINE接続の4つの入力を［次のステップ］で1項目ずつ進める変更の反映履歴](release-log/unreleased/381-claude-line-connect-next-step.md) — 反映履歴、確認 2026-12-08。
 - [分析の機能を使っていないのに設定画面に「利用状況を読めませんでした」と出ていたのの反映履歴](release-log/unreleased/359-kenta-analytics-chip.md) — 反映履歴、確認 2026-12-06。
 - [画面の動作確認を8つに分けて並行する変更の反映履歴](release-log/unreleased/361-kenta-guard-shard.md) — 反映履歴、確認 2026-12-06。
 - [はじめのガイドの黒い帯と黒い完了カードをなくす変更の反映履歴](release-log/unreleased/380-claude-guide-remove-black-card.md) — 反映履歴、確認 2026-12-08。
@@ -1662,5 +1668,7 @@
 - [スタイルを選び直す窓で未選択の店が標準を選ぶと保存されない不具合の修正の反映履歴](release-log/unreleased/382-claude-style-only-unselected-standard.md) — 反映履歴、確認 2026-12-08。
 - [予約台帳の一覧の見た目と名前・電話番号の検索の反映履歴](release-log/unreleased/384-kenta-ledger-list-search.md) — 反映履歴、確認 2026-12-08。
 - [テンプレートの一覧で、少し狭い画面だと絞り込みと件数の切り替えが2行目に落ちていの反映履歴](release-log/unreleased/364-kenta-template-toolbar.md) — 反映履歴、確認 2026-12-06。
+
+- [コースの写真の欄と選ぶ窓をほかの画面とそろえる変更の反映履歴](release-log/unreleased/375-claude-course-photo-slot.md) — 反映履歴、確認 2026-12-07。
 - [予約台帳の［予約を入れる］とダッシュボードの盤（時間×卓）の反映履歴](release-log/unreleased/383-kenta-reservation-ledger-entry.md) — 反映履歴、確認 2026-12-08。
 - [統括のアカウントの要確認を減らし接続を開いた時に自動で確かめる変更の反映履歴](release-log/unreleased/393-kenta-hq-auto-check.md) — 反映履歴、確認 2026-12-09。
