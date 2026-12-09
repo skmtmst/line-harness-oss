@@ -1,4 +1,5 @@
 'use client'
+import { useBroadcastStepUp } from './step-up-operation'
 
 import { requestUnsavedAction } from '@/lib/unsaved-action'
 import { BroadcastLengthNotice } from './broadcast-length-notice'
@@ -100,7 +101,9 @@ export default function BroadcastForm({
   visualQaAugustCampaign = false,
 }: BroadcastFormProps) {
   const saveErrors = useSaveFormErrors()
+  const stepUp = useBroadcastStepUp()
   const { selectedAccountId, selectedAccount, loading: accountLoading } = useAccount()
+  useEffect(() => stepUp.cancel, [selectedAccountId, stepUp.cancel])
   /*
    * テスト送信と本番予約で同じ下書きを使う。
    * 押すたびにPOSTすると、テストした回数だけ一覧へ下書きが増え、最後の予約は
@@ -948,7 +951,7 @@ export default function BroadcastForm({
    * #772: 更新は保持している版をその場で付けて送り、成功応答の版へ進める。
    * 版を閉じ込めた古い関数は作らない。409時は送り直さず、最新版を読み直して案内する。
    */
-  const persistDraft = (scheduledAt: string | null, saveAsDraft = false, confirmedCount?: number, autosaveStep?: typeof currentStep) => persistBroadcastFormDraft({ createKeyByAccount, currentStep, draftPayload, draftSession, draftSessionsByAccount, editingDraft, saveConflict, saveErrors, saveInFlightRef, selectedAccountIdRef, setError }, scheduledAt, saveAsDraft, confirmedCount, autosaveStep)
+  const persistDraft = (scheduledAt: string | null, saveAsDraft = false, confirmedCount?: number, autosaveStep?: typeof currentStep) => persistBroadcastFormDraft({ runStepUp: stepUp.run, createKeyByAccount, currentStep, draftPayload, draftSession, draftSessionsByAccount, editingDraft, saveConflict, saveErrors, saveInFlightRef, selectedAccountIdRef, setError }, scheduledAt, saveAsDraft, confirmedCount, autosaveStep)
 
   /*
    * ★管理画面 sTJsh §5: 書きかけを守る。
@@ -1269,13 +1272,13 @@ export default function BroadcastForm({
     const problem = sendInputProblem.current
     if (problem) { rejectValidation(problem); return Promise.resolve() }
     if (!canConfirm || confirmationBlocked) return
-    return confirmBroadcastMessage({ onSuccess, scheduledAtIso, sendPreview, setConfirmOpen, setError, setPreviewSeq })
+    return confirmBroadcastMessage({ runStepUp: stepUp.run, isCurrent: () => renderedConfirmationScope === confirmationScope.current && renderedConfirmationScope.generation === accountGenerationRef.current, onSuccess, scheduledAtIso, sendPreview, setConfirmOpen, setError, setPreviewSeq })
   }
 
   const save = async () => {
     if (confirmOpen && (!renderedConfirmationScope || renderedConfirmationScope !== confirmationScope.current || renderedConfirmationScope.generation !== accountGenerationRef.current)) return
     if (confirmOpen && (!canConfirm || confirmationBlocked)) return
-    return saveBroadcast({ ab, approvalConfigState, approvalCountInput, approvalCountMatched, approvalNote, approverId, audienceCount, deliveryLimited:!!deliveryLimit, bubbles, currentStep, needsApproval, needsApprovalSingle, onSuccess, persistDraft, rejectValidation, saveErrors, saving, scheduledAtIso, selectedAccountIdRef, sendMode, sendProblem: () => sendInputProblem.current, setConfirmOpen, setError, setSaving, submittingRef, validate })
+    return saveBroadcast({ runStepUp: stepUp.run, ab, approvalConfigState, approvalCountInput, approvalCountMatched, approvalNote, approverId, audienceCount, deliveryLimited:!!deliveryLimit, bubbles, currentStep, needsApproval, needsApprovalSingle, onSuccess, persistDraft, rejectValidation, saveErrors, saving, scheduledAtIso, selectedAccountIdRef, sendMode, sendProblem: () => sendInputProblem.current, setConfirmOpen, setError, setSaving, submittingRef, validate })
   }
 
   /*
@@ -1306,7 +1309,7 @@ export default function BroadcastForm({
     }
   }
 
-  return <SaveErrorScope errors={saveErrors}><MessageComposerPage active={currentStep !== null}><div className={styles.root} data-design-node="FU2aU" data-step={currentStep ?? 'all'}>
+  return <SaveErrorScope errors={saveErrors}>{stepUp.prompt}<MessageComposerPage active={currentStep !== null}><div className={styles.root} data-design-node="FU2aU" data-step={currentStep ?? 'all'}>
     <header className={styles.header} data-steps-below={true}>
       <div className={styles.heading}>
         <h2>一斉配信を作る</h2>
