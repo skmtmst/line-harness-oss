@@ -185,6 +185,35 @@ describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
     await waitFor(() => expect(fixture.createReservation).toHaveBeenCalledWith('account-1', expect.objectContaining({ customerName: '見本 184', customerPhone: '09000001111', guestCount: 2, source: 'phone', startsAt: '2026-10-10T08:00:00.000Z', endsAt: '2026-10-10T10:00:00.000Z' })))
   })
 
+  it('月から共通窓で予約を保存すると日ごとの件数を取り直す', async () => {
+    const monthRows = [...today]
+    fixture.monthPages.mockImplementation(async () => monthRows.map(row => seatBoardEntry(row)))
+    fixture.createReservation.mockImplementationOnce(async (_account, body) => {
+      monthRows.push(reservation('month-new', {
+        customer_name: body.customerName, source: 'phone', table_id: body.tableId ?? 't2',
+        starts_at: body.startsAt, ends_at: body.endsAt,
+      }))
+      fixture.snapshot.mockResolvedValue({ success: true, data: snapshotOf({ reservations: monthRows, reservationTotal: monthRows.length }) })
+      return { success: true, data: { id: 'month-new', tableId: 't2', lineNotice: { sent: true, reason: null } } }
+    })
+    render(<ReservationsPage />)
+    await screen.findByText('見本 141')
+    fireEvent.click(screen.getByRole('button', { name: '月', exact: true }))
+    await screen.findByRole('button', { name: '2026-10-10・予約2件' })
+    const previousReads = fixture.monthPages.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: '予約を入れる' }))
+    const dialog = await screen.findByRole('dialog', { name: '予約を入れる' })
+    await waitFor(() => expect((within(dialog).getByLabelText('時間') as HTMLInputElement).value).toBe('17 : 00'))
+    fireEvent.change(within(dialog).getByLabelText('お名前'), { target: { value: '月の新しい予約' } })
+    fireEvent.change(within(dialog).getByLabelText('電話番号'), { target: { value: '09000001111' } })
+    const submit = within(dialog).getByRole('button', { name: '予約を入れる' })
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+    await screen.findByRole('button', { name: '2026-10-10・予約3件' })
+    expect(fixture.monthPages.mock.calls.length).toBeGreaterThan(previousReads)
+    expect(fixture.createReservation).toHaveBeenCalledTimes(1)
+  })
+
   it('予約の保存成功後は再読込を待たずダイアログを閉じて台帳に戻り、更新中を知らせる', async () => {
     render(<ReservationsPage />)
     await screen.findByText('見本 141')
