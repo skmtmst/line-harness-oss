@@ -105,6 +105,8 @@ export interface StyleSideCard {
   summary?: { text: string; tone?: 'danger' | 'warning'; empty?: boolean }
   /** 新着予約の本当の件数。表示する行の数（まだありませんの1行を含む）で数えない。 */
   count?: number
+  /** 見出しの右の札（席のキャンセル待ちの人数など）。 */
+  badge?: StyleBadge
   /** 新着予約の代表の行（予約が入った新しい順）。 */
   bookings?: StyleSideBooking[]
 }

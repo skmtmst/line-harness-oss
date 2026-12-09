@@ -337,7 +337,9 @@ function sideFor(style: IndustryStyle, s: StyleSnapshot, sch: StyleSchedule, hre
   const cards = [fresh, pay]
   // 口（summary・schedule）から返らないカードは消さずに置き、値は「—」。押すと準備中の窓（口が要る）。
   const waiting = (id: string, title: string, rows: string[], action: string): StyleSideCard => ({ id, title, rows: rows.map((label) => ({ label, value: '—' })), action: { label: action, icon: 'send' }, summary: UNKNOWN_SUMMARY })
-  if (style === 'restaurant') cards.push(waiting('care', '今日気をつけること', ['アレルギー', '記念日', '無断歴あり'], 'くわしく見る'), waiting('waitlist', '席のキャンセル待ち', ['待っている人'], '空きを知らせる'))
+  // 席のキャンセル待ちは予約の口とは別の口（キャンセル待ちの一覧）から画面が読む。ここは読めるまでの形（「—」と一覧への行き先）。
+  const seatWaitlist: StyleSideCard = { id: 'waitlist', title: '席のキャンセル待ち', rows: [{ label: '待っている人', value: '—' }], link: { label: 'すべて見る', href: '/restaurant-test/reservations/waitlist' }, summary: UNKNOWN_SUMMARY }
+  if (style === 'restaurant') cards.push(waiting('care', '今日気をつけること', ['アレルギー', '記念日', '無断歴あり'], 'くわしく見る'), seatWaitlist)
   if (style === 'salon') cards.push(waiting('rebook', '次回予約がまだ', ['今日来た人のうち次の予約がまだ'], 'LINE で次回を案内する'))
   if (style === 'consult') {
     const availableSlots = bookableScheduleSlots(sch)

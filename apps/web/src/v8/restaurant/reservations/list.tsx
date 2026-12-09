@@ -43,6 +43,7 @@ import {
 import LedgerEmpty from './ledger-empty'
 import styles from './reservations.module.css'
 import { useLedgerFloor } from './use-ledger-floor'
+import { useMonthBoard } from './use-month-board'
 
 /*
  * ★V8 予約台帳「一覧」。
@@ -71,6 +72,7 @@ export const LEDGER_STATUS_OPTIONS = [
 ]
 
 export default function ListView({
+  monthRevision = 0,
   view,
   rows,
   total,
@@ -102,6 +104,7 @@ export default function ListView({
   pageSize = DEFAULT_PAGE_SIZE,
   onPageSize,
 }: {
+  monthRevision?: number
   accountStyle?: AccountStyle | null
   selectedId?: string
   pageSize?: number
@@ -163,6 +166,9 @@ export default function ListView({
 
   const shownRows = trimmedSearch ? rows.filter((item) => matchesReservationSearch(item, trimmedSearch)) : rows
   const effectiveTotal = trimmedSearch && total === rows.length && shownRows.length !== rows.length ? shownRows.length : total
+
+  const monthBoard = useMonthBoard({ enabled: view === 'month', accountId: selectedAccountId, storeId, from: range.from, to: range.to, revision: monthRevision })
+  const emptyRows = view === 'month' ? monthBoard.ready && monthBoard.entries.length === 0 : shownRows.length === 0
 
   const rowById = new Map(shownRows.map((row) => [row.id, row]))
   const tableById = new Map(tables.map((table) => [table.id, table]))
@@ -367,6 +373,7 @@ export default function ListView({
         未配席 {formatNumber(unseated)} 件 <Button variant="text" size="inline" onClick={() => onView('today')}>今日の配席へ →</Button>
       </p>
       <ReservationBoard
+        key={`${selectedAccountId}:${storeId}`}
         singleRowToolbar={view === 'list'}
         formatListDateTime={mdhm}
         notice={floorError ? <ListState kind="error" title="座席表を読み込めませんでした" error={floorError} onRetry={reloadFloor} /> : undefined}
@@ -386,7 +393,8 @@ export default function ListView({
         columns="dining"
         diningContentColumns
         monthNamePresentation="readable"
-        entries={shownRows.map((r) => {
+        onMonthDay={view === 'month' ? date => { onDay(new Date(date + 'T00:00:00+09:00')); onView('today') } : undefined}
+        entries={view === 'month' ? monthBoard.entries : shownRows.map((r) => {
           const entry = seatBoardEntry(r as unknown as Record<string, unknown>)
           return r.line_uid ? { ...entry, contactLabel: LINE_CONTACT_LABEL } : entry
         })}
@@ -456,10 +464,11 @@ export default function ListView({
           <>
             {tables.length === 0 ? (
               <LedgerEmpty noTables canWrite={canWrite} busy={busy} onCreate={handleCreate} />
-            ) : shownRows.length === 0 ? (
+            ) : emptyRows ? (
               <LedgerEmpty noTables={false} filtered={filtered} canWrite={canWrite} busy={busy} onCreate={handleCreate} />
             ) : null}
-            {(shownRows.length === 0 && axis !== 'month') || (axis === 'floor' && floorError) ? null : body}
+            {view === 'month' && !monthBoard.ready ? <ListState kind={monthBoard.error ? 'error' : 'loading'} title={monthBoard.error ? '月の予約を読み込めませんでした' : undefined} error={monthBoard.error} onRetry={monthBoard.reload} /> : null}
+            {(view === 'month' && !monthBoard.ready) || (emptyRows && axis !== 'month') || (axis === 'floor' && floorError) ? null : body}
             {view === 'list' && shownRows.length > 0 ? (
               <ListPagePagination>
                 <Pagination

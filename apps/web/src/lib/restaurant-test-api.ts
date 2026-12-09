@@ -57,6 +57,8 @@ export type SeatVisitMark = {
 }
 export type SeatWaitlistEntry = {
   id: string; store_id: string; starts_at: string; guest_count: number; customer_name: string;
+  /** 一覧の名前・電話番号で探すときだけ使う。画面には出さない。 */
+  customer_phone?: string | null;
   confirmation_revision?: number;
   status: 'waiting' | 'invited' | 'converted' | 'cancelled' | 'finished'; hold_minutes: number;
   table_id: string | null; table_label?: string | null;
