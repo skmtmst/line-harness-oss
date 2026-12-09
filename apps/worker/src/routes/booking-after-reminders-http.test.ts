@@ -66,3 +66,13 @@ test('undoing a visit restores only future reminders closed by that visit', asyn
     {id:'r1',status:'pending',last_error:'original'}, {id:'r2',status:'failed',last_error:'original'},
   ]);
 });
+
+test('detail completion followed by undo restores future legacy reminder states and errors', async () => {
+  db.raw.exec("UPDATE booking_reminders SET scheduled_at='2999-01-10T10:00:00Z',last_error='original' WHERE status IN ('pending','failed')");
+  const a=app(), env={DB:db.db} as Env['Bindings'];
+  expect((await a.request('/api/booking/admin/requests/b?account_id=a',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'complete'})},env,ctx)).status).toBe(200);
+  expect((await a.request('/api/booking/admin/bookings/b/visit?account_id=a',{method:'DELETE'},env,ctx)).status).toBe(200);
+  expect(db.raw.prepare("SELECT id,status,last_error FROM booking_reminders WHERE id IN ('r1','r2') ORDER BY id").all()).toEqual([
+    {id:'r1',status:'pending',last_error:'original'},{id:'r2',status:'failed',last_error:'original'},
+  ]);
+});

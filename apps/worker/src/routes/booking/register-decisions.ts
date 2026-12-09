@@ -106,7 +106,7 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
       SELECT ?,id,line_account_id,'visited',?,?,? FROM bookings
       WHERE id=? AND line_account_id=? AND status='completed' AND changes()=1`)
       .bind(crypto.randomUUID(),c.get('staff')?.id??null,c.get('staff')?.name??null,new Date().toISOString(),id,accountId)] : []),
-    ...(['completed', 'no_show'].includes(next) ? [c.env.DB.prepare(`UPDATE booking_reminders SET status='cancelled'
+    ...(['completed', 'no_show'].includes(next) ? [c.env.DB.prepare(`UPDATE booking_reminders SET last_error=json_object('closedBy','visit','previousStatus',status,'previousError',last_error,'closedRevision',(SELECT confirmation_revision FROM bookings WHERE id=booking_reminders.booking_id)),status='cancelled'
       WHERE booking_id=? AND status IN ('pending','failed')
         AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)
       .bind(id,id,accountId,next)] : []),
