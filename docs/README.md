@@ -349,6 +349,7 @@
 - [メニュー管理の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/menu/BEHAVIOR.md)
 - [組織・権限（V8）の動き](../apps/web/src/v8/restaurant/organization/BEHAVIOR.md)
 - [予約台帳の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/reservations/BEHAVIOR.md)
+- [席のキャンセル待ちの動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/seat-waitlist/BEHAVIOR.md)
 - [店舗を追加（V8）の動き](../apps/web/src/v8/restaurant/store-new/BEHAVIOR.md)
 - [座席・卓管理の動き（BEHAVIOR.md）](../apps/web/src/v8/restaurant/tables/BEHAVIOR.md)
 - [利用規約（V8）の動き](../apps/web/src/v8/restaurant/terms/BEHAVIOR.md)
@@ -1663,5 +1664,6 @@
 - [予約台帳の一覧の見た目と名前・電話番号の検索の反映履歴](release-log/unreleased/384-kenta-ledger-list-search.md) — 反映履歴、確認 2026-12-08。
 - [予約台帳の月のカレンダーの日ごとの件数の反映履歴](release-log/unreleased/385-kenta-ledger-month-count.md) — 反映履歴、確認 2026-12-08。
 - [予約台帳の座席表で卓の予約を見て予約を入れる変更の反映履歴](release-log/unreleased/389-kenta-floor-table-select.md) — 反映履歴、確認 2026-12-08。
+- [キャンセル待ちから同じ店の予約台帳を開く直しの反映履歴](release-log/unreleased/386-kenta-waitlist-ledger-store.md) — 反映履歴、確認 2026-12-08。
 - [テンプレートの一覧で、少し狭い画面だと絞り込みと件数の切り替えが2行目に落ちていの反映履歴](release-log/unreleased/364-kenta-template-toolbar.md) — 反映履歴、確認 2026-12-06。
 - [予約台帳の［予約を入れる］とダッシュボードの盤（時間×卓）の反映履歴](release-log/unreleased/383-kenta-reservation-ledger-entry.md) — 反映履歴、確認 2026-12-08。

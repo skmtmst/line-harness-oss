@@ -36,7 +36,7 @@ import ReservationListDetailDrawer from './list-detail-drawer'
 import PhoneReservation from './phone'
 import styles from './reservations.module.css'
 import TodayView,{ type PhonePreset } from './today'
-import SeatWaitlistDialog from './waitlist'
+import { seatWaitlistHref } from '@/v8/restaurant/seat-waitlist/public/links/index'
 import { isReservationInputError } from './edit-save-result'
 
 /** 予約を変えられる役割か（口は owner・admin・staff。閲覧のみは 403）。読めるまでは出す（最後の守りは口の 403）。 */
@@ -55,11 +55,8 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
   onCreate: (preset: ReservationCreatePreset) => void
   onHold: (preset: PhonePreset) => void
 }) {
-  const {selectedAccountId}=useAccount()
   /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（スタイルの門が渡す）。 */
   const newLock = useNewBookingLockReason()
-  const [waitOpen,setWaitOpen]=useState(false)
-  useEffect(()=>setWaitOpen(false),[storeId,selectedAccountId])
   return (
     <div className={styles.headControls}>
       {storePicker}
@@ -82,14 +79,13 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
                 id: 'waitlist',
                 label: 'キャンセル待ちを見る',
                 disabled: busy || !storeId,
-                onSelect: () => setWaitOpen(true),
+                href: seatWaitlistHref(storeId),
               },
             ]}
           />
           <Button presentation="restaurant" variant="primary" disabled={busy} lockedReason={newLock} onClick={() => { if (!newLock) onCreate({ date: toYmd(day) }) }}><Plus size={16} aria-hidden="true" />予約を入れる</Button>
         </span>
       ) : null}
-      {waitOpen&&selectedAccountId&&canWrite?<SeatWaitlistDialog accountId={selectedAccountId} storeId={storeId} onClose={()=>setWaitOpen(false)}/>:null}
     </div>
   )
 }
@@ -576,9 +572,11 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
 /*
  * 見方（今日・今週・今月・一覧）と電話の予約を切り替える。口への絞り込みは器（shell）へ渡す：
  * 今日・今週・今月は月の取り直し、一覧は期間・状態・ページ送り（今と同じ口）。
- * `?view=list|week|month` と `?date=YYYY-MM-DD` と `?source=<予約元>` を受け付ける。
+ * `?view=list|week|month`・`?date=YYYY-MM-DD`・`?source=<予約元>`・`?store=<店舗>` を受け付ける。
  */
 export default function ReservationsPage() {
+  // URLを読む前に外枠を開くと、先頭の店舗が一度選ばれるため、読めてから開く。
+  const [requestedStoreId, setRequestedStoreId] = useState<string | null>(null)
   const [view, setView] = useState<LedgerView>('today')
   const [day, setDay] = useState<Date>(() => new Date())
   const [period, setPeriod] = useState('upcoming')
@@ -592,6 +590,7 @@ export default function ReservationsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    setRequestedStoreId(params.get('store') ?? '')
     const v = params.get('view')
     if (v === 'list' || v === 'week' || v === 'month') setView(v)
     const d = params.get('date')
@@ -629,9 +628,11 @@ export default function ReservationsPage() {
   const changeView = (next: LedgerView) => { setView(next); setPage(1) }
   const canWrite = canWriteRole(useStaffRole())
 
+  if (requestedStoreId === null) return <ListState kind="loading" />
+
   if (phone) {
     return (
-      <RestaurantShell boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
+      <RestaurantShell initialStoreId={requestedStoreId} boardId="rm92Y" title="電話の予約を入れる" description="" bare query={query}>
         {(ctx) => (
           <LedgerBody onView={changeView}
             ctx={ctx} view={view} day={day} period={period} status={status} search={search} page={page} source={source} phone={phone} createPreset={null}
@@ -644,6 +645,7 @@ export default function ReservationsPage() {
 
   return (
     <RestaurantShell
+      initialStoreId={requestedStoreId}
       templateHeading boundary={false}
       boardId={view === 'today' ? 'l9NlC0' : 'Z3FoM'}
       title="予約台帳"
