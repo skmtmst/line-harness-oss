@@ -6,7 +6,10 @@ const FONT_STACKS={mincho:'"Shippori Mincho", "Yu Mincho", serif',marugothic:'"Z
 export function applyCustomerLook(raw: unknown) {
  const look=resolveCustomerLook(raw), palette=customerPalette(look);
  const root=document.documentElement;root.dataset.customerDesign=look.preset;root.dataset.liffTheme=look.preset==='custom'?'line':look.preset;
- installStyle();setColors({main:palette.main,sub:palette.background,text:palette.text},look.preset==='night'?palette.sub:'#ffffff');
+ const cardGround=look.preset==='night'||look.preset==='modern'?palette.sub:'#ffffff';
+ // 白いカードと、ページ内の薄い背景面は別の役割。共通LIFFのトークンに合わせる。
+ const ground=look.preset==='line'||look.preset==='custom'?'#f5f5f7':cardGround;
+ installStyle();setColors({main:palette.main,sub:palette.background,text:palette.text},cardGround,ground);
  // React LIFF の5型と同じ寸法。旧HTML・イベントの固定角丸にも渡す。
  const radii={natural:'23px',modern:'10px',gentle:'21px',night:'23px',line:'10px',custom:'10px'};
  root.style.setProperty('--customer-control-radius',radii[look.preset]);
@@ -19,9 +22,9 @@ export function applyCustomerFormTheme(raw: unknown) {
  document.documentElement.style.setProperty('--liff-font-heading',theme.fontFamily==='serif'?FONT_STACKS.mincho:FONT_STACKS.sans);
  document.documentElement.style.setProperty('--customer-error',theme.error);
 }
-function setColors(theme: Pick<FormTheme,'main'|'sub'|'text'>,ground:string) {
+function setColors(theme: Pick<FormTheme,'main'|'sub'|'text'>,ground:string,groundToken=ground) {
  const root=document.documentElement;root.dataset.customerLook='saved';
- for (const [key,value] of Object.entries({'--customer-primary':theme.main,'--customer-background':theme.sub,'--customer-ground':ground,'--customer-text':theme.text,'--customer-on-primary':formThemeButtonText({...normalizeFormTheme(undefined),...theme}),'--color-liff-primary':theme.main,'--color-canvas':theme.sub,'--color-ground':ground,'--color-ink':theme.text})) root.style.setProperty(key,value);
+ for (const [key,value] of Object.entries({'--customer-primary':theme.main,'--customer-background':theme.sub,'--customer-ground':ground,'--customer-text':theme.text,'--customer-on-primary':formThemeButtonText({...normalizeFormTheme(undefined),...theme}),'--color-liff-primary':theme.main,'--color-canvas':theme.sub,'--color-ground':groundToken,'--color-ink':theme.text})) root.style.setProperty(key,value);
 }
 function installStyle() {
  if(document.getElementById('customer-look-style'))return;
@@ -32,7 +35,7 @@ function installStyle() {
  html[data-customer-look] :is(.sb-line-green,.eb-line-green,.af-line-green,.wm-line-green) { color:var(--customer-on-primary); }
  html[data-customer-look] :is(.sb-active,.eb-active,.af-active,.nm-active) :is(h1,h2,h3) { font-family:var(--liff-font-heading); }
  html[data-customer-look] body { background:var(--customer-background); color:var(--customer-text); }
- html[data-customer-look] :is(.form-body,.confirm-card,.booking-calendar,.slots-section,.confirm-section,.success-card,.card) { background:var(--customer-ground); color:var(--customer-text); }
+ html[data-customer-look] :is(.form-body,.confirm-card,.booking-calendar,.slots-section,.success-card,.card) { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(h1,h2,.form-title,.booking-title) { font-family:var(--liff-font-heading,inherit); }
  html[data-customer-look] :is(.submit-btn,.btn-primary,.slot-btn.selected,.cal-day.selected) { background:var(--customer-primary); color:var(--customer-on-primary); }
  html[data-customer-look] :is(.form-field input,.form-field textarea,.form-field select,.radio-label,.checkbox-label) { background:var(--customer-ground); color:var(--customer-text); }
