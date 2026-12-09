@@ -179,7 +179,8 @@ booking.post('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'admi
                     updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
         WHERE id = ? AND status = ?`)
         .bind(next, new Date().toISOString(), id, row.status),
-      c.env.DB.prepare(`UPDATE booking_reminders SET status='cancelled'
+      c.env.DB.prepare(`UPDATE booking_reminders
+        SET last_error=json_object('closedBy','visit','previousStatus',status,'previousError',last_error), status='cancelled'
         WHERE booking_id=? AND status IN ('pending','failed')
           AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)
         .bind(id,id,accountId,next),
@@ -255,12 +256,19 @@ booking.delete('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'ad
   else if (mark.kind === 'no_show' && row.status === 'no_show') next = 'confirmed';
   else if (mark.kind !== 'late') return c.json({ error: 'status_changed' }, 409);
   if (next !== row.status) {
-    const updated = await c.env.DB
-      .prepare(`UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, lock_version = lock_version + 1,
+    const [updated] = await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, lock_version = lock_version + 1,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
         WHERE id = ? AND status = ?`)
-      .bind(next, id, row.status)
-      .run();
+        .bind(next, id, row.status),
+      // 来店印で止めた予定だけ元に戻す。取消・送信済み・過去時刻の通知は再開しない。
+      c.env.DB.prepare(`UPDATE booking_reminders
+        SET status=json_extract(last_error,'$.previousStatus'), last_error=json_extract(last_error,'$.previousError')
+        WHERE booking_id=? AND status='cancelled' AND scheduled_at>?
+          AND CASE WHEN json_valid(last_error) THEN json_extract(last_error,'$.closedBy') END='visit'
+          AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status='confirmed')`)
+        .bind(id,new Date().toISOString(),id,accountId),
+    ]);
     if ((updated.meta?.changes ?? 0) === 0) {
       return c.json({ error: 'concurrent_update' }, 409);
     }

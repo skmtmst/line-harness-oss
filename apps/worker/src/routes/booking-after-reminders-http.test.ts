@@ -54,3 +54,15 @@ test('cron cleans up old terminal reservations without sending', async () => {
   expect(db.raw.prepare("SELECT COUNT(*) n FROM booking_reminders WHERE status IN ('pending','failed')").get()).toEqual({n:0});
   expect(sender).not.toHaveBeenCalled();
 });
+
+test('undoing a visit restores only future reminders closed by that visit', async () => {
+  db.raw.exec("UPDATE booking_reminders SET scheduled_at='2999-01-10T10:00:00Z',last_error='original' WHERE status IN ('pending','failed')");
+  const a=app(); const env={DB:db.db} as Env['Bindings'];
+  const marked = await a.request('/api/booking/admin/bookings/b/visit?account_id=a', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'visited'})},env,ctx);
+  expect(marked.status).toBe(200);
+  const undone = await a.request('/api/booking/admin/bookings/b/visit?account_id=a',{method:'DELETE'},env,ctx);
+  expect(undone.status).toBe(200);
+  expect(db.raw.prepare("SELECT id,status,last_error FROM booking_reminders WHERE id IN ('r1','r2') ORDER BY id").all()).toEqual([
+    {id:'r1',status:'pending',last_error:'original'}, {id:'r2',status:'failed',last_error:'original'},
+  ]);
+});
