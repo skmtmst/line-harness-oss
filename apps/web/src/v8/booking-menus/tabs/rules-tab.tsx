@@ -243,10 +243,12 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
         : await bookingApi.saveSettings(accountId, { ...payload, expectedVersion: draft.version })
       if (!alive()) return
       if (!response.success) throw new Error('booking_settings_save_failed')
-      completedRules.current = { accountId, payload: payloadKey, settings: response.data }
+      if (!noticesOnly) {
+        completedRules.current = { accountId, payload: payloadKey, settings: response.data }
+        settingsSaved = true
+        completedSteps.push('予約のルール')
+      }
       setDraft(response.data)
-      settingsSaved = true
-      completedSteps.push('予約のルール')
       remainingSteps[0] = 'お知らせと残った担当の設定'
       await notices.save()
       if (!alive()) return
@@ -290,6 +292,14 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
     }
   }
 
+  function reloadAfterConflict() {
+    feedback.reset()
+    setSaveError(null)
+    completedRules.current = null
+    notices.reload()
+    onReload()
+  }
+
   // WEB053：失敗を先に見る。draft は成功したときだけできるので、失敗が「読み込み中」のまま残らないように。
   if (status === 'error' || (status !== 'loading' && !settings)) {
     return (
@@ -318,7 +328,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
 
   return (
     <SaveErrorScope errors={saveErrors}><div className={styles.tabStack} data-design="Rules">
-      <SaveFeedback state={feedback.state} onRetry={saveError?.includes('先に保存') ? () => { feedback.reset(); completedRules.current = null; notices.reload(); onReload() } : submit} retryLabel={saveError?.includes('先に保存') ? '最新の内容を読み直す' : undefined} />
+      <SaveFeedback state={feedback.state} onRetry={saveError?.includes('先に保存') ? reloadAfterConflict : submit} retryLabel={saveError?.includes('先に保存') ? '最新の内容を読み直す' : undefined} />
       {/* 閲覧のみ：選ぶ部品・つまみは置かず、選んでいる値を読み取りだけの欄で見せる（2026-10-06 オーナー決定）。 */}
       <div className="contents">
         <Card layout="vertical" padding="roomy" gap="normal">
@@ -472,7 +482,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
         {saveError && feedback.state.kind === 'idle' ? (
           <Notice tone="danger" >{saveError}
             {saveError.includes('先に保存') ? (
-              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={onReload}>最新の内容を読み直す</Button>
+              <Button variant="text" size="inline" data-notice-inline-action type="button" onClick={reloadAfterConflict}>最新の内容を読み直す</Button>
             ) : null}</Notice>
         ) : null}
         <BookingNoticeTemplates onPreview={onNoticePreview} control={notices} canEdit={canEdit} busy={saving} />
