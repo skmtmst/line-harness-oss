@@ -159,3 +159,5 @@ export type { RestaurantReservationAllergy } from './restaurant-reservation-alle
 export { CHAT_SUPPORT_STATUS, CHAT_SUPPORT_STATUS_ORDER, type ChatSupportStatus } from './chat-support-status.js';
 
 export * from './line-message-parts.js';
+
+export * from './question-choice-actions.js';

@@ -36,14 +36,28 @@ import TruncatedText from '@/components/shared/truncated-text'
 import { ListPage } from '@/components/templates'
 import { api, type BroadcastAssetKind, type BroadcastMessageAsset } from '@/lib/api'
 import { formatNumber, formatDateTime } from '@/lib/format'
-import { KIND_CARDS } from './list-model'
+import { KIND_CARDS, type Template } from './list-model'
+import { useListNavigationRouter } from '@/components/shared/list-navigation'
 
 export type AssetTableProps = {
   items: BroadcastMessageAsset[]; label: string; canMutate: boolean; lockedReason?: string
   onEdit: BroadcastAssetListLayout['onEdit']; onDelete: BroadcastAssetListLayout['onDelete']
   reload: BroadcastAssetListLayout['reload']
 }
+type NativeCarousels = {
+  items: Template[]
+  loading: boolean
+  error: unknown
+  folders: AssetFolder[]
+  folderError: string
+  reload: () => Promise<void>
+  reloadFolders: () => Promise<void>
+  onDelete: (item: Template) => void
+  overlays: ReactNode
+}
+type CarouselListItem = BroadcastMessageAsset & { nativeTemplate?: Template }
 type Props = {
+  nativeCarousels?: NativeCarousels
   kind: BroadcastAssetKind
   accountId: string
   tabs?: ReactNode
@@ -60,10 +74,32 @@ type AssetFolder = { id: string; name: string }
 
 export default function AssetTemplatesList(props: Props) {
   return <BroadcastAssetManager kind={props.kind} onChanged={props.onChanged} onScopeGuardChange={props.onScopeGuardChange}
-    renderLayout={state => <AssetListLayout {...props} {...state} />} />
+    renderLayout={state => <CarouselAssetLayout {...props} state={state} />} />
 }
 
-function AssetListLayout({ kind, accountId, tabs, page: pageConfig, canMutate, lockedReason, query, setQuery, items, loadState,
+/** 同じIDが2つの保存先にあっても、一覧・操作・フォルダを取り違えない。 */
+function CarouselAssetLayout({ state, ...props }: Props & { state: BroadcastAssetListLayout }) {
+  const router = useListNavigationRouter()
+  const native = props.kind === 'card_message' ? props.nativeCarousels : undefined
+  const nativeItems: CarouselListItem[] = native?.items.map(item => ({
+    id: `template:${item.id}`, kind: 'card_message', name: item.name,
+    lineAccountId: item.accountId ?? null, folderId: item.folderId ? `template:${item.folderId}` : null,
+    payload: { description: '横にめくるカード' }, hasDraft: item.hasDraft,
+    status: item.publishedAt ? (item.hasDraft ? 'published_with_draft' : 'published') : 'draft',
+    createdAt: item.createdAt, updatedAt: item.updatedAt, nativeTemplate: item,
+  })) ?? []
+  const merged = [...state.items, ...nativeItems].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+  const findNative = (item: BroadcastMessageAsset) => (item as CarouselListItem).nativeTemplate
+  const reload = async () => { await Promise.all([state.reload(), native?.reload()]) }
+  return <AssetListLayout {...props} {...state} items={merged}
+    loadState={native?.error ? 'error' : native?.loading ? 'loading' : state.loadState}
+    loadErrorCause={native?.error ?? state.loadErrorCause} reload={reload}
+    onEdit={item => { const target = findNative(item); if (target) router.push(`/templates/carousel?id=${encodeURIComponent(target.id)}`); else state.onEdit(item) }}
+    onDelete={item => { const target = findNative(item); if (target) native?.onDelete(target); else state.onDelete(item) }}
+    deleteDialog={<>{state.deleteDialog}{native?.overlays}</>} />
+}
+
+function AssetListLayout({ nativeCarousels, kind, accountId, tabs, page: pageConfig, canMutate, lockedReason, query, setQuery, items, loadState,
   loadErrorCause, reload, onEdit, onDelete, editor, deleteDialog }: Props & BroadcastAssetListLayout) {
   const staffRole = useStaffRole()
   const saveErrors = useSaveFormErrors()
@@ -113,19 +149,26 @@ function AssetListLayout({ kind, accountId, tabs, page: pageConfig, canMutate, l
   }, [accountId, folderRetry])
   const ready = loadState === 'ready'
   const statusesKnown = items.every(item => ['published', 'published_with_draft', 'draft'].includes(item.status ?? ''))
-  const count = (id: string) => !ready ? null : items.filter(item => id === 'all'
-    || (id === 'unfiled' ? !item.folderId : item.folderId === id)).length
+  const visibleFolders = [...folders, ...(kind === 'card_message' ? nativeCarousels?.folders.map(folder => ({ ...folder, id: `template:${folder.id}` })) ?? [] : [])]
+  const folderGroups = new Map<string, { id: string; name: string; ids: Set<string> }>()
+  for (const folder of visibleFolders) {
+    const id = `folder:${folder.name}`
+    const group = folderGroups.get(id) ?? { id, name: folder.name, ids: new Set<string>() }
+    group.ids.add(folder.id); folderGroups.set(id, group)
+  }
+  const inFolder = (item: BroadcastMessageAsset, id: string) => id === 'all'
+    || (id === 'unfiled' ? !item.folderId : folderGroups.get(id)?.ids.has(item.folderId ?? '') === true)
+  const count = (id: string) => !ready ? null : items.filter(item => inFolder(item, id)).length
   const rows: FolderPanelRow[] = [
     { id: 'all', kind: 'all', label: 'すべて', count: count('all') },
-    ...folders.map(folder => ({ ...folder, label: folder.name, count: count(folder.id), kind: 'folder' as const })),
+    ...[...folderGroups.values()].map(folder => ({ id: folder.id, label: folder.name, count: count(folder.id), kind: 'folder' as const })),
     { id: 'unfiled', kind: 'unfiled', label: '未分類', count: count('unfiled') },
   ]
-  const filtered = items.filter(item => (folderId === 'all'
-    || (folderId === 'unfiled' ? !item.folderId : item.folderId === folderId))
+  const filtered = items.filter(item => inFolder(item, folderId)
     && (status === 'all' || item.status === status || (status === 'published' && item.status === 'published_with_draft'))
     && `${item.name} ${assetDescription(item)}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-  const create = <Button variant="primary" {...(canMutate ? { href: meta.href } : { disabled: true })}
-    lockedReason={lockedReason}><Plus size={16} aria-hidden="true" />{meta.title}を作る</Button>
+  const create = canMutate ? <Button variant="primary" {...(canMutate ? { href: meta.href } : { disabled: true })}
+    lockedReason={lockedReason}><Plus size={16} aria-hidden="true" />{meta.title}を作る</Button> : undefined
   const selectFolder = (id: string) => { setFolderId(id); setPage(1) }
   const addFolder = async () => {
     if (!canMutate || folderBusy || !folderName.trim()) return
@@ -183,8 +226,8 @@ function AssetListLayout({ kind, accountId, tabs, page: pageConfig, canMutate, l
     folders={<FolderPanel rows={rows} activeId={folderId} onSelect={selectFolder} createAction={create}
       onAddFolder={() => { if (canMutate) setFolderOpen(true) }}
       addFolderDisabled={!canMutate} addFolderLockedReason={lockedReason}>
-      {folderError ? <Notice tone="danger">{folderError}
-        <Button busy={folderLoading} onClick={() => { if (!folderLoading) setFolderRetry(value => value + 1) }}>再読み込み</Button></Notice> : null}
+      {folderError || nativeCarousels?.folderError ? <Notice tone="danger">{folderError || nativeCarousels?.folderError}
+        <Button busy={folderLoading} onClick={() => { if (!folderLoading) setFolderRetry(value => value + 1); void nativeCarousels?.reloadFolders() }}>再読み込み</Button></Notice> : null}
     </FolderPanel>}
     toolbar={pageConfig ? <ListToolbar search={{ value: query, onChange: value => { setQuery(value); setPage(1) }, placeholder: `${meta.title}を探す` }}
       filters={<SegmentedControl aria-label="公開の状態" value={status} onChange={value => { setStatus(value); setPage(1) }}
@@ -234,14 +277,14 @@ function AssetTable({ items, label, canMutate, lockedReason, onEdit, onDelete }:
         {item.status === 'published_with_draft' ? '未公開の変更' : item.status === 'published' ? (item.hasDraft ? '未公開の変更' : '公開中') : item.status === 'draft' ? '下書き' : '状態を確認できません'}
       </StatusBadge> : '—'}</Td>
       <Td><TruncatedText value={formatDateTime(item.updatedAt)} /></Td>
-      <Td columnKind="menu"><RowMenu label={`${item.name}の操作`} items={[
-        { id: 'use', label: '一斉配信で使う', href: `/broadcasts/new?contentTemplateId=${encodeURIComponent(item.id)}`,
+      <Td columnKind="menu">{canMutate ? <RowMenu label={`${item.name}の操作`} items={[
+        { id: 'use', label: '一斉配信で使う', href: (item as CarouselListItem).nativeTemplate ? `/broadcasts/new?templateId=${encodeURIComponent((item as CarouselListItem).nativeTemplate!.id)}` : `/broadcasts/new?contentTemplateId=${encodeURIComponent(item.id)}`,
           disabled: !canMutate, lockedReason },
         { id: 'edit', label: '編集', disabled: !canMutate, lockedReason,
           onSelect: () => { if (canMutate) onEdit(item) } },
         { id: 'delete', label: '削除する', tone: 'danger', disabled: !canMutate, lockedReason,
           onSelect: () => { if (canMutate) onDelete(item) } },
-      ]} /></Td>
+      ]} /> : null}</Td>
     </Tr>)}</tbody>
   </DataTable>
 }

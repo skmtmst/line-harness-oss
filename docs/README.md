@@ -1,4 +1,5 @@
 - [一覧の道具の段と運営の前月比の表示修正](release-log/unreleased/401-kenta-list-inset-ops.md)
+- [カルーセル一覧と質問の動きの反映履歴](release-log/unreleased/407-kenta-carousel-qa-actions.md)
 - [一覧の検索と絞り込みの配置をそろえた変更履歴](release-log/unreleased/397-kenta-list-toolbar.md)
 - [一斉配信の本人確認と再送信の修正履歴](release-log/unreleased/406-kenta-stepup-quick-send.md)
 - [検証環境の固定件数集計の反映履歴](release-log/unreleased/338-kenta-readonly-count.md)
