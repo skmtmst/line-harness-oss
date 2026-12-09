@@ -1675,4 +1675,4 @@
 - [来店スタンプの記録の名前から友だちの詳細を開く変更の反映履歴](release-log/unreleased/394-kenta-stamp-link.md) — 反映履歴、確認 2026-12-09。
 - [テンプレート一覧の選択欄の左余白を揃える修正の反映履歴](release-log/unreleased/396-kenta-templates-select.md) — 反映履歴、確認 2026-12-09。
 
-- [座席のエリア追加と広告連携の利用案内](release-log/unreleased/0000-kenta-booking.md)
+- [座席のエリア追加と広告連携の利用案内](release-log/unreleased/404-kenta-booking.md)
