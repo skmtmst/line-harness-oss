@@ -119,6 +119,7 @@ booking.get('/api/liff/booking/availability', async (c) => {
     now: new Date(),
     minLeadTimeMinutes: DEFAULT_ACCOUNT_SETTINGS.min_lead_time_minutes,
     applyStoreRules: true,
+    includeFullSlots: true,
     googleCredentials: googleCredentials(c.env),
   });
   return liffBookingJson(c, result);

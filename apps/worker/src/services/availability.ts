@@ -241,6 +241,8 @@ function eachDate(from: string, to: string): string[] {
 }
 
 export interface GetAvailabilityParams {
+  /** LIFFのキャンセル待ち表示用。確定直前の照合では指定しない。 */
+  includeFullSlots?: boolean;
   additionalDurationMinutes?:number;
   lineAccountId: string;
   menuId: string;
@@ -1299,14 +1301,21 @@ export async function getAvailability(
       const { dayBookings, busyMs } = buildDayBusy(d, s.id, date);
       const daySlots = computeSlots({
         working: workingList,
-        busy: dayBookings,
+        // 満席の候補も列挙し、下で実際の占有・締切を照合する。
+        busy: params.includeFullSlots ? [] : dayBookings,
         menu: d.menuForCalc,
         granularityMinutes: d.slotGranularity,
         capacity: staffCapacity,
       });
       for (const slot of daySlots) {
         const verdict = evaluateSlot(d, date, slot, dayBookings, busyMs);
-        if (!verdict.emitted) continue;
+        const waitlistReasons: SlotBlockReason[] = ['other_booking', 'capacity_full', 'google_busy', 'store_full', 'resource_shortage'];
+        const fullForWaitlist = params.includeFullSlots
+          && !verdict.bookable && verdict.reasons.length > 0
+          && verdict.reasons.every(reason => waitlistReasons.includes(reason))
+          && verdict.startMs > params.now.getTime() + 60 * 60_000;
+        if (!verdict.emitted && !fullForWaitlist) continue;
+        if (params.includeFullSlots && !verdict.bookable && !fullForWaitlist) continue;
         slots.push({
           date,
           start: slot.start,
