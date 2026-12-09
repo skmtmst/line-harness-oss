@@ -1,3 +1,4 @@
+import { bookingSettingsRead } from './booking-settings-mock.mjs'
 import { EVENT_ADMIN_RAW_PATTERNS } from './event-admin-raw.mjs'
 import { createGoogleHoursWorkspace, createGoogleHoursProfile, GOOGLE_STORE, GOOGLE_CONNECTION, GOOGLE_REVIEWS, GOOGLE_POSTS, GOOGLE_POST_LIST, GOOGLE_PERFORMANCE } from './google-hours-profile-fixture.mjs'
 import { RESTAURANT_LINE_FLOWS, restaurantFollowupRead } from './mock-restaurant-followup.mjs'
@@ -4478,13 +4479,8 @@ function bodyFor(method, pathname, query = new URLSearchParams()) {
       data: webinarFolders.filter((folder) => !accountId || folder.accountId === accountId),
     }
   }
-  if (pathname === '/api/booking/admin/settings') {
-    return { success: true, data: BOOKING_SETTINGS }
-  }
-  /* この日だけの休み（板 `d5fmnM` の10/12 研修のため）。器は `{success,data:{items}}`。 */
-  if (pathname === '/api/booking/admin/exceptions') {
-    return { success: true, data: BOOKING_EXCEPTIONS }
-  }
+  const bookingSettings = bookingSettingsRead(pathname, BOOKING_SETTINGS, BOOKING_EXCEPTIONS)
+  if (bookingSettings) return bookingSettings
   if (pathname === '/api/auto-replies') return { success: true, data: AUTO_REPLIES }
   if (pathname === '/api/auto-replies/conflicts') {
     return { success: true, data: AUTO_REPLY_CONFLICT_SUMMARY }

@@ -12,6 +12,7 @@ import { COUPONS_BASELINE } from './openapi-coverage-coupons-baseline.js';
  * 後続票で記載を増やしたら、同じ PR でここへ追加する。
  */
 export const BASELINE_DOCUMENTED = new Set<string>([
+  'GET /api/liff/booking/me/{id}/reminders',
   ...AUTHENTICATION_BASELINE,
   ...STYLE_BASELINE,
   ...ONBOARDING_BASELINE,
@@ -631,6 +632,10 @@ export const BASELINE_DOCUMENTED = new Set<string>([
   'GET /api/booking/admin/staff/{id}/break-dates',
   'GET /api/booking/admin/staff/{id}/breaks',
   'GET /api/booking/admin/resources',
+  'GET /api/booking/admin/notice-templates',
+  'GET /api/booking/admin/notice-templates/candidates',
+  'POST /api/booking/admin/notice-templates/validate',
+  'PUT /api/booking/admin/notice-templates',
   'GET /api/booking/admin/settings',
   'GET /api/broadcast-message-assets/counts',
   'GET /api/broadcasts',

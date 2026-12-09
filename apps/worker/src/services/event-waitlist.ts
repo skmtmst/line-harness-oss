@@ -539,6 +539,7 @@ export async function getEventWaitlistOffer(
 }
 
 interface WaitlistOfferAcceptanceRow {
+  party_size: number;
   id: string;
   line_account_id: string;
   friend_id: string;
@@ -571,7 +572,7 @@ export async function acceptEventWaitlistOffer(
   const offer = await db
     .prepare(
       `SELECT w.id, w.line_account_id, w.friend_id, f.line_platform_user_id AS line_user_id,
-              w.event_id, w.slot_id, w.status, w.offer_expires_at,
+              w.party_size,w.event_id, w.slot_id, w.status, w.offer_expires_at,
               CASE WHEN w.event_snapshot_json IS NOT NULL THEN json_extract(w.event_snapshot_json, '$.eventName') ELSE e.name END AS event_name,
               CASE WHEN w.event_snapshot_json IS NOT NULL THEN json_extract(w.event_snapshot_json, '$.slotStartsAt') ELSE s.starts_at END AS starts_at,
               CASE WHEN w.event_snapshot_json IS NOT NULL THEN json_extract(w.event_snapshot_json, '$.venueName') ELSE e.venue_name END AS venue_name,
@@ -622,7 +623,7 @@ export async function acceptEventWaitlistOffer(
 
   const notificationPlan=await prepareEventNotification(db,{accountId:offer.line_account_id,
     operationId:`event-waitlist-accept:${bookingId}`,to:offer.line_user_id,kind:'received_confirmed',
-    ctx:{eventName:offer.event_name,startsAtJst:formatJst(offer.starts_at),venueName:offer.venue_name,
+    ctx:{partySize:offer.party_size,eventName:offer.event_name,startsAtJst:formatJst(offer.starts_at),venueName:offer.venue_name,
       venueUrl:offer.venue_url,confirmationExtra:offer.confirmation_message_extra},
     subject:{bookingId,slotId:offer.slot_id,status:'confirmed',startsAt:offer.starts_at},now});
   const reminderPlans=prepareEventReminders(db,bookingId,computeRemindersForBooking({starts_at_utc:offer.starts_at,
@@ -849,6 +850,7 @@ export async function promoteEventWaitlist(
   ).toISOString();
   const snapshot = parseSnapshot(waiting.event_snapshot_json) as Record<string, unknown> | null;
   const offer: Parameters<EventWaitlistOfferSender>[0] = {
+    partySize: waiting.party_size,
     waitlistId: waiting.id, lineAccountId: waiting.line_account_id, friendId: waiting.friend_id,
     eventName: typeof snapshot?.eventName === 'string' ? snapshot.eventName : occurrence.event_name,
     startsAt: typeof snapshot?.slotStartsAt === 'string' ? snapshot.slotStartsAt : occurrence.starts_at,
@@ -1311,6 +1313,7 @@ export function createEventWaitlistOfferSender(
       kind: 'waitlist_offer',
       retryKey: offer.retryKey,
       ctx: {
+        partySize: offer.partySize,
         eventName: offer.eventName,
         startsAtJst: formatJst(offer.startsAt),
         venueName: offer.venueName,

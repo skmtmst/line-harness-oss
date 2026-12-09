@@ -1,4 +1,5 @@
 'use client'
+import { isStepUpRequired } from '@/lib/api/transport/errors'
 
 import { knownValue } from '@/lib/known-value'
 
@@ -202,7 +203,7 @@ export default function CrossV8({ accountId, canManage, renderSave }: { accountI
         if (!active) return
         const fieldFailure = saveErrors.capture(caught);
 
-        if (caught instanceof ApiError && caught.status === 401) {
+        if (caught instanceof ApiError && caught.status === 401 && !isStepUpRequired(caught)) {
           setCrossAutoStopped(true)
           { if (!fieldFailure)
 

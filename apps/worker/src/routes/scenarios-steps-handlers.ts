@@ -1,3 +1,4 @@
+import { prepareQuestionActions } from '../services/question-choice-actions.js';
 import { jstCalendar as japanCalendar } from '@line-crm/shared';
 import { validateConditionForStorage } from './scenario-condition-validation.js';
 import { inputError } from '../lib/input-errors.js';
@@ -209,6 +210,13 @@ export const put__api_scenarios_id_steps_stepId_1 = async (c: Context<Env, "/api
       const checked = validateQuestionForStorage(body.question);
       if (!checked.ok) return inputError(c, { success: false, error: checked.error }, 400, ["question"]);
       questionJson = checked.json;
+      const questionObject = parseQuestion(checked.json);
+      if (questionObject?.choices.some(choice => choice.behavior === 'action')) {
+        const scenario = await getScenarioById(c.env.DB, scenarioId);
+        const questionActionError = await prepareQuestionActions(c.env.DB, questionObject, scenario?.line_account_id ?? null);
+        if (questionActionError) return inputError(c, { success: false, error: questionActionError }, 422, ["question"]);
+        questionJson = JSON.stringify(questionObject);
+      }
     }
 
     const updated = await updateScenarioStep(c.env.DB, stepId, {

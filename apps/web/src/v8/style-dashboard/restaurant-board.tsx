@@ -173,6 +173,7 @@ export function RestaurantTimeTableBoard({
   const handleAttendance = async (
     id: string,
     action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show',
+    checkout?: { checkoutAmount: number; requestId: string },
   ) => {
     const row = dayRows.find((r) => r.id === id)
     if (!canWrite || busy || working || !row) return undefined
@@ -189,7 +190,8 @@ export function RestaurantTimeTableBoard({
       const result = await restaurantTestApi.attendance(accountId, id, {
         action,
         expectedVersion: row.customer_version ?? 1,
-        requestId: crypto.randomUUID(),
+        requestId: checkout?.requestId ?? crypto.randomUUID(),
+        ...(checkout ? { checkoutAmount: checkout.checkoutAmount } : {}),
       })
       if (!activeRef.current) return undefined
       const stampText =

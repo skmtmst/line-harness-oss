@@ -26,36 +26,25 @@ function placeChipGroups(toolbar: HTMLElement, slotClass: string, choicesClass: 
   const measured = Array.from(toolbar.querySelectorAll<HTMLElement>(`.${slotClass}, [data-toolbar-chip-unit]`))
     .map(slot => ({ slot, value: slot.style.getPropertyValue('transition'), priority: slot.style.getPropertyPriority('transition') }))
   for (const { slot } of measured) slot.style.setProperty('transition', 'none', 'important')
-  const css = getComputedStyle(toolbar)
-  const gap = parseFloat(css.columnGap) || 0
-  const lineLeft = toolbar.getBoundingClientRect().left + (parseFloat(css.paddingLeft) || 0)
-  const flexItems = Array.from(toolbar.querySelectorAll<HTMLElement>(`.${slotClass}, [data-toolbar-chip-unit]`))
-  const placed = new Set<HTMLElement>()
   try {
+    const candidates = new Map<HTMLElement, { group: HTMLElement; end: HTMLElement }>()
     for (const slot of slots) {
       const group = slot.querySelector<HTMLElement>(`:scope > .${choicesClass}, :scope > [role="group"]`)
-      if (!group || group.hasAttribute('data-filter-collapsed') || group.querySelector(':scope > [data-filter-collapsed]') || group.getBoundingClientRect().width <= 0) continue
       const target = slot.closest<HTMLElement>('[data-toolbar-chip-unit]') ?? slot
-      const endSlot = slot.closest('[data-toolbar-row]')?.querySelector<HTMLElement>('[data-toolbar-end]')?.closest<HTMLElement>(`.${slotClass}`)
-      if (!endSlot || endSlot === slot || endSlot.contains(target) || placed.has(target)) continue
-      placed.add(target)
-      const end = endSlot.getBoundingClientRect(), here = target.getBoundingClientRect()
-      if (Math.abs(end.top - here.top) < 2) { target.removeAttribute('data-toolbar-chips-drop'); continue }
-      if (!target.hasAttribute('data-toolbar-chips-drop')) { target.setAttribute('data-toolbar-chips-drop', ''); continue }
-      // 下げている段で、並び・件数の段の空きに戻せるか（組の実幅で比べる）。
-      const width = [...target.children].filter(child => getComputedStyle(child).display !== 'none')
-        .reduce((sum, child, index) => sum + child.getBoundingClientRect().width + (index > 0 ? gap : 0), 0)
-      let used = lineLeft, beside = false
-      for (const item of flexItems) {
-        if (item === endSlot || item === target || target.contains(item) || endSlot.contains(item)) continue
-        const rect = item.getBoundingClientRect()
-        if (rect.width <= 0 || Math.abs(rect.top - end.top) >= 2) continue
-        beside = true
-        used = Math.max(used, rect.right)
-      }
-      // 並び・件数が絞り込みと同じ段にあり、その空きに組が収まる時だけ戻す。
-      if (beside && width <= end.left - used - gap + 0.5) target.removeAttribute('data-toolbar-chips-drop')
+      const end = slot.closest('[data-toolbar-row]')?.querySelector<HTMLElement>('[data-toolbar-end]')?.closest<HTMLElement>(`.${slotClass}`)
+      if (!group || !end || end === slot || end.contains(target)) continue
+      target.removeAttribute('data-toolbar-chips-drop')
+      candidates.set(target, { group, end })
     }
+    // 元の並びを同じ条件で測り、全ての段の決定を読み終えてから反映する。
+    // 移した結果の位置で次の決定をすると、組と右の操作が段を往復する。
+    const placements = [...candidates].map(([target, { group, end }]) => ({
+      target,
+      drop: !group.hasAttribute('data-filter-collapsed') && !group.querySelector(':scope > [data-filter-collapsed]')
+        && group.getBoundingClientRect().width > 0
+        && Math.abs(end.getBoundingClientRect().top - target.getBoundingClientRect().top) >= 2,
+    }))
+    for (const { target, drop } of placements) target.toggleAttribute('data-toolbar-chips-drop', Boolean(drop))
   } finally {
     for (const { slot, value, priority } of measured) {
       if (value) slot.style.setProperty('transition', value, priority)

@@ -901,7 +901,7 @@ function HqTemplatesBody({ type, DefinitionEditor, RichMenuCreate }: {
         }}
         onCreate={startCreate}
         onEdit={(row) => open(row.id, 'edit')}
-        itemHref={(row) => entryHref(row.id, type === 'template' || type === 'tag' || !canEdit ? 'detail' : 'edit')}
+        itemHref={(row) => entryHref(row.id, type === 'tag' || !canEdit ? 'detail' : 'edit')}
         onOpen={type === 'template' || type === 'tag' ? (row) => open(row.id, 'detail') : undefined}
         folderContents={templates}
         onDistributeFolder={(id, folderName) => void perform(async () => {

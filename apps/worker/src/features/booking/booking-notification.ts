@@ -1,3 +1,5 @@
+import type { Message } from '@line-crm/line-sdk';
+import { bookingNoticeMessages, bookingNoticeHistoryUrl } from './booking-notice-template.js';
 import { logger } from '@line-crm/shared/server';
 import { liffActionUrl, type AccountStyle } from '@line-crm/shared';
 
@@ -11,6 +13,7 @@ import { type CallState } from '../../lib/external-call/types.js';
 import { featureJobCanRun } from '../../services/feature-enforcement.js';
 
 interface NotificationSnapshot {
+  messages?: Message[];
   kind: NotificationKind;
   ctx: NotificationContext;
   to: string;
@@ -19,7 +22,7 @@ interface NotificationSnapshot {
 }
 
 interface BookingNotificationRow {
-      liff_id:string|null;notification_style:AccountStyle|null;cancel_deadline_minutes_before:number;
+      guest_count:number; liff_id:string|null;notification_style:AccountStyle|null;cancel_deadline_minutes_before:number;
       starts_at: string; line_account_id: string; status: string; lock_version: number; friend_id: string;
       meeting_mode: string | null; meeting_url: string | null; policy_snapshot_json: string | null;
       menu_name: string; staff_name: string; channel_access_token: string;
@@ -27,7 +30,7 @@ interface BookingNotificationRow {
     }
 
 async function loadNotificationRow(db:D1Database,bookingId:string,accountId?:string) {
-  return await db.prepare(`SELECT b.starts_at,b.line_account_id,b.status,b.lock_version,b.friend_id,
+  return await db.prepare(`SELECT (SELECT COUNT(*) FROM bookings gb WHERE gb.group_id=b.group_id AND gb.status NOT IN ('cancelled','rejected','expired')) AS guest_count,b.starts_at,b.line_account_id,b.status,b.lock_version,b.friend_id,
     b.meeting_mode,b.meeting_url,b.policy_snapshot_json,m.name AS menu_name,s.display_name AS staff_name,
     la.channel_access_token,la.channel_access_token_encrypted,la.liff_id,ast.style AS notification_style,f.line_platform_user_id AS line_user_id,bs.timezone,
     COALESCE(m.cancel_deadline_hours_before*60,bs.cancel_deadline_minutes_before,1440) cancel_deadline_minutes_before
@@ -95,6 +98,10 @@ export async function notifyForBooking(db: D1Database, bookingId: string, kind: 
       { lineAccountId: row.line_account_id, field: 'channel_access_token' });
     const snapshot:NotificationSnapshot={kind,to:row.line_user_id,friendId:row.friend_id,version:row.lock_version,
       ctx:await notificationContext(db,bookingId,row,now)};
+    snapshot.messages = await bookingNoticeMessages(db, { accountId: row.line_account_id, to: snapshot.to, kind,
+      values: { reservation_datetime: snapshot.ctx.startsAt, course_name: snapshot.ctx.menuName, menu_name: snapshot.ctx.menuName,
+        staff_name: snapshot.ctx.staffName, guest_count: String(row.guest_count || 1), reservation_url: bookingNoticeHistoryUrl(row.liff_id), meet_url: snapshot.ctx.meetingUrl ?? '' },
+      fallback: [{ type: 'text', text: renderNotificationText(kind, snapshot.ctx) }], now: new Date(now) });
     const eligibleSql = `SELECT 1 ok FROM bookings b JOIN friends f ON f.id=b.friend_id
       WHERE b.id=? AND b.line_account_id=? AND b.friend_id=? AND b.lock_version=?
         AND f.line_account_id=b.line_account_id AND f.is_following=1 AND f.line_platform_user_id=?
@@ -116,7 +123,7 @@ export async function notifyForBooking(db: D1Database, bookingId: string, kind: 
       execute: async (signal, saved, identity) => {
         try {
           await sendBookingNotification({ channelAccessToken: token, toLineUserId: saved.to, kind: saved.kind,
-            ctx: saved.ctx, messages: [{ type: 'text', text: renderNotificationText(saved.kind, saved.ctx) }],
+            ctx: saved.ctx, messages: saved.messages ?? [{ type: 'text', text: renderNotificationText(saved.kind, saved.ctx) }],
             retryKey: identity.idempotencyKey, signal });
           return { kind: 'success', value: { notificationKind: saved.kind, openTracking: 'inbox' } };
         } catch (error) { return lineFailure(error, identity, Date.now()); }

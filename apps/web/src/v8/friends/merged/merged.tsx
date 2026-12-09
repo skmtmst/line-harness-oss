@@ -18,7 +18,6 @@ import { RowMenu as SharedRowMenu } from '@/components/shared/row-actions';
 import KpiCard from '@/components/shared/kpi-card'
 import KpiBand from '@/components/shared/kpi-band'
 import Pagination from '@/components/shared/pagination'
-import SearchField from '@/components/shared/search-field'
 import Select from '@/components/shared/select'
 import StatusBadge from '@/components/shared/status-badge'
 import ListState from '@/components/shared/list-state'
@@ -33,6 +32,7 @@ import { emptyValue } from '@/components/shared/empty-value';
 import { SaveErrorField } from '@/components/shared/save-form-errors';
 import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-select';
 import Notice from '@/components/shared/notice'
+import ListToolbar from '@/components/shared/list-toolbar'
 
 /*
  * ★V8 統合ユーザー（Pencil ）。/friends?tab=merged。
@@ -107,9 +107,10 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
 
   return (
     <PageFrame kind="list" boardId="ADjK8">
-      <FriendsSectionHead current="merged" description="結び付けて、同じ人として扱っている人の一覧です" />
-      <div className={styles.body}>
-        <div className={styles.actions}>
+      <FriendsSectionHead
+        current="merged"
+        description="結び付けて、同じ人として扱っている人の一覧です"
+        action={<>
           <Button
             type="button"
             variant="secondary"
@@ -133,7 +134,9 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
               統合ユーザーを作る
             </Button>
           ) : null}
-        </div>
+        </>}
+      />
+      <div className={styles.body}>
         {u.exportError ? <Notice tone="danger" className={styles.alertPlacement}>{u.exportError}</Notice> : null}
 
         <KpiBand gridClassName="grid grid-cols-3" className={styles.metrics}>
@@ -154,39 +157,6 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
           ))}
         </KpiBand>
 
-        <div className={styles.filters}>
-          <SaveErrorField names={["uid","u.uid"]}><Select
-            aria-label="UID連携で絞り込む"
-            width={180}
-            value={u.uid}
-            onChange={u.setUid}
-            options={[
-              { value: '', label: 'UID連携：すべて' },
-              { value: 'linked', label: 'UID連携：連携済み' },
-              { value: 'unlinked', label: 'UID連携：未連携・要確認' },
-            ]}
-          /></SaveErrorField>
-          <SaveErrorField names={["MULTI_ACCOUNTS","account","u.account","_m_u_l_t_i__a_c_c_o_u_n_t_s"]}><EntitySelect
-            aria-label="所属アカウントで絞り込む"
-            valuePrefix="所属アカウント"
-            width={200}
-            value={u.onlyDups ? MULTI_ACCOUNTS : u.account}
-            onChange={(value) => {
-              if (value === MULTI_ACCOUNTS) {
-                u.setAccount('')
-                u.setOnlyDups(true)
-              } else {
-                u.setOnlyDups(false)
-                u.setAccount(value)
-              }
-            }}
-            options={[
-              { value: '', label: '所属アカウント：すべて' },
-              ...u.accountOptions.map((a) => ({ ...entityOptionMetadata(a), value: a.id, label: `所属アカウント：${a.name}` })),
-              { value: MULTI_ACCOUNTS, label: '所属アカウント：複数アカウントのみ' },
-            ]}
-          /></SaveErrorField>
-        </div>
         {u.accountOptionsError ? (
           <Notice
             tone="warn"
@@ -208,23 +178,53 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
         ) : null}
 
         <div className={styles.listArea}>
-          <div className={styles.searchRow}>
-            <div className={styles.search}>
-              <SearchField aria-label="統合ユーザーを探す" value={u.q} onChange={u.setQ} onClear={() => u.setQ('')} placeholder="名前・メール・電話で探す" />
-            </div>
-            <SaveErrorField names={["pageSize","u.pageSize","page_size","u.page_size"]}><Select
-              aria-label="表示件数"
-              size="page-size"
-              value={String(u.pageSize)}
-              onChange={(value) => u.setPageSize(Number(value))}
-              options={USERS_PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} 件表示` }))}
-            /></SaveErrorField>
-          </div>
+          <ListToolbar singleRow
+            search={{ label: '統合ユーザーを探す', value: u.q, onChange: u.setQ, placeholder: '名前・メール・電話で探す', width: 220 }}
+            filters={<>
+              <SaveErrorField names={["uid","u.uid"]}><Select
+                aria-label="UID連携で絞り込む"
+                width={180}
+                value={u.uid}
+                onChange={u.setUid}
+                options={[
+                  { value: '', label: 'UID連携：すべて' },
+                  { value: 'linked', label: 'UID連携：連携済み' },
+                  { value: 'unlinked', label: 'UID連携：未連携・要確認' },
+                ]}
+              /></SaveErrorField>
+              <SaveErrorField names={["MULTI_ACCOUNTS","account","u.account","_m_u_l_t_i__a_c_c_o_u_n_t_s"]}><EntitySelect
+                aria-label="所属アカウントで絞り込む"
+                valuePrefix="所属アカウント"
+                width={200}
+                value={u.onlyDups ? MULTI_ACCOUNTS : u.account}
+                onChange={(value) => {
+                  if (value === MULTI_ACCOUNTS) {
+                    u.setAccount('')
+                    u.setOnlyDups(true)
+                  } else {
+                    u.setOnlyDups(false)
+                    u.setAccount(value)
+                  }
+                }}
+                options={[
+                  { value: '', label: '所属アカウント：すべて' },
+                  ...u.accountOptions.map((a) => ({ ...entityOptionMetadata(a), value: a.id, label: `所属アカウント：${a.name}` })),
+                  { value: MULTI_ACCOUNTS, label: '所属アカウント：複数アカウントのみ' },
+                ]}
+              /></SaveErrorField>
+            </>}
+            trailing={
+              <SaveErrorField names={["pageSize","u.pageSize","page_size","u.page_size"]}><Select
+                aria-label="表示件数"
+                size="page-size"
+                value={String(u.pageSize)}
+                onChange={(value) => u.setPageSize(Number(value))}
+                options={USERS_PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} 件表示` }))}
+              /></SaveErrorField>
+            }
+          />
 
-          <section className={styles.panel} aria-labelledby="merged-users-title">
-            <div className={styles.panelHead}>
-              <h3 id="merged-users-title" className={styles.panelTitle}>統合ユーザー</h3>
-            </div>
+          <section className={styles.panel} aria-label="統合ユーザー">
             <DataTable className={styles.table}>
               <colgroup>
                 <col />

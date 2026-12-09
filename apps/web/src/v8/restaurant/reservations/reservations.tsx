@@ -1,5 +1,6 @@
 'use client'
 
+import { withHonorific } from '@line-crm/shared'
 import { knownValue } from '@/lib/known-value'
 import { useAccountStyle } from '@/hooks/use-account-style'
 import { usePermissionAccess } from '@/lib/use-feature-access'
@@ -11,11 +12,14 @@ import { usePermissionAccess } from '@/lib/use-feature-access'
  * 今日は時間×卓、今週・今月・一覧は予約タイムラインの表。電話の予約は作る型の画面に切り替わる。
  * 口・絞り込み・送る形は今の画面（app/restaurant-test/v8/reservations.tsx）と同じ。動きは BEHAVIOR.md。
  */
+import { CheckoutDialog } from '@/v8/restaurant-reservations/public/checkout'
+import { ApiError } from '@/lib/api'
 import Button from '@/components/shared/button'
+import { copyText } from '@/components/shared/copy-text-button'
 import ListState from '@/components/shared/list-state'
 import { useListUrlValue } from '@/components/shared/list-url-state'
 import Notice from '@/components/shared/notice'
-import { notifyToast } from '@/components/shared/toast'
+import { notifySaved, notifyToast } from '@/components/shared/toast'
 import { describeApiFailure, isSaveConflict } from '@/components/shared/api-error-message'
 import { RowActions } from '@/components/shared/row-actions'
 import { useNewBookingLockReason } from '@/components/shared/style-gate'
@@ -45,7 +49,7 @@ function canWriteRole(role: string | null | undefined): boolean {
 }
 
 /* 頭の右：見方の切り替え（数はその月を取り直して今日・今週・今月で数える。遅い応答は捨てる）と主ボタン。 */
-function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onHold }: {
+export function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onHold }: {
   storePicker: ReactNode
   day: Date
   storeId: string
@@ -55,6 +59,31 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
   onCreate: (preset: ReservationCreatePreset) => void
   onHold: (preset: PhonePreset) => void
 }) {
+  const {selectedAccountId}=useAccount()
+  const role = useStaffRole()
+  const [copyBusy, setCopyBusy] = useState(false)
+  const copyScope = useRef('')
+  copyScope.current = JSON.stringify([selectedAccountId, storeId, role, canWrite])
+  useEffect(() => {
+    copyScope.current = JSON.stringify([selectedAccountId, storeId, role, canWrite])
+    setCopyBusy(false)
+    return () => { copyScope.current = '' }
+  }, [selectedAccountId, storeId, role, canWrite])
+  const copyBookingLink = async () => {
+    if (!selectedAccountId || !storeId || copyBusy) return
+    const scope = copyScope.current
+    setCopyBusy(true)
+    try {
+      const response = await restaurantTestApi.reservationLink(selectedAccountId, storeId)
+      if (scope !== copyScope.current) return
+      await copyText(response.data.url)
+      if (scope === copyScope.current) notifySaved('LINE予約のリンクをコピーしました。')
+    } catch {
+      if (scope === copyScope.current) notifyToast('リンクをコピーできませんでした。店舗のLINE設定を確認して、もう一度お試しください。', { tone: 'error' })
+    } finally {
+      if (scope === copyScope.current) setCopyBusy(false)
+    }
+  }
   /* 前に飲食店だった店として開いた時は、新しい予約の入口を灰色＋理由にする（スタイルの門が渡す）。 */
   const newLock = useNewBookingLockReason()
   return (
@@ -67,6 +96,13 @@ function HeadControls({ storePicker, day, storeId, busy, canWrite, onCreate, onH
           <RowActions
             subjectName="予約台帳"
             menuItems={[
+              ...(canManageRole(role) ? [{
+                id: 'booking-link',
+                label: 'LINE予約のリンクをコピー',
+                disabled: busy || copyBusy || !storeId,
+                lockedReason: newLock ?? undefined,
+                onSelect: () => { if (!newLock) void copyBookingLink() },
+              }] : []),
               {
                 id: 'hold',
                 label: '枠を押さえる',
@@ -252,10 +288,13 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
     attendanceLocation.current = { key: locationKey, detailId, token: onlyClosed ? previous.token : {} }
   }
   const scope = attendanceScope.current
+  const [rowCheckout, setRowCheckout] = useState<{ row: RestaurantReservation; scope: object } | null>(null)
+  const rowCheckoutRow = rowCheckout ? rows.find(row => row.id === rowCheckout.row.id) : null
+  const rowCheckoutCurrent = rowCheckout?.scope === scope && canWrite && rowCheckoutRow && (rowCheckoutRow.customer_version ?? 1) === (rowCheckout.row.customer_version ?? 1) ? rowCheckout.row : null
   const attendanceActive = useRef(true)
   const attendanceWorking = useRef(false)
   useEffect(() => { attendanceActive.current = true; return () => { attendanceActive.current = false } }, [])
-  const attendance = async (id: string, action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show') => {
+  const attendance = async (id: string, action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show', checkout?:{checkoutAmount:number;requestId:string}) => {
     const current = () => attendanceActive.current && attendanceScope.current === scope
     const location = attendanceLocation.current
     const closed = () => attendanceActive.current && attendanceLocation.current.token === location.token && attendanceLocation.current.key === locationKey && attendanceLocation.current.detailId === closedDetailId
@@ -270,7 +309,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
       const ok = await mutate(async () => {
         try {
           if (!current()) throw new QuietError()
-          const result = await restaurantTestApi.attendance(accountId, id, { action, expectedVersion: row.customer_version ?? 1, requestId: crypto.randomUUID() })
+          const result = await restaurantTestApi.attendance(accountId, id, { action, expectedVersion: row.customer_version ?? 1, requestId: checkout?.requestId??crypto.randomUUID(), ...(checkout?{checkoutAmount:checkout.checkoutAmount}:{}) })
           if (!current() && !closed()) throw new QuietError()
           if (action === 'visited') stampNotice = result.data.stamp.status === 'recorded' ? `来店スタンプ ${result.data.stamp.count} 個を確認しました。` : 'スタンプは会計待ち・停止中・未連携の場合には増えません。'
           return result
@@ -285,9 +324,10 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
       return current() ? (failure ?? (ok ? { savedButUnread, stampNotice: [success, stampNotice].filter(Boolean).join(' ') } : undefined)) : undefined
     } finally { attendanceWorking.current = false }
   }
-  const rowAttendance = async (id: string, action: 'visited' | 'depart') => {
+  const rowAttendance = async (id: string, action: 'visited' | 'depart', checkout?: { checkoutAmount: number; requestId: string }) => {
     const row = rows.find((r) => r.id === id) ?? data.reservations.find((r) => r.id === id)
-    if (!canWrite || busy || attendanceWorking.current || !row) return
+    if (!canWrite || busy || attendanceWorking.current || !row || attendanceScope.current !== scope) return
+    if (action === 'depart' && !checkout) { setRowCheckout({ row, scope }); return }
     attendanceWorking.current = true
     let failure: { error: unknown } | undefined
     let savedButUnread = false
@@ -299,7 +339,8 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           const result = await restaurantTestApi.attendance(accountId, id, {
             action,
             expectedVersion: row.customer_version ?? 1,
-            requestId: crypto.randomUUID(),
+            requestId: checkout?.requestId ?? crypto.randomUUID(),
+            ...(checkout ? { checkoutAmount: checkout.checkoutAmount } : {}),
           })
           if (action === 'visited') {
             stampNotice = result.data.stamp.status === 'recorded'
@@ -328,6 +369,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           savedButUnread ? { tone: 'error' } : undefined,
         )
       }
+      return failure ?? (ok ? { savedButUnread } : { error: new ApiError(409, '最新の予約を読み直してください。') })
     } finally {
       attendanceWorking.current = false
     }
@@ -423,6 +465,17 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           onAttendance={(id, action) => { void rowAttendance(id, action) }}
         />
       )}
+      {rowCheckoutCurrent ? <CheckoutDialog
+        key={`${accountId}/${rowCheckoutCurrent.id}/${rowCheckoutCurrent.customer_version}`}
+        description={`${withHonorific(rowCheckoutCurrent.customer_name)}・${rowCheckoutCurrent.guest_count}名`}
+        canWrite={canWrite && !busy}
+        onClose={() => { if (attendanceScope.current === scope) setRowCheckout(null) }}
+        onReload={() => { setRowCheckout(null); void reload() }}
+        onSave={async (checkoutAmount, requestId) => {
+          if (attendanceScope.current !== scope) throw new ApiError(409, '最新の予約を読み直してください。')
+          return rowAttendance(rowCheckoutCurrent.id, 'depart', { checkoutAmount, requestId })
+        }}
+      /> : null}
       <ReservationListDetailDrawer
         accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null}
         operationScope={scope}
@@ -505,6 +558,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
         lockedReason={newLock ?? undefined}
         tableDefinition={ctx.tableDefinition}
         tables={tables}
+        courses={menuItems}
         preset={createPreset}
         busy={busy}
         onClose={() => onCreate(null)}

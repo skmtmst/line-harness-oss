@@ -153,6 +153,7 @@ export default function InflowListV8({
   const [qrRoute, setQrRoute] = useState<QrRoute | null>(null)
   const [openMenuRefCode, setOpenMenuRefCode] = useState<string | null>(null)
   const [presetOpen, setPresetOpen] = useState(false)
+  const [adUnavailable, setAdUnavailable] = useState(false)
   const [adConnected, setAdConnected] = useState<{ total: number; names: string[] } | null>(null)
   const [poolMembers, setPoolMembers] = useState<Record<string, Set<string>>>({})
   const [poolMemberNames, setPoolMemberNames] = useState<Record<string, string[]>>({})
@@ -254,6 +255,7 @@ export default function InflowListV8({
     setOpenMenuRefCode(null)
     setPresetOpen(false)
     setAdConnected(null)
+    setAdUnavailable(false)
     setPage(1)
     void load()
     return () => {
@@ -265,9 +267,10 @@ export default function InflowListV8({
   useEffect(() => {
     let cancelled = false
     setAdConnected(null)
+    setAdUnavailable(false)
     void (async () => {
       try {
-        const res = await api.adPlatforms.list(selectedAccountId)
+        const res = await api.adPlatforms.list(selectedAccountId, { suppressFeatureDisabledEvent: true })
         if (cancelled || !res.success) return
         const connected = res.data.filter((platform) => platform.isActive)
         setAdConnected({
@@ -275,9 +278,13 @@ export default function InflowListV8({
           names: connected.map((platform) => platform.displayName ?? platform.name),
         })
       } catch (saveFailure) {
-        saveErrors.capture(saveFailure);
-
-        if (!cancelled) setAdConnected(null)
+        if (cancelled) return
+        if (saveFailure instanceof ApiError && saveFailure.status === 403) {
+          setAdUnavailable(true)
+        } else {
+          saveErrors.capture(saveFailure)
+          setAdConnected(null)
+        }
       }
     })();
 
@@ -450,7 +457,9 @@ export default function InflowListV8({
   const unconfiguredCount = accountRows.filter(isUnconfigured).length
   const hasFriendsCount = accountRows.filter((row) => matchesFilter(row, 'has-friends', summaryAvailable)).length
   const genreNames = availableGenres.map((genre) => genre.name)
-  const adNamesSub = adConnected === null
+  const adNamesSub = adUnavailable
+    ? '広告連携は利用対象外です'
+    : adConnected === null
     ? '読み込めませんでした'
     : adConnected.names.length === 0
       ? 'まだ接続がありません'
@@ -884,9 +893,11 @@ export default function InflowListV8({
             title="広告とつないだ"
             icon={<Megaphone size={16} aria-hidden="true" />}
             value={adConnected ? adConnected.total : null}
+            valueText={adUnavailable ? '未設定' : undefined}
             unit={adConnected ? '件' : ''}
             detail={adNamesSub}
-            action={{ label: '広告連携を開く', href: '/inflow-links?tab=ads' }}
+            description={adUnavailable ? 'このアカウントでは広告連携を利用できません。利用するには、管理者に広告連携の利用設定と閲覧権限を確認してください。友だち追加URLはこのまま使えます。' : undefined}
+            action={adUnavailable ? undefined : { label: '広告連携を開く', href: '/inflow-links?tab=ads' }}
           />
         </KpiBand>
       </>}

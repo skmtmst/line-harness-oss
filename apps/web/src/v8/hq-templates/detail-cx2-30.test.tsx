@@ -34,3 +34,13 @@ it('比較結果が不正なときは読み込めないと案内する', async (
   fireEvent.click(within(screen.getByRole('region', { name: '版の履歴' })).getByRole('button', { name: '比べる' }))
   expect(await screen.findByText('版を比べられませんでした。もう一度お試しください。')).toBeTruthy()
 })
+
+it('タグはLINEの見え方を出さず、送るメッセージの見え方は保つ', () => {
+  const base = props()
+  const view = render(<HqTemplateDetail {...base} />)
+  expect(screen.getAllByRole('region', { name: 'LINEでの見え方' }).length).toBeGreaterThan(0)
+  const tagDefinition = { schemaVersion: 1, tag: { id: 'tag-1', name: '常連', folderId: null }, folders: [] }
+  view.rerender(<HqTemplateDetail {...props({ detail: { ...base.detail, definition: tagDefinition } })} />)
+  expect(screen.queryByRole('region', { name: 'LINEでの見え方' })).toBeNull()
+  expect(screen.getByRole('region', { name: '版の履歴' })).toBeTruthy()
+})

@@ -61,8 +61,6 @@ export interface ListPageBodyProps {
   toolbar?: ReactNode
   /** 上下16の道具領域。statsは先頭が数の帯。見出しの直後では上の余白を一度だけ持つ。 */
   toolbarSpacing?: 'section' | 'stats'
-  /** 全一覧へ広げるまでの一時的な切り替え。LATER 12-08 一覧の型 */
-  toolbarInset?: boolean
   /** 案内の帯と道具の段の間を16にする固定絵。既定の段間は変えない。 */
   noticeSpacing?: 'section'
   /** 案内と道具を別の行に置く一覧。行同士はカードの間隔（16）。 */
@@ -101,7 +99,7 @@ export function ListPageStats({ children }: { children: ReactNode }) {
 }
 
 /** 状態・取得処理を持つ子コンポーネントから使う、一覧型の本文。 */
-export function ListPageBody({ readOnly, readOnlyNeed, skeleton, stats, folders, collapsedFolders, folderNav, folderInset, folderWidth, contentInset, contentSurface, tableInset, fillWidth, dialogLayout, toolbar, toolbarRowGap, toolbarSpacing, toolbarInset, noticeSpacing, explanation, explanationInset = 'notice', listHelp, listHelpPlacement, children, pagination, overlays }: ListPageBodyProps) {
+export function ListPageBody({ readOnly, readOnlyNeed, skeleton, stats, folders, collapsedFolders, folderNav, folderInset, folderWidth, contentInset, contentSurface, tableInset, fillWidth, dialogLayout, toolbar, toolbarRowGap, toolbarSpacing, noticeSpacing, explanation, explanationInset = 'notice', listHelp, listHelpPlacement, children, pagination, overlays }: ListPageBodyProps) {
   const [folderActions, setFolderActions] = useState<FolderNarrowAction[]>([])
   const registerFolderAction = useCallback((action: FolderNarrowAction) => {
     setFolderActions(current => [...current.filter(item => item.key !== action.key), action])
@@ -122,7 +120,7 @@ export function ListPageBody({ readOnly, readOnlyNeed, skeleton, stats, folders,
     <div className={styles.split} data-template-region="body">
       {folders ? noFolderChoices ? <div hidden>{folders}</div> : <aside className={styles.folders} data-template-region="folders" data-shared-part="folder-column" data-folder-inset={folderInset || undefined} data-folder-width={folderWidth ? true : undefined} style={folderWidth ? { width: folderWidth, boxSizing: 'border-box' } : undefined}>{folders}</aside> : null}
       <div className={styles.main} data-content-surface={contentSurface}>
-        {toolbar || collapsed || listHelp || explanation ? <div className={styles.toolbar} data-explanation-only={explanation && !toolbar && !collapsed && !listHelp || undefined} data-toolbar-inset={toolbarInset || undefined} data-toolbar-row-gap={toolbarRowGap} data-toolbar-spacing={toolbarSpacing} data-notice-spacing={noticeSpacing} data-template-region="toolbar" data-list-toolbar={skeleton || undefined} data-collapsed-only={toolbar || listHelp || explanation || noFolderChoices ? undefined : ''}>
+        {toolbar || collapsed || listHelp || explanation ? <div className={styles.toolbar} data-explanation-only={explanation && !toolbar && !collapsed && !listHelp || undefined} data-toolbar-row-gap={toolbarRowGap} data-toolbar-spacing={toolbarSpacing} data-notice-spacing={noticeSpacing} data-template-region="toolbar" data-list-toolbar={skeleton || undefined} data-collapsed-only={toolbar || listHelp || explanation || noFolderChoices ? undefined : ''}>
           {explanation ? <div className={styles.explanation}><PageExplanationBody keepMounted inset={explanationInset === 'notice' ? 'notice' : undefined}>{explanation}</PageExplanationBody></div> : null}
           {toolbar ? <ListToolbarLeading leading={collapsed} persistent={noFolderChoices} accessory={!helpAtEnd ? help : undefined} trailingAccessory={helpAtEnd ? help : undefined}>{toolbar}</ListToolbarLeading> : collapsed ? <div className={styles.collapsedFolders} data-template-region="collapsed-folders" data-toolbar-persistent={noFolderChoices || undefined}>{collapsed}</div> : null}
           {!toolbar ? help : null}

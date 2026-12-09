@@ -3,9 +3,10 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
 vi.mock('@/lib/api/helpers/gap1', () => ({ bookingCalendarApi: { getMenuUrl: mocks.get } }))
-import { MeetingModeCard, useMenuMeeting } from './meeting-mode'
+vi.mock('@/lib/api', () => ({ fetchApi: mocks.save }))
+import { MeetingModeCard, useMenuMeeting, type MeetingMode } from './meeting-mode'
 
 function Example({ readOnly = false }: { readOnly?: boolean }) {
   const state = useMenuMeeting('account', 'menu', 'online')
@@ -33,4 +34,27 @@ it('アカウントを読み込み中は失敗や読み直しを表示しない'
   expect(screen.queryByText('会議の URL を読み込めませんでした。')).toBeNull()
   expect(screen.queryByRole('button', { name: '会議の URL を読み直す' })).toBeNull()
   expect(mocks.get).not.toHaveBeenCalled()
+})
+
+function EditSavedMeeting({ mode }: { mode: MeetingMode }) {
+  // 編集画面と同じく、一覧APIから受け取った会い方を初期値にする。
+  const state = useMenuMeeting('account', 'menu', mode)
+  return <><MeetingModeCard state={state} readOnly={false} />
+    <button onClick={() => { void state.save('menu', 2) }}>会い方を保存</button></>
+}
+
+it.each([
+  ['online', 'オンライン'],
+  ['customer_choice', 'お客さまが選ぶ'],
+] as const)('保存した会い方 %s で編集を開き、対面へ戻して保存できる', async (mode, label) => {
+  mocks.get.mockResolvedValue({ data: { url: null, version: 0 } })
+  mocks.save.mockResolvedValue({ success: true, data: { version: 3 } })
+  render(<EditSavedMeeting mode={mode} />)
+  expect((screen.getByRole('radio', { name: new RegExp('^' + label) }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('radio', { name: /^対面/ }))
+  fireEvent.click(screen.getByRole('button', { name: '会い方を保存' }))
+  await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledWith(
+    '/api/dashboard/style/menus/menu?account_id=account',
+    { method: 'PATCH', body: JSON.stringify({ expectedVersion: 2, meetingMode: 'in_person' }) },
+  ))
 })

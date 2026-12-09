@@ -44,7 +44,7 @@ export interface StyleRow {
   pay?: StyleBadge
   state?: StyleBadge
   /** 行の右の操作。visit＝来店（ボタン）・undo＝取り消す（文字）・meet＝Meet に入る・place＝場所を開く・done＝済み（文字）。 */
-  action?: 'visit' | 'undo' | 'meet' | 'place' | 'done' | 'approve' | 'result' | null
+  action?: 'visit' | 'depart' | 'undo' | 'meet' | 'place' | 'done' | 'approve' | 'result' | null
   /** 開始の時刻を過ぎたか。［無断にする］［欠席にする］はこの時だけ出す。 */
   past?: boolean
   /** 取り消せる（取消・無断・期限切れでない）予約か。 */
@@ -162,7 +162,7 @@ export interface StyleAnalyticsCell { text: string; note?: string; badge?: Style
 export interface StyleAnalytics {
   tabs: { id: string; label: string }[]
   tab: string
-  cards: { id: string; title: string; valueText: string; unit?: string; delta?: { text: string; tone: 'up' | 'down' } | null; help: string }[]
+  cards: { detail?: string; id: string; title: string; valueText: string; unit?: string; delta?: { text: string; tone: 'up' | 'down' } | null; help: string }[]
   chart: { title: string; help: string; ticks: string[]; axis: string[]; points: { label: string; now: number | null; prev: number | null; previousLabel?: string }[]; max: number; emptyMessage?: string } | null
   table: { title: string; help: string; link?: { label: string; href: string } | null; columns: { label: string; align?: 'right' }[]; rows: { id: string; name: string; sub: string; cells: StyleAnalyticsCell[] }[]; note?: string } | null
   availability?: { kind: 'forbidden' | 'unavailable' | 'unmeasured'; description: string }

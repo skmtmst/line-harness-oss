@@ -12,6 +12,7 @@ import Button from '@/components/shared/button'
 import ConfirmDialog from '@/components/shared/confirm-dialog'
 import OperationTargetSummary, { type OperationAccountTarget } from '@/components/shared/operation-target-summary'
 import DetailPanel from '@/components/shared/detail-panel'
+import { DialogFormRow } from '@/components/shared/dialog-form-row'
 import Dialog, { DialogActions } from '@/components/shared/dialog'
 import DialogChoiceCards from '@/components/shared/dialog-choice-cards'
 import { emptyValue } from '@/components/shared/empty-value'
@@ -287,9 +288,9 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
           moveGuard.guarded(() => { setMoveIds(null); setMoveError('') })
         }}
       >
-        <div className={styles.moveBody}>
-          <span className={styles.moveLabel}>移動先のフォルダ</span>
+        <DialogFormRow layout="inline" label="移動先のフォルダ" htmlFor="template-move-folder">
           <SaveErrorField names={["moveDraft","move_draft"]}><FolderSelect
+            id="template-move-folder"
             aria-label="移動先のフォルダ"
             size="full"
             value={moveDraft}
@@ -297,7 +298,7 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
             disabled={moving}
             folders={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
           /></SaveErrorField>
-        </div>
+        </DialogFormRow>
       </ConfirmDialog>
 
       {/* 複製の確認窓。コピーは下書きで作る（公開は別の操作）。 */}
@@ -347,6 +348,9 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
           open
           busy={detailGuard.busy}
           title={activeTemplate.name}
+          titleContent={<DetailInlineEdit {...detailGuard.editor} allowed={canMutateTemplates}
+            value={activeTemplate.name} label="テンプレートの名前" maxLength={100}
+            onSave={(next) => renameTemplate(activeTemplate, next)} />}
           description={activeFolderName ?? undefined}
           onClose={() => setActiveId(null)}
           hasPrev={activeIndex > 0}
@@ -371,12 +375,6 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
          status={<StatusBadge tone={PUBLISH_TONE[publishStateOf(activeTemplate).tone]}>{publishStateOf(activeTemplate).label}</StatusBadge>}>
 <DetailContent>
           <div className={styles.panelBody}>
-            <DetailField label="名前"> <DetailInlineEdit {...detailGuard.editor} allowed={canMutateTemplates}
-                value={activeTemplate.name}
-                label="テンプレートの名前"
-                maxLength={100}
-                onSave={(next) => renameTemplate(activeTemplate, next)}
-              /> </DetailField>
             <DetailField label="LINEでの見え方">
               <MessagePhonePreview
                 compact

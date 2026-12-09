@@ -1,4 +1,5 @@
 'use client'
+import { actionIncompleteReason } from '@/components/auto-replies/action-completeness'
 import { requiredInputReason } from '@/lib/required-input-reason'
 
 import { isEditableQuestion, choiceActionText, choiceActionIcon } from './question-choice-summary'
@@ -197,7 +198,7 @@ function QuestionNew({ host }: { host?: TemplateEditHost }) {
   fields.define('name', 'テンプレート名', () => (name.trim() ? null : 'テンプレート名を入力してください。'), { required: true })
   fields.define('text', '質問文', () => (question.text.trim() ? null : '質問文を入力してください。'), { required: true })
   question.choices.forEach((choice, index) => {
-    fields.define(`extras-${index}`, `選択肢 ${index + 1} の追加処理`, () => tapExtrasError({ tagIds: choice.addTagIds, scoreChange: choice.scoreChange }))
+    fields.define(`extras-${index}`, `選択肢 ${index + 1} の追加処理`, () => tapExtrasError({ tagIds: choice.addTagIds, scoreChange: choice.scoreChange }) ?? (choice.behavior === 'action' ? !choice.actions?.length ? '押したあとに行うことを追加してください。' : choice.actions.map(action => actionIncompleteReason(action.actionType, action.config)).find(Boolean) ?? null : null))
     fields.define(`choice-${index}`, `選択肢 ${index + 1} のボタンの文字`, () => (!choice.label.trim() ? 'ボタンの文字を入力してください。' : choice.label.length > 20 ? 'ボタンの文字は20文字以内で入力してください。' : null), { required: true })
   })
   const { leaveTarget, confirmLeave, cancelLeave, disarm } = useUnsavedGuard({ dirty, busy: saving || publishing, subject: '質問への変更' })
@@ -523,7 +524,7 @@ export default function QuestionNewV8({ host }: { host?: TemplateEditHost } = {}
 }
 
 /* 閉じた「押されたら」の欄に保存エラーが返ったら、その選択肢の窓を開いて理由を見せる。 */
-const CHOICE_ACTION_FIELDS = ['behavior', 'url', 'tel', 'mail', 'userMessage', 'user_message', 'hideUserMessage', 'hide_user_message', 'repeatReply', 'repeat_reply']
+const CHOICE_ACTION_FIELDS = ['actions', 'behavior', 'url', 'tel', 'mail', 'userMessage', 'user_message', 'hideUserMessage', 'hide_user_message', 'repeatReply', 'repeat_reply']
 function ChoiceActionErrorReveal({ index, onReveal }: { index: number; onReveal: (index: number) => void }) {
   useSaveErrorReveal(CHOICE_ACTION_FIELDS.map((name) => `choices.${index}.${name}`), useCallback(() => onReveal(index), [index, onReveal]))
   return null

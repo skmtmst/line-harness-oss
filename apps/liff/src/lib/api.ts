@@ -154,6 +154,8 @@ export const api = {
     return get<AvailabilityResponse>(`/api/liff/booking/availability?${qs}`);
   },
   /** 予約の設定を読む。読めないときは呼び側が既定（リスト・60日）に倒す。 */
+  bookingReminders: (bookingId: string) =>
+    get<{timeZone:string;reminders:Array<{scheduled_at:string}>}>(`/api/liff/booking/me/${encodeURIComponent(bookingId)}/reminders`),
   bookingSettings: () => get<LiffBookingSettings>('/api/liff/booking/settings'),
   // Worker 側で id_token を verify するので lineUserId は body に入れない。
   createRequest: (

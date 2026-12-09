@@ -133,6 +133,7 @@ export function upcomingBookingHref(booking: NonNullable<FriendUpcoming['nextBoo
 }
 
 export function upcomingDeliveryHref(delivery: NonNullable<FriendUpcoming['nextAutoDelivery']>): string {
+  if (delivery.kind === 'booking_reminder') return `/booking/bookings/detail?id=${encodeURIComponent(delivery.id)}`
   return delivery.kind === 'scenario'
     ? `/scenarios/detail?id=${delivery.id}`
     : `/reminders/detail?id=${delivery.id}`

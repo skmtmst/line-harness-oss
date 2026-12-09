@@ -5,6 +5,11 @@ import { Check } from 'lucide-react'
 import Button from './button'
 import styles from './copy-text-button.module.css'
 
+/** コピーの実行口。呼び出し元で取得した値の有効性と結果の表示を扱う。 */
+export async function copyText(value: string): Promise<void> {
+  await navigator.clipboard.writeText(value)
+}
+
 /**
  * 省略表示される識別子（差し込みキー・フォーム名など）を1操作で全文
  * コピーする小さなボタン（監査6 #665）。
@@ -72,7 +77,7 @@ export default function CopyTextButton({
     const generation = generationRef.current
     try {
       const text = getValue ? await getValue() : value
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       setCopiedValue(text)
       if (generation !== generationRef.current) return
       setState('copied')

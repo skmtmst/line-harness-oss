@@ -1,3 +1,4 @@
+import { prepareQuestionActions } from '../services/question-choice-actions.js';
 import { logger } from '@line-crm/shared/server';
 import { withStyleSampleMetadata } from '../services/style-sample-metadata.js';
 import { readCarouselOptions } from './template-carousel-input.js';
@@ -65,6 +66,7 @@ const QUESTION_BEHAVIORS = new Set([
   'mail',
   'form',
   'scenario',
+  'action',
 ]);
 
 function readQuestionPayload(body: Record<string, unknown>):
@@ -516,6 +518,9 @@ templates.post('/api/templates', requireDeliveryAccess('templates'), inputJsonBo
     if (!options.ok) return inputError(c, { success: false, error: options.error }, 400, ["carouselActions","carouselTapLimitMode","carouselTapLimitText"]);
     const question = readQuestionPayload(body as unknown as Record<string, unknown>);
     if (!question.ok) return inputError(c, { success: false, error: question.error }, 422, ["messageContent"]);
+    const questionActionError = await prepareQuestionActions(c.env.DB, question.question, body.accountId ?? null);
+    if (questionActionError) return inputError(c, { success: false, error: questionActionError }, 422, ["question"]);
+    if (question.question) question.questionJson = JSON.stringify(question.question);
     /*
      * カード型はバブルかカルーセルのJSONでないと保存しない。
      * 通常文・壊れたJSON・型なしJSONのまま保存できると「作れた」と
@@ -633,6 +638,9 @@ templates.put('/api/templates/:id', requireDeliveryAccess('templates'), inputJso
     if (!options.ok) return inputError(c, { success: false, error: options.error }, 400, ["carouselActions","carouselTapLimitMode","carouselTapLimitText"]);
     const question = readQuestionPayload(body as unknown as Record<string, unknown>);
     if (!question.ok) return inputError(c, { success: false, error: question.error }, 422, ["messageContent"]);
+    const questionActionError = await prepareQuestionActions(c.env.DB, question.question, existing.line_account_id ?? null);
+    if (questionActionError) return inputError(c, { success: false, error: questionActionError }, 422, ["question"]);
+    if (question.question) question.questionJson = JSON.stringify(question.question);
     // 作成口と同じく、質問で上書きしないカード型だけ中身を見る。
     if (changesMessage && !question.question) {
       const flexError = validateFlexContent(baseMessageType, baseMessageContent);
@@ -790,6 +798,15 @@ templates.post('/api/templates/:id/publish', requireDeliveryAccess('templates'),
       if (flexError) return inputError(c, { success: false, error: flexError }, 422, ["messageContent"]);
       const structured = checkStructuredSize(draftType, draftContent);
       if (!structured.ok) return inputError(c, { success: false, error: structured.error }, 422, ["messageContent"]);
+    }
+    const publishQuestion = questionValue(draftQuestionJsonOf(existing));
+    if (publishQuestion?.choices.some(choice => choice.behavior === 'action')) {
+      const replay = await c.env.DB.prepare('SELECT published_version FROM template_publish_keys WHERE template_id=? AND idempotency_key=?')
+        .bind(id, requestKey).first();
+      if (!replay) {
+        const error = await prepareQuestionActions(c.env.DB, publishQuestion, existing.line_account_id, false);
+        if (error) return inputError(c, { success: false, error }, 422, ["question"]);
+      }
     }
     const staff = c.get('staff') as unknown as { id?: string };
     const result = await publishTemplate(c.env.DB, id, {

@@ -5,6 +5,8 @@ import { querySupplementaryPageAction } from '@/test-utils/page-action'
  * 行の「…」から QR コードの小窓が開く・停止中の行は URL を出さない・
  * 閲覧のみは作る／編集を出さない・未登録 ref は「登録する」・数の帯の未設定の数。
  */
+import { FEATURE_DISABLED_EVENT } from '@/lib/api/transport/session'
+import { fireEvent, waitFor } from '@testing-library/react'
 import { rememberStaffIdentity, forgetStaffIdentity } from '@/lib/staff-identity-state'
 import type { StaffMember } from '@line-crm/shared'
 import { currentListLocation, flushListUrlState } from '@/components/shared/list-url-state'
@@ -497,4 +499,52 @@ it('経路の取得中はフォルダ件数を0件と見せず、取得後に本
   for (let i = 0; i < 4; i += 1) await act(async () => {})
   expect(countFor('すべて')).toBe('すべて3')
   expect(countFor('未分類')).toBe('未分類1')
+})
+
+
+describe('広告連携を利用できないアカウントの案内', () => {
+  it.each([403,500])('広告一覧の%sだけを区別し、流入経路は表示する', async status => {
+    account.id='acc-1'
+    const original=globalThis.fetch
+    const featureDisabled=vi.fn()
+    window.addEventListener(FEATURE_DISABLED_EVENT,featureDisabled)
+    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+      if(new URL(String(input)).pathname==='/api/ad-platforms')return new Response(JSON.stringify({success:false,error:'unavailable',...(status===403?{code:'FEATURE_DISABLED',featureId:'external_integrations'}:{})}),{status,headers:{'Content-Type':'application/json'}})
+      return original(input,init)
+    })
+    await act(async()=>root.render(<InflowListV8/>))
+    await waitFor(()=>expect(host.textContent).toContain('夏のInstagram投稿'))
+    await waitFor(()=>expect(host.textContent).toContain(status===403?'広告連携は利用対象外です':'読み込めませんでした'))
+    expect(host.textContent?.includes('広告連携は利用対象外です')).toBe(status===403)
+    const adCard=[...host.querySelectorAll('[data-kpi-presentation]')].find(card=>card.querySelector('[data-kpi-label]')?.textContent==='広告とつないだ')!
+    expect(adCard.textContent?.includes('未設定')).toBe(status===403)
+    expect(featureDisabled).not.toHaveBeenCalled()
+    window.removeEventListener(FEATURE_DISABLED_EVENT,featureDisabled)
+    const adLink=host.querySelector('a[href="/inflow-links?tab=ads"]')
+    expect(adLink===null).toBe(status===403)
+    if(status===403){
+      fireEvent.click(adCard.querySelector<HTMLButtonElement>('button[aria-label="広告とつないだの説明"]')!)
+      await waitFor(()=>expect(document.body.textContent).toContain('管理者に広告連携の利用設定と閲覧権限を確認してください'))
+    }
+  })
+})
+
+it('前のアカウントの遅い広告403が届いても、今の接続数を上書きしない',async()=>{
+ const original=globalThis.fetch
+ let reply!:(response:Response)=>void
+ vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const url=new URL(String(input))
+  if(url.pathname==='/api/ad-platforms'){
+   if(url.searchParams.get('lineAccountId')==='acc-a')return new Promise<Response>(resolve=>{reply=resolve})
+   return json({success:true,data:[{id:'ad-b',name:'Bの広告',isActive:true}]})
+  }
+  return original(input,init)
+ })
+ account.id='acc-a';await act(async()=>root.render(<InflowListV8/>))
+ await waitFor(()=>expect(reply).toBeTypeOf('function'))
+ account.id='acc-b';await act(async()=>root.render(<InflowListV8/>))
+ await waitFor(()=>expect(host.textContent).toContain('Bの広告'))
+ await act(async()=>reply(new Response(JSON.stringify({success:false}),{status:403,headers:{'Content-Type':'application/json'}})))
+ expect(host.textContent).toContain('Bの広告')
+ expect(host.textContent).not.toContain('広告連携は利用対象外です')
 })

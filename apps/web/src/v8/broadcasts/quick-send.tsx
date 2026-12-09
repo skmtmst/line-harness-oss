@@ -1,5 +1,6 @@
 'use client'
 
+import { stepUpArgs, StepUpCancelled, useBroadcastStepUp } from '@/components/broadcasts/step-up-operation'
 import { useInsertTokenNames } from '@/lib/use-insert-token-names'
 
 import { notifyToast } from '@/components/shared/toast'
@@ -76,6 +77,8 @@ export default function QuickSendV8({
   onSent: () => void
 }) {
   const saveErrors = useSaveFormErrors()
+  const stepUp = useBroadcastStepUp()
+  useEffect(() => stepUp.cancel, [open, accountId, stepUp.cancel])
   const access = useQuickSendAccess()
   const context = useRef({ open, accountId, active: true })
   const tokenNames = useInsertTokenNames(open ? accountId : null)
@@ -101,6 +104,7 @@ export default function QuickSendV8({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const estimateTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const createKeyRef = useRef<{ fingerprint: string; key: string } | null>(null)
   const pendingRef = useRef<{ id: string; scheduledAt: string | null; needsApproval: boolean } | null>(null)
   const sendingRef = useRef<object | null>(null)
   const [pending, setPending] = useState(false)
@@ -116,6 +120,7 @@ export default function QuickSendV8({
     setCountInput('')
     setTags([])
     setCandidates([])
+    createKeyRef.current = null
     pendingRef.current = null
     sendingRef.current = null
     setPending(false)
@@ -304,7 +309,10 @@ export default function QuickSendV8({
       if (!attempt) {
         requireAccess('create')
         requireAccess(operation)
-        const created = await api.broadcasts.create({
+        const fingerprint = JSON.stringify([accountId, text, target, tagId, scheduledAt, needsCountConfirmation ? countInput : null])
+        if (createKeyRef.current?.fingerprint !== fingerprint) createKeyRef.current = { fingerprint, key: crypto.randomUUID() }
+        const idempotencyKey = createKeyRef.current.key
+        const created = await stepUp.run((stepUpToken) => api.broadcasts.create({
           title: text.trim().slice(0, 20) || 'かんたん送信',
           messageType: 'text',
           messageContent: text,
@@ -314,7 +322,7 @@ export default function QuickSendV8({
           status: scheduledAt ? 'scheduled' : 'draft',
           lineAccountId: accountId,
           ...(needsCountConfirmation ? { confirmedRecipientCount: Number(countInput) } : {}),
-        })
+        }, { idempotencyKey, stepUpToken }), 'broadcast.send', () => isCurrent() && permitted(operation) && permitted('create'))
         if (!isCurrent()) throw new QuickSendContextChanged()
         if (!created.success) throw new Error(created.error ?? '作れませんでした')
         attempt = { id: created.data.id, scheduledAt, needsApproval }
@@ -324,13 +332,13 @@ export default function QuickSendV8({
       const id = attempt.id
       if (attempt.needsApproval) {
         requireAccess('approval')
-        const requested = await api.broadcasts.approval.request(id, { approverStaffId: approverId })
+        const requested = await stepUp.run((token) => api.broadcasts.approval.request(id, { approverStaffId: approverId }, ...stepUpArgs(token)), 'broadcast.approval', () => isCurrent() && permitted('approval'))
         requireAccess('approval')
         if (!requested.success) throw new Error(requested.error)
         notifyToast('配信の承認を頼みました')
       } else if (!attempt.scheduledAt) {
         requireAccess('send')
-        const sent = await api.broadcasts.send(id, needsCountConfirmation ? { confirmedRecipientCount: Number(countInput) } : undefined)
+        const sent = await stepUp.run((token) => api.broadcasts.send(id, needsCountConfirmation ? { confirmedRecipientCount: Number(countInput) } : undefined, ...stepUpArgs(token)), 'broadcast.send', () => isCurrent() && permitted('send'))
         requireAccess('send')
         if (!sent.success) throw new Error(sent.error)
         notifyToast(sent.data?.status === 'sent' ? '配信を送りました' : '配信の送信を受け付けました')
@@ -342,7 +350,7 @@ export default function QuickSendV8({
       onSent()
       onClose()
     } catch (e) {
-      if (!isCurrent()) return
+      if (!isCurrent() || e instanceof StepUpCancelled) return
       if (e instanceof QuickSendPermissionChanged) setError(describeApiFailure(e, '配信の変更'))
       else if (!saveErrors.capture(e)) setError(describeApiFailure(e, '保存'))
     } finally {
@@ -446,6 +454,7 @@ export default function QuickSendV8({
           ) : null}
         </div></div>
     </Dialog>
+    {stepUp.prompt}
     <UnsavedLeaveDialog open={guard.leaveTarget !== null} busy={busy} onConfirm={guard.confirmLeave} onCancel={guard.cancelLeave} />
     </></SaveErrorScope>
   )

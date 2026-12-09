@@ -46,10 +46,10 @@ describe('業種ダッシュボード（XBkC2）', () => {
     expect(items.at(-1)?.tone).toBe('danger')
   })
 
-  it('飲食の口が無いときの行：来店できる予約は［来店］、来店済みは［取り消す］', () => {
+  it('飲食の口が無いときの行：来店できる予約は［来店］、来店中は［退店］', () => {
     const base = { id: 'x', store_id: 's', store_name: '店', source: 'line', external_id: null, customer_name: '佐藤', customer_phone: null, line_uid: null, guest_count: 2, starts_at: '2026-10-15T09:00:00.000Z', ends_at: '2026-10-15T10:30:00.000Z', table_id: null, table_label: 'T3', course_id: null, course_name: null, status: 'confirmed', allergy_note: null, note: null, sync_direction: 'inbound_only' } as RestaurantReservation
     expect(restaurantRow(base)).toMatchObject({ reservationId: 'x', seat: 'T3', course: '席のみ', action: 'visit' })
-    expect(restaurantRow({ ...base, status: 'visited' }).action).toBe('undo')
+    expect(restaurantRow({ ...base, status: 'visited' }).action).toBe('depart')
   })
 
   it('口の数：率は %、取れない数は「—」と理由（0 にしない）、無断率は下がると緑', () => {

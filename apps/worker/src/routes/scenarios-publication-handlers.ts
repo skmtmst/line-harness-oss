@@ -1,3 +1,5 @@
+import { prepareQuestionActions } from '../services/question-choice-actions.js';
+import { parseQuestion } from '../features/scenarios/scenario-question/index.js';
 import { validateConditionForStorage } from './scenario-condition-validation.js';
 import type { ActionBody } from './scenario-action-input-types.js';
 import { inputError } from '../lib/input-errors.js';
@@ -15,6 +17,20 @@ export const post__api_scenarios_id_publish_1 = async (c: Context<Env, "/api/sce
     const requestKey = c.req.header('Idempotency-Key');
     if (!validScenarioPublishKey(requestKey)) {
       return inputError(c, { success: false, error: '公開操作の確認キーが必要です' }, 400, []);
+    }
+    const replay = await c.env.DB.prepare('SELECT scenario_id FROM scenario_publish_keys WHERE publish_idempotency_key=?')
+      .bind(requestKey).first();
+    // 成功済みの同じ操作は、DBの公開処理が保持する応答を使う。
+    if (!replay) {
+      const questionSteps = await c.env.DB.prepare('SELECT question_json FROM scenario_steps WHERE scenario_id=? AND question_json IS NOT NULL')
+        .bind(c.req.param('id')).all<{ question_json: string }>();
+      for (const step of questionSteps.results) {
+        const question = parseQuestion(step.question_json);
+        if (!question?.choices.some(choice => choice.behavior === 'action')) continue;
+        const scenario = await getScenarioById(c.env.DB, c.req.param('id'));
+        const error = await prepareQuestionActions(c.env.DB, question, scenario?.line_account_id ?? null, false);
+        if (error) return inputError(c, { success: false, error }, 422, ["question"]);
+      }
     }
     const published = await publishScenarioVersion(c.env.DB, c.req.param('id'), {
       staffId: c.get('staff')?.id ?? null,

@@ -206,10 +206,11 @@ booking.get('/api/liff/booking/last-booking', async (c) => {
          INNER JOIN staff s ON s.id = b.staff_id
          LEFT JOIN staff_menus sm ON sm.staff_id = b.staff_id AND sm.menu_id = b.menu_id
         WHERE b.line_account_id = ? AND b.friend_id = ?
-          AND b.status NOT IN ('cancelled', 'rejected', 'expired')
-        ORDER BY b.starts_at DESC LIMIT 1`,
+          AND b.status = 'completed'
+          AND julianday(b.starts_at) < julianday(?)
+        ORDER BY julianday(b.starts_at) DESC LIMIT 1`,
     )
-    .bind(caller.accountId, caller.friendId)
+    .bind(caller.accountId, caller.friendId, new Date().toISOString())
     .first<{
       id: string;
       starts_at: string;

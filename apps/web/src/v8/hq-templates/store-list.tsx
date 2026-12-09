@@ -1,5 +1,8 @@
 'use client'
 
+import HqTemplateRowPreview from './row-preview'
+import { useDetailPanelUrl } from '@/components/shared/detail-panel'
+
 import { knownValue } from '@/lib/known-value'
 
 import PermissionGatedButton from '@/components/shared/permission-gated-button'
@@ -73,6 +76,7 @@ export default function HqStoreList(props: HqStoreListProps) {
     type, rows, ready, busy, loadError, onRetry, canEdit, accountTotal, stats, kind, kindCounts, onKindChange, folders, folderLoadFailed, folderFilter, onFolderFilter,
     onAddFolder, onRenameFolder, onDeleteFolder, onReloadFolders, onCreate, onEdit, onOpen, itemHref, onDistribute, onDistributeFolder, folderContents, onDuplicate, onRemove, notices, overlays,
   } = props
+  const [previewId, setPreviewId] = useDetailPanelUrl('row')
   const words = WORDS[type]
   const [query, setQuery] = useListUrlValue('q', '')
   const [undistributedOnly, setUndistributedOnly] = useListUrlValue('undistributedOnly', false)
@@ -510,7 +514,7 @@ export default function HqStoreList(props: HqStoreListProps) {
             const folder = folderOf(row.folder_id)
             const sub = templateSubLine(row, knownValue(KIND_LABEL, (row.kind ?? 'message') as TemplateKind, words.item))
             return (
-              <Tr selected={selectedIds.includes(row.id)} key={row.id} data-row-id={row.id} density="template" onOpen={() => (onOpen ?? onEdit)(row)}>
+              <Tr selected={selectedIds.includes(row.id)} key={row.id} data-row-id={row.id} density="template" onOpen={() => type === 'template' ? setPreviewId(previewId === row.id ? null : row.id) : (onOpen ?? onEdit)(row)}>
                 {type === 'rich_menu' ? <Td presentation="template-plain">{rankOf.get(row.id) ?? emptyValue('unknown')}</Td> : null}
                 {type === 'template' ? <Td presentation="template-plain"><Checkbox aria-label={`「${row.name}」を選ぶ`} checked={selectedIds.includes(row.id)} onCheckedChange={(checked) => setSelectedIds((current) => checked ? [...current, row.id] : current.filter((id) => id !== row.id))} /></Td> : null}
                 {type === 'tag' ? (
@@ -524,8 +528,8 @@ export default function HqStoreList(props: HqStoreListProps) {
                   )} nameCarriesDot />
                 ) : <NameCell name={(
                     <div className={storeStyles.dotLine}>
-                      {itemHref ? <RowNameLink onOpen={() => (onOpen ?? onEdit)(row)} href={itemHref(row)} className={`${storeStyles.cellTitle} ${hqStyles.hqNameButton}`} title={row.name}>{row.name}</RowNameLink> : canEdit ? (
-                        <button type="button" className={`${storeStyles.cellTitle} ${hqStyles.hqNameButton}`} title={row.name} onClick={() => (onOpen ?? onEdit)(row)}>{row.name}</button>
+                      {itemHref ? <RowNameLink onOpen={() => type === 'template' && canEdit ? onEdit(row) : (onOpen ?? onEdit)(row)} href={itemHref(row)} className={`${storeStyles.cellTitle} ${hqStyles.hqNameButton}`} title={row.name}>{row.name}</RowNameLink> : canEdit ? (
+                        <button type="button" className={`${storeStyles.cellTitle} ${hqStyles.hqNameButton}`} title={row.name} onClick={() => type === 'template' ? onEdit(row) : (onOpen ?? onEdit)(row)}>{row.name}</button>
                       ) : <span className={storeStyles.cellTitle} title={row.name}>{row.name}</span>}
                     </div>
                   )} description={sub} folder={folder ? { name: folder.name, color: folder.color } : null}
@@ -577,6 +581,13 @@ export default function HqStoreList(props: HqStoreListProps) {
       overlays={(
         <>
           {overlays}
+          {type === 'template' && shown.some(row => row.id === previewId) ? (() => {
+            const index = shown.findIndex(row => row.id === previewId)
+            const row = shown[index]
+            return <HqTemplateRowPreview key={row.id} row={row} canEdit={canEdit} onDetail={() => (onOpen ?? onEdit)(row)} onClose={() => setPreviewId(null)} onEdit={() => onEdit(row)}
+              onPrev={index > 0 ? () => setPreviewId(shown[index - 1].id) : undefined}
+              onNext={index + 1 < shown.length ? () => setPreviewId(shown[index + 1].id) : undefined} />
+          })() : null}
           <OverlayDepthContext.Provider value={depth + 2}><UnsavedLeaveDialog open={folderGuard.leaveTarget !== null} busy={folderBusy} onConfirm={folderGuard.confirmLeave} onCancel={folderGuard.cancelLeave} /></OverlayDepthContext.Provider>
           <FolderEditorDialog
             name={folderName} onNameChange={(next) => { setFolderName(next); setFolderNameError('') }} color={folderColor} onColorChange={setFolderColor}
