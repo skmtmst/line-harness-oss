@@ -544,10 +544,9 @@
 
 :global(:root) [data-page-template='dashboard'][data-template-layout='restaurant'] .heading { padding-bottom: var(--polish-space-field); }
 
-/* ：表は領域いっぱい。道具・知らせ・件数の中身だけ24。 */
+/* 表の線は領域いっぱい。道具は外枠ごと表の文字の左右24へ収める。 */
 :global(:root) .listBody .content[data-content-inset] { padding-inline: 0; }
-:global(:root) .listBody .toolbar { padding-inline: var(--tpl-list-inset); }
-:global(:root) .listBody .toolbar[data-collapsed-only] { padding-inline: 0; margin-inline: var(--tpl-list-inset); }
+:global(:root) .listBody .toolbar { margin-inline: var(--tpl-list-inset); padding-inline: 0; }
 /* 画面が道具の段を本文の直下に置いたとき（中身と一緒に読み込む一覧）も、型の道具の段と同じ余白にする。本文は表のために左右 0。 */
 :global(:root) .listBody .content > :global([data-shared-part='list-toolbar']) { box-sizing: border-box; padding: var(--tpl-toolbar-pad-block) var(--tpl-list-inset); }
 :global(:root) .listBody .pagination { padding-inline: var(--tpl-list-inset); padding-block: var(--polish-space-field); }
@@ -731,6 +730,3 @@
 
 :global(:root) [data-template-layout='record-detail'] > .split[data-detail-separators='none'] { border-top: 0; }
 :global(:root) .preview[data-detail-separators='none'] { border-left: 0; }
-
-/* 道具の段の外枠を内側へ収め、中身の開始位置は標準の余白とそろえる。 */
-.listBody .toolbar[data-toolbar-inset] { margin-inline: var(--tpl-list-inset); padding-inline: 0; }
