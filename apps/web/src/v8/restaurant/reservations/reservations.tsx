@@ -133,6 +133,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
   const menuItems = useMemo(() => data.menuItems.filter((m) => !store || m.store_id === store.id), [data.menuItems, store])
   const [dayError, setDayError] = useState<unknown>(null)
   const [dayRetry, setDayRetry] = useState(0)
+  const [monthRevision, setMonthRevision] = useState(0)
   const [todayRows, setTodayRows] = useState<RestaurantReservation[] | null>(null)
   /* その日（今日の見方は選んだ日・ほかの見方は今日）の臨時休業・貸切。日の読み出しの口に入っている。 */
   const [dayClosures, setDayClosures] = useState<{ day: string; closures: RestaurantClosure[] } | null>(null)
@@ -208,6 +209,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
 
   const save = useCallback(async (action: () => Promise<unknown>, success: string, onCommitted?: () => boolean) => {
     const ok = await mutate(action, success, onCommitted ? { onCommitted } : undefined)
+    if (ok) setMonthRevision(revision => revision + 1)
     /* 失敗時は取り直す（競合 409 の古い表示で残さない）。 */
     if (!ok) void reload()
     return ok
@@ -381,7 +383,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
           onDetail={id=>{const r=rows.find(r=>r.id===id);if(r?.hold_expires_at)setOpenId(id);else setDetailId(id)}}
         />
       ) : (
-        <ListView accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailed?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name}
+        <ListView monthRevision={monthRevision} accountStyle={accountStyle.stale ? null : accountStyle.data?.style ?? null} pageSize={pageSize} onPageSize={(next) => { onPageSize(next); onPage(1) }} selectedId={detailed?.id} onEdit={setOpenId} onView={onView} day={day} onDay={onDay} storeId={storeId} storeName={store?.name}
           view={view}
           rows={rows}
           total={total}
@@ -508,6 +510,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
               onCommitted: () => {
                 if (editContext.current.accountId !== accountId || editContext.current.storeId !== storeId) return false
                 onCreate(null)
+                setMonthRevision(revision => revision + 1)
                 setDayRetry((n) => n + 1)
                 return true
               },
@@ -533,11 +536,6 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
       />
     </>
   )
-}
-
-const DESCRIPTION: Record<'today' | 'list', string> = {
-  today: '予約サイト・LINE・電話の予約を、時間と卓で確認します。',
-  list: '予約サイト・LINE・電話の予約を、一つの時間軸で確認します。',
 }
 
 /*
