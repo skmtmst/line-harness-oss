@@ -1,4 +1,5 @@
 'use client'
+import { ApiError } from '@/lib/api/transport/errors'
 import { BookingNoticeTemplates, useBookingNoticeTemplates } from './notice-templates'
 import { notifySaved } from '@/components/shared/toast'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -236,7 +237,8 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
       }
       const payloadKey = JSON.stringify(payload)
       const previous = completedRules.current
-      const response = previous?.accountId === accountId && previous.payload === payloadKey
+      const noticesOnly = notices.dirty && JSON.stringify(draft) === JSON.stringify(settings)
+      const response = noticesOnly ? { success: true as const, data: draft } : previous?.accountId === accountId && previous.payload === payloadKey
         ? { success: true as const, data: previous.settings }
         : await bookingApi.saveSettings(accountId, { ...payload, expectedVersion: draft.version })
       if (!alive()) return
@@ -272,6 +274,10 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
     } catch (cause) {
       if (!alive()) return
       feedback.failure(bookingRulesErrorMessage(cause, '保存'), completedSteps, remainingSteps)
+      if (cause instanceof ApiError && cause.status === 409) {
+        setSaveError('ほかの担当者が先に保存しました。最新の内容を読み直してから、もう一度変更してください。')
+        return
+      }
       const fieldFailure = saveErrors.capture(cause)
 
       { if (!fieldFailure)
@@ -312,7 +318,7 @@ export function RulesTabV8({ accountId, settings, status, error, staff, staffRea
 
   return (
     <SaveErrorScope errors={saveErrors}><div className={styles.tabStack} data-design="Rules">
-      <SaveFeedback state={feedback.state} onRetry={saveError?.includes('先に保存') ? () => { feedback.reset(); onReload() } : submit} retryLabel={saveError?.includes('先に保存') ? '最新の内容を読み直す' : undefined} />
+      <SaveFeedback state={feedback.state} onRetry={saveError?.includes('先に保存') ? () => { feedback.reset(); completedRules.current = null; notices.reload(); onReload() } : submit} retryLabel={saveError?.includes('先に保存') ? '最新の内容を読み直す' : undefined} />
       {/* 閲覧のみ：選ぶ部品・つまみは置かず、選んでいる値を読み取りだけの欄で見せる（2026-10-06 オーナー決定）。 */}
       <div className="contents">
         <Card layout="vertical" padding="roomy" gap="normal">

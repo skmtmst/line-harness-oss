@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), validate: vi.fn(), list: vi.fn(), folders: vi.fn(), detail: vi.fn() }))
-vi.mock('@/lib/api/booking-notice-templates', () => ({ bookingNoticeApi: { get: mocks.get, save: mocks.save, validate: mocks.validate } }))
+vi.mock('@/lib/api/booking-notice-templates', () => ({ bookingNoticeApi: { get: mocks.get, save: mocks.save, validate: mocks.validate, candidates: mocks.list } }))
 vi.mock('@/lib/api', () => ({ api: { templates: { list: mocks.list, get: mocks.detail }, folders: { list: mocks.folders } } }))
 vi.mock('@/contexts/account-context', () => ({ useOptionalAccount: () => ({ selectedAccountId: 'a', selectedAccount: { id: 'a', name: '本店' } }) }))
 import { BookingNoticeTemplates, useBookingNoticeTemplates } from './notice-templates'
@@ -21,7 +21,7 @@ function Harness({ accountId = 'a', canEdit = true }: { accountId?: string; canE
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.get.mockResolvedValue({ success: true, data: { version: 0, templates: {}, unavailable: [], names: {}, defaultPreviews: { approved: 'ご予約が確定しました。見本です' } } })
-  mocks.list.mockResolvedValue({ success: true, data: templates })
+  mocks.list.mockResolvedValue({ success: true, data: { templates: templates.filter(row => row.accountId === 'a' && row.publishedVersion > 0), folders: [{ id: 'folder', name: '来店案内' }] } })
   mocks.folders.mockResolvedValue({ success: true, data: [{ id: 'folder', name: '来店案内' }] })
   mocks.detail.mockImplementation(async (id: string) => ({ success: true, data: templates.find(row => row.id === id) }))
   mocks.validate.mockImplementation(async (_account: string, id: string) => ({ success: true, data: templates.find(row => row.id === id) }))

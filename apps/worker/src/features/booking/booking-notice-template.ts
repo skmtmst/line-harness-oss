@@ -4,6 +4,7 @@ import { getTemplateById, type TemplateRow } from '@line-crm/db';
 import { logger } from '@line-crm/shared/server';
 import type { Message } from '@line-crm/line-sdk';
 import { parseBroadcastMessageParts, buildMessages, renderMessageParts, type BroadcastMessagePart } from '../broadcasts/broadcast-message-set.js';
+import { renderBroadcastMessageContent } from '../../services/render-message.js';
 import { resolveSendInterpolationExtra } from '../../services/interpolation-context.js';
 
 export const BOOKING_NOTICE_SETTING_KEY = 'booking.notification_templates';
@@ -54,16 +55,42 @@ export function noticeTemplateParts(row: TemplateRow): BroadcastMessagePart[] {
   // 質問・タップ後の動きは別の実行契約を必要とするため、本文だけの送信に混ぜない。
   if (row.question_json || row.carousel_actions_json && row.carousel_actions_json !== '{}'
     || row.carousel_tap_limit_mode !== 'none') throw new Error('質問やタップ後の処理があるテンプレートは、予約のお知らせでは使えません');
-  const parts = parseBroadcastMessageParts({ messageType: row.message_type, messageContent: row.message_content,
-    messageBubblesJson: row.message_bubbles_json }).map(part => ({ ...part, messageContent: normalizeBookingVariables(part.messageContent) }));
+  // 素材変換より先にURLを仮置換し、変換後に元の差し込みへ戻す。
+  const marker = `https://booking-notice.invalid/${crypto.randomUUID()}/`;
+  const prepare = (content: string) => normalizeBookingVariables(content).replace(/\{\{\s*var\.(reservation_url|meet_url)\s*\}\}/g, (_match, key: string) => `${marker}${key}`);
+  const restore = (content: string) => content.replaceAll(`${marker}reservation_url`, '{{var.reservation_url}}').replaceAll(`${marker}meet_url`, '{{var.meet_url}}');
+  assertBodyOnly(row.message_type !== 'text' && /^[\s]*[\[{]/.test(row.message_content) ? JSON.parse(row.message_content) : null);
+  if (['research', 'coupon'].includes(row.message_type)) throw new Error('質問やクーポンは予約のお知らせでは使えません');
+  if (row.message_bubbles_json) assertBodyOnly(JSON.parse(row.message_bubbles_json));
+  const parts = parseBroadcastMessageParts({ messageType: row.message_type, messageContent: prepare(row.message_content),
+    messageBubblesJson: row.message_bubbles_json ? prepare(row.message_bubbles_json) : null })
+    .map(part => ({ ...part, messageContent: restore(part.messageContent), altText: part.altText ? restore(normalizeBookingVariables(part.altText)) : part.altText }));
   validateNoticeParts(parts, true);
   return parts;
+}
+
+/** 配信側のタップ処理・回答記録を必要とする素材は本文送信では実行できない。 */
+function assertBodyOnly(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  const record = value as Record<string, unknown>;
+  if (['research', 'coupon'].includes(String(record.type)) || ['tapExtras', 'questions', 'answerActions', 'choiceTapExtras', 'useActions'].some(key => key in record)
+    || record.type === 'postback' && typeof record.data === 'string' && record.data.startsWith('coupon_use:')) throw new Error('質問やタップ後の処理があるテンプレートは、予約のお知らせでは使えません');
+  for (const child of Object.values(record)) assertBodyOnly(child);
+}
+function assertMessageUris(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if ((key === 'uri' && record.type === 'uri' || key === 'linkUri') && (typeof child !== 'string' || !/^(https?:|line:|tel:)/i.test(child) || child.length > 1000)) throw new Error('ボタンのURLを確認してください');
+    assertMessageUris(child);
+  }
 }
 
 function validateNoticeParts(parts: BroadcastMessagePart[], sample = false): void {
   const validationParts = sample ? parts.map(part => ({ ...part, messageContent: part.messageContent.replace(/\{\{\s*var\.(reservation_url|meet_url)\s*\}\}/g, 'https://example.invalid/sample') })) : parts;
   for (const part of validationParts) {
-    if (!['text','image','imagemap','flex','location','video','audio','sticker','carousel','rich_message','rich_video','card_message','coupon','research'].includes(part.messageType)) throw new Error('この種類のテンプレートは使えません');
+    if (!['text','image','imagemap','flex','location','video','audio','sticker','carousel','rich_message','rich_video','card_message'].includes(part.messageType)) throw new Error('この種類のテンプレートは使えません');
+    if (part.messageType !== 'text' && /^[\s]*[\[{]/.test(part.messageContent)) assertBodyOnly(JSON.parse(part.messageContent));
     const checked = validateTemplateMessage(part.messageType, part.messageContent);
     if (!checked.ok) throw new Error(checked.error);
     if (part.messageType === 'text' && (!part.messageContent.trim() || [...part.messageContent].length > 5000)) throw new Error('本文の文字数を確認してください');
@@ -93,6 +120,8 @@ function validateNoticeParts(parts: BroadcastMessagePart[], sample = false): voi
   }
   const messages = buildMessages(validationParts); // Flex・素材の変換も、配信と同じ組立器を通す。
   for (const [index, message] of messages.entries()) {
+    assertBodyOnly(message);
+    assertMessageUris(message);
     if (message.type === 'text' && validationParts[index].messageType !== 'text') throw new Error('テンプレートの中身を確認してください');
     if (message.type === 'image' && (![message.originalContentUrl, message.previewImageUrl].every(value => typeof value === 'string' && /^https:\/\//.test(value)))) throw new Error('画像のURLを確認してください');
   }
@@ -144,15 +173,17 @@ export async function bookingNoticeMessages(db: D1Database, input: {
       .first<{ name: string; liff_id: string | null }>();
     if (!friend || !account) throw new Error('recipient_unavailable');
     const values = Object.fromEntries(VARIABLE_KEYS.map(key => [key, input.values[key] ?? (key === 'store_name' ? account.name : '')]));
-    const content = parts.map(part => part.messageContent).join('\n');
+    const content = parts.map(part => `${part.messageContent}\n${part.altText ?? ''}`).join('\n');
     const variables = listInterpolations(content);
     if (variables.includes('var.reservation_url') && !values.reservation_url.trim()
       || variables.includes('liff_id') && !account.liff_id
       || variables.includes('name') && !friend.display_name) throw new Error('required_variable_unavailable');
     const scanned = content.replace(/\{\{\s*var\.([a-z][a-z0-9_]*)\s*\}\}/g, (match, key: string) => key in values ? '' : match);
     const extra = await resolveSendInterpolationExtra(db, friend.id, scanned, { kind: 'notification', id: row.id });
-    const rendered = renderMessageParts(parts, { ...extra, vars: { ...extra.vars, ...values },
-      displayName: friend.display_name, accountName: account.name, liffId: account.liff_id, deliveredAt: input.now });
+    const context = { ...extra, vars: { ...extra.vars, ...values },
+      displayName: friend.display_name, accountName: account.name, liffId: account.liff_id, deliveredAt: input.now };
+    const rendered = renderMessageParts(parts, context).map(part => ({ ...part,
+      altText: part.altText ? renderBroadcastMessageContent('text', part.altText, context) : part.altText }));
     // 未知の差し込みは送らない。値に含まれる {{...}} は再解釈しない。
     const supported = /^(name|account\.name|liff_id|field\.[a-z][a-z0-9_]*|var\.[a-z][a-z0-9_]*|date([+-]\d+)?(:[a-z_]+)?|days_until:\d{4}-\d{2}-\d{2})$/;
     if (listInterpolations(content).some(key => !supported.test(key))) throw new Error('unsupported_variable');

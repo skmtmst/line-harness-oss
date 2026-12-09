@@ -1,10 +1,9 @@
 'use client'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BOOKING_NOTICE_KINDS, BOOKING_NOTICE_LABELS, type BookingNoticeKind, type BookingNoticeSettings, type BookingNoticeTemplates } from '@line-crm/shared'
-import { api } from '@/lib/api'
 import { bookingNoticeApi, type BookingNoticeTemplateDetail } from '@/lib/api/booking-notice-templates'
 import { EntityPickerDialog } from '@/components/shared/entity-picker'
-import { useEntityFolders, toPickerItems, TEMPLATE_CATEGORIES } from '@/components/shared/entity-picker-data'
+import { toPickerItems, TEMPLATE_CATEGORIES } from '@/components/shared/entity-picker-data'
 import Card from '@/components/shared/card'
 import Button from '@/components/shared/button'
 import TruncatedText from '@/components/shared/truncated-text'
@@ -48,7 +47,7 @@ export function useBookingNoticeTemplates(accountId: string) {
     } catch (cause) {
       if (scope.current.generation !== captured) return
       const message = cause instanceof Error ? cause.message : 'お知らせの設定を保存できませんでした'
-      setError(message); throw new Error(message)
+      setError(message); throw cause
     }
   }
   return { accountId, saved: current ? saved : null, draft: current ? draft : {}, setDraft, status: current ? status : 'loading' as const, dirty, error, setError, details: current ? details : {}, setDetails, save,
@@ -57,8 +56,7 @@ export function useBookingNoticeTemplates(accountId: string) {
 
 type Control = ReturnType<typeof useBookingNoticeTemplates>
 export function BookingNoticeTemplates({ control, canEdit, busy = false, onPreview }: { control: Control; canEdit: boolean; busy?: boolean; onPreview?: (node: ReactNode | null) => void }) {
-  const folders = useEntityFolders('template', control.accountId)
-  const loadFolders = folders.load
+  const [folders, setFolders] = useState<{ id: string; name: string; color?: string | null }[]>([])
   const [picker, setPicker] = useState<BookingNoticeKind | null>(null)
   const [preview, setPreview] = useState<BookingNoticeKind>('approved')
   const [options, setOptions] = useState<BookingNoticeTemplateDetail[]>([])
@@ -71,17 +69,17 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
   const scope = useRef({ accountId: control.accountId, canEdit, busy, generation: 0 })
   scope.current = { accountId: control.accountId, canEdit, busy, generation: scope.current.generation + (scope.current.accountId === control.accountId ? 0 : 1) }
   useEffect(() => { setPicker(null); setOptions([]); setPreview('approved'); setLoading(false); setPicking(false) }, [control.accountId])
-  useEffect(() => { if (picker) loadFolders() }, [picker, loadFolders])
   // 一覧は公開版だけを使う。保存済みの見本もここから読み、下書きは出さない。
   useEffect(() => {
     if (!control.saved || !Object.keys(control.saved.templates).length) return
     let active = true
     setCatalogStatus('loading')
-    api.templates.list(undefined, control.accountId).then(res => {
+    bookingNoticeApi.candidates(control.accountId).then(res => {
       if (!active) return
       if (!res.success) throw new Error('load')
       setOptionsAccountId(control.accountId); setCatalogStatus('ready')
-      const candidates = res.data.filter(row => row.accountId === control.accountId && row.publishedVersion > 0)
+      setFolders(res.data.folders)
+      const candidates = res.data.templates
       setOptions(candidates.map(row => ({ ...row, messageBubbles: row.messageBubbles ?? null })))
     }).catch(() => { if (active) setCatalogStatus('error') })
     return () => { active = false }
@@ -91,11 +89,12 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
     const captured = control.accountId, generation = scope.current.generation
     setLoading(true); control.setError(null)
     try {
-      const res = await api.templates.list(undefined, captured)
+      const res = await bookingNoticeApi.candidates(captured)
       if (scope.current.generation !== generation || !scope.current.canEdit) return
       if (!res.success) throw new Error('load')
       setOptionsAccountId(captured); setCatalogStatus('ready')
-      setOptions(res.data.filter(row => row.accountId === captured && row.publishedVersion > 0).map(row => ({ ...row, messageBubbles: row.messageBubbles ?? null })))
+      setFolders(res.data.folders)
+      setOptions(res.data.templates.map(row => ({ ...row, messageBubbles: row.messageBubbles ?? null })))
       setPicker(kind)
     } catch { if (scope.current.generation === generation) control.setError('テンプレートを読み込めませんでした。もう一度選び直してください。') }
     finally { if (scope.current.generation === generation) setLoading(false) }
@@ -151,7 +150,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
       <Notice tone="info">テンプレート編集の［その他］から「予約のお知らせ」の差し込みを入れられます。日時・メニュー（コース）・担当者・人数・店名・予約の確認／変更URLに対応しています。</Notice>
     </>}
     {control.error && !picker ? <Notice tone="danger">{control.error} 入力は残っています。</Notice> : null}
-    {picker ? <EntityPickerDialog title="テンプレートを選ぶ" items={toPickerItems('template', scopedOptions)} folders={folders.folders} foldersFailed={folders.failed} categories={TEMPLATE_CATEGORIES.filter(category => scopedOptions.some(row => row.messageType === category.id))} error={control.error ?? undefined} busy={picking} preview={item => {
+    {picker ? <EntityPickerDialog title="テンプレートを選ぶ" items={toPickerItems('template', scopedOptions)} folders={folders} categories={TEMPLATE_CATEGORIES.filter(category => scopedOptions.some(row => row.messageType === category.id))} error={control.error ?? undefined} busy={picking} preview={item => {
       const row = scopedOptions.find(option => option.id === item?.id)
       return <MessagePhonePreview messageType={row?.messageType ?? 'text'} messageContent={row?.messageContent ?? ''} messageBubbles={row?.messageBubbles} tokenNames={{ vars: { staff_name: '見本の担当者' } }} caption="差し込みは見本の値です" />
     }} initialId={control.draft[picker]} confirmLabel={picking ? '確認しています…' : 'このテンプレートを使う'} confirmDisabled={picking || busy}

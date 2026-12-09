@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
-import { BOOKING_NOTICE_KINDS } from '@line-crm/shared';
+import { BOOKING_NOTICE_KINDS, convertBroadcastAsset } from '@line-crm/shared';
 import type { Env } from '../worker-env.js';
 import { createTestD1, type SqliteD1 } from '../test-utils/d1-sqlite.js';
+import { authMiddleware } from '../middleware/auth.js';
 import booking from './booking.js';
 import { bookingNoticeMessages } from '../features/booking/booking-notice-template.js';
 import { sendBookingNotification } from '../features/booking/booking-notifier.js';
@@ -173,4 +174,76 @@ it('飲食店では来店フォローの優先説明を返し、ほかのスタ�
   expect(await (await request('GET')).json()).toMatchObject({ data: { usesApprovedRestaurantFollowup: false } });
   t.raw.exec("INSERT INTO account_styles(line_account_id,style,selection_mode,updated_at) VALUES('a','restaurant','configured','2026-12-09')");
   expect(await (await request('GET')).json()).toMatchObject({ data: { usesApprovedRestaurantFollowup: true } });
+});
+
+it.each(['research','coupon'])('%s は選択と保存で拒否し、保存済みでも既定文へ戻す', async type => {
+  const content = type === 'research' ? {assetId:'research-1',description:'回答をお願いします',questions:[{text:'お名前',format:'free',required:true}]} : {assetId:'coupon-1',description:'特典の案内',startsAt:'2026-12-01',endsAt:'2026-12-31'};
+  expect(convertBroadcastAsset(type as 'research' | 'coupon', '案内', content).ok).toBe(true);
+  template('tpl', type === 'research' ? 'text' : type, JSON.stringify(content));
+  if (type === 'research') t.raw.prepare('UPDATE templates SET message_bubbles_json=?').run(JSON.stringify([{type:'research',content}]));
+  const validate = await app().request('/api/booking/admin/notice-templates/validate?account_id=a', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId: 'tpl' }) }, { DB: t.db });
+  expect(validate.status).toBe(400);
+  expect((await request('PUT', { expectedVersion: 0, templates: { approved: 'tpl' } })).status).toBe(400);
+  t.raw.prepare('INSERT INTO account_settings(id,line_account_id,key,value) VALUES(?,?,?,?)').run('notice','a','booking.notification_templates',JSON.stringify({version:1,templates:{approved:'tpl'}}));
+  expect(await build()).toEqual(fallback);
+});
+it('埋め込み tapExtras は選択を拒否し、保存後の編集でも送信に漏らさない', async () => {
+  const content = { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [{ type: 'button', action: { type: 'uri', label: '確認', uri: 'https://example.com', tapExtras: { tagIds: ['tag'], scoreChange: 1 } } }] } };
+  template('tpl','flex',JSON.stringify(content));
+  expect((await request('PUT', { expectedVersion:0, templates:{approved:'tpl'} })).status).toBe(400);
+  delete (content.body.contents[0].action as {tapExtras?:unknown}).tapExtras;
+  t.raw.prepare('UPDATE templates SET message_content=?').run(JSON.stringify(content)); await save({approved:'tpl'});
+  (content.body.contents[0].action as {tapExtras?:unknown}).tapExtras = { tagIds: ['tag'], scoreChange: 1 };
+  t.raw.prepare('UPDATE templates SET message_content=?').run(JSON.stringify(content));
+  expect(await build()).toEqual(fallback);
+});
+it('imagemap の予約URLを変換前に仮置換し、送信時は本物のURLにする', async () => {
+  const content = { baseUrl:'https://example.com/map', altText:'予約', baseSize:{width:1040,height:1040}, actions:[{type:'uri',linkUri:'{{var.reservation_url}}',area:{x:0,y:0,width:1040,height:1040}}] };
+  template('tpl','imagemap',JSON.stringify(content)); await save({approved:'tpl'});
+  expect(await build()).toMatchObject([{ type:'imagemap', actions:[{linkUri:'https://example.com/booking'}] }]);
+});
+it('複数カードのURLと通知欄の差し込みを展開する', async () => {
+  template();
+  t.raw.prepare('UPDATE templates SET message_bubbles_json=?').run(JSON.stringify([{ id:'card',type:'card_message',content:{cards:[{ title:'ご予約 {{course_name}}',description:'ご案内',actionLabel:'確認',actionUrl:'{{var.reservation_url}}'}]} }]));
+  await save({approved:'tpl'});
+  const messages = await build();
+  expect(messages).toMatchObject([{type:'template',altText:'ご予約 面談'}]);
+  expect(JSON.stringify(messages)).toContain('https://example.com/booking');
+  expect(JSON.stringify(messages)).not.toContain('{{');
+});
+it('対面で空になるMeet URLのFlexボタンは送信せず既定文に戻す', async () => {
+  template('tpl','flex',JSON.stringify({type:'bubble',body:{type:'box',layout:'vertical',contents:[{type:'button',action:{type:'uri',label:'参加',uri:'{{var.meet_url}}'}}]}}));
+  await save({approved:'tpl'}); expect(await build()).toEqual(fallback);
+});
+it('authMiddleware を通し、予約閲覧と設定編集だけで読取・候補選択ができ、権限なしや他店は拒否', async () => {
+  template(); template('draft'); template('deleted'); template('other');
+  t.raw.exec("UPDATE templates SET published_version=0 WHERE id='draft'; UPDATE templates SET deleted_at='2026-12-01' WHERE id='deleted'; UPDATE templates SET line_account_id='other' WHERE id='other';");
+  t.raw.prepare('UPDATE templates SET draft_message_content=? WHERE id=?').run('秘密の下書き','tpl');
+  t.raw.exec(`INSERT INTO staff_members(id,name,role,api_key,permission_keys,view_permission_keys,access_level) VALUES
+    ('viewer','閲覧','staff','viewer','[]','["/booking/bookings"]','read_only'),
+    ('editor','設定','staff','editor','["/booking/bookings","booking.settings"]','[]','full'),
+    ('denied','権限なし','staff','denied','[]','[]','full');`);
+  const secured = new Hono<Env>(); secured.use('*',authMiddleware); secured.route('/',booking);
+  const call = (key:string, url:string, method='GET', body?:unknown) => secured.request(url,{method,headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:body ? JSON.stringify(body):undefined},{DB:t.db});
+  expect((await call('viewer',path)).status).toBe(200);
+  const candidates = await call('editor','/api/booking/admin/notice-templates/candidates?account_id=a');
+  expect(candidates.status).toBe(200);
+  const data = await candidates.json() as {data:{templates:{id:string}[]}};
+  expect(data.data.templates.map(row=>row.id)).toEqual(['tpl']); expect(JSON.stringify(data)).not.toContain('秘密の下書き');
+  expect((await call('editor','/api/booking/admin/notice-templates/validate?account_id=a','POST',{templateId:'tpl'})).status).toBe(200);
+  expect((await call('viewer',path,'PUT',{expectedVersion:0,templates:{approved:'tpl'}})).status).toBe(403);
+  expect((await call('denied',path)).status).toBe(403);
+  access.allowed=false; expect((await call('editor','/api/booking/admin/notice-templates/candidates?account_id=a')).status).toBe(403);
+});
+it('複数吹き出しのリッチメッセージもリンクと通知欄の差し込みを展開する', async () => {
+  template();
+  t.raw.prepare('UPDATE templates SET message_bubbles_json=?').run(JSON.stringify([{type:'rich_message',content:{baseUrl:'https://example.com/map',baseSize:{width:1040,height:1040},description:'ご予約 {{var.course_name}}',tapAreas:[{x:0,y:0,width:100,height:100,actionType:'uri',uri:'{{var.reservation_url}}'}]}}]));
+  await save({approved:'tpl'});
+  expect(await build()).toMatchObject([{type:'imagemap',altText:'ご予約 面談',actions:[{linkUri:'https://example.com/booking'}]}]);
+});
+it('複数吹き出しのリッチビデオの通知欄も展開する', async () => {
+  template();
+  t.raw.prepare('UPDATE templates SET message_bubbles_json=?').run(JSON.stringify([{type:'rich_video',content:{baseUrl:'https://example.com/map',baseSize:{width:1040,height:1040},altText:'ご予約 {{course_name}}',actions:[],video:{originalContentUrl:'https://example.com/video.mp4',previewImageUrl:'https://example.com/preview.jpg',area:{x:0,y:0,width:1040,height:1040}}}}]));
+  await save({approved:'tpl'});
+  expect(await build()).toMatchObject([{type:'imagemap',altText:'ご予約 面談'}]);
 });

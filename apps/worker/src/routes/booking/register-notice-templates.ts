@@ -1,3 +1,4 @@
+import type { TemplateRow } from '@line-crm/db';
 import { renderEventNotificationText } from '../../services/event-booking-notifier.js';
 import { renderNotificationText } from '../../features/booking/booking-notifier.js';
 import { BOOKING_NOTICE_KINDS } from '@line-crm/shared';
@@ -22,13 +23,23 @@ async function noticeSettingsResponse(db: D1Database, accountId: string) {
 
 export function registerNoticeTemplates(booking: Hono<Env>): void {
   const path = '/api/booking/admin/notice-templates';
-  booking.get(path, requirePermission(BOOKING_SETTINGS_KEY), async c => {
+  booking.get(path, async c => {
     const accountId = await resolveAccountIdAdmin(c);
     if (!accountId) return c.json({ success: false, error: 'missing_account_id' }, 400);
     try {
       return c.json({ success: true, data: await noticeSettingsResponse(c.env.DB, accountId) });
     }
     catch { logger.warn('booking_notice_settings_read_failed'); return c.json({ success: false, error: 'お知らせの設定を読み込めませんでした' }, 503); }
+  });
+  // 予約を閲覧できる担当へ、同じ店の公開列だけを返す。下書き・実行設定は返さない。
+  booking.get(`${path}/candidates`, async c => {
+    const accountId = await resolveAccountIdAdmin(c);
+    if (!accountId) return c.json({ success: false, error: 'missing_account_id' }, 400);
+    const rows = await c.env.DB.prepare('SELECT * FROM templates WHERE line_account_id=? AND published_version>0 AND deleted_at IS NULL ORDER BY name,id').bind(accountId).all<TemplateRow>();
+    const folders = await c.env.DB.prepare("SELECT id,name,color FROM folders WHERE account_id=? AND kind='template' ORDER BY display_order,name").bind(accountId).all<{ id: string; name: string; color: string | null }>();
+    return c.json({ success: true, data: { templates: rows.results.map(row => ({ id: row.id, name: row.name,
+      accountId, publishedVersion: row.published_version, folderId: row.folder_id, messageType: row.message_type,
+      messageContent: row.message_content, messageBubbles: row.message_bubbles_json ? JSON.parse(row.message_bubbles_json) : null })), folders: folders.results } });
   });
   // 窓で選んだ段階で、公開状態とLINEの形式を検査する（設定保存前）。
   booking.post(`${path}/validate`, requirePermission(BOOKING_SETTINGS_KEY), inputJsonBoundary(), async c => {
