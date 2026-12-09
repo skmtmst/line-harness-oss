@@ -107,9 +107,10 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
 
   return (
     <PageFrame kind="list" boardId="ADjK8">
-      <FriendsSectionHead current="merged" description="結び付けて、同じ人として扱っている人の一覧です" />
-      <div className={styles.body}>
-        <div className={styles.actions}>
+      <FriendsSectionHead
+        current="merged"
+        description="結び付けて、同じ人として扱っている人の一覧です"
+        action={<>
           <Button
             type="button"
             variant="secondary"
@@ -133,7 +134,9 @@ function MergedUsersList({ onOpen }: { onOpen: (personId: string) => void }) {
               統合ユーザーを作る
             </Button>
           ) : null}
-        </div>
+        </>}
+      />
+      <div className={styles.body}>
         {u.exportError ? <Notice tone="danger" className={styles.alertPlacement}>{u.exportError}</Notice> : null}
 
         <KpiBand gridClassName="grid grid-cols-3" className={styles.metrics}>

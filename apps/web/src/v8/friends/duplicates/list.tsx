@@ -114,7 +114,7 @@ export default function DuplicatesListV8() {
         title="友だち"
         help="同じ人が別のアカウント・別の友だちとして登録されていないかを見ます"
         explanationToggle={<PageExplanationToggle />}
-        tabs={<FriendsTabs current="duplicates" line={false} action={(
+        tabs={<FriendsTabs current="duplicates" action={(
           <Button type="button" variant="secondary" onClick={exportVisible} disabled={d.candidates.length === 0}>
             <Download size={16} aria-hidden="true" />
             表示中をCSVで書き出す
