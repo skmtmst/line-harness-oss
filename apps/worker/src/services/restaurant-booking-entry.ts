@@ -1,9 +1,12 @@
 /** LIFFに結び付く店が1つのときだけ、その店の既存の席予約入口を返す。 */
 export async function restaurantBookingEntry(db: D1Database, accountId: string, liffId: string): Promise<string | null> {
-  const stores = await db.prepare(`SELECT l.token FROM rt_stores s
-    LEFT JOIN rt_reservation_links l ON l.store_id=s.id
-    WHERE s.line_account_id=? AND s.status='active' LIMIT 2`)
-    .bind(accountId).all<{ token: string | null }>();
-  if (stores.results.length !== 1 || !stores.results[0]?.token) return null;
-  return `/o?${new URLSearchParams({ liffId, page: 'restaurant', token: stores.results[0].token })}`;
+  const stores = await db.prepare(`SELECT id FROM rt_stores
+    WHERE line_account_id=? AND status='active' LIMIT 2`)
+    .bind(accountId).all<{ id: string }>();
+  if (stores.results.length !== 1) return null;
+  // store_id が主キー。既存の共有リンクと同じ、店舗ごとの1件を使う。
+  const link = await db.prepare('SELECT token FROM rt_reservation_links WHERE store_id=?')
+    .bind(stores.results[0].id).first<{ token: string }>();
+  if (!link?.token) return null;
+  return `/o?${new URLSearchParams({ liffId, page: 'restaurant', token: link.token })}`;
 }

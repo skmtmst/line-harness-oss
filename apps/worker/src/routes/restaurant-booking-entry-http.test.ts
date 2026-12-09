@@ -29,6 +29,10 @@ it('店舗が停止・未設定なら他店の入口を選ばない。サロン�
  sql.raw.exec("INSERT INTO rt_reservation_links(store_id,token) VALUES('store','own-entry');UPDATE rt_stores SET status='archived' WHERE id='store'");expect((await config()).data.restaurantBookingUrl).toBeNull();
  sql.raw.exec("UPDATE rt_stores SET status='active' WHERE id='store';UPDATE account_styles SET style='salon'");expect((await config()).data.restaurantBookingUrl).toBeNull();
 });
+it('同じ店舗のリンクを重複登録できず、既存の席予約入口を返す',async()=>{
+ expect(()=>sql.raw.exec("INSERT INTO rt_reservation_links(store_id,token) VALUES('store','second-entry')")).toThrow(/UNIQUE constraint failed: rt_reservation_links.store_id/);
+ expect((await config()).data.restaurantBookingUrl).toBe('/o?liffId=liff&page=restaurant&token=own-entry');
+});
 it('履歴の行き先と流入情報を保ち、外部の入口は受け入れない',()=>{
  const url=new URL(restaurantBookingLocation('https://fixture.test/booking/history?ref=qa','/o?liffId=liff&page=restaurant&token=own'),'https://fixture.test');
  expect(url.searchParams.get('view')).toBe('mine');expect(url.searchParams.get('ref')).toBe('qa');
