@@ -101,6 +101,11 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
   let updateResult: D1Result;
   try { [updateResult] = await c.env.DB.batch([
     updateStatement, ...(next === 'confirmed' ? [confirmationWorkflowStatement(c.env.DB, id, true)] : []),
+    ...(next === 'completed' ? [c.env.DB.prepare(`INSERT INTO booking_visit_marks
+      (id,booking_id,line_account_id,kind,marked_by_staff_id,marked_by_name,marked_at)
+      SELECT ?,id,line_account_id,'visited',?,?,? FROM bookings
+      WHERE id=? AND line_account_id=? AND status='completed' AND changes()=1`)
+      .bind(crypto.randomUUID(),c.get('staff')?.id??null,c.get('staff')?.name??null,new Date().toISOString(),id,accountId)] : []),
     ...(['completed', 'no_show'].includes(next) ? [c.env.DB.prepare(`UPDATE booking_reminders SET status='cancelled'
       WHERE booking_id=? AND status IN ('pending','failed')
         AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)

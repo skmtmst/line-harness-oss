@@ -59,7 +59,7 @@ for(const kind of ['restaurant','booking'] as const) {
     const old=processVisitStampQueue({DB:paused.db} as Env['Bindings']);
     await paused.ready;status(kind,true);await processVisitStampQueue({DB:f.db} as Env['Bindings']);
     paused.release();await old;
-    expect((await stampWallet(f.db,card,'friend','shop')).balance).toBe(2);
+    expect((await stampWallet(f.db,card,'friend','shop')).balance).toBe(kind==='booking'?1:2);
     expect(f.raw.prepare("SELECT COUNT(*) n FROM visit_stamp_entries WHERE kind='reverse'").get()).toEqual({n:0});
   });
   test(`D-06 ${kind}: 古い再確認は、取り消しを終えた来店を復元しない`,async()=>{
