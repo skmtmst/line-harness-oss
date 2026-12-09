@@ -36,7 +36,7 @@ export function GuidePublishMenu({ accountId, onLater, onReview }: {
     return () => { current = false }
   }, [accountId, attempt])
 
-  const title = '予約の受け付けが始まりました'
+  const title = 'リッチメニューの下書きができました'
   const href = preview.state === 'ready' ? `/rich-menus/edit?id=${encodeURIComponent(preview.id)}&step=publish` : '/rich-menus'
   return (
     <Dialog open designNode="Hg6Zl" designWidth={540} exactDesignWidth title={title}

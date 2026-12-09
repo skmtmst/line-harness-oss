@@ -261,7 +261,7 @@ it('狭幅用の見本は操作して開き、保存は見本の外の下部帯�
   expect(document.querySelector('[data-template-region="preview"]')?.getAttribute('data-preview-narrow')).toBe('hidden')
   expect(document.querySelector('[data-template-region="footer"]')?.contains(getPageAction({name:'下書きとして保存'}))).toBe(true)
   expect(document.querySelector('[data-template-region="footer"]')?.textContent).toContain('次へ')
-  fireEvent.click(screen.getByRole('button',{name:'LINEの見え方を確認'}))
+  fireEvent.click(screen.getByRole('button',{name:'プレビューを見る'}))
   expect(await screen.findByRole('dialog',{name:'LINEの見え方'})).toBeTruthy()
 })
 
