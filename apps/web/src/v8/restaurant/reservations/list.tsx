@@ -332,6 +332,7 @@ export default function ListView({
                 <RowNameButton title={row.customer_name} onClick={() => onOpen(row.id)}>
                   {row.customer_name}
                 </RowNameButton>
+                <TruncatedText value={row.course_name || '席のみ'} />
               </Td>
               <Td>{`${formatNumber(row.guest_count)}名`}</Td>
               <Td>{tableInfo.assigned ? <TruncatedText value={tableInfo.label} /> : tableInfo.label}</Td>

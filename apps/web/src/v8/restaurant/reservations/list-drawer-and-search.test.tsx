@@ -51,6 +51,7 @@ const sampleRows = () => [
     customer_phone: '090-1234-5678',
     line_uid: 'U-line-1',
     source: 'line',
+    course_name: 'QA-1209-季節のコース',
     guest_count: 2,
     starts_at: at(0, 18),
     ends_at: at(0, 20),
@@ -143,6 +144,7 @@ describe('予約台帳「一覧」の平らな表・検索・件数切替・詳�
     expect(cells[5].textContent).toBe('未配席')
 
     const seatedRow = screen.getByRole('button', { name: '山田 太郎' }).closest('tr')!
+    expect(within(seatedRow).getByText('QA-1209-季節のコース')).toBeTruthy()
     expect(within(seatedRow).getAllByRole('cell')[5].textContent).toBe('確定')
 
     // 1ページ（3件）でも下の件数文と 10/20/50 の表示件数切替が出る
