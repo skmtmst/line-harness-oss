@@ -1,3 +1,4 @@
+import { soften } from '../../../liff/src/lib/liff-look.js';
 import {customerPalette,resolveCustomerLook,normalizeFormTheme,formThemeButtonText,type FormTheme} from '@line-crm/shared';
 
 const FONT_STACKS={mincho:'"Shippori Mincho", "Yu Mincho", serif',marugothic:'"Zen Maru Gothic", sans-serif',sans:'"Inter", "Noto Sans JP", sans-serif',default:'inherit'};
@@ -5,7 +6,12 @@ const FONT_STACKS={mincho:'"Shippori Mincho", "Yu Mincho", serif',marugothic:'"Z
 export function applyCustomerLook(raw: unknown) {
  const look=resolveCustomerLook(raw), palette=customerPalette(look);
  const root=document.documentElement;root.dataset.customerDesign=look.preset;root.dataset.liffTheme=look.preset==='custom'?'line':look.preset;
- installStyle();setColors({main:palette.main,sub:palette.background,text:palette.text},palette.sub);
+ installStyle();setColors({main:palette.main,sub:palette.background,text:palette.text},look.preset==='night'?palette.sub:'#ffffff');
+ // React LIFF の5型と同じ寸法。旧HTML・イベントの固定角丸にも渡す。
+ const radii={natural:'23px',modern:'10px',gentle:'21px',night:'23px',line:'10px',custom:'10px'};
+ root.style.setProperty('--customer-control-radius',radii[look.preset]);
+ root.style.setProperty('--customer-card-radius',palette.radius==='round'?radii[look.preset]:'14px');
+ root.style.setProperty('--customer-soft',look.preset==='custom' ? soften(palette.main) ?? palette.sub : palette.sub);
  root.style.setProperty('--liff-font-heading',FONT_STACKS[palette.font]);
 }
 export function applyCustomerFormTheme(raw: unknown) {
@@ -32,6 +38,15 @@ function installStyle() {
  html[data-customer-look] :is(.form-field input,.form-field textarea,.form-field select,.radio-label,.checkbox-label) { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(.form-field input,.radio-label input,.checkbox-label input) { accent-color:var(--customer-primary); }
  html[data-customer-look] :is(.radio-label,.checkbox-label):has(input:checked) { border-color:var(--customer-primary); }
+ html[data-customer-look] :is(.booking-calendar,.slots-section,.confirm-card,.eb-card) { border-radius:var(--customer-card-radius); }
+ html[data-customer-look] :is(.slot-btn,.book-btn,.eb-slot-btn,.eb-primary-btn,.eb-secondary-btn) { border-radius:var(--customer-control-radius); }
+ html[data-customer-look] :is(.slot-btn.available,.eb-slot-btn):not(:disabled) { background:var(--customer-soft); color:var(--customer-primary); border-color:var(--customer-primary); }
+ html[data-customer-look] :is(.slot-btn.selected,.slot-btn.available:active,.eb-slot-btn:active,.book-btn:not(:disabled),.eb-primary-btn) { background:var(--customer-primary); color:var(--customer-on-primary); border-color:var(--customer-primary); }
+ html[data-customer-look] .booking-header h1, html[data-customer-look] .booking-header p, html[data-customer-look] .slots-section h3, html[data-customer-look] .confirm-card h3, html[data-customer-look] :is(.cal-title,.cal-weekdays,.confirm-label,.confirm-value,.cal-day.active:not(.selected):not(.sun):not(.sat)) { color:var(--customer-text); }
+ html[data-customer-look] .cal-nav { background:var(--customer-ground); color:var(--customer-text); }
+ html[data-customer-look] .cal-day.today::after { background:var(--customer-primary); }
+ html[data-customer-look] .cal-day.active:not(.selected):active { background:var(--customer-soft); }
+ html[data-customer-look] .eb-secondary-btn { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(.form-error,.required-mark) { color:var(--customer-error,#e53e3e); }
  `;document.head.appendChild(style);
 }
