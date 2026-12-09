@@ -604,7 +604,7 @@ function TemplateAssetForm({ kind, visual = false, host, existing }: EditorProps
                     } : undefined}
                     onChange={(url) => { if ((url ?? '') === imageUrl) return; setImageUrl(url ?? ''); setPickedMedia(null) }}
                     onMediaPick={host ? undefined : () => setPickerOpen(true)}
-                    urlEntry={{ value: imageUrl, onChange: (url) => { setImageUrl(url); setPickedMedia(null) }, label: 'クーポン画像のURL', placeholder: '画像URL' }}
+                    dropsToLibrary={Boolean(selectedAccountId)}
                   /></SaveErrorField>
                   {pickedMedia ? <p className={styles.hint}>選択中：{pickedMedia.filename}</p> : null}
               </div>} />

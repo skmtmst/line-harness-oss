@@ -41,8 +41,9 @@
 - [dashboard/public/summarize/index.ts](dashboard/public/summarize/index.ts)：`CloseGroup`・`canMarkVisited`・`canWriteRole`・`groupCloseTasks`・`openItems`・`reasonText`・`slotTitle`・`summarizeToday`・`visitState`
 - [dashboard/public/use-store-today/index.ts](dashboard/public/use-store-today/index.ts)：`StoreMedium`・`StoreToday`・`loadStoreMedia`・`useStoreToday`
 - [delivery/index.ts](delivery/index.ts)：`DeliveryPage`
-- [front-desk/index.ts](front-desk/index.ts)：`isWalkIn`・`pad2`・`tableBusy`・`toYmd`・`PhoneReservationDrawer`・`WalkInDialog`
+- [front-desk/index.ts](front-desk/index.ts)：`isWalkIn`・`pad2`・`tableBusy`・`toYmd`・`PhoneReservationDrawer`・`ReservationCreateDialog`・`ReservationCreatePreset`・`ReservationCreateResult`・`ReservationCreateSubmitInput`・`ReservationRoute`・`WalkInDialog`
 - [front-desk/public/phone-drawer/index.ts](front-desk/public/phone-drawer/index.ts)：`PhoneReservationDrawer`
+- [front-desk/public/reservation-create-dialog/index.ts](front-desk/public/reservation-create-dialog/index.ts)：`ReservationCreateDialog`・`ReservationCreatePreset`・`ReservationCreateResult`・`ReservationCreateSubmitInput`・`ReservationRoute`
 - [front-desk/public/slots/index.ts](front-desk/public/slots/index.ts)：`pad2`・`tableBusy`・`toYmd`
 - [front-desk/public/walk-in/index.ts](front-desk/public/walk-in/index.ts)：`isWalkIn`
 - [front-desk/public/walk-in-dialog/index.ts](front-desk/public/walk-in-dialog/index.ts)：`WalkInDialog`
