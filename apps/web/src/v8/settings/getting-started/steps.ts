@@ -134,16 +134,16 @@ export function stepsForStyle(steps: ReadonlyArray<StepResult>, style: AccountSt
             next: state === 'done' ? '終わっています。設定を見直せます。' : result?.reason?.trim() || `${title}ための設定状況を確認できませんでした。`,
             action: forbidden ? null : { label, href }, blockedReason: forbidden ? '管理者に頼んでください' : null }
           const before = key === 'hours' ? copy.findIndex(item => item.key === 'friendAdd')
-            : key === 'richMenu' || key === 'precheck' ? copy.findIndex(item => item.key === 'attributes')
+            : key === 'precheck' ? copy.findIndex(item => item.key === 'attributes')
             : copy.findIndex(item => item.key === 'firstMessage')
           copy.splice(before < 0 ? copy.length : before, 0, step)
         }
         /* ②事前確認は LINEアカウントをつなぐ のすぐ後。使うものを4つ答えると済み（A01）。 */
         add('precheck', '事前確認', '/?guide=precheck', '使うものを4つ答えている', '事前確認に答える')
-        /* ③は卓と席の前。実在する「最初のリッチメニューを選ぶ」画面へ案内し、下書きが1つでもあれば済みにする。 */
-        add('richMenu', 'リッチメニューを選ぶ', '/?guide=richMenu', 'リッチメニューの下書きが1つ以上ある', 'リッチメニューを選ぶ')
         add('hours', '営業時間を設定する', '/restaurant-test/google?tab=hours', 'Googleビジネスの店舗と営業時間が設定されている')
         add('followup', 'LINE来店フォローを確認する', '/restaurant-test/line-followup', '選んだ来店フォローの設定を確認している')
+        /* リッチメニューは、メニュー・予約枠などを決めた後（最後の手順の直前）に選ぶ。下書きが1つでもあれば済み（A02）。 */
+        add('richMenu', 'リッチメニューを選ぶ', '/?guide=richMenu', 'リッチメニューの下書きが1つ以上ある', 'リッチメニューを選ぶ')
         const firstMessage = copy.find(step => step.key === 'firstMessage')
         if (firstMessage?.action) firstMessage.action = { ...firstMessage.action, href: '/?guide=firstMessage' }
       }

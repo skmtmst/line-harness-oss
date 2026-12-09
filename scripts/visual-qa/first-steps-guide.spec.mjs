@@ -205,7 +205,7 @@ test('受付開始後は公開前の案内を出し、あとでを押すと来�
   const save = page.getByRole('button', { name: '配分を保存する', exact: true })
   await expect(save).toBeEnabled()
   await save.click()
-  const announcement = page.getByRole('dialog', { name: '予約の受け付けが始まりました' })
+  const announcement = page.getByRole('dialog', { name: 'リッチメニューの下書きができました' })
   await expect(announcement).toBeVisible()
   await expect(announcement.getByRole('button', { name: 'リッチメニューを公開する' })).toBeVisible()
   await expect(announcement.getByRole('img', { name: '検証用リッチメニュー' })).toBeVisible()
@@ -785,7 +785,7 @@ test('リッチメニューがすでに公開中なら公開案内を飛ばす',
   await page.goto(`${base}/restaurant-test/inventory`)
   await expect(page).toHaveURL(/\/restaurant-test\/line-followup$/)
   await expect(page.locator('[data-guide-balloon="followup:1"]')).toBeVisible()
-  await expect(page.getByRole('dialog', { name: '予約の受け付けが始まりました' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'リッチメニューの下書きができました' })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('after-already-published.png') })
 })
 

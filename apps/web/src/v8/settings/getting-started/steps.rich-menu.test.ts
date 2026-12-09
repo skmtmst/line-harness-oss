@@ -21,36 +21,36 @@ const fromApi = (featureSet: 'done' | 'todo') => buildStepsFromApi([
 describe('飲食の初期設定（承認済み Pen v09）', () => {
   it('初期セットが済みなら使う機能を外して9項目にする（②は事前確認）', () => {
     const result = stepsForStyle(fromApi('done'), 'restaurant', { style: 'restaurant', steps: {} })
-    expect(result.map(step => step.key)).toEqual(['accounts', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.key)).toEqual(['accounts', 'precheck', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'richMenu', 'firstMessage'])
     expect(result.map(step => step.title)).toEqual([
-      'LINEアカウントをつなぐ', '事前確認', 'リッチメニューを選ぶ', '卓と席を登録する', '営業時間を設定する',
-      'コースとメニューを登録する', '予約枠と在庫を設定する', 'LINE来店フォローを確認する', '最初の1通を受け取る',
+      'LINEアカウントをつなぐ', '事前確認', '卓と席を登録する', '営業時間を設定する',
+      'コースとメニューを登録する', '予約枠と在庫を設定する', 'LINE来店フォローを確認する', 'リッチメニューを選ぶ', '最初の1通を受け取る',
     ])
     expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
   })
 
   it('初期セットがまだなら一覧に残して10項目にする', () => {
     const result = stepsForStyle(fromApi('todo'), 'restaurant', { style: 'restaurant', steps: {} })
-    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'richMenu', 'firstMessage'])
     expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
   })
 
-  it('事前確認の次にリッチメニューを選ぶを置き、まだ選んでいないときの並びを保つ', () => {
+  it('リッチメニューを選ぶは最後の手順の直前に置く（メニューや予約枠を決めた後に選ぶ）', () => {
     const result = restaurant()
-    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'richMenu', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'firstMessage'])
+    expect(result.map(step => step.key)).toEqual(['accounts', 'featureSet', 'precheck', 'attributes', 'hours', 'friendAdd', 'scenario', 'followup', 'richMenu', 'firstMessage'])
     expect(result.map(step => step.ordinal)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
-    const step = result[3]
+    const step = result[8]
     expect(step.title).toBe('リッチメニューを選ぶ')
     expect(step.action).toEqual({ label: 'リッチメニューを選ぶ', href: '/?guide=richMenu' })
     expect(step.condition).toContain('下書き')
   })
 
   it('下書きが1つでもあれば済み、無ければまだ、読めなければ未確認にする', () => {
-    expect(restaurant({ richMenu: { complete: true } })[3].state).toBe('done')
-    const todo = restaurant({ richMenu: { complete: false, reason: '最初のリッチメニューを選び、下書きを作ってください' } })[3]
+    expect(restaurant({ richMenu: { complete: true } })[8].state).toBe('done')
+    const todo = restaurant({ richMenu: { complete: false, reason: '最初のリッチメニューを選び、下書きを作ってください' } })[8]
     expect(todo.state).toBe('todo')
     expect(todo.next).toContain('下書き')
-    const unknown = restaurant({ richMenu: { complete: null, reason: 'リッチメニューの状態を確認できませんでした' } })[3]
+    const unknown = restaurant({ richMenu: { complete: null, reason: 'リッチメニューの状態を確認できませんでした' } })[8]
     expect(unknown.state).toBe('unknown')
     expect(unknown.next).toBe('リッチメニューの状態を確認できませんでした')
   })
