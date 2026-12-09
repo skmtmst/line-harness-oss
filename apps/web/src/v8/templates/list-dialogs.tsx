@@ -288,8 +288,7 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
           moveGuard.guarded(() => { setMoveIds(null); setMoveError('') })
         }}
       >
-        <DialogFormRow layout="inline">
-          <label htmlFor="template-move-folder" className={styles.moveLabel}>移動先のフォルダ</label>
+        <DialogFormRow layout="inline" label="移動先のフォルダ" htmlFor="template-move-folder">
           <SaveErrorField names={["moveDraft","move_draft"]}><FolderSelect
             id="template-move-folder"
             aria-label="移動先のフォルダ"

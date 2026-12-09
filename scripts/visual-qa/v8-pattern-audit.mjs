@@ -438,6 +438,12 @@ export function scanCodeFile(pattern, rel, content, glob = { excludeFiles: [] },
       if (proof?.searchString && ['raw-grid', 'raw-dialog', 'raw-alert', 'raw-check', 'own-listbox'].includes(signal.id)) continue
       if (signal.id === 'own-phone' && proof && (!proof.returnsJsx || proof.declarationReturnsJsx === false)) continue
       if (signal.id === 'own-phone' && ownedReturn(proof, pattern)) continue
+      // 共通部品だけを組み合わせた詳細パネルは、スマホ枠の自作ではない。
+      // import先と正のプレビューを照合し、手書きタグ・見た目の上書き・spreadは残す。
+      if (signal.id === 'own-phone' && codeRoot && proof?.declarationTags?.length && !proof.declarationOverrides
+        && proof.declarationTags.every(tag => proof.imports?.[tag]?.path.startsWith('@/components/shared/')
+          && componentFile(codeRoot, proof.imports[tag], join(codeRoot, rel)))
+        && proof.declarationTags.some(tag => isRegisteredComponent(codeRoot, proof.imports[tag], pattern.owner.code, join(codeRoot, rel)))) continue
       if (signal.id === 'own-types' && proof?.payloadType) continue
       // 1行の補足は一括操作の帯ではない。件数の文字だけで判定しない。
       if (signal.id === 'own-bulk' && proof?.tag === 'Field' && proof.attribute === 'note' && /from\s+['"]@\/components\/shared\/form-controls['"]/.test(content)) continue

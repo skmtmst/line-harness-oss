@@ -1277,7 +1277,7 @@ describe('H-18 必須再レビュー修正', () => {
   })
 })
 
-it('見本の行は右の見え方、名前は編集画面を開く', async () => {
+it('見本の行を押すと右の見え方、名前を押すと編集画面を開く', async () => {
   calls.listByKind.mockResolvedValue([{ ...listRow, name: '【見本】予約前日のご案内' }])
   render(<HqTemplatesV8 type="template" />)
   const link = await screen.findByRole('link', { name: '【見本】予約前日のご案内' })
