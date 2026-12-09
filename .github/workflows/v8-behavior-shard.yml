@@ -290,6 +290,10 @@ jobs:
       env:
         V8_GUARD_BASE: http://127.0.0.1:4310
       run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/templates-drawer-name.test.mjs apps/web/scripts/v8-guard/templates-folder-move.test.mjs apps/web/scripts/v8-guard/templates-hq-row.test.mjs apps/web/scripts/v8-guard/templates-picker-folders.test.mjs apps/web/scripts/v8-guard/templates-required.test.mjs apps/web/scripts/v8-guard/templates-rich-area-height.test.mjs apps/web/scripts/v8-guard/templates-rich-preview.test.mjs apps/web/scripts/v8-guard/templates-sample-row.test.mjs apps/web/scripts/v8-guard/templates-saved-filters.test.mjs
+    - name: Carousel lists and question actions
+      shell: python3 .github/scripts/run-counted-guard.py --step carousel-question {0}
+      if: ${{ (steps.scope.outputs.run == 'true') && inputs.shard == 3 }}
+      run: node apps/web/scripts/v8-guard/browser-host.mjs --test --test-concurrency=1 apps/web/scripts/v8-guard/carousel-question-actions.test.mjs
     - name: Train D page regression guards (shard 4)
       shell: python3 .github/scripts/run-counted-guard.py --step train-d-4 {0}
       if: ${{ (steps.scope.outputs.run == 'true') && inputs.shard == 4 }}

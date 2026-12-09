@@ -155,6 +155,12 @@
       "shard": 5,
       "original": "Train D page regression guards (shard 5)",
       "added_after_baseline": true
+    },
+    {
+      "original": "Carousel lists and question actions",
+      "name": "Carousel lists and question actions",
+      "shard": 3,
+      "added_after_baseline": true
     }
   ],
   "mixed_timing": {

@@ -286,6 +286,12 @@
       "tap": [
         37
       ]
+    },
+    "carousel-question": {
+      "name": "Carousel lists and question actions",
+      "tap": [
+        4
+      ]
     }
   }
 }
