@@ -206,7 +206,6 @@ export function renderTemplateList({ accountLoading, accounts, activeId, allOnPa
                       }
                       description={excerpt || undefined}
                       folder={folder}
-                      annotation={String(t.name ?? '').startsWith('【見本】') ? <StatusBadge tone="neutral" dot>見本</StatusBadge> : undefined}
                     />
                     {narrow && (
                       <Td>

@@ -32,3 +32,11 @@ it('統括の本文では従来の2列と展開した編集欄を保持する', 
   expect(container.querySelector('[data-form-row="columns"]')?.children).toHaveLength(2)
   expect(container.querySelector('[data-tap-action-columns]')).toBeNull()
 })
+
+it('ボタンの文字と押したときの動きを必須として案内する', () => {
+  render(<Harness />)
+  const label = screen.getByLabelText('カード1のボタン1の文字')
+  expect(label.hasAttribute('required')).toBe(true)
+  expect(label.closest('[data-field]')?.textContent ?? label.parentElement?.parentElement?.textContent).toContain('必須')
+  expect(screen.getAllByText('必須').length).toBeGreaterThanOrEqual(2)
+})

@@ -409,12 +409,7 @@ export default function TemplateRichEditor({ visual = false, host }: { visual?: 
     return picked ? `${def?.label ?? ''}：${picked}` : def?.label ?? null
   }
 
-  const sideCard = (
-    <section className={styles.sideCard}>
-      <h2 className={styles.sideTitle}>リッチメニューとの違い</h2>
-      <p className={styles.sideText}>リッチメッセージはトークに1回流れて、過去のやり取りに残ります。リッチメニューは画面の下に常に出ます。</p>
-    </section>
-  )
+  const sideCard = null
 
   /* 届き方：トークに流れる正方形の画像。面の線は見本だけ（友だちには見えない）。 */
   const phone = (
@@ -467,7 +462,6 @@ export default function TemplateRichEditor({ visual = false, host }: { visual?: 
         description="1枚の画像を面に分けて、押した面ごとに動く"
         side={(inDialog) => (
           <>
-            {host?.composer ? null : sideCard}
             <h2 className={styles.previewHead} title="この形式は、いまの画面から自分へのテスト送信ができません。保存して一斉配信に組み込むと、配信の画面からテスト送信できます。">届き方</h2>
             <div className={inDialog ? styles.previewDialog : styles.phone}>{phone}</div>
           </>

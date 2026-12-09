@@ -35,11 +35,11 @@ export default function CarouselButtons({ actions, selectedIndex, fields, hqHost
   const [editing, setEditing] = useState<number | null>(null)
   return <>{actions.map((action, ai) => {
     const setAction = (patch: Partial<typeof action>) => onChange(actions.map((item, index) => index === ai ? { ...item, ...patch } : item))
-    const label = <Field label="ボタンの文字"><SaveErrorField names={[`actions.${ai}.label`, 'label', 'action.label']}>
-      <TextField value={action.label} placeholder="ボタンの文字" aria-label={`カード${selectedIndex + 1}のボタン${ai + 1}の文字`} onChange={event => setAction({ label: event.target.value })} />
+    const label = <Field label="ボタンの文字" required><SaveErrorField names={[`actions.${ai}.label`, 'label', 'action.label']}>
+      <TextField required value={action.label} placeholder="ボタンの文字" aria-label={`カード${selectedIndex + 1}のボタン${ai + 1}の文字`} onChange={event => setAction({ label: event.target.value })} />
     </SaveErrorField></Field>
     const editActions = () => <InlineActionList actions={action.actions} {...actionOptions} onChange={next => setAction({ actions: next })} />
-    const tap = <Field label="押したときの動き"><SaveErrorField names={['action']}><TapActionField
+    const tap = <Field label="押したときの動き" required><SaveErrorField names={['action']}><TapActionField
       name={`カード${selectedIndex + 1}のボタン${ai + 1}`} kindLabel={`カード${selectedIndex + 1}のボタン${ai + 1}の動き`}
       allowExtras accountId={hqHost ? null : folderAccountId} extrasError={fields.error(`card-${selectedIndex}-button-${ai}`)}
       value={{ kind: action.kind, uri: action.uri, text: action.text, refId: action.formId, tapExtras: action.tapExtras }}
