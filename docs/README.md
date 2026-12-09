@@ -1635,6 +1635,7 @@
 - [機能の設定で畳んだ組のカードの高さを開いた組の見出しとそろえる反映履歴](release-log/unreleased/349-kenta-features-collapsed.md) — 反映履歴、確認 2026-12-04。
 - [LINEとつなぐの手順と用意するものの文字サイズ修正の反映履歴](release-log/unreleased/347-kenta-line-connect-text.md) — 反映履歴、確認 2026-12-04。
 - [友だち一覧の注目の星の位置修正の反映履歴](release-log/unreleased/347-kenta-friends-star.md) — 反映履歴、確認 2026-12-04。
+- [作る画面の右のプレビューの開閉と、来店スタンプのお客さまの見え方の移動の反映履歴](release-log/unreleased/376-claude-preview-toggle.md) — 反映履歴、確認 2026-12-07。
 - [統括のアカウント一覧で未分類のカードに「未分類」を表示する修正の反映履歴](release-log/unreleased/347-kenta-hq-unfiled.md) — 反映履歴、確認 2026-12-04。
 - [統括の一括配信のタグを選ぶ窓に「よく使う」を足す変更の反映履歴](release-log/unreleased/370-claude-hq-tag-picker-frequent.md) — 反映履歴、確認 2026-12-07。
 - [受信箱の右の欄の配置と文字の統一の反映履歴](release-log/unreleased/347-kenta-inbox-panel-align.md) — 反映履歴、確認 2026-12-04。
