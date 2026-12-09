@@ -1207,6 +1207,11 @@ export {
   getMusuboTenantBilling, musuboLineConnectionAllowed, recordMusuboPricingSelection,
 } from './musubo-tenant-billing.js';
 export type { MusuboTenantBillingRecord } from './musubo-tenant-billing.js';
+export { planExistingTenantMusuboSwitch, switchExistingTenantToMusubo } from './musubo-existing-tenant.js';
+export type {
+  MusuboExistingTenantLine, MusuboExistingTenantSwitchPlan, MusuboExistingTenantSwitchRefusal,
+  MusuboExistingTenantSwitchResult,
+} from './musubo-existing-tenant.js';
 export type {
   AuthEmailToken, AuthEmailTokenPurpose, CreateAuthEmailTokenInput, CreateTrialTenantInput,
 } from './auth-email';
