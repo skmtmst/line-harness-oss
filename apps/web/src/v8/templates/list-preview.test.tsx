@@ -150,6 +150,7 @@ describe('テンプレート一覧の列構成と右パネルの実物スマホ�
 
     const tr = document.querySelector('tr[data-row-id="sample-1"]')!
     const nameLink = within(tr as HTMLElement).getByRole('link', { name: '【見本】コースの予約確認' })
+    expect(within(tr as HTMLElement).queryByText('見本', { exact: true })).toBeNull()
     const editUrl = new URL(nameLink.getAttribute('href') ?? '', 'https://example.test')
     expect(editUrl.pathname).toBe('/templates/edit')
     expect(editUrl.searchParams.get('id')).toBe('sample-1')
