@@ -1,5 +1,6 @@
 'use client'
 
+import { withHonorific } from '@line-crm/shared'
 import { knownValue } from '@/lib/known-value'
 import { useAccountStyle } from '@/hooks/use-account-style'
 import { usePermissionAccess } from '@/lib/use-feature-access'
@@ -433,7 +434,7 @@ function LedgerBody({ ctx, view, day, period, status, search, page, source, phon
       )}
       {rowCheckoutCurrent ? <CheckoutDialog
         key={`${accountId}/${rowCheckoutCurrent.id}/${rowCheckoutCurrent.customer_version}`}
-        description={`${rowCheckoutCurrent.customer_name}・${rowCheckoutCurrent.guest_count}名`}
+        description={`${withHonorific(rowCheckoutCurrent.customer_name)}・${rowCheckoutCurrent.guest_count}名`}
         canWrite={canWrite && !busy}
         onClose={() => { if (attendanceScope.current === scope) setRowCheckout(null) }}
         onReload={() => { setRowCheckout(null); void reload() }}
