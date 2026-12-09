@@ -1684,6 +1684,7 @@
 - [予約台帳の［予約を入れる］とダッシュボードの盤（時間×卓）の反映履歴](release-log/unreleased/383-kenta-reservation-ledger-entry.md) — 反映履歴、確認 2026-12-08。
 
 - [予約の作成・時間変更・満席枠・面談の会い方の修正](release-log/unreleased/412-kenta-bk-admin.md)
+- [予約のお知らせのテンプレート選択の反映履歴](release-log/unreleased/413-kenta-booking-notice-template.md) — 反映履歴、確認 2026-12-09。
 - [予約台帳の列車A（#385・#389・#386・#391）の反映履歴](release-log/unreleased/398-kenta-train-a.md) — 反映履歴、確認 2026-12-09。
 - [列車C（#398・#390・#394・#396・#397）の反映履歴](release-log/unreleased/400-kenta-train-c.md) — 反映履歴、確認 2026-12-09。
 - [列車D（#401〜#406）の反映履歴](release-log/unreleased/408-kenta-train-d.md) — 反映履歴、確認 2026-12-09。

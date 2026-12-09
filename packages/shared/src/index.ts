@@ -161,3 +161,4 @@ export { CHAT_SUPPORT_STATUS, CHAT_SUPPORT_STATUS_ORDER, type ChatSupportStatus 
 export * from './line-message-parts.js';
 
 export * from './question-choice-actions.js';
+export * from './booking-notice-template.js';
