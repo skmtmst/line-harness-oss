@@ -6,6 +6,7 @@ import type { EventNotificationKind, EventNotificationContext } from './event-bo
 import type { EventNotificationSubject } from './event-notification-subject.js';
 
 const EVENT_NOTICE_KINDS: Partial<Record<EventNotificationKind, BookingNoticeKind>> = {
+  cancelled_by_admin: 'cancelled_by_admin',
   received_pending: 'requested', received_confirmed: 'approved', confirmed: 'approved', rejected: 'rejected',
   schedule_changed: 'changed', reminder_day_before: 'day_before', reminder_hours_before: 'hours_before', waitlist_offer: 'waitlist_invite',
 };

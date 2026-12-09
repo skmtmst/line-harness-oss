@@ -58,6 +58,7 @@ export function useBookingNoticeTemplates(accountId: string) {
 type Control = ReturnType<typeof useBookingNoticeTemplates>
 export function BookingNoticeTemplates({ control, canEdit, busy = false, onPreview }: { control: Control; canEdit: boolean; busy?: boolean; onPreview?: (node: ReactNode | null) => void }) {
   const folders = useEntityFolders('template', control.accountId)
+  const loadFolders = folders.load
   const [picker, setPicker] = useState<BookingNoticeKind | null>(null)
   const [preview, setPreview] = useState<BookingNoticeKind>('approved')
   const [options, setOptions] = useState<BookingNoticeTemplateDetail[]>([])
@@ -70,7 +71,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
   const scope = useRef({ accountId: control.accountId, canEdit, busy, generation: 0 })
   scope.current = { accountId: control.accountId, canEdit, busy, generation: scope.current.generation + (scope.current.accountId === control.accountId ? 0 : 1) }
   useEffect(() => { setPicker(null); setOptions([]); setPreview('approved'); setLoading(false); setPicking(false) }, [control.accountId])
-  useEffect(() => { if (picker) folders.load() }, [picker, folders.load])
+  useEffect(() => { if (picker) loadFolders() }, [picker, loadFolders])
   // 一覧は公開版だけを使う。保存済みの見本もここから読み、下書きは出さない。
   useEffect(() => {
     if (!control.saved || !Object.keys(control.saved.templates).length) return
@@ -124,6 +125,7 @@ export function BookingNoticeTemplates({ control, canEdit, busy = false, onPrevi
   return <Card layout="vertical" padding="roomy" gap="normal">
     <h2 className={styles.sectionTitle}>お知らせの文面</h2>
     <Notice tone="info">公開済みのテンプレートから選べます。選んでいない種類は、いつもの文面で送ります。テンプレートを選んだときは、イベントの「末尾に足す文」は付けません。</Notice>
+    {control.saved?.usesApprovedRestaurantFollowup ? <Notice tone="info">来店フォローは承認済みのシナリオ・リマインダの本文で送ります</Notice> : null}
     {control.status === 'loading' ? <ListState kind="loading" /> : control.status === 'error' ? <ListState kind="error" title="お知らせの設定を読み込めませんでした" onRetry={control.reload} /> : <>
       <SettingsFormRow layout={onPreview ? undefined : "columns"}>
         <div className={styles.tabStack}>

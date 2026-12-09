@@ -29,7 +29,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 async function open() {
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })).toHaveLength(8))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })).toHaveLength(9))
   fireEvent.click(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })[1]!)
   return screen.findByRole('dialog')
 }
@@ -64,7 +64,7 @@ it('カードを選ぶと文字列JSONとしてではなくカードの見本が
 })
 it('閲覧のみの変更操作は灰色と理由付きで、保存は呼ばない', async () => {
   render(<Harness canEdit={false} />)
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })).toHaveLength(8))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })).toHaveLength(9))
   const buttons = screen.getAllByRole('button', { name: 'テンプレートを選ぶ' })
   expect(buttons[0]?.getAttribute('aria-disabled')).toBe('true')
   fireEvent.click(buttons[0]!)
@@ -92,4 +92,11 @@ it('使えないテンプレートには種類の行で警告を出し、見本�
   render(<Harness />)
   await screen.findByText(/選んだテンプレートが使えないので、いつもの文面で送っています/)
   expect(screen.getByText('ご予約が確定しました。見本です')).toBeTruthy()
+})
+
+it('飲食店には承認済み来店フォローを優先する説明を表示する', async () => {
+  mocks.get.mockResolvedValue({ success: true, data: { version: 0, templates: {}, unavailable: [], names: {}, usesApprovedRestaurantFollowup: true } })
+  render(<Harness />)
+  await screen.findByText('来店フォローは承認済みのシナリオ・リマインダの本文で送ります')
+  expect(screen.getByText('イベント予約の取り消し')).toBeTruthy()
 })

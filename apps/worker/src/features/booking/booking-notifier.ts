@@ -5,7 +5,7 @@ import { LineClient } from '@line-crm/line-sdk';
 import type { Message } from '@line-crm/line-sdk';
 import { normalizeTimeZone, tzDateStr, tzHHMM } from '../../services/availability.js';
 
-export type NotificationKind = BookingNoticeKind;
+export type NotificationKind = Exclude<BookingNoticeKind, 'cancelled_by_admin'>;
 
 export interface NotificationContext {
   style?: AccountStyle;

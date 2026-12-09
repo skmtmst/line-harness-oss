@@ -1,3 +1,4 @@
+import { renderEventNotificationText } from '../../services/event-booking-notifier.js';
 import { renderNotificationText } from '../../features/booking/booking-notifier.js';
 import { BOOKING_NOTICE_KINDS } from '@line-crm/shared';
 import { readNotificationStyle } from '../../services/notification-words.js';
@@ -10,16 +11,22 @@ import { readBookingNoticeSettings, readNoticeTemplates, saveBookingNoticeSettin
 import { logger } from '@line-crm/shared/server';
 import { inputJsonBoundary } from '../../lib/input-errors.js';
 
+async function noticeSettingsResponse(db: D1Database, accountId: string) {
+  const style = await readNotificationStyle(db, accountId);
+  const defaultPreviews = Object.fromEntries(BOOKING_NOTICE_KINDS.map(kind => [kind, kind === 'cancelled_by_admin'
+    ? renderEventNotificationText(kind, { style, eventName: '見本のイベント', startsAtJst: '2026-12-20 14:00' })
+    : renderNotificationText(kind, { style, menuName: '見本のメニュー', staffName: '見本の担当者',
+        startsAt: '2026-12-20 14:00', daysUntil: 1, hoursUntil: 2, holdMinutes: 30 })]));
+  return { ...await readBookingNoticeSettings(db, accountId), defaultPreviews, usesApprovedRestaurantFollowup: style === 'restaurant' };
+}
+
 export function registerNoticeTemplates(booking: Hono<Env>): void {
   const path = '/api/booking/admin/notice-templates';
   booking.get(path, requirePermission(BOOKING_SETTINGS_KEY), async c => {
     const accountId = await resolveAccountIdAdmin(c);
     if (!accountId) return c.json({ success: false, error: 'missing_account_id' }, 400);
     try {
-      const style = await readNotificationStyle(c.env.DB, accountId);
-      const defaultPreviews = Object.fromEntries(BOOKING_NOTICE_KINDS.map(kind => [kind, renderNotificationText(kind, { style,
-        menuName: '見本のメニュー', staffName: '見本の担当者', startsAt: '2026-12-20 14:00', daysUntil: 1, hoursUntil: 2, holdMinutes: 30 })]));
-      return c.json({ success: true, data: { ...await readBookingNoticeSettings(c.env.DB, accountId), defaultPreviews } });
+      return c.json({ success: true, data: await noticeSettingsResponse(c.env.DB, accountId) });
     }
     catch { logger.warn('booking_notice_settings_read_failed'); return c.json({ success: false, error: 'お知らせの設定を読み込めませんでした' }, 503); }
   });
@@ -56,7 +63,7 @@ export function registerNoticeTemplates(booking: Hono<Env>): void {
       if (!await saveBookingNoticeSettings(c.env.DB, accountId, Number(body.expectedVersion), templates)) {
         return c.json({ success: false, error: 'お知らせの設定が更新されています。最新の内容を読み直してください', code: 'version_conflict' }, 409);
       }
-      return c.json({ success: true, data: await readBookingNoticeSettings(c.env.DB, accountId) });
+      return c.json({ success: true, data: await noticeSettingsResponse(c.env.DB, accountId) });
     } catch { logger.warn('booking_notice_settings_save_failed'); return c.json({ success: false, error: 'お知らせの設定を保存できませんでした' }, 503); }
   });
 }

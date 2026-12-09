@@ -62,7 +62,7 @@ it('全種類の設定を保存・読み直し・競合拒否・解除できる'
   expect((await request('PUT', { templates: {}, expectedVersion: 0 })).status).toBe(409);
   await save({}, 1); expect(await build()).toEqual(fallback);
 });
-it.each(BOOKING_NOTICE_KINDS)('%s：未選択は既定・選択は予約本人の値で送り・公開停止は既定', async kind => {
+it.each(BOOKING_NOTICE_KINDS.filter(kind => kind !== 'cancelled_by_admin'))('%s：未選択は既定・選択は予約本人の値で送り・公開停止は既定', async kind => {
   expect(await build(kind)).toEqual(fallback); template(); await save({ [kind]: 'tpl' });
   const messages = await build(kind);
   expect(messages).toEqual([{ type: 'text', text: 'ご予約 2026-12-12 14:00 面談 担当者 2 本店 https://example.com/booking 見本 花子' }]);
@@ -156,4 +156,21 @@ it('イベント予約のINSERT前でも申込時の人数で通知を固定で�
   await plan.run();
   const row = t.raw.prepare("SELECT input_json FROM workflow_steps WHERE subject_id='event-before-insert'").get() as { input_json: string };
   expect(JSON.parse(row.input_json).snapshot.messages).toEqual([{ type: 'text', text: '受付人数：3' }]);
+});
+
+it('既存のイベント取消kindは選択でき、取消済みの予約のテンプレートを送信写しへ保存する', async () => {
+  template('tpl', 'text', '取り消しました：{{var.course_name}}'); await save({ cancelled_by_admin: 'tpl' });
+  expect(await (await request('GET')).json()).toMatchObject({ data: { templates: { cancelled_by_admin: 'tpl' }, defaultPreviews: { cancelled_by_admin: expect.stringContaining('キャンセル') } } });
+  t.raw.exec(`INSERT INTO events(id,line_account_id,name) VALUES('e','a','教室');
+    INSERT INTO event_slots(id,event_id,starts_at,ends_at,capacity) VALUES('es','e','2026-12-12T05:00:00Z','2026-12-12T06:00:00Z',10);
+    INSERT INTO event_bookings(id,line_account_id,event_id,slot_id,friend_id,status,requested_at,party_size) VALUES('eb','a','e','es','f','cancelled','2026-12-09',2);`);
+  await (await prepareEventNotification(t.db, { accountId: 'a', operationId: 'event-cancelled-template', to: 'U-f', kind: 'cancelled_by_admin',
+    ctx: { eventName: '教室', startsAtJst: ctx.startsAt }, subject: { bookingId: 'eb', slotId: 'es', status: 'cancelled' }, now })).run();
+  const row = t.raw.prepare("SELECT input_json FROM workflow_steps WHERE subject_id='event-cancelled-template'").get() as { input_json: string };
+  expect(JSON.parse(row.input_json).snapshot.messages).toEqual([{ type: 'text', text: '取り消しました：教室' }]);
+});
+it('飲食店では来店フォローの優先説明を返し、ほかのスタイルでは出さない', async () => {
+  expect(await (await request('GET')).json()).toMatchObject({ data: { usesApprovedRestaurantFollowup: false } });
+  t.raw.exec("INSERT INTO account_styles(line_account_id,style,selection_mode,updated_at) VALUES('a','restaurant','configured','2026-12-09')");
+  expect(await (await request('GET')).json()).toMatchObject({ data: { usesApprovedRestaurantFollowup: true } });
 });

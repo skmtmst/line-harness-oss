@@ -1,13 +1,15 @@
 /** 予約通知の既存の種類。新しい送信タイミングはここでは作らない。 */
-export const BOOKING_NOTICE_KINDS = ['requested', 'approved', 'rejected', 'expired', 'changed', 'day_before', 'hours_before', 'waitlist_invite'] as const;
+export const BOOKING_NOTICE_KINDS = ['requested', 'approved', 'rejected', 'expired', 'changed', 'day_before', 'hours_before', 'waitlist_invite', 'cancelled_by_admin'] as const;
 export type BookingNoticeKind = typeof BOOKING_NOTICE_KINDS[number];
 export const BOOKING_NOTICE_LABELS: Record<BookingNoticeKind, string> = {
   requested: '予約の受付', approved: '予約の確定', rejected: '予約をお受けできないとき',
   expired: '予約の受付期限切れ', changed: '予約の変更', day_before: '前日のお知らせ',
+  cancelled_by_admin: 'イベント予約の取り消し',
   hours_before: '直前のお知らせ', waitlist_invite: 'キャンセル待ちの空き案内',
 };
 export type BookingNoticeTemplates = Partial<Record<BookingNoticeKind, string>>;
 export interface BookingNoticeSettings {
+  usesApprovedRestaurantFollowup?: boolean;
   defaultPreviews?: Partial<Record<BookingNoticeKind, string>>;
   version: number;
   templates: BookingNoticeTemplates;
