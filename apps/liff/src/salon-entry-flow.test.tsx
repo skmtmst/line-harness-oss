@@ -7,6 +7,7 @@ import { mountSalonBooking, unmountSalonBooking } from '../../worker/src/client/
 let calendarMode = 'week-first';
 let availability: 'ok' | 'error' | 'pending' = 'ok';
 let submit: (() => Promise<Response>) | null = null;
+let repeatBooking = false;
 const requests: Array<{ url: URL; options: RequestInit }> = [];
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 beforeEach(() => {
@@ -14,7 +15,7 @@ beforeEach(() => {
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList);
   // 端末の記憶より店の4択を調べるため、記憶なしにする。
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
-  requests.length = 0; availability = 'ok'; submit = null;
+  requests.length = 0; availability = 'ok'; submit = null; repeatBooking = false;
   window.history.replaceState(null, '', '/?liffId=store&page=salon-book&menu_id=m');
   document.body.innerHTML = '<div id="app"></div>';
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, options: RequestInit = {}) => {
@@ -29,7 +30,7 @@ beforeEach(() => {
     if (url.pathname.endsWith('/addons')) return reply({ success: true, data: [] });
     if (url.pathname.endsWith('/menus')) return reply({ menus: [{ id: 'm', name: '試験メニュー', duration_minutes: 30, base_price: 1000 }] });
     if (url.pathname.endsWith('/staff')) return reply({ staff: [{ id: 's', display_name: '試験担当', price: 1000, duration_minutes: 30 }] });
-    if (url.pathname.endsWith('/last-booking')) return reply({ available: false });
+    if (url.pathname.endsWith('/last-booking')) return reply(repeatBooking ? { available: true, booking: { id: 'past', starts_at: '2026-09-01T01:00:00Z', status: 'completed', menu: { id: 'm' }, staff: { id: 's', profile_image_url: null } } } : { available: false });
     if (url.pathname.endsWith('/availability')) {
       if (availability === 'pending') return new Promise<Response>(() => {});
       if (availability === 'error') return reply({}, 503);
@@ -106,4 +107,17 @@ test.each(['成功', '失敗'])('XL-01: 現役Worker入口でも選び直した�
   expect(screen.queryByText('ご予約を受け付けました')).toBeNull();
   expect(screen.queryByText(/予約リクエストの送信に失敗/)).toBeNull();
   expect(screen.getByRole('button', { name: /10:00/ })).toBeTruthy();
+});
+
+// 共通Buttonの実装がmarginを戻しても、段同士の間隔を親のgapで保つ。
+test('実入口のメニュー選択は前回カードと見出しを縦のgapで離す', async () => {
+  repeatBooking = true;
+  window.history.replaceState(null, '', '/?liffId=store&page=salon-book');
+  await open();
+  const repeat = await screen.findByRole('button', { name: '前回と同じで予約する' });
+  expect(screen.getByRole('heading', { name: '予約内容を選んでください' })).toBeTruthy();
+  const stack = repeat.parentElement!;
+  expect(stack.classList.contains('flex')).toBe(true);
+  expect(stack.classList.contains('flex-col')).toBe(true);
+  expect(stack.classList.contains('gap-3.5')).toBe(true);
 });
