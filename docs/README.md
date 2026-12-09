@@ -1692,3 +1692,4 @@
 - [座席のエリア追加と広告連携の利用案内](release-log/unreleased/404-kenta-booking.md)
 
 - [本文のない操作の通信エラー修正履歴](release-log/unreleased/405-kenta-empty-post-body.md)
+- [統括のアカウントの要確認を減らし接続を開いた時に自動で確かめる変更の反映履歴](release-log/unreleased/393-kenta-hq-auto-check.md) — 反映履歴、確認 2026-12-09。
