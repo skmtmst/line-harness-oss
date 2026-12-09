@@ -14,6 +14,7 @@ import Button from '@/components/shared/button'
 import type { TemplateEditHost } from './host'
 import { PageFrame, PageHeading } from '@/components/templates/page-frame'
 import PreviewLauncher from '@/components/templates/preview-launcher'
+import { PreviewAside, PreviewShowButton } from '@/components/templates/preview-visibility'
 import tpl from '@/components/templates/page-templates.module.css'
 import StickyBar from '@/components/shared/sticky-bar'
 import styles from './edit.module.css'
@@ -79,14 +80,13 @@ export function TemplateEditFrame({
       <PageHeading
         title={title}
         help={description}
+        actions={<PreviewShowButton />}
       />
       {band ? <div className={styles.bandRow}>{band}</div> : null}
-      <div className={tpl.asideToggle}><PreviewLauncher>{dialogContent}</PreviewLauncher></div>
+      <div className={tpl.asideToggle}><PreviewLauncher label="プレビューを見る">{dialogContent}</PreviewLauncher></div>
       <div className={tpl.split} data-template-region="body">
         <div className={tpl.createContent} data-template-region="content">{children}</div>
-        <aside className={styles.side} data-template-region="preview" data-preview-narrow="hidden">
-          <div className={styles.sideContent}>{sideContent}</div>
-        </aside>
+        <PreviewAside className={styles.side} contentClassName={styles.sideContent} data-template-region="preview" data-preview-narrow="hidden">{sideContent}</PreviewAside>
       </div>
       {footerActions ? (
         <div className={tpl.footer} data-template-region="footer"><StickyBar actions={footerActions} status={status} info={footerInfo} /></div>

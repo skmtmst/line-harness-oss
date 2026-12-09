@@ -30,7 +30,7 @@ export type RestaurantApproval = {
   payload_json: string | null
 }
 export type ReservationQuery = {
-  from?: string; to?: string; status?: string; limit?: number; offset?: number
+  from?: string; to?: string; status?: string; search?: string; limit?: number; offset?: number
 }
 export type RestaurantReservation = {
   arrived_at?:string|null; departed_at?:string|null;
@@ -177,6 +177,7 @@ export const restaurantTestApi = {
     if (query?.from) params.set('reservationFrom', query.from);
     if (query?.to) params.set('reservationTo', query.to);
     if (query?.status) params.set('reservationStatus', query.status);
+    if (query?.search?.trim()) params.set('reservationSearch', query.search.trim());
     if (query?.limit) params.set('reservationLimit', String(query.limit));
     if (query?.offset) params.set('reservationOffset', String(query.offset));
     const suffix = params.size ? `&${params.toString()}` : '';

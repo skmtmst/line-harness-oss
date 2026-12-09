@@ -55,6 +55,9 @@ import { emptyValue } from '@/components/shared/empty-value';
 import NumberInput from '@/components/shared/number-field'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors';
 import ImageFrame from '@/components/shared/image-frame'
+import LinePreview from '@/components/shared/line-preview'
+import PreviewLauncher from '@/components/templates/preview-launcher'
+import { PreviewAside, PreviewShowButton } from '@/components/templates/preview-visibility'
 import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-select';
 import ReadOnlyNotice from '@/components/shared/read-only-notice'
 import Toggle from '@/components/shared/toggle'
@@ -495,20 +498,42 @@ function VisitStampsScreen() {
    */
   const storeOutsideCardReason = card && selectedAccountId && !card.accountIds.includes(selectedAccountId) ? STORE_OUTSIDE_CARD_REASON : undefined
 
+  /* お客さまの見え方。右の列（スマホ枠）と、狭い板で開く窓の両方に出す。 */
+  const customerLook = settings ? (
+    <LinePreview title="お客さまの見え方" accountName={accounts.find(a => a.id === selectedAccountId)?.name}>
+      <div className={styles.customerCard} style={{ backgroundColor: cardColor, color: visitStampDarkInk(cardColor) ? 'var(--color-ink)' : 'var(--color-canvas)' }}>
+        {settings.backgroundImageUrl ? <img width={400} height={250} className={styles.cardImage} src={settings.backgroundImageUrl} alt="" /> : null}
+        <div className={styles.customerCardContent}>
+          <div className={styles.cardTitle} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>
+            <span ><TruncatedText value={String(name ?? '')} /></span><span>{`${filled} / ${slotCount(settings)}`}</span>
+          </div>
+          <div className={styles.slots}>
+            {previewSlots(settings, filled).map(slot => <span key={slot.n} className={`${styles.slot} ${slot.state === 'done' ? styles.slotDone : ''}`} aria-label={slot.state === 'done' ? `${slot.n} 個目 済み` : slot.state === 'reward' ? `${slot.n} 個目 特典` : `${slot.n} 個目`}>
+              {slot.state === 'done' ? <Check size={16} aria-hidden="true" /> : slot.state === 'reward' ? <Gift size={16} aria-hidden="true" /> : slot.n}
+            </span>)}
+          </div>
+          {settings.instructions ? <p className={styles.cardInstructions} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>{settings.instructions}</p> : null}
+          <span className={styles.cardExpiry} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>{previewExpiry(settings.expiryMonths, expiryBasis)}</span>
+        </div>
+      </div>
+    </LinePreview>
+  ) : null
   return (
     <SaveErrorScope errors={saveErrors}><PageFrame kind="visit-stamps" boardId={STAMP_TABS.find(t => t.key === tab)?.board} hasFooter={canManage && tab === 'settings'}>
       <PageHeading
         headingSize="regular"
         title="来店スタンプ"
-        actions={stampable&&selectedAccountId&&card?.accountIds.includes(selectedAccountId)?<Button variant="primary" onClick={()=>setQrOpen(true)}><QrCode size={16} aria-hidden="true"/>QR を出す</Button>:undefined}
+        actions={<>{tab === 'settings' ? <PreviewShowButton /> : null}{stampable&&selectedAccountId&&card?.accountIds.includes(selectedAccountId)?<Button variant="primary" onClick={()=>setQrOpen(true)}><QrCode size={16} aria-hidden="true"/>QR を出す</Button>:null}</>}
         help="お店に来たお客さまへ押すスタンプカードです。マイル（オンラインでの動きにたまるもの）とは別に数えます。決まった数がたまると特典を使えます。特典はお客さまの LINE の画面を店員に見せ、店員が暗証番号を打つと使用済みになります。"
       />
       {stampTabs}
       {role === 'viewer' ? <div className={tpl.notice}><ReadOnlyNotice >閲覧のみで見ています。変える操作は管理者に頼んでください。</ReadOnlyNotice></div> : null}
+      {tab === 'settings' ? <div className={tpl.asideToggle}><PreviewLauncher title="お客さまの見え方" label="プレビューを見る">{customerLook}</PreviewLauncher></div> : null}
       <div className={tpl.split} data-template-region="body" role="tabpanel" id={`visit-stamp-panel-${tab}`} aria-labelledby={`visit-stamp-tab-${tab}`}>
         <div className={styles.body}>
           {tab === 'settings' ? (
             <div className={styles.pair}>
+              <div className={styles.settingsMain}>
               {/* ① カードの設定 */}
               <section className={styles.card} aria-label="① カードの設定">
                 <SectionTitle extra={canManage ? <RowActions subjectName="カードの設定" menuItems={[
@@ -587,24 +612,6 @@ function VisitStampsScreen() {
                 <Field label="使い方の説明（お客さまに見える）"><SaveErrorField names={["instructions","settings.instructions"]}><TextArea {...fieldProps('instructions')} compact aria-label="使い方の説明" rows={2} readOnly={ro} value={settings.instructions ?? ''} onChange={e => { if([...e.target.value].length <= 500) set({ instructions: e.target.value }) }} /></SaveErrorField>
 {fieldError('instructions')}
 <span className={styles.counter}>{`${[...(settings.instructions ?? '')].length} / 500`}</span></Field>
-                <div className={styles.preview} aria-label="お客さまの見え方">
-                  <span className={styles.previewLabel}>お客さまの見え方</span>
-                  <div className={styles.customerCard} style={{ backgroundColor: cardColor, color: visitStampDarkInk(cardColor) ? 'var(--color-ink)' : 'var(--color-canvas)' }}>
-                    {settings.backgroundImageUrl ? <img width={400} height={250} className={styles.cardImage} src={settings.backgroundImageUrl} alt="" /> : null}
-                    <div className={styles.customerCardContent}>
-                      <div className={styles.cardTitle} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>
-                        <span ><TruncatedText value={String(name ?? '')} /></span><span>{`${filled} / ${slotCount(settings)}`}</span>
-                      </div>
-                      <div className={styles.slots}>
-                        {previewSlots(settings, filled).map(slot => <span key={slot.n} className={`${styles.slot} ${slot.state === 'done' ? styles.slotDone : ''}`} aria-label={slot.state === 'done' ? `${slot.n} 個目 済み` : slot.state === 'reward' ? `${slot.n} 個目 特典` : `${slot.n} 個目`}>
-                          {slot.state === 'done' ? <Check size={16} aria-hidden="true" /> : slot.state === 'reward' ? <Gift size={16} aria-hidden="true" /> : slot.n}
-                        </span>)}
-                      </div>
-                      {settings.instructions ? <p className={styles.cardInstructions} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>{settings.instructions}</p> : null}
-                      <span className={styles.cardExpiry} style={settings.backgroundImageUrl ? { backgroundColor: cardColor } : undefined}>{previewExpiry(settings.expiryMonths, expiryBasis)}</span>
-                    </div>
-                  </div>
-                </div>
               </section>
 
               {/* ② たまる決まり */}
@@ -692,6 +699,8 @@ function VisitStampsScreen() {
                 )}
                   {card&&selectedAccountId&&card.accountIds.includes(selectedAccountId)?<StorefrontQr key={card.id+":"+card.version+":"+selectedAccountId} card={card} accountId={selectedAccountId} shop={accounts.find(a=>a.id===selectedAccountId)?.displayName??card.name} canManage={canManage}/>:null}
               </section>
+              </div>
+              <PreviewAside className={styles.look} contentClassName={styles.lookContent} aria-label="お客さまの見え方" data-template-region="preview" data-preview-narrow="hidden">{customerLook}</PreviewAside>
             </div>
 
           ) : null}

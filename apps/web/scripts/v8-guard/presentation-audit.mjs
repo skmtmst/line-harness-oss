@@ -28,6 +28,8 @@ walk(fileURLToPath(new URL('../../src/app', import.meta.url)))
 const queryFixtures = {
   '/hq/onboarding/quotes': '/hq/onboarding/quotes?id=MQ-VISUAL-01',
   '/ops/applications/quote': '/ops/applications/quote?id=visual-qa-application',
+  // 登録の再開は、対象のアカウントを付けて開く。付けないと読み込み中の一瞬しか題が出ず、実際の画面を測れない。
+  '/accounts/new/handover': '/accounts/new/handover?accountId=visual-qa-account-new',
 }
 const routes = [...known, ...pages.filter(path => !known.some(r => r.split('?')[0] === path))]
   .filter(route => !/^\/m(?:\/|\?|$)/.test(route))

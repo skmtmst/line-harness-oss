@@ -3,7 +3,7 @@ import { restaurantTestApi } from '@/lib/restaurant-test-api'
 import type { StyleSetupProgress } from '@/v8/settings/public/getting-started-steps/index'
 import { isFailedResponse, isRetryableReadError } from './setup-read-failure'
 
-const keys = ['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu'] as const
+const keys = ['attributes', 'friendAdd', 'scenario', 'hours', 'followup', 'richMenu', 'precheck'] as const
 export function unknownRestaurantSetup(reason: string): StyleSetupProgress {
   return { style: 'restaurant', steps: Object.fromEntries(keys.map(key => [key, { complete: null, reason }])) }
 }
@@ -24,17 +24,28 @@ export async function loadRichMenuEvidence(accountId: string): Promise<{ complet
   } catch (error) { return { complete: null, reason: 'リッチメニューの状態を確認できませんでした', ...(isRetryableReadError(error) ? { readFailed: true } : {}) } }
 }
 
+/** ②事前確認。4つの答えが保存されていれば済み。アカウント単位なので、店舗の集計とは別に読む。 */
+export async function loadPrecheckEvidence(accountId: string): Promise<{ complete: boolean | null; reason: string; readFailed?: boolean }> {
+  try {
+    const response = await api.accountSettings.getSetupPrecheck(accountId)
+    if (!response.success || !response.data) return { complete: null, reason: '事前確認の答えを確認できませんでした', ...(isFailedResponse(response) ? { readFailed: true } : {}) }
+    return { complete: response.data.answers !== null, reason: '使うものを4つ答えてください' }
+  } catch (error) { return { complete: null, reason: '事前確認の答えを確認できませんでした', ...(isRetryableReadError(error) ? { readFailed: true } : {}) } }
+}
+
 /**
  * 店舗の集計とリッチメニューを別に読み、片方が未取得でももう片方の判定を保つ。
  * 両方の結果を見てから、どちらかが読めなかったら読めなかった印を付ける（片方の失敗でもう片方の失敗を隠さない）。
  */
 export async function loadRestaurantSetupProgress(accountId: string, selectedStoreId?: string | null): Promise<StyleSetupProgress> {
-  const [store, rich] = await Promise.allSettled([loadRestaurantStoreProgress(accountId, selectedStoreId), loadRichMenuEvidence(accountId)])
+  const [store, rich, pre] = await Promise.allSettled([loadRestaurantStoreProgress(accountId, selectedStoreId), loadRichMenuEvidence(accountId), loadPrecheckEvidence(accountId)])
   const base = store.status === 'fulfilled' ? store.value
     : { ...unknownRestaurantSetup('店舗の設定を読み込めませんでした。もう一度読み直してください'), ...(isRetryableReadError(store.reason) ? { readFailed: true } : {}) }
   const { published, readFailed, ...richMenu } = rich.status === 'fulfilled' ? rich.value
     : { complete: null, reason: 'リッチメニューの状態を確認できませんでした', published: undefined, readFailed: isRetryableReadError(rich.reason) }
-  return { ...base, ...(base.readFailed || readFailed ? { readFailed: true } : {}), richMenuPublished: published, steps: { ...base.steps, richMenu } }
+  const { readFailed: precheckReadFailed, ...precheck } = pre.status === 'fulfilled' ? pre.value
+    : { complete: null, reason: '事前確認の答えを確認できませんでした', readFailed: isRetryableReadError(pre.reason) }
+  return { ...base, ...(base.readFailed || readFailed || precheckReadFailed ? { readFailed: true } : {}), richMenuPublished: published, steps: { ...base.steps, richMenu, precheck } }
 }
 
 /** 店舗を混ぜず、選ばれた1店舗だけを読む。前の店の値で未取得を補わない。 */
