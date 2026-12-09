@@ -1,3 +1,4 @@
+import { restaurantCheckoutAnalytics } from './restaurant-checkout-analytics.js';
 import { withDisplayReadCache } from '@line-crm/db/src/display-read-cache.js';
 import { restaurantCivilTime } from './restaurant-booking.js';
 import { styleDashboardSidebar } from './style-dashboard-sidebar.js';
@@ -165,6 +166,7 @@ export async function styleSnapshot(
     analytics,
     period,
   };
+  if(style==='restaurant') analytics.checkout=restaurantCheckoutAnalytics(rows,from,to,previousFrom,previousTo,timeZone);
   await restaurantMetrics(context);
   await staffMetrics(context);
   const selected = await activityMetrics(context);

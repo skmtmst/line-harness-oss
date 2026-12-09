@@ -694,7 +694,8 @@
     "801_account_style_preferences.sql",
     "802_photo_safety_rechecks.sql",
     "803_coupon_receipts.sql",
+    "804_restaurant_checkout_amount.sql",
     "805_restaurant_reservation_entry_point.sql"
   ],
-  "migrationCount": 695
+  "migrationCount": 696
 }

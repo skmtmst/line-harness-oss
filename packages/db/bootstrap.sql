@@ -8195,7 +8195,8 @@ CREATE TABLE rt_reservation_confirmations (
 CREATE TABLE rt_reservation_departures (
  id TEXT PRIMARY KEY, reservation_id TEXT NOT NULL REFERENCES rt_reservations(id),
  store_id TEXT NOT NULL REFERENCES rt_stores(id), request_id TEXT NOT NULL,
- occurred_at TEXT NOT NULL, actor_id TEXT, undone_at TEXT, undone_by TEXT, undone_request_id TEXT, result_version INTEGER,
+ occurred_at TEXT NOT NULL, actor_id TEXT, undone_at TEXT, undone_by TEXT, undone_request_id TEXT, result_version INTEGER, checkout_amount INTEGER
+  CHECK (checkout_amount IS NULL OR (typeof(checkout_amount) = 'integer' AND checkout_amount BETWEEN 0 AND 100000000)),
  UNIQUE(reservation_id,request_id)
 );
 

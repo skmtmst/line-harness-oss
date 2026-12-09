@@ -21,6 +21,7 @@ import {
   type RestaurantReservation,
   type RestaurantTable,
 } from '@/lib/restaurant-test-api'
+import { CheckoutDialog } from '@/v8/restaurant-reservations/public/checkout'
 import { useStaffRole } from '@/lib/staff-role'
 import { styleTerm } from '@/lib/terms'
 import {
@@ -87,7 +88,7 @@ export default function ReservationListDetailDrawer({
   onCancel: (id: string) => void
   onRestore: (id: string) => void
   onEdit: (id: string) => void
-  onAttendance?: (id: string, action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show') => unknown
+  onAttendance?: (id: string, action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show', checkout?: { checkoutAmount: number; requestId: string }) => unknown
   onReload?: () => void
   operationScope?: object
 }) {
@@ -96,6 +97,7 @@ export default function ReservationListDetailDrawer({
   const person = styleTerm(accountStyle ?? 'standard', 'V12').split('（')[0]
   const [confirmNoShow, setConfirmNoShow] = useState<{ id: string; scope: object; ticket: object } | null>(null)
   const noShowTicket = useRef<object | null>(null)
+  const [checkoutOpen, setCheckoutOpen] = useState<object | null>(null)
   const [history, setHistory] = useState<VisitHistoryState>({ state: 'loading' })
 
   const id = reservation?.id ?? ''
@@ -140,7 +142,7 @@ export default function ReservationListDetailDrawer({
     return () => { active.current = false }
   }, [])
 
-  const performAttendance = async (action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show') => {
+  const performAttendance = async (action: 'visited' | 'depart' | 'undo_departure' | 'undo_visit' | 'no_show', checkout?: { checkoutAmount: number; requestId: string }) => {
     if (!onAttendance || !canWrite || busy || waitingForReload || working.current || !active.current || currentScope.current !== scope) return
     const sequence = ++attempt.current
     const current = () => active.current && currentScope.current === scope && attempt.current === sequence
@@ -148,7 +150,7 @@ export default function ReservationListDetailDrawer({
     setFailure(null)
     setStampNotice(null)
     try {
-      const result = await onAttendance(id, action)
+      const result = await (checkout ? onAttendance(id, action, checkout) : onAttendance(id, action))
       if (current() && result && typeof result === 'object' && 'error' in result) setFailure({ scope, error: result.error })
       if (current() && result && typeof result === 'object' && 'savedButUnread' in result && result.savedButUnread === true) {
         setUnread({ scope, version: reservation?.customer_version ?? 1 })
@@ -156,8 +158,10 @@ export default function ReservationListDetailDrawer({
       if (current() && result && typeof result === 'object' && 'stampNotice' in result && typeof result.stampNotice === 'string') {
         setStampNotice({ scope, message: result.stampNotice })
       }
+      return result
     } catch (error) {
       if (current()) setFailure({ scope, error })
+      return { error }
     } finally {
       working.current = false
     }
@@ -229,7 +233,7 @@ export default function ReservationListDetailDrawer({
       ? [{ id: 'undo-depart', label: '退店を訂正する', disabled: busy, onSelect: () => { void performAttendance('undo_departure') } }]
       : ['visited', 'seated'].includes(reservation.status) || Boolean(reservation.arrived_at)
         ? [
-            { id: 'depart', label: '退店にする', disabled: busy, onSelect: () => { void performAttendance('depart') } },
+            { id: 'depart', label: '退店にする', disabled: busy, onSelect: () => { if (canWrite && !busy && !waitingForReload) setCheckoutOpen(scope) } },
             { id: 'undo-visit', label: '来店を取り消す', disabled: busy, onSelect: () => { void performAttendance('undo_visit') } },
           ]
         : [
@@ -377,6 +381,16 @@ export default function ReservationListDetailDrawer({
       >
         <OperationTargetSummary accounts={[{ id: accountId }]} store={{ id: reservation.store_id, name: reservation.store_name }} />
       </ConfirmDialog>
+      {checkoutOpen === scope && canWrite && !reservation.departed_at && (['visited', 'seated'].includes(reservation.status) || Boolean(reservation.arrived_at)) ? (
+        <CheckoutDialog
+          key={`${accountId}/${id}/${reservation.customer_version}`}
+          description={`${withHonorific(reservation.customer_name)}・${reservation.guest_count}名・${tableInfo.label}`}
+          canWrite={!busy && !waitingForReload}
+          onClose={() => { if (currentScope.current === scope) setCheckoutOpen(null) }}
+          onReload={onReload}
+          onSave={(checkoutAmount, requestId) => performAttendance('depart', { checkoutAmount, requestId })}
+        />
+      ) : null}
     </>
   )
 }

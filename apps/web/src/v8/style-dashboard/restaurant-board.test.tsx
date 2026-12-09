@@ -364,6 +364,25 @@ describe('飲食店ダッシュボードの「盤（時間×卓）」', () => {
     )
   })
 
+  it.each([0, 8600])('盤の詳細から退店すると会計金額%s円と予約の版を送る', async (amount) => {
+    state.search = 'view=board'
+    restaurantCalls.reservationsDay.mockResolvedValue({
+      data: { reservations: [sampleReservation(todayDate, { status: 'visited', customer_version: 7 })] },
+    })
+    restaurantCalls.attendance.mockResolvedValue({ data: { stamp: { status: 'recorded', count: 1 } } })
+    render(<StyleDashboard style="restaurant" />)
+    fireEvent.click(await screen.findByRole('button', { name: /山田 太郎 2名 18:00/ }))
+    const detail = await screen.findByRole('dialog', { name: /山田 太郎.*2名/ })
+    fireEvent.click(within(detail).getByRole('button', { name: '退店にする' }))
+    const checkout = await screen.findByRole('dialog', { name: '退店にしますか？' })
+    expect(restaurantCalls.attendance).not.toHaveBeenCalled()
+    fireEvent.change(within(checkout).getByRole('textbox'), { target: { value: String(amount) } })
+    fireEvent.click(within(checkout).getByRole('button', { name: '退店にする' }))
+    await waitFor(() => expect(restaurantCalls.attendance).toHaveBeenCalledWith(state.account, 'res-1', {
+      action: 'depart', expectedVersion: 7, requestId: expect.any(String), checkoutAmount: amount,
+    }))
+  })
+
   it('盤の空いたマスを押すと日時と卓が入った「予約を入れる」窓が開き、保存すると盤を再取得する', async () => {
     state.search = 'view=board'
     const rows: RestaurantReservation[] = [sampleReservation(todayDate)]

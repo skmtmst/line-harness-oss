@@ -234,6 +234,10 @@ describe('予約台帳「一覧」の平らな表・検索・件数切替・詳�
     const visitedRow = screen.getByRole('button', { name: '高橋 美咲' }).closest('tr')!
     fireEvent.click(within(visitedRow).getByRole('button', { name: '高橋 美咲のその他操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '退店にする' }))
+    const checkout = await screen.findByRole('dialog', { name: '退店にしますか？' })
+    expect(fixture.attendance).toHaveBeenCalledTimes(1)
+    fireEvent.change(within(checkout).getByRole('textbox'), { target: { value: '8600' } })
+    fireEvent.click(within(checkout).getByRole('button', { name: '退店にする', exact: true }))
 
     await waitFor(() =>
       expect(
@@ -243,6 +247,39 @@ describe('予約台帳「一覧」の平らな表・検索・件数切替・詳�
       ).toBeTruthy(),
     )
     await waitFor(() => expect(fixture.snapshot.mock.calls.length).toBeGreaterThan(beforeSnapshotCalls))
+  })
+
+  it.each(['row', 'drawer'] as const)('%sの退店は会計窓で金額を入力してから1回だけ記録する', async (entry) => {
+    render(<ReservationsPage />)
+    const name = await screen.findByRole('button', { name: '高橋 美咲' })
+    if (entry === 'row') {
+      fireEvent.click(within(name.closest('tr')!).getByRole('button', { name: '高橋 美咲のその他操作' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '退店にする' }))
+    } else {
+      fireEvent.click(name)
+      const drawer = await screen.findByRole('dialog', { name: '予約の詳細' })
+      fireEvent.click(within(drawer).getByRole('button', { name: '退店にする', exact: true }))
+    }
+    const checkout = await screen.findByRole('dialog', { name: '退店にしますか？' })
+    expect(fixture.attendance).not.toHaveBeenCalled()
+    fireEvent.change(within(checkout).getByRole('textbox'), { target: { value: '8600' } })
+    fireEvent.click(within(checkout).getByRole('button', { name: '退店にする', exact: true }))
+    await waitFor(() => expect(fixture.attendance).toHaveBeenCalledWith('account-1', 'r-visited', expect.objectContaining({ action: 'depart', checkoutAmount: 8600, requestId: expect.any(String), expectedVersion: 1 })))
+    expect(fixture.attendance).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '退店にしますか？' })).toBeNull())
+  })
+
+  it('一覧の会計窓を開いた後に権限が変わると窓を閉じ、金額を送信しない', async () => {
+    const mounted = render(<ReservationsPage />)
+    const name = await screen.findByRole('button', { name: '高橋 美咲' })
+    fireEvent.click(within(name.closest('tr')!).getByRole('button', { name: '高橋 美咲のその他操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '退店にする' }))
+    const checkout = await screen.findByRole('dialog', { name: '退店にしますか？' })
+    fireEvent.change(within(checkout).getByRole('textbox'), { target: { value: '8600' } })
+    role.value = verifiedStaffRole('viewer')
+    mounted.rerender(<ReservationsPage />)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '退店にしますか？' })).toBeNull())
+    expect(fixture.attendance).not.toHaveBeenCalled()
   })
 
   it('閲覧のみの担当者は名前・電話番号で検索して一覧と詳細ドロワーを見られ、出ている押せないボタンは灰色と理由の吹き出しで止められる', async () => {
