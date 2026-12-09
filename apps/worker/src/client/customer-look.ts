@@ -32,20 +32,25 @@ function installStyle() {
  html[data-customer-look] :is(.sb-line-green,.eb-line-green,.af-line-green,.wm-line-green) { color:var(--customer-on-primary); }
  html[data-customer-look] :is(.sb-active,.eb-active,.af-active,.nm-active) :is(h1,h2,h3) { font-family:var(--liff-font-heading); }
  html[data-customer-look] body { background:var(--customer-background); color:var(--customer-text); }
- html[data-customer-look] :is(.form-body,.confirm-card,.booking-calendar,.slots-section,.confirm-section) { background:var(--customer-ground); color:var(--customer-text); }
+ html[data-customer-look] :is(.form-body,.confirm-card,.booking-calendar,.slots-section,.confirm-section,.success-card,.card) { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(h1,h2,.form-title,.booking-title) { font-family:var(--liff-font-heading,inherit); }
  html[data-customer-look] :is(.submit-btn,.btn-primary,.slot-btn.selected,.cal-day.selected) { background:var(--customer-primary); color:var(--customer-on-primary); }
  html[data-customer-look] :is(.form-field input,.form-field textarea,.form-field select,.radio-label,.checkbox-label) { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(.form-field input,.radio-label input,.checkbox-label input) { accent-color:var(--customer-primary); }
  html[data-customer-look] :is(.radio-label,.checkbox-label):has(input:checked) { border-color:var(--customer-primary); }
- html[data-customer-look] :is(.booking-calendar,.slots-section,.confirm-card,.eb-card) { border-radius:var(--customer-card-radius); }
- html[data-customer-look] :is(.slot-btn,.book-btn,.eb-slot-btn,.eb-primary-btn,.eb-secondary-btn) { border-radius:var(--customer-control-radius); }
+ html[data-customer-look] :is(.booking-calendar,.slots-section,.confirm-card,.eb-card,.success-card,.card) { border-radius:var(--customer-card-radius); }
+ html[data-customer-look] :is(.slot-btn,.book-btn,.eb-slot-btn,.eb-primary-btn,.eb-secondary-btn,.close-btn) { border-radius:var(--customer-control-radius); }
  html[data-customer-look] :is(.slot-btn.available,.eb-slot-btn):not(:disabled) { background:var(--customer-soft); color:var(--customer-primary); border-color:var(--customer-primary); }
  html[data-customer-look] :is(.slot-btn.selected,.slot-btn.available:active,.eb-slot-btn:active,.book-btn:not(:disabled),.eb-primary-btn) { background:var(--customer-primary); color:var(--customer-on-primary); border-color:var(--customer-primary); }
  html[data-customer-look] .booking-header h1, html[data-customer-look] .booking-header p, html[data-customer-look] .slots-section h3, html[data-customer-look] .confirm-card h3, html[data-customer-look] :is(.cal-title,.cal-weekdays,.confirm-label,.confirm-value,.cal-day.active:not(.selected):not(.sun):not(.sat)) { color:var(--customer-text); }
  html[data-customer-look] .cal-nav { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] .cal-day.today::after { background:var(--customer-primary); }
  html[data-customer-look] .cal-day.active:not(.selected):active { background:var(--customer-soft); }
+ html[data-customer-look] .success-card h2 { color:var(--customer-primary); }
+ html[data-customer-look] .success-message { color:var(--customer-text); }
+ html[data-customer-look] .success-icon { background:var(--customer-primary); color:var(--customer-on-primary); }
+ html[data-customer-look] .close-btn { background:var(--customer-ground); color:var(--customer-primary); border-color:var(--customer-primary); }
+ html[data-customer-look] .close-btn:active { background:var(--customer-soft); }
  html[data-customer-look] .eb-secondary-btn { background:var(--customer-ground); color:var(--customer-text); }
  html[data-customer-look] :is(.form-error,.required-mark) { color:var(--customer-error,#e53e3e); }
  `;document.head.appendChild(style);
