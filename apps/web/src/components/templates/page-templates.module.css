@@ -730,3 +730,6 @@
 
 :global(:root) [data-template-layout='record-detail'] > .split[data-detail-separators='none'] { border-top: 0; }
 :global(:root) .preview[data-detail-separators='none'] { border-left: 0; }
+
+/* 道具の段の外枠を内側へ収め、中身の開始位置は標準の余白とそろえる。 */
+.listBody .toolbar[data-toolbar-inset] { margin-inline: var(--tpl-list-inset); padding-inline: 0; }
