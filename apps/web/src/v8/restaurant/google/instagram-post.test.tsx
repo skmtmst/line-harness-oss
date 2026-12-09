@@ -159,8 +159,8 @@ describe('投稿一覧の Instagram の札（★V8-B `HEEN9`）', () => {
   })
 })
 
-describe('投稿を作る画面の Instagram の区画（★V8-B `U1X7T2`）', () => {
-  it.each(['Google', 'Instagram'] as const)('%s の登録メディアを閲覧経路で読み、切り取り確認へ進む', async (target) => {
+describe('投稿を作る画面の Instagram の区画と画像の欄（★V8-B `U1X7T2`、post-editor-ux.pen）', () => {
+  it('登録メディアを閲覧経路で読み、切り取り確認へ進む。画像を選ぶ場所は1つだけ', async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
     fixture.mediaList.mockResolvedValue({ success: true, data: { items: [registeredImage], total: 1, limit: 20, offset: 0 } })
     fixture.mediaReadContent.mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' }))
@@ -175,38 +175,53 @@ describe('投稿を作る画面の Instagram の区画（★V8-B `U1X7T2`）', (
     render(<PostEditor accountId="acc-1" kind="standard" postId={null} go={go} />)
     await screen.findByRole('switch', { name: 'Instagram にも投稿する' })
     const picks = screen.getAllByRole('button', { name: '登録メディアから選択する' })
-    fireEvent.click(picks[target === 'Google' ? 0 : 1])
-    await screen.findByRole('dialog', { name: `${target}用画像を登録メディアから選ぶ` })
+    expect(picks).toHaveLength(1)
+    fireEvent.click(picks[0])
+    await screen.findByRole('dialog', { name: 'Google用画像を登録メディアから選ぶ' })
     fireEvent.click(await screen.findByRole('radio', { name: /料理写真.jpg/ }))
     fireEvent.click(screen.getByRole('button', { name: '切り取り位置を確認' }))
     await waitFor(() => expect(fixture.mediaReadContent).toHaveBeenCalledWith('media-1', 'acc-1'))
     expect(fixture.mediaDownload).not.toHaveBeenCalled()
-    expect(await screen.findByRole('dialog', { name: `${target}用画像の切り取り位置を確認` })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Google用画像の切り取り位置を確認' })).toBeTruthy()
   })
 
-  it('Google画像は投稿の詳細より前、Instagram画像はInstagram本文より後に置く', async () => {
+  it('左に文章と設定、右に画像の欄が1つ。「Instagram にも投稿する」は画像の欄の中に置く', async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
     render(<PostEditor accountId="acc-1" kind="standard" postId={null} go={go} />)
-    const instagramImage = await screen.findByText('Instagram 用の画像')
-    const googleImage = screen.getByText('Google ビジネス用の画像')
-    const details = screen.getByText('投稿の詳細')
-    const caption = screen.getByLabelText('Instagram 用の文章（書き換えたいときだけ）')
-    expect(googleImage.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(caption.compareDocumentPosition(instagramImage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const toggle = await screen.findByRole('switch', { name: 'Instagram にも投稿する' })
+    const images = document.querySelector('[data-post-images]') as HTMLElement
+    expect(document.querySelectorAll('[data-post-images]')).toHaveLength(1)
+    expect(images.contains(toggle)).toBe(true)
+    expect(images.textContent).toContain('ファイルをドロップしても')
+    expect(screen.queryByText('Instagram 用の画像')).toBeNull()
+    expect(screen.queryByText('Google ビジネス用の画像')).toBeNull()
+    /* 本文・種類・ボタン・リンク先・公開方法は画像の欄より前（左の列）。 */
+    const columns = document.querySelector('[data-post-editor-columns]') as HTMLElement
+    const summary = screen.getByLabelText(/本文/)
+    expect(columns.contains(summary)).toBe(true)
+    expect(summary.compareDocumentPosition(images) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByLabelText('公開方法').compareDocumentPosition(images) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    /* 保存と確認のボタンは下の帯にまとめる。 */
+    expect(screen.getByRole('button', { name: '下書きを保存する' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /公開内容を確認する/ })).toBeTruthy()
   })
 
-  it('つないでいるときだけ出し、既定はオン。オフにすると文章の欄をたたむ', async () => {
+  it('つないでいるときだけ出し、既定はオン。Instagram 用の文章は［Instagram の文章を変える］を押したときだけ出す', async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
 
     render(<PostEditor accountId="acc-1" kind="standard" postId={null} go={go} />)
 
     const toggle = await screen.findByRole('switch', { name: 'Instagram にも投稿する' })
     expect((toggle.getAttribute('aria-checked') === 'true')).toBe(true)
+    expect(screen.queryByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Instagram の文章を変える' }))
     expect(screen.getByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeTruthy()
-    expect(screen.getByText('Instagram 用の画像')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Instagram の文章を変える' })).toBeNull()
 
     fireEvent.click(toggle)
     await waitFor(() => expect(screen.queryByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Instagram の文章を変える' })).toBeNull()
   })
 
   it('つないでいないときは区画そのものを出さない', async () => {
