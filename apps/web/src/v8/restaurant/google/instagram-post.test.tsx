@@ -206,7 +206,7 @@ describe('投稿を作る画面の Instagram の区画と画像の欄（★V8-B 
     expect(screen.getByRole('button', { name: /公開内容を確認する/ })).toBeTruthy()
   })
 
-  it('つないでいるときだけ出し、既定はオン。Instagram 用の文章は［Instagram の文章を変える］を押したときだけ出す', async () => {
+  it('つないでいるときだけ出し、既定はオン。Instagram 用の文章は［Instagram の文章を変更する］を押したときだけ出す', async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
 
     render(<PostEditor accountId="acc-1" kind="standard" postId={null} go={go} />)
@@ -215,13 +215,13 @@ describe('投稿を作る画面の Instagram の区画と画像の欄（★V8-B 
     expect((toggle.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(screen.queryByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Instagram の文章を変える' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Instagram の文章を変更する' }))
     expect(screen.getByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Instagram の文章を変える' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Instagram の文章を変更する' })).toBeNull()
 
     fireEvent.click(toggle)
     await waitFor(() => expect(screen.queryByLabelText('Instagram 用の文章（書き換えたいときだけ）')).toBeNull())
-    expect(screen.queryByRole('button', { name: 'Instagram の文章を変える' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Instagram の文章を変更する' })).toBeNull()
   })
 
   it('つないでいないときは区画そのものを出さない', async () => {

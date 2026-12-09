@@ -183,7 +183,7 @@ export function PostImageCrop({ target, source, onClose, onConfirm }: {
   return <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.header}>
-        <div><h2>{title}</h2><p className={fixedSquare ? styles.headerNote : undefined}>{fixedSquare ? '枠を動かして、クーポンに出す範囲を決めます。' : '枠を動かして、投稿に出す範囲を決めます。'}</p></div>
+        <div><h2>{title}</h2><p className={styles.headerNote}>{fixedSquare ? '枠を動かして、クーポンに出す範囲を決めます。' : '枠を動かして、投稿に出す範囲を決めます。'}</p></div>
         <button ref={closeButton} className={styles.close} type="button" aria-label="閉じる" onClick={onClose} disabled={busy}><X size={22} /></button>
       </div>
       <div className={styles.body}>

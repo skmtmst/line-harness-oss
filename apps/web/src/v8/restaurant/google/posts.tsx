@@ -485,7 +485,7 @@ function PostImages({ google, instagram, editable, busy, lockedReason, onFile, o
     </> : <p className={styles.platformImageHelp}>画像はありません。</p>}
     {children || onEditCaption ? <div className={styles.postImageInstagram}>
       {children}
-      {onEditCaption ? <Button variant="text" lockedReason={lockedReason} onClick={onEditCaption} disabled={busy}>Instagram の文章を変える</Button> : null}
+      {onEditCaption ? <Button variant="text" lockedReason={lockedReason} onClick={onEditCaption} disabled={busy}>Instagram の文章を変更する</Button> : null}
     </div> : null}
   </div>
 }
