@@ -4,7 +4,8 @@ import { verifiedStaffRole } from '@/test-utils/verified-staff-role'
 /*
  * Instagram 同時投稿の表示仕様。
  * 守るのは BEHAVIOR.md に書いた決めごと：
- *  - 札のことばは3つだけ。送る前（出す設定だがまだ結果が無い）と `instagram === null` は札を出さない。
+ *  - 札のことばは4つ（なし・送信中・済み・失敗）。送る前（出す設定だがまだ結果が無い）と `instagram === null` は札を出さない。
+ *  - 送信中のあいだは3秒おきに静かに読み直し、終わったら止める（instagram-crosspost-background.pen）。
  *  - 「Instagram へ再送」は失敗したときだけ。
  *  - 投稿を作る画面の区画は、Instagram をつないでいるときだけ出す（「出す＝使える」）。
  */
@@ -218,6 +219,65 @@ describe('投稿を作る画面の Instagram の区画（★V8-B `U1X7T2`）', (
     expect(screen.queryByRole('checkbox', { name: 'Instagram にも投稿する' })).toBeNull()
     expect(screen.queryByText('Instagram 用の画像')).toBeNull()
     expect(screen.queryByText(/Instagram には画像が 1 枚必要です/)).toBeNull()
+  })
+})
+
+describe('Instagram の送信中（instagram-crosspost-background.pen）', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('一覧：送信中の札を出し、再送は出さない。3秒おきに読み直して「済み」に変わったら止める', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fixture.posts
+      .mockResolvedValueOnce(listOf([post('p-1', { summary: '送っている投稿', status: 'published', instagram: ig({ status: 'sending' }) })]))
+      .mockResolvedValueOnce(listOf([post('p-1', { summary: '送っている投稿', status: 'published', instagram: ig({ status: 'sending' }) })]))
+      .mockResolvedValue(listOf([post('p-1', { summary: '送っている投稿', status: 'published', instagram: ig({ status: 'published' }) })]))
+
+    render(<PostsBoard accountId="acc-1" go={go} />)
+
+    expect(await screen.findByText('Instagram 送信中')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '投稿「送っている投稿」の操作' }))
+    expect(screen.queryByText('Instagram へ再送')).toBeNull()
+    expect(fixture.posts).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(fixture.posts).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Instagram 送信中')).toBeTruthy()
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await screen.findByText('Instagram 済み')).toBeTruthy()
+    expect(screen.queryByText('Instagram 送信中')).toBeNull()
+    expect(fixture.posts).toHaveBeenCalledTimes(3)
+
+    // 送信中が無くなったら、もう読み直さない。
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(fixture.posts).toHaveBeenCalledTimes(3)
+  })
+
+  it('一覧：送信中が終わらなくても、決めた回数で読み直しを止める', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fixture.posts.mockResolvedValue(listOf([post('p-1', { status: 'published', instagram: ig({ status: 'sending' }) })]))
+
+    render(<PostsBoard accountId="acc-1" go={go} />)
+
+    expect(await screen.findByText('Instagram 送信中')).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(3000 * 60)
+    expect(fixture.posts).toHaveBeenCalledTimes(1 + 42)
+  })
+
+  it('送信後の画面：Instagram の行は「送信中」。読み直して終わると「出しました」に変わる', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const base = { success: true, store: { name: '然カフェ 本店' }, writeEnabled: true, canPublish: true }
+    fixture.post
+      .mockResolvedValueOnce({ ...base, post: post('p-1', { status: 'published', instagram: ig({ status: 'sending' }) }) })
+      .mockResolvedValue({ ...base, post: post('p-1', { status: 'published', instagram: ig({ status: 'published' }) }) })
+
+    render(<PostConfirm accountId="acc-1" id="p-1" go={go} />)
+
+    expect(await screen.findByText('送信中')).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await screen.findByText('出しました')).toBeTruthy()
+    expect(screen.queryByText('送信中')).toBeNull()
+    expect(screen.queryByText('投稿を読み込んでいます')).toBeNull()
   })
 })
 

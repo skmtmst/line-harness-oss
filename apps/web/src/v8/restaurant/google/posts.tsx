@@ -103,13 +103,14 @@ function postWhen(post: GooglePost): string {
 
 /*
  * Instagram 同時投稿の状態札。
- * 絵のことばは3つだけなので、送る前（出す設定だがまだ結果が無い）は札を出さない。
+ * 絵のことばは4つ（なし・送信中・済み・失敗）。送る前（出す設定だがまだ結果が無い）は札を出さない。
  * `post.instagram` が `null` のとき＝この口が同時投稿に未対応。札も操作も出さない。
  */
 function instagramBadge(post: GooglePost): { label: string; tone: StatusBadgeTone; title?: string } | null {
   const ig = post.instagram
   if (!ig) return null
   if (!ig.enabled) return { label: 'Instagram なし', tone: 'neutral' }
+  if (ig.status === 'sending') return { label: 'Instagram 送信中', tone: 'info' }
   if (ig.status === 'published') return { label: 'Instagram 済み', tone: 'success' }
   if (ig.status === 'failed') return { label: 'Instagram 失敗・もう一度送る', tone: 'danger', title: ig.error ?? undefined }
   return null
@@ -118,9 +119,32 @@ function instagramBadge(post: GooglePost): { label: string; tone: StatusBadgeTon
 /** 確認画面の「Instagram」の行（★V8-B `U1X7T2` の決めごとをことばにしたもの）。 */
 function instagramFact(ig: NonNullable<GooglePost['instagram']>): string {
   if (!ig.enabled) return '出しません'
+  if (ig.status === 'sending') return '送信中'
   if (ig.status === 'published') return '出しました'
   if (ig.status === 'failed') return '出せませんでした（再送できます）'
   return ig.caption ? 'Google と同時に出します（Instagram 用の文章あり）' : 'Google と同時に出します（本文をそのまま使います）'
+}
+
+/** 送信中の Instagram を読み直す間隔と回数。3秒おきに、サーバーが失敗へ切り替える2分を少し越えるまで。 */
+const INSTAGRAM_SENDING_REFRESH = { intervalMs: 3000, attempts: 42 }
+
+/**
+ * Instagram が「送信中」のあいだだけ、画面を静かに読み直す（instagram-crosspost-background.pen）。
+ * 送信中が無くなるか、回数を使い切ったら止める。
+ */
+function useInstagramSendingRefresh(active: boolean, refresh: () => Promise<void>) {
+  const refreshRef = useRef(refresh)
+  refreshRef.current = refresh
+  useEffect(() => {
+    if (!active) return
+    let count = 0
+    const timer = window.setInterval(() => {
+      count += 1
+      if (count > INSTAGRAM_SENDING_REFRESH.attempts) { window.clearInterval(timer); return }
+      void refreshRef.current()
+    }, INSTAGRAM_SENDING_REFRESH.intervalMs)
+    return () => window.clearInterval(timer)
+  }, [active])
 }
 
 export function PostsBoard({ accountId, go, store, googleLocation, connection, onConnectionReloaded }: { accountId: string; go: GoogleNav; store?: { id: string; name?: string | null }; googleLocation?: string | null; connection?: { id?: string; confirmationRevision?: number }; onConnectionReloaded?: (data: GoogleConnectionData) => void }) {
@@ -171,6 +195,18 @@ export function PostsBoard({ accountId, go, store, googleLocation, connection, o
   }, [accountId, filter, kind, page, perPage])
 
   useEffect(() => { void load() }, [load])
+
+  /* Instagram が送信中の投稿があるあいだは、読み込み中の表示を出さずに一覧だけ読み直す。 */
+  const refreshQuietly = useCallback(async () => {
+    const requestId = loadRequestId.current
+    const requestScope = scope.current.generation
+    try {
+      const result = await restaurantGoogleApi.posts(accountId, { filter, kind, page, perPage })
+      if (!alive.current || requestScope !== scope.current.generation || requestId !== loadRequestId.current) return
+      setData(result)
+    } catch { /* 次の読み直しに任せる */ }
+  }, [accountId, filter, kind, page, perPage])
+  useInstagramSendingRefresh(Boolean(data?.posts.some(item => item.instagram?.status === 'sending')), refreshQuietly)
 
   const { sync, syncing, syncError, lastChecked, canSync, lockedReason } = usePostStatusCheck(accountId, load)
 
@@ -869,6 +905,17 @@ export function PostConfirm({ accountId, id, go }: { accountId: string; id: stri
   }, [accountId, id, saveErrors, viewScope])
 
   useEffect(() => { void load() }, [load])
+
+  /* Instagram が送信中のあいだは、読み込み中の表示を出さずに投稿だけ読み直す。 */
+  const refreshQuietly = useCallback(async () => {
+    const requestId = loadRequestId.current
+    try {
+      const response = await restaurantGoogleApi.post(accountId, id)
+      if (!alive.current || scopeRef.current !== viewScope || requestId !== loadRequestId.current) return
+      setPost(response.post)
+    } catch { /* 次の読み直しに任せる */ }
+  }, [accountId, id, viewScope])
+  useInstagramSendingRefresh(post?.instagram?.status === 'sending', refreshQuietly)
 
   const publish = async () => {
     if (scopeRef.current !== viewScope || loadedScope.current !== viewScope || !canSend || !writeEnabled || !checked || busy || !post || post.id !== id || ['published', 'accepted', 'rejected', 'cancelled'].includes(post.status)) return
