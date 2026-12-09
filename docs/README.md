@@ -1672,4 +1672,4 @@
 - [コースの写真の欄と選ぶ窓をほかの画面とそろえる変更の反映履歴](release-log/unreleased/375-claude-course-photo-slot.md) — 反映履歴、確認 2026-12-07。
 - [予約台帳の［予約を入れる］とダッシュボードの盤（時間×卓）の反映履歴](release-log/unreleased/383-kenta-reservation-ledger-entry.md) — 反映履歴、確認 2026-12-08。
 
-- [予約後のお知らせと履歴の修正](release-log/unreleased/0000-kenta-bk-after.md)
+- [予約後のお知らせと履歴の修正](release-log/unreleased/409-kenta-bk-after.md)
