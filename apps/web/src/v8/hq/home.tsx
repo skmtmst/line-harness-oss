@@ -669,9 +669,8 @@ export default function HqHomeV8() {
                 <div className={styles.cardHead}>
                   <Avatar name={name} src={accountIconUrl(account)} size={40} shape="rounded" alt={name} style={{ width: 'var(--tpl-hq-logo)', height: 'var(--tpl-hq-logo)' }} />
                   <div className={styles.cardName}>
-                    {/* 絵 `JKjsE`：名前の前に左の列（フォルダ）の色の丸。未分類は色の無い輪。 */}
                     <p className={styles.name} title={name}>
-                      <FolderDotName folder={accountFolder}>{nameCharacters.length > 6 ? <span className={styles.middleName} title={name}><span className="sr-only">{name}</span><span aria-hidden="true" className={styles.middleNamePrefix}>{namePrefix}</span><span aria-hidden="true" data-hq-name-suffix="">{nameSuffix}</span></span> : <span title={name}>{name}</span>}</FolderDotName>
+                      {nameCharacters.length > 6 ? <span className={styles.middleName} title={name}><span className="sr-only">{name}</span><span aria-hidden="true" className={styles.middleNamePrefix}>{namePrefix}</span><span aria-hidden="true" data-hq-name-suffix="">{nameSuffix}</span></span> : <span title={name}>{name}</span>}
                     </p>
                     {/* B-31：名前の下は1行で省略し、全文は title。 */}
                     <TruncatedText className={styles.meta} value={accountMeta(account, nameOf((account as { parentLineAccountId?: string | null }).parentLineAccountId))} />
@@ -683,7 +682,7 @@ export default function HqHomeV8() {
                 ) : (
                   <TagOverflow label={`${name}の分類`}>
                     {accountFolder ? (
-                      <IconLabel icon={FolderIcon} aria-label={`フォルダ：${accountFolder.name}`}>{accountFolder.name}</IconLabel>
+                      <IconLabel icon={FolderIcon} iconColor={folderDisplayColor(accountFolder)} aria-label={`フォルダ：${accountFolder.name}`}>{accountFolder.name}</IconLabel>
                     ) : !folderPending ? (
                       <IconLabel icon={FolderOpen} aria-label="フォルダ：未分類">未分類</IconLabel>
                     ) : null}

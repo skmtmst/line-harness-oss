@@ -27,6 +27,7 @@
 
 .tabRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--tpl-fr-tab-gap);
   min-width: 0;

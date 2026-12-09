@@ -373,9 +373,8 @@ export default function HqBroadcastList() {
     </ListToolbarFrame>
   )
 
-  /* まだ1件も無いときは、空の案内の主ボタンだけにする（左の列の「配信を作る」と2つ並べない）。 */
+  /* 0件でもフォルダ側の作成操作を保ち、空の案内と絞り込み結果だけを分ける。 */
   const hasFilters = Boolean(query || status !== 'all' || folderFilter !== 'all')
-  const firstEmpty = !error && runs != null && filtered.length === 0 && !hasFilters
 
   let content
   if (loading && !runs) content = <ListState permissionScope="hq" kind="loading" />
@@ -488,17 +487,17 @@ export default function HqBroadcastList() {
           ))}
         </KpiBand>
       )}
-      folderNav={{ rows: folderRows, activeId: folderFilter, onSelect: selectFolder, createAction: firstEmpty ? undefined : createButton(false) ?? undefined }}
+      folderNav={{ rows: folderRows, activeId: folderFilter, onSelect: selectFolder, createAction: createButton(false) ?? undefined }}
       folders={(
         <FolderPanel
-          createAction={firstEmpty ? null : createButton(true)}
+          createAction={createButton(true)}
           activeId={folderFilter}
           onSelect={selectFolder}
           onAddFolder={canManage ? () => { setFolderError(''); setFolderNameError(''); setFolderName(''); setFolderColor(FOLDER_SELECT_COLORS[0].value); setFolderDialog({ editing: null }) } : undefined}
           addFolderLabel="フォルダを追加"
           rows={folderRows}
         >
-          {canManage && !firstEmpty ? null : <span className={styles.viewerAddSpace} aria-hidden="true" />}
+          {canManage ? null : <span className={styles.viewerAddSpace} aria-hidden="true" />}
           <FolderPanelNote>フォルダを消しても、入っていたものは未分類に残ります</FolderPanelNote>
         </FolderPanel>
       )}

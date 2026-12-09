@@ -155,3 +155,13 @@ describe('統括 一括配信の一覧：読み込み失敗表示とその場復
     expect(statsRegion.textContent).not.toContain('読み込めませんでした')
   })
 })
+
+it('配信が0件でもフォルダ側から新しい配信を作れる', async () => {
+  hq.list.mockResolvedValue({ success: true, data: [] })
+  hq.folders.mockResolvedValue({ success: true, data: [] })
+  render(<HqBroadcastList />)
+  await screen.findByText('最初の一括配信を作る')
+  const folder = screen.getByRole('complementary', { name: 'フォルダ' })
+  const create = folder.querySelector('a[href="/hq/broadcasts/new"]')
+  expect(create).not.toBeNull()
+})

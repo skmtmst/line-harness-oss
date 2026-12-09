@@ -32,7 +32,7 @@ const ecPathRequirement = requiredText('EC側の項目名を入力してくだ�
  * ★V8 友だち情報欄を作る・編集（Pencil ）。
  *
  * 型（CreatePage）の左に段「基本」（項目名・差し込みの名前・フォルダ）と段「種類」（よく使う6つの選ぶカード）、
- * 右の列に「種類（つづき）」の札・「値の扱い」（選択肢・既定値）・「オプション」3つの箱と「出す場所」、
+ * 本文の「種類」のあとに「種類（つづき）」の札・「値の扱い」（選択肢・既定値）・「オプション」3つの箱と「出す場所」、
  * （編集のみ）「いまの使用状況」。下の帯はキャンセル・保存を真ん中に。
  * 入力・検査・保存の中身は今の部品（src/v8/tags/field-editor.tsx）と同じ。
  * 絵に無い説明（種別の違い・作成後に変えられないもの）は板の頭の「？」へ入れた。
@@ -277,11 +277,11 @@ export default function FieldEditor({
     </>
   )
 
-  const aside = (
+  const additionalSettings = (
     <div className={styles.aside}>
       <div className={styles.sideStack}>
-        <Card variant="aside" aria-labelledby="ff-more-types">
-          <h2 className={styles.sideCardTitle} id="ff-more-types">{`種類（つづき：全${TYPE_COUNT}種）`}</h2>
+        <Card variant="form" aria-labelledby="ff-more-types">
+          <CardHeader size="stacked" titleId="ff-more-types" title={`種類（つづき：全${TYPE_COUNT}種）`} />
           <RadioCardGroup className={styles.chipColumn} legend="項目の種類（つづき）">
             {SECONDARY_TYPES.map((item) => (
               <RadioCard key={item} variant="row" name="friend-field-secondary-type" value={item}
@@ -292,8 +292,8 @@ export default function FieldEditor({
           </RadioCardGroup>
         </Card>
 
-        <Card variant="aside" aria-labelledby="ff-values" data-field="options">
-          <h2 className={styles.sideCardTitle} id="ff-values">値の扱い</h2>
+        <Card variant="form" aria-labelledby="ff-values" data-field="options">
+          <CardHeader size="stacked" titleId="ff-values" title="値の扱い" />
           <p className={styles.sideNote}>{`「${FIELD_TYPE_WORDS.select}」「${FIELD_TYPE_WORDS.multi_select}」のときは選択肢を並べます。`}</p>
           <div className={styles.optionStack}>
             {optionRows.map((value, index) => (
@@ -333,8 +333,8 @@ export default function FieldEditor({
           </div>
         </Card>
 
-        <Card variant="aside" aria-labelledby="ff-options">
-          <h2 className={styles.sideCardTitle} id="ff-options">オプション</h2>
+        <Card variant="form" aria-labelledby="ff-options">
+          <CardHeader size="stacked" titleId="ff-options" title="オプション" />
           <SaveErrorField names={["isPersonal","is_personal"]}><ToggleField checked={isPersonal} onChange={setIsPersonal} disabled={locked || saving}>個人情報として保護（画面で伏せる）</ToggleField></SaveErrorField>
           <SaveErrorField names={["isStarred","is_starred"]}><ToggleField checked={isStarred} onChange={setIsStarred} disabled={locked || saving}>友だち一覧の列に出す</ToggleField></SaveErrorField>
           <SaveErrorField names={["ecIsMaster","ec_is_master"]}><ToggleField checked={ecIsMaster} onChange={setEcIsMaster} disabled={locked || saving}>EC側の値を正とする（EC連携で上書き）</ToggleField></SaveErrorField>
@@ -377,9 +377,6 @@ export default function FieldEditor({
         help={<>{host ? '各アカウントへ配る情報欄のひな形を作ります。種類と差し込みの名前は作ったあと変えられません。' : mode === 'create' ? '友だち1人ひとりに持たせる情報欄を作ります。種類は作ったあと「移行」でだけ変えられます' : '名前・フォルダ・値の扱いを変えられます。種類は「移行」でだけ変えられます'}{help}</>}
         identity={host ? undefined : back}
         notice={host?.notice}
-        previewLabel="種類と設定を見る"
-        previewTitle="項目の種類と設定"
-        preview={aside}
         footerActions={host ? host.footer(submit, () => requestUnsavedAction(onCancel)) : <>
           <Button type="button" onClick={() => requestUnsavedAction(onCancel)} disabled={saving}>キャンセル</Button>
           <Button
@@ -484,6 +481,7 @@ export default function FieldEditor({
             })}
           </RadioCardGroup>
         </Card>
+        {additionalSettings}
       </CreatePage>
       <UnsavedLeaveDialog open={leaveTarget !== null} subject={mode === 'edit' ? '項目への変更' : '入力した項目'} onConfirm={confirmLeave} onCancel={cancelLeave} />
     </>

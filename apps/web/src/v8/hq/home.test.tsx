@@ -406,6 +406,8 @@ describe('統括のアカウント', () => {
     const filedCard = cards.find((card) => card.getAttribute('aria-label') === '世田谷店')!
     expect(filedCard.querySelector('[data-tag-overflow] [aria-label="フォルダ：世田谷"]')?.textContent).toBe('世田谷')
     expect(filedCard.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"]')).toBeNull()
+    expect(filedCard.querySelector('[data-folder-dot]')).toBeNull()
+    expect((filedCard.querySelector('[data-icon-label][aria-label="フォルダ：世田谷"]') as HTMLElement).style.getPropertyValue('--icon-label-color')).toBe('#22c55e')
 
     const unfiledCards = cards.filter((card) => card.querySelector('[data-tag-overflow] [aria-label="フォルダ：未分類"]')?.textContent === '未分類')
     expect(unfiledCards.map((card) => card.getAttribute('aria-label')).sort()).toEqual(['旧フォルダ店', '未所属店'])
