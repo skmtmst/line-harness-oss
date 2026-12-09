@@ -1,7 +1,6 @@
 - [検証環境の固定件数集計の反映履歴](release-log/unreleased/338-kenta-readonly-count.md)
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [クーポンをテンプレートから独立させた追加と変更の履歴](release-log/unreleased/346-claude-coupon-independent.md)
-- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
 - [リッチメニューのタグ適用モーダル初回読み込み失敗時の再読込修正履歴](release-log/unreleased/341-kenta-rich-menu-tag-retry.md)
 - [吹き出し編集の折り返しと飲食店座席表の表示の修正履歴](release-log/unreleased/330-kenta-later-wrap-seat.md)
 - [はじめの設定とはじめにやることの権限制御の修正履歴](release-log/unreleased/332-kenta-later-recipe-gray.md)
@@ -1629,6 +1628,7 @@
 - [来店スタンプの押せる店に入っていない店での押印の修正の反映履歴](release-log/unreleased/366-claude-visit-stamp-grant-scope.md) — 反映履歴、確認 2026-12-07。
 - [アカウントの登録内容編集窓の開閉矢印を共通部品に統一した修正の反映履歴](release-log/unreleased/349-kenta-edit-chevron.md) — 反映履歴、確認 2026-12-04。
 - [設定画面の題の文字の大きさと位置をそろえる反映履歴](release-log/unreleased/349-kenta-sns-title.md) — 反映履歴、確認 2026-12-04。
+- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
 - [画面の自動検査を操作ベースへ統一した反映履歴（列車5）](release-log/unreleased/345-kenta-train-1203e.md) — 反映履歴、確認 2026-12-03。
 - [テンプレート一覧のスマホプレビュー・列整理・見本行の編集遷移](release-log/unreleased/349-kenta-templates-list.md) — 反映履歴、確認 2026-12-04。
 - [スタイル選びの窓で文字入りのデモ動画を表示する反映履歴](release-log/unreleased/349-kenta-style-video.md) — 反映履歴、確認 2026-12-04。
