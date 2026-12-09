@@ -47,7 +47,6 @@ test('狭い作成画面の見え方は1回で開き、二重の入口を出さ�
       ['ctLwT', '試算を見る', 'マイルの試算'],
       ['L2Bzp', 'お客さまの見え方を見る', 'お客さまの見え方', '/mileage/rewards/edit'],
       ['Qat9s', '使用状況を見る', '使っている所', '/tags/edit?id=tag-ec-customer'],
-      ['w9zY5', '種類と設定を見る', '項目の種類と設定', '/tags/fields/new'],
       ['ulq9Y', '表示設定を見る', '対応マークの表示', '/tags/marks/edit?id=mark-in-progress'],
       ['d9xoI', '設定内容を見る', 'タグの設定'],
       ['AqDWN', '検索結果と使用状況を見る', '検索結果と使っている所', '/tags/searches/edit?id=ss-1'],
@@ -58,8 +57,10 @@ test('狭い作成画面の見え方は1回で開き、二重の入口を出さ�
     Object.assign(cases.find(item => item.board === 'K7HWG'), { label: '設定内容を見る', title: '設定内容', phone: false })
     // 作成・編集の実際の入口と保存済みID。古い一覧URLを板の名前で測らない。
     for (const [board, label, title, url = map.boards[board].url] of roles) cases.push({ board, url, label, title, phone: false })
+    // 情報欄は種類・値の扱いを本文へ統合済み。右欄の開閉ではなく本文と入力保持を確かめる。
+    cases.push({ board: 'w9zY5', url: '/tags/fields/new', inlineSettings: true })
     cases.push({ board: 'j7PP04', url: '/webinars/new' })
-    for (const { board, url, label = 'プレビューを見る', title = 'LINEの見え方', phone = true } of cases) for (const width of [1152, 1440]) {
+    for (const { board, url, label = 'プレビューを見る', title = 'LINEの見え方', phone = true, inlineSettings = false } of cases) for (const width of [1152, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 1128 } })
       console.log(`preview ${board} ${width}`)
       const phoneSelector = board === 'research' ? '[data-liff-phone-frame]' : '[data-line-preview-part="phone"]'
@@ -77,6 +78,20 @@ test('狭い作成画面の見え方は1回で開き、二重の入口を出さ�
         }
         if (board === 'j7PP04') assert.equal(await page.getByRole('button', { name: '案内する相手', exact: true }).count(), 0, '固定の参加者へ選ぶ操作を置かない')
         const trigger = page.locator('main [class*="asideToggle"] button:visible')
+        if (inlineSettings) {
+          assert.equal(await trigger.count(), 0, `${board}: 設定は本文で扱う`)
+          assert.equal(await page.locator('main [data-template-region="preview"]').count(), 0, `${board}: 設定を右欄へ分けない`)
+          const name = page.getByLabel('項目名', { exact: true })
+          await name.fill('設定確認中の入力')
+          for (const id of ['ff-type', 'ff-more-types', 'ff-values', 'ff-options']) {
+            const heading = page.locator(`#${id}`)
+            await heading.scrollIntoViewIfNeeded()
+            assert.ok(await heading.isVisible(), `${board}: ${id} を本文で読める`)
+          }
+          assert.equal(await name.inputValue(), '設定確認中の入力', `${board}: 設定を読んでも入力を保つ`)
+          assert.deepEqual(errors, [], board)
+          continue
+        }
         if (width === 1440) {
           assert.equal(await trigger.count(), 0, `${board}: 広い板は右欄をそのまま出す`)
           assert.ok(await page.locator('main [data-template-region="preview"]:visible').count(), `${board}: 右欄を消さない`)
