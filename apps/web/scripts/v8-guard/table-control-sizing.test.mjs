@@ -1,9 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { connectGuardBrowser } from './browser-session.mjs'
 import { fitListColumns } from '../../src/components/shared/list-column-sizing.mjs'
 
+const require = createRequire(new URL('../../package.json', import.meta.url))
+const requireFromVitest = createRequire(require.resolve('vitest/package.json'))
+const { build } = createRequire(requireFromVitest.resolve('vite'))('esbuild')
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const css = name => read(`../../src/components/shared/${name}.module.css`).replace(/:global\(([^)]+)\)/g, '$1')
 
@@ -53,12 +58,7 @@ test('control columns fit complete badges and actions without changing ordinary 
 
 // 本物の部品で測る。Checkboxの透明なinputだけを見ず、四角と祖先の可視性を確かめる。
 async function selectionFixture() {
-  const { createRequire } = await import('node:module')
-  const { fileURLToPath } = await import('node:url')
   const { compileUiStyles } = await import('./compile-ui-styles.mjs')
-  const require = createRequire(import.meta.url)
-  const fromVitest = createRequire(require.resolve('vitest/package.json'))
-  const { build } = createRequire(fromVitest.resolve('vite'))('esbuild')
   const root = fileURLToPath(new URL('../..', import.meta.url)), sheets = []
   const compiled = await build({
     stdin: { resolveDir: root, loader: 'tsx', contents: `
