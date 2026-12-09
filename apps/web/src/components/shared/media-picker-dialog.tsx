@@ -58,6 +58,8 @@ export type MediaPickerMultiple = {
   limit?: number
   /** すでに入っているメディア。印を付けたまま選べなくする。 */
   existing?: readonly string[]
+  /** 窓の中で足したファイルを使えるか確かめる。理由を返すと選ばず、この窓では選べなくする。 */
+  checkAdded?: (item: MediaItem) => Promise<string | null>
   onConfirm: (items: MediaItem[]) => void
 }
 
@@ -134,6 +136,8 @@ export default function MediaPickerDialog({
   const [picked, setPicked] = useState<MediaItem[]>([])
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  /** 足したが、まだ使えないと分かったもの（検査中など）。 */
+  const [held, setHeld] = useState<string[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
@@ -153,6 +157,7 @@ export default function MediaPickerDialog({
     setItems([])
     setTotal(0)
     setPicked([])
+    setHeld([])
     setUploadError('')
     setPhase('loading')
   }, [open, accountId])
@@ -236,7 +241,7 @@ export default function MediaPickerDialog({
   }
 
   const toggle = (item: MediaItem) => {
-    if (existing.has(item.id)) return
+    if (existing.has(item.id) || held.includes(item.id)) return
     setPicked((current) => {
       if (current.some((value) => value.id === item.id)) return current.filter((value) => value.id !== item.id)
       if (!multiple) return [item]
@@ -253,11 +258,15 @@ export default function MediaPickerDialog({
     setUploadError('')
     const added: MediaItem[] = []
     let failure = ''
+    let registered = false
     for (const file of targets) {
       try {
         const expected = kind ?? (file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'file')
         const result = await uploadToMediaLibrary(file, accountId, expected, undefined, canSelectNow, folderId)
-        added.push(result.item)
+        registered = true
+        const reason = multiple?.checkAdded ? await multiple.checkAdded(result.item) : null
+        if (reason) { failure = reason; if (active.current) setHeld((current) => [...current, result.item.id]) }
+        else added.push(result.item)
       } catch (error) {
         failure = describeApiFailure(error, 'ファイルの追加')
       }
@@ -265,14 +274,15 @@ export default function MediaPickerDialog({
     if (!active.current) return
     setUploading(false)
     if (failure) setUploadError(failure)
+    if (!registered) return
+    setQuery('')
+    setSort('newest')
+    setReloadKey((key) => key + 1)
     if (added.length === 0) return
     setPicked((current) => {
       if (!multiple) return [added[added.length - 1]]
       return [...current, ...added.filter((item) => !current.some((value) => value.id === item.id))].slice(0, max)
     })
-    setQuery('')
-    setSort('newest')
-    setReloadKey((key) => key + 1)
   }
 
   if (!open) return null
@@ -351,7 +361,7 @@ export default function MediaPickerDialog({
                     <label className={styles.tileLabel}>
                       <span className={styles.frame}>{accountId ? <Thumbnail item={item} accountId={accountId} /> : null}</span>
                       <span className={styles.name}>
-                        <Checkbox aria-label={item.filename} checked={selected || added} disabled={uploading || added || (!selected && full)} onCheckedChange={() => toggle(item)} />
+                        <Checkbox aria-label={item.filename} checked={selected || added} disabled={uploading || added || held.includes(item.id) || (!selected && full)} onCheckedChange={() => toggle(item)} />
                         <span className={styles.filename} title={item.filename}>{item.filename}</span>
                       </span>
                     </label>
