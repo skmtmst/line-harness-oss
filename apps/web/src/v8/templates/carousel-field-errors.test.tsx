@@ -139,9 +139,10 @@ describe('カルーセルの欄ごとの誤り', () => {
     expect(screen.queryByRole('button', { name: 'カード1のボタン1を外す' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'ボタンを足す' }))
     expect(screen.getAllByText('ボタンの文字', { exact: true }).length).toBe(2)
-    const labels = screen.getAllByText('押したら', { exact: true })
-    expect(labels.length).toBe(2)
-    for (const label of labels) expect(label.closest('[data-tap-action-columns="3"]')?.children.length).toBe(3)
+    expect(screen.getAllByText('押したときの動き', { exact: true }).length).toBe(2)
+    expect(screen.queryByText('押したら', { exact: true })).toBeNull()
+    expect(screen.queryByText('中身', { exact: true })).toBeNull()
+    for (const n of [1, 2]) expect(screen.getByLabelText(`カード1のボタン${n}の動き`)).toBeTruthy()
     fireEvent.change(screen.getByLabelText('カード1のボタン2の文字'), { target: { value: '残すボタン' } })
     const add = screen.getByRole('button', { name: 'ボタンを足す' }) as HTMLButtonElement
     fireEvent.click(add)

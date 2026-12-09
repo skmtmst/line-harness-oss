@@ -49,7 +49,7 @@ export type ClosureSaved = { closure: RestaurantClosure; reservations: number; g
 
 function rowsFromPreview(preview: RestaurantClosurePreview, known: RestaurantReservation[]): Row[] {
   return preview.reservations.map((r) => ({
-    id: r.id, startsAt: r.startsAt, guestCount: r.guestCount, customerName: r.customerName, source: r.source,
+    id: r.id, startsAt: r.startsAt, guestCount: r.guestCount, customerName: r.customerName, source: r.entryPoint === 'other' ? 'other' : r.source,
     friendId: r.isLineFriend ? r.friendId : null,
     phone: r.customerPhone ?? known.find((k) => k.id === r.id)?.customer_phone ?? null,
     contacted: r.contacted === true,
@@ -57,7 +57,7 @@ function rowsFromPreview(preview: RestaurantClosurePreview, known: RestaurantRes
 }
 
 function rowsFromLedger(rows: RestaurantReservation[]): Row[] {
-  return rows.map((r) => ({ id: r.id, startsAt: r.starts_at, guestCount: r.guest_count, customerName: r.customer_name, source: r.source, friendId: null, phone: r.customer_phone, contacted: false }))
+  return rows.map((r) => ({ id: r.id, startsAt: r.starts_at, guestCount: r.guest_count, customerName: r.customer_name, source: r.entry_point === 'other' ? 'other' : r.source, friendId: null, phone: r.customer_phone, contacted: false }))
 }
 
 function saveMessage(error: unknown): string {

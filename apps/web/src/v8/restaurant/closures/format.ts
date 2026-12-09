@@ -252,7 +252,7 @@ export function dayOfIso(iso: string, timezone: string): string {
 }
 
 export const SOURCE_LABEL: Record<string, string> = {
-  line: 'LINE', phone: '電話', walk_in: 'ウォークイン', manual: '店頭', hotpepper: 'ホットペッパー', tabelog: '食べログ',
+  line: 'LINE', phone: '電話', walk_in: 'ウォークイン', manual: '店頭', other: 'その他', hotpepper: 'ホットペッパー', tabelog: '食べログ',
   gurunavi: 'ぐるなび', retty: 'Retty', ikyu: '一休', restaurant_board: 'レストランボード', google: 'Google',
 }
 

@@ -53,7 +53,7 @@ export function detailWhen(item: RestaurantReservation, table: RestaurantTable |
 export function detailCourse(item: RestaurantReservation, course: RestaurantMenuItem | null): string {
   const name = item.course_name || course?.name || ''
   const price = course?.price ? ` ${polishFormatYen(course.price)}` : ''
-  return `${name ? `${name}${price}` : '席のみ'}・${sourceName(item.source)} から`
+  return `${name ? `${name}${price}` : '席のみ'}・${sourceName(item.source, item.entry_point)} から`
 }
 
 function historyText(history: History): string {
@@ -183,7 +183,7 @@ export default function ReservationDetailDialog({ reservation, accountId, tables
     }}>
     <DetailField label="状態">{currentStatus}</DetailField>
     <DetailField label="お客さま">{withHonorific(reservation.customer_name, 'さま', { space: true })}</DetailField>
-    <DetailField label="予約元"><ReservationSource value={reservation.source} note={reservation.note} /></DetailField>
+    <DetailField label="予約元"><ReservationSource value={reservation.source} entryPoint={reservation.entry_point} note={reservation.note} /></DetailField>
     <DetailField label="人数・コース">{`${reservation.guest_count}名・${reservation.course_name ?? '席のみ'}${course?.price ? ` ${polishFormatYen(course.price)}` : ''}`}</DetailField>
     <DetailField label="電話">{maskPhone(reservation.customer_phone) || '電話未登録'}</DetailField>
     <ReservationDining dense presentation="detail" title="お客さまの食事情報" entry={seatBoardEntry(reservation as unknown as Record<string, unknown>)} />
