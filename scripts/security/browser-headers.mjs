@@ -4,18 +4,14 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, extname, join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { assertEnforcedPolicy } from './csp-policy.mjs';
+import { assertEnforcedPolicy, securityHeaders } from './csp-policy.mjs';
 
 const target = process.argv[2] ?? 'web';
 assert.ok(['web', 'worker'].includes(target));
 const root = resolve(target === 'web' ? 'apps/web/out' : 'apps/worker/dist/client');
 assert.ok(existsSync(join(root, '_headers')), 'build must include its security headers');
-const headers = {};
-for (const line of readFileSync(join(root, '_headers'), 'utf8').split('\n')) {
-  if (!/^\s+[^#]/.test(line)) continue;
-  const delimiter = line.indexOf(':');
-  if (delimiter > 0) headers[line.slice(0, delimiter).trim().toLowerCase()] = line.slice(delimiter + 1).trim();
-}
+const sourceHeaders=readFileSync(join(root,'_headers'),'utf8');
+const headers=target==='web'?securityHeaders(sourceHeaders):Object.fromEntries(sourceHeaders.split('\n').flatMap(line=>{const m=/^\s+([^:]+):\s*(.+)$/.exec(line);return m?[[m[1].toLowerCase(),m[2]]]:[]}));
 assert.equal(headers['x-content-type-options'], 'nosniff');
 assert.equal(headers['referrer-policy'], 'no-referrer');
 assert.ok(headers['content-security-policy'].includes('frame-ancestors'));
@@ -27,7 +23,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function server(strict = false) {
   return createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    const policy = { ...headers };
+    const policy = target==='web'?securityHeaders(sourceHeaders,url.pathname):{...headers};
     if (strict && policy['content-security-policy-report-only']) policy['content-security-policy'] = policy['content-security-policy-report-only'];
     if (url.pathname === '/__mime-probe.js') {
       res.writeHead(200, { ...policy, 'content-type': 'text/plain' }); return res.end('window.__badMimeExecuted=true');

@@ -1704,3 +1704,4 @@
 - [受信箱の未読表示と既読反映の修正](release-log/unreleased/395-kenta-inbox-unread.md) — 反映履歴、確認 2026-12-09。
 - [予約後のお知らせと履歴の修正](release-log/unreleased/409-kenta-bk-after.md)
 - [見本メニューのお客さま用リンクの修正履歴](release-log/unreleased/418-kenta-sample-richmenu-links.md) — 反映履歴、確認 2026-12-09。
+- [お客さまの予約見本を実際の流れと見た目に合わせた修正履歴](release-log/unreleased/0000-kenta-liff-preview-match.md) — 反映履歴、確認 2026-12-10。

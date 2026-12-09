@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 
-/** Parse the single catch-all block used by these static builds. */
-export function securityHeaders(source) {
+/** Cloudflare Pagesの順序付きdetachを、見本の専用パスだけに許す。 */
+export function securityHeaders(source, pathname = '/') {
   const headers = {};
-  assert.equal(source.split('\n').filter(line => line && !/^\s|#/.test(line)).join('\n'), '/*');
+  const blocks = source.split('\n').filter(line => line && !/^\s|#/.test(line));
+  assert.deepEqual(blocks, blocks.length === 1 ? ['/*'] : ['/*', '/customer-booking-preview/*']);
+  let applies = false;
   for (const line of source.split('\n')) {
     assert.ok(line.length <= 2000, 'Cloudflare header line limit');
+    if (line === '/*') { applies = true; continue; }
+    if (line === '/customer-booking-preview/*') { applies = pathname.startsWith('/customer-booking-preview/'); continue; }
+    if (!applies) continue;
+    const detach = /^\s+! ([\w-]+)\s*$/.exec(line);
+    if (detach) { delete headers[detach[1].toLowerCase()]; continue; }
     const match = /^\s+([^:]+):\s*(.+)$/.exec(line);
     if (!match) continue;
     const name = match[1].toLowerCase();
@@ -14,6 +21,14 @@ export function securityHeaders(source) {
   }
   assert.ok(headers['content-security-policy']);
   return headers;
+}
+
+export function assertPreviewPolicy(headers) {
+  const policy = headers['content-security-policy'];
+  const directives = new Map(policy.split(';').map(part => { const [key,...values]=part.trim().split(/\s+/);return [key,values]; }));
+  for (const key of ['default-src','connect-src','object-src','form-action','base-uri','frame-src','script-src-attr']) assert.deepEqual(directives.get(key), ["'none'"]);
+  for (const key of ['frame-ancestors','script-src']) assert.deepEqual(directives.get(key), ["'self'"]);
+  assert.equal(headers['x-frame-options'], 'SAMEORIGIN');
 }
 
 export function assertEnforcedPolicy(headers, target) {

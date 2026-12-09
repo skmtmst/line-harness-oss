@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertEnforcedPolicy, securityHeaders } from './csp-policy.mjs';
+import { assertEnforcedPolicy, assertPreviewPolicy, securityHeaders } from './csp-policy.mjs';
 
 export const CLOUDFLARE_INSIGHTS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com';
 
@@ -14,10 +14,13 @@ export function allowCloudflareAnalyticsInHeaders(source) {
   const headers = securityHeaders(source);
   assertEnforcedPolicy(headers, 'web');
 
+  if (source.includes('/customer-booking-preview/*')) assertPreviewPolicy(securityHeaders(source,'/customer-booking-preview/index.html'));
   let updated = false;
+  let currentBlock = '';
   const output = source.split('\n').map((line) => {
+    if (line && !/^\s|#/.test(line)) currentBlock = line;
     const match = /^(\s+Content-Security-Policy:\s*)(.+)$/i.exec(line);
-    if (!match) return line;
+    if (!match || currentBlock !== '/*') return line;
     updated = true;
     const directives = match[2].split(';').map((part) => {
       const trimmed = part.trim();
@@ -33,6 +36,7 @@ export function allowCloudflareAnalyticsInHeaders(source) {
   assert.ok(updated, 'Content-Security-Policy header line not found');
   const nextHeaders = securityHeaders(output);
   assertEnforcedPolicy(nextHeaders, 'web');
+  if (output.includes('/customer-booking-preview/*')) assertPreviewPolicy(securityHeaders(output,'/customer-booking-preview/index.html'));
   return output;
 }
 

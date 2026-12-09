@@ -16,3 +16,23 @@ describe('production static policies', () => {
     expect(() => assertEnforcedPolicy({ ...headers, 'content-security-policy': undefined, 'content-security-policy-report-only': report }, target)).toThrow();
   });
 });
+
+it('予約見本だけ同じ管理画面へ埋め込め、通信は禁止したままにする',async()=>{
+  // @ts-expect-error Shared JavaScript policy parser.
+  const {assertPreviewPolicy}=await import('./csp-policy.mjs');
+  // @ts-expect-error Shared staging helper.
+  const {allowCloudflareAnalyticsInHeaders}=await import('./apply-staging-csp.mjs');
+  const source=readFileSync('apps/web/public/_headers','utf8');
+  for(const path of ['/settings/customer-look','/booking','/customer-booking-preview-other/index.html']){
+    const headers=securityHeaders(source,path);
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  }
+  for(const path of ['/customer-booking-preview/index.html','/customer-booking-preview/','/customer-booking-preview/assets/main.js']){
+    expect(()=>assertPreviewPolicy(securityHeaders(source,path))).not.toThrow();
+    const staged=allowCloudflareAnalyticsInHeaders(source);
+    expect(()=>assertPreviewPolicy(securityHeaders(staged,path))).not.toThrow();
+    expect(securityHeaders(staged,path)['content-security-policy']).not.toContain('cloudflareinsights');
+  }
+  expect(()=>securityHeaders(source.replace('  ! Content-Security-Policy\n',''),'/customer-booking-preview/index.html')).toThrow();
+});
