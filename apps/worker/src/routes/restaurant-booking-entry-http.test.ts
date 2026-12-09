@@ -33,6 +33,14 @@ it('同じ店舗のリンクを重複登録できず、既存の席予約入口�
  expect(()=>sql.raw.exec("INSERT INTO rt_reservation_links(store_id,token) VALUES('store','second-entry')")).toThrow(/UNIQUE constraint failed: rt_reservation_links.store_id/);
  expect((await config()).data.restaurantBookingUrl).toBe('/o?liffId=liff&page=restaurant&token=own-entry');
 });
+it('同じLINEアカウントに複数の店舗を保存できず、元の店舗の入口を返す',async()=>{
+ expect(()=>sql.raw.exec("INSERT INTO rt_stores(id,organization_id,name,code,line_account_id) VALUES('second-store','org','QA-1209-別店','second','account')")).toThrow(/UNIQUE constraint failed: rt_stores.line_account_id/);
+ expect((await config()).data.restaurantBookingUrl).toBe('/o?liffId=liff&page=restaurant&token=own-entry');
+});
+it.each(['salon-book','book'])('配布済みのpage=%s&view=historyも席予約の履歴へ移す',page=>{
+ const url=new URL(restaurantBookingLocation(`https://fixture.test/o?liffId=liff&page=${page}&view=history&ref=qa`,'/o?liffId=liff&page=restaurant&token=own'),'https://fixture.test');
+ expect(url.searchParams.get('page')).toBe('restaurant');expect(url.searchParams.get('view')).toBe('mine');expect(url.searchParams.get('ref')).toBe('qa');
+});
 it('履歴の行き先と流入情報を保ち、外部の入口は受け入れない',()=>{
  const url=new URL(restaurantBookingLocation('https://fixture.test/booking/history?ref=qa','/o?liffId=liff&page=restaurant&token=own'),'https://fixture.test');
  expect(url.searchParams.get('view')).toBe('mine');expect(url.searchParams.get('ref')).toBe('qa');
