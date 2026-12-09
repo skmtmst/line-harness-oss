@@ -93,7 +93,7 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
   // 状態を変えたので 409 を返し、副作用（reminders 作成・通知）は走らせない。
   const updateStatement = c.env.DB
     .prepare(
-      `UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?, cancellation_reason=COALESCE(?,cancellation_reason),
+      `UPDATE bookings SET confirmation_revision = confirmation_revision + 1, lock_version=lock_version+1, status = ?, decided_at = ?, cancellation_reason=COALESCE(?,cancellation_reason),
                             updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
         WHERE id = ? AND line_account_id = ? AND status = ? AND (? IS NULL OR confirmation_revision = ?)`,
     )

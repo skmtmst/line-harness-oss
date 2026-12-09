@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('external access forbidden'); }));
   f=createTestD1();
   f.raw.exec(`INSERT INTO line_accounts(id,channel_id,name,channel_access_token,channel_secret,tenant_id) VALUES ('a','ch-a','QA-409','fake','fake','${tenant}');
+    INSERT INTO account_styles(line_account_id,style,selected_at,updated_at) VALUES ('a','salon','2026-12-09','2026-12-09');
     INSERT INTO friends(id,line_user_id,line_account_id) VALUES ('f','U-test','a');
     INSERT INTO staff(id,line_account_id,name,display_name) VALUES ('s','a','QA-409','QA-409');
     INSERT INTO menus(id,line_account_id,name,duration_minutes,base_price) VALUES ('m','a','QA-409',60,0);
@@ -36,7 +37,8 @@ const complete=()=>request('/api/booking/admin/requests/b','PATCH',{action:'comp
 const undo=()=>request('/api/booking/admin/bookings/b/visit','DELETE');
 const balance=()=>Number((f.raw.prepare('SELECT COALESCE(SUM(delta),0) n FROM visit_stamp_entries').get() as {n:number}).n);
 test('完了APIで即時に1つ付き、cronを重ねても増えない',async()=>{
-  await card();expect((await complete()).status).toBe(200);expect(balance()).toBe(1);
+  await card();const version=(f.raw.prepare("SELECT lock_version v FROM bookings WHERE id='b'").get() as {v:number}).v;expect((await complete()).status).toBe(200);expect(balance()).toBe(1);
+  expect(f.raw.prepare("SELECT lock_version v FROM bookings WHERE id='b'").get()).toEqual({v:version+1});
   await processVisitStampQueue({DB:f.db} as Env['Bindings']);await processVisitStampQueue({DB:f.db} as Env['Bindings']);
   expect(balance()).toBe(1);
   expect(f.raw.prepare("SELECT COUNT(*) n FROM visit_stamp_entries WHERE kind='visit' AND visit_key='booking:b'").get()).toEqual({n:1});
@@ -93,4 +95,23 @@ test('既存の予約完了マイルルールだけを使い、再完了でも�
   expect(f.raw.prepare('SELECT COALESCE(SUM(amount),0) n FROM mileage_ledger').get()).toEqual({n:7});
   await undo();await complete();await processPendingMileageEvents(f.db,{limit:10});
   expect(f.raw.prepare('SELECT COALESCE(SUM(amount),0) n FROM mileage_ledger').get()).toEqual({n:7});
+});
+
+for(const style of ['consult','standard','ec','lesson','restaurant',null]) test(`style ${style}: no salon completion stamp or salon mileage event`,async()=>{
+  await card();
+  if(style)f.raw.prepare("UPDATE account_styles SET style=? WHERE line_account_id='a'").run(style);
+  else f.raw.exec("DELETE FROM account_styles WHERE line_account_id='a'");
+  expect((await complete()).status).toBe(200);expect(balance()).toBe(0);
+  expect(f.raw.prepare("SELECT COUNT(*) n FROM engagement_events WHERE event_type='booking_completed' AND json_extract(metadata,'$.bookingType')='salon'").get()).toEqual({n:0});
+  await processPendingMileageEvents(f.db,{limit:10});expect(f.raw.prepare('SELECT COUNT(*) n FROM mileage_ledger').get()).toEqual({n:0});
+});
+
+test('面談の明示された既存マイルルールは、面談の属性で適用しスタンプは付けない',async()=>{
+  f.raw.exec("UPDATE account_styles SET style='consult' WHERE line_account_id='a'");
+  const rule=await createMileageRule(f.db,{name:'QA-409 面談完了',eventType:'booking_completed',source:'booking',amount:7,lineAccountId:'a',initialStatus:'available'});
+  await saveMileageEarningRuleDraft(f.db,{ruleId:rule.id,lineAccountId:'a',expectedVersion:null,draft:{name:'QA-409 面談完了',eventType:'booking_completed',source:'booking',amount:7,initialStatus:'available',validFrom:null,validUntil:null,expiresAfterDays:null,cancellationEventTypes:[],targetConditions:null,sortOrder:0,notification:{enabled:false,messageTemplate:''}}});
+  await publishMileageEarningRule(f.db,{ruleId:rule.id,lineAccountId:'a',expectedVersion:1,idempotencyKey:'qa409-consult-rule'});
+  expect((await complete()).status).toBe(200);expect(balance()).toBe(0);
+  await processPendingMileageEvents(f.db,{limit:10});expect(f.raw.prepare('SELECT COALESCE(SUM(amount),0) n FROM mileage_ledger').get()).toEqual({n:7});
+  expect(f.raw.prepare("SELECT json_extract(metadata,'$.bookingType') kind FROM engagement_events WHERE event_type='booking_completed'").get()).toEqual({kind:'consult'});
 });

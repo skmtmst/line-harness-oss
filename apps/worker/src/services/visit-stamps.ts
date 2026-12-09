@@ -1,3 +1,4 @@
+import { accountCustomerStyle } from './customer-style.js';
 import { logger } from '@line-crm/shared/server';
 import type { VisitStampSettings, VisitStampCardInput, VisitStampCard, VisitStampWallet, VisitStampEntry, VisitStampRedemption } from '@line-crm/shared';
 import type { Env } from '../worker-env.js';
@@ -342,9 +343,11 @@ function stampVisitWriteGuard(kind:StampVisitKind,visit:StampVisit):{sql:string;
 export async function reconcileStampVisit(db:D1Database,kind:StampVisitKind,id:string,expectedGeneration?:number) {
   const visit=await getStampVisit(db,kind,id);if(!visit?.account_id||!visit.friend_id)return;
   if(expectedGeneration!==undefined&&visit.queue_generation!==expectedGeneration)return;
+  const bookingStyle=kind==='booking'?await accountCustomerStyle(db,visit.account_id):null;
+  // 完了で自動1個の決定はサロンだけ。ほかの業種の取消は既存の自動分だけを戻す。
   const guard=stampVisitWriteGuard(kind,visit);
   const key=kind+':'+id;
-  const cards=(await db.prepare(`SELECT c.* FROM visit_stamp_cards c JOIN visit_stamp_card_accounts a ON a.card_id=c.id WHERE a.line_account_id=?`).bind(visit.account_id).all<CardRow>()).results;
+  const cards=kind==='booking'&&visit.visited&&bookingStyle!=='salon'?[]:(await db.prepare(`SELECT c.* FROM visit_stamp_cards c JOIN visit_stamp_card_accounts a ON a.card_id=c.id WHERE a.line_account_id=?`).bind(visit.account_id).all<CardRow>()).results;
   for(const card of cards) {
     if(visit.visited&&await stampCardLocked(db,card.id,visit.friend_id,visit.account_id))continue;
     const subject=await canonicalStampFriend(db,card.id,visit.friend_id);
@@ -384,12 +387,12 @@ export async function reconcileStampVisit(db:D1Database,kind:StampVisitKind,id:s
   }
   // 既存の予約完了ルールだけを通常のマイルキューへ渡す。予約IDで再完了も一度だけ。
   // 失敗は呼出元へ返して来店キューを残し、cronで同じキーを再試行する。
-  if(kind==='booking'&&visit.visited
+  if(kind==='booking'&&visit.visited&&bookingStyle!==null
     && await db.prepare(`SELECT 1 WHERE ${guard.sql}`).bind(...guard.args).first()
     && await db.prepare('SELECT 1 FROM friends WHERE id=? AND line_account_id=? AND is_following=1').bind(visit.friend_id,visit.account_id).first()
     && await featureJobCanRun(db,{accountId:visit.account_id,featureId:'mileage',job:'booking completed mileage'})) {
     await applyMileageRulesForEvent(db,{eventType:'booking_completed',source:'booking',sourceEventId:key,
-      friendId:visit.friend_id,subjectKey:id,occurredAt:visit.occurred_at,metadata:{bookingId:id,bookingType:'salon'}});
+      friendId:visit.friend_id,subjectKey:id,occurredAt:visit.occurred_at,metadata:{bookingId:id,bookingType:bookingStyle}});
   }
 
 }
