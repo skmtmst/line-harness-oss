@@ -22,13 +22,17 @@ beforeEach(() => {
 });
 afterEach(() => database.raw.close());
 
-test.each(['customer_choice', 'online', 'in_person'])('保存した会い方 %s がLIFFメニューにも返る', async (mode) => {
+test.each(['customer_choice', 'online', 'in_person'])('保存した会い方 %s が管理画面の編集用一覧とLIFFメニューにも返る', async (mode) => {
   const saved = await app.request('/api/dashboard/style/menus/m?account_id=a', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ expectedVersion: 1, meetingMode: mode }),
   }, { DB: database.db });
   expect(saved.status).toBe(200);
   expect(database.raw.prepare('SELECT meeting_mode FROM menus WHERE id=?').get('m')).toEqual({ meeting_mode: mode });
+  const adminResponse = await app.request('/api/booking/admin/menus?account_id=a', {}, { DB: database.db });
+  expect(adminResponse.status).toBe(200);
+  const adminBody = await adminResponse.json() as { menus: Array<{ id: string; meeting_mode: string }> };
+  expect(adminBody.menus).toContainEqual(expect.objectContaining({ id: 'm', meeting_mode: mode }));
   const response = await app.request('/api/liff/booking/menus?liffId=liff-a', {}, { DB: database.db });
   expect(response.status).toBe(200);
   const body = await response.json() as { menus: Array<{ id: string; meeting_mode: string }> };
