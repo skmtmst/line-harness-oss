@@ -5,7 +5,7 @@
  * 本人認証は idToken 検証の fetch stub（sub 固定）で行い、staff 無しの
  * 公開経路から叩く。
  *
- * - 前回の予約（取り消し・却下・期限切れを除く最新）のメニューと担当を返す。
+ * - 過去の来店済み予約の最新のメニューと担当を返す。
  * - 前回の担当が辞めた・メニューが止まっているときは返さない。
  * - 履歴が無ければ available=false。他人の履歴は見えない。
  * - 枠を指定して自分の待ち登録があれば返し、無ければ null。
@@ -145,7 +145,7 @@ afterEach(() => {
 });
 
 describe('LIFF 前回と同じで予約', () => {
-  test('最新の予約のメニュー・担当・写真・前回日を返す', async () => {
+  test('未来の予約を除き来店済みのメニュー・担当・写真・前回日を返す', async () => {
     seedBooking('booking-old', 'friend-a', 'completed', '2026-09-01T05:00:00.000Z');
     seedBooking('booking-new', 'friend-a', 'confirmed', SLOT);
 
@@ -160,12 +160,32 @@ describe('LIFF 前回と同じで予約', () => {
       };
     };
     expect(body.available).toBe(true);
-    expect(body.booking.id).toBe('booking-new');
+    expect(body.booking.id).toBe('booking-old');
     expect(body.booking.menu).toMatchObject({ id: 'menu-a', name: 'カット' });
     expect(body.booking.staff).toMatchObject({
       id: 'staff-a', display_name: '太郎', profile_image_url: 'https://example.com/taro.jpg',
     });
-    expect(body.booking.starts_at).toBe(SLOT);
+    expect(body.booking.starts_at).toBe('2026-09-01T05:00:00.000Z');
+  });
+
+  test.each(['requested', 'confirmed', 'no_show', 'cancelled', 'rejected', 'expired'])(
+    '過去でも%sは来店実績にしない', async status => {
+      seedBooking('unvisited', 'friend-a', status, '2026-09-02T05:00:00.000Z');
+      const res = await selfGet('/api/liff/booking/last-booking');
+      expect(await res.json()).toMatchObject({ available: false, reason: 'no_history' });
+    },
+  );
+  test('誤って来店済みにした未来の予約も前回にしない', async () => {
+    seedBooking('future-completed', 'friend-a', 'completed', SLOT);
+    const res = await selfGet('/api/liff/booking/last-booking');
+    expect(await res.json()).toMatchObject({ available: false, reason: 'no_history' });
+  });
+
+  test('UTCと日本時間が混じっても実際の来店時刻で前回を選ぶ', async () => {
+    seedBooking('earlier-jst', 'friend-a', 'completed', '2026-09-01T09:30:00+09:00');
+    seedBooking('later-utc', 'friend-a', 'completed', '2026-09-01T01:00:00Z');
+    const res = await selfGet('/api/liff/booking/last-booking');
+    expect(await res.json()).toMatchObject({ available: true, booking: { id: 'later-utc' } });
   });
 
   test('履歴が無ければ available=false', async () => {
@@ -187,7 +207,7 @@ describe('LIFF 前回と同じで予約', () => {
   });
 
   test('担当が辞めたら返さない', async () => {
-    seedBooking('booking-1', 'friend-a', 'confirmed');
+    seedBooking('booking-1', 'friend-a', 'completed', '2026-09-01T05:00:00.000Z');
     sqlite.prepare(`UPDATE staff SET is_active = 0 WHERE id = 'staff-a'`).run();
     const res = await selfGet('/api/liff/booking/last-booking');
     expect(await res.json()).toMatchObject({ available: false, reason: 'staff_inactive' });

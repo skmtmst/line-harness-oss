@@ -90,9 +90,7 @@ export default function RepeatCard({
           alt=""
           className="h-14 w-14 shrink-0 rounded-[10px] object-cover"
         />
-      ) : (
-        <span className="h-14 w-14 shrink-0 rounded-[10px] bg-liff-photo" aria-hidden="true" />
-      )}
+      ) : null}
       <span className="min-w-0 flex-1">
         <span className="mb-1 inline-block rounded-full bg-liff-soft px-2 py-0.5 text-[11px] font-bold text-liff-primary">
           前回と同じ
