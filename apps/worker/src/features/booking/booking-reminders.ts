@@ -65,6 +65,12 @@ export async function processDueReminders(
   db: D1Database,
   params: ProcessRemindersParams,
 ): Promise<{ sent: number; failed: number }> {
+  // 過去の完了・取消で残った予定も整理する。送信済みの記録は保持する。
+  await db.prepare(`UPDATE booking_reminders SET status='cancelled'
+    WHERE status IN ('pending','failed') AND EXISTS (
+      SELECT 1 FROM bookings b WHERE b.id=booking_reminders.booking_id
+        AND b.status IN ('completed','no_show','cancelled','rejected','expired')
+    )`).run();
   // 統括の復旧後に期限切れの通知をまとめて送らないよう、取得前に期限到達分を取消へ進める。cancelled は終端であり送信の成功・失敗に数えない。
   await db.prepare(
     `UPDATE booking_reminders

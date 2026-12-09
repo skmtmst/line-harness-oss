@@ -386,7 +386,7 @@ export default function OverviewTab({
           ) : nextDelivery ? (
             <IconRow
               surface="card"
-              href={nextDelivery.kind === 'scenario' ? `/scenarios/detail?id=${encodeURIComponent(nextDelivery.id)}` : `/reminders/detail?id=${encodeURIComponent(nextDelivery.id)}`}
+              href={nextDelivery.kind === 'booking_reminder' ? `/booking/bookings/detail?id=${encodeURIComponent(nextDelivery.id)}` : nextDelivery.kind === 'scenario' ? `/scenarios/detail?id=${encodeURIComponent(nextDelivery.id)}` : `/reminders/detail?id=${encodeURIComponent(nextDelivery.id)}`}
               icon={nextDelivery.kind === 'scenario' ? <Workflow size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
               title={<TruncatedText value={String(nextDelivery.name ?? '')} />}
               end={`${formatDateTime(nextDelivery.scheduledAt)} に送信予定`}

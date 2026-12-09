@@ -254,3 +254,16 @@ describe('LIFF 自分のキャンセル待ち', () => {
     expect(await res.json()).toMatchObject({ entry: null });
   });
 });
+
+test('本人の確定予約から実通知時刻だけを返す（2時間前・他人の予約・取消）', async () => {
+  seedBooking('notify-a','friend-a','confirmed');
+  seedBooking('notify-b','friend-b','confirmed');
+  const scheduled = new Date(Date.parse(SLOT) - 2*60*60*1000).toISOString();
+  sqlite.prepare(`INSERT INTO booking_reminders(id,booking_id,kind,scheduled_at,status) VALUES ('n-a','notify-a','hours_before',?,'pending')`).run(scheduled);
+  const res = await selfGet('/api/liff/booking/me/notify-a/reminders');
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({timeZone:'Asia/Tokyo',reminders:[{scheduled_at:scheduled}]});
+  expect((await selfGet('/api/liff/booking/me/notify-b/reminders')).status).toBe(404);
+  sqlite.prepare("UPDATE bookings SET status='cancelled' WHERE id='notify-a'").run();
+  expect(await (await selfGet('/api/liff/booking/me/notify-a/reminders')).json()).toMatchObject({reminders:[]});
+});
