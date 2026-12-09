@@ -271,7 +271,9 @@ export async function updateAdminBooking(c: Context<Env>, override?: AdminBookin
     `UPDATE bookings SET
         confirmation_revision = confirmation_revision + 1, staff_id = ?, menu_id = ?, starts_at = ?, ends_at = ?, block_ends_at = ?,
         price_at_booking = ?, customer_note = ?, internal_note = ?,
-        notification_policy_snapshot = ?, updated_by_staff_id = ?,
+        notification_policy_snapshot = ?,
+        -- ログインのIDは予約担当と別。実在する担当IDだけを入れ、操作者は監査に残す。
+        updated_by_staff_id = (SELECT id FROM staff WHERE id = ?),
         lock_version = lock_version + 1,
         updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
       WHERE id = ? AND line_account_id = ?

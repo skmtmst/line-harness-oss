@@ -285,31 +285,48 @@ describe('非JST店舗の予約作成 HTTP E2E（実DB・America/New_York）', (
     expect(await changed.clone().text()).not.toContain('Internal Server Error');
     expect(changed.status).toBe(200);
     expect(sqlite.prepare('SELECT starts_at FROM bookings WHERE id=?').get(row.id)).toEqual({ starts_at: NY_NOV2_1400 });
+    expect(sqlite.prepare('SELECT created_by_staff_id,updated_by_staff_id FROM bookings WHERE id=?').get(row.id))
+      .toEqual({ created_by_staff_id: 'staff-ny', updated_by_staff_id: 'staff-ny' });
   });
 
-  // 既知の不具合: 管理ログイン(staff_members)と予約担当(staff)は別のID。
-  // 修正には変更者の参照先のDB設計判断が必要なため、承認待ちとして残す。
-  test.fails('管理ログインのIDが予約担当と異なっていても予約時刻を変更できる', async () => {
-    const created = await adminCreate(NY_NOV2_1000, 'admin-member-change-1209');
-    expect(created.status).toBe(201);
-    const row = sqlite.prepare('SELECT id,lock_version FROM bookings').get() as { id: string; lock_version: number };
+  function loginOwnerApp() {
     sqlite.prepare("INSERT INTO staff_members(id,name,role,api_key) VALUES('login-owner','QA管理者','owner','qa-key')").run();
     const memberApp = new Hono<Env>();
     memberApp.use('*', async (c, next) => {
       c.set('staff', { id: 'login-owner', name: 'QA管理者', role: 'owner', readOnly: false });
       await next();
     });
-    memberApp.onError((error, c) => {
-      console.info('予約時刻変更の再現:', error.message);
-      return c.json({ error: 'INTERNAL_SERVER_ERROR' }, 500);
-    });
     memberApp.route('/', booking);
+    return memberApp;
+  }
+
+  test('管理ログインのIDが予約担当と異なっていても予約時刻を変更できる', async () => {
+    const created = await adminCreate(NY_NOV2_1000, 'admin-member-change-1209');
+    expect(created.status).toBe(201);
+    const row = sqlite.prepare('SELECT id,lock_version FROM bookings').get() as { id: string; lock_version: number };
+    const memberApp = loginOwnerApp();
     const response = await memberApp.request(`/api/booking/admin/bookings/${row.id}?account_id=account-ny`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lock_version: row.lock_version, starts_at: NY_NOV2_1400, send_change_notification: false }),
     }, env, execCtx);
     expect(response.status).toBe(200);
-    expect(sqlite.prepare('SELECT starts_at FROM bookings WHERE id=?').get(row.id)).toEqual({ starts_at: NY_NOV2_1400 });
+    expect(sqlite.prepare('SELECT starts_at,updated_by_staff_id FROM bookings WHERE id=?').get(row.id))
+      .toEqual({ starts_at: NY_NOV2_1400, updated_by_staff_id: null });
+    expect(sqlite.prepare("SELECT actor_id FROM booking_audit_logs WHERE booking_id=? AND action='updated'").get(row.id))
+      .toEqual({ actor_id: 'login-owner' });
+  });
+
+  test('管理ログインのIDが予約担当と異なっていても予約を作成して作成者を監査に残す', async () => {
+    const memberApp = loginOwnerApp();
+    const response = await memberApp.request('/api/booking/admin/bookings?account_id=account-ny', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'admin-member-create-1209' },
+      body: JSON.stringify({ friend_id: 'friend-ny', menu_id: 'menu-ny', staff_id: 'staff-ny', starts_at: NY_NOV2_1000, send_line_confirmation: false }),
+    }, env, execCtx);
+    expect(response.status).toBe(201);
+    const row = sqlite.prepare('SELECT id,created_by_staff_id FROM bookings').get() as { id: string; created_by_staff_id: string | null };
+    expect(row.created_by_staff_id).toBeNull();
+    expect(sqlite.prepare("SELECT actor_id FROM booking_audit_logs WHERE booking_id=? AND action='created'").get(row.id))
+      .toEqual({ actor_id: 'login-owner' });
   });
 
   function resourceSnapshot(bookingId: string) {
