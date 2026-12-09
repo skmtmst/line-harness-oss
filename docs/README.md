@@ -1,6 +1,7 @@
 - [検証環境の固定件数集計の反映履歴](release-log/unreleased/338-kenta-readonly-count.md)
 > 文書：目的別の文書入口｜区分：今の説明｜最終確認：2026-10-19（日本時間）
 - [クーポンをテンプレートから独立させた追加と変更の履歴](release-log/unreleased/346-claude-coupon-independent.md)
+- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
 - [リッチメニューのタグ適用モーダル初回読み込み失敗時の再読込修正履歴](release-log/unreleased/341-kenta-rich-menu-tag-retry.md)
 - [吹き出し編集の折り返しと飲食店座席表の表示の修正履歴](release-log/unreleased/330-kenta-later-wrap-seat.md)
 - [はじめの設定とはじめにやることの権限制御の修正履歴](release-log/unreleased/332-kenta-later-recipe-gray.md)
@@ -1653,7 +1654,6 @@
 - [管理画面の入力欄・下部バー・操作行・面設定・スイッチ・カード余白・タブ間隔の調整の反映履歴](release-log/unreleased/353-kenta-req1205-c.md) — 反映履歴、確認 2026-12-05。
 - [クーポンの数値欄の枠と見本の収まりの修正の反映履歴](release-log/unreleased/360-claude-coupon-number-field-preview.md) — 反映履歴、確認 2026-12-06。
 - [作成・編集画面の操作帯のページ末尾配置と未保存確認の全画面統一の反映履歴](release-log/unreleased/353-kenta-req1205-d-footer-bottom-leave-guard.md) — 反映履歴、確認 2026-12-05。
-- [はじめにやることに事前確認を追加する変更の反映履歴](release-log/unreleased/388-claude-guide-precheck.md) — 反映履歴、確認 2026-12-08。
 - [リッチメニューのテンプレートを選ぶ窓のフォルダと、バナー生成の案内の言葉の直しの反映履歴](release-log/unreleased/379-claude-template-picker-folders-banner-hint.md) — 反映履歴、確認 2026-12-07。
 - [画面の自動チェック追加と設定変更時の実行を保証する反映履歴](release-log/unreleased/354-kenta-v8-guard-registration.md) — 反映履歴、確認 2026-12-05。
 - [分析の機能を使っていないのに設定画面に「利用状況を読めませんでした」と出ていたのの反映履歴](release-log/unreleased/359-kenta-analytics-chip.md) — 反映履歴、確認 2026-12-06。
