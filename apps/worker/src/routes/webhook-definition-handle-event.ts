@@ -212,7 +212,7 @@ export async function handleEvent(
       const answered = await replay('handleQuestionAnswer:0',()=>handleQuestionAnswer(execution?.db ?? db,
         lineClient,
         friend,
-        { ...questionHit, lineAccountId },
+        { ...questionHit, lineAccountId, operatorMailEnv },
         postbackReplyToken,
       ));
       if (answered.handled) {

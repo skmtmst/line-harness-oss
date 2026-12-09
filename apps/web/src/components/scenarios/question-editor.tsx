@@ -1,5 +1,7 @@
 'use client'
+import type { QuestionChoiceAction } from '@line-crm/shared'
 
+import QuestionChoiceActions from './question-choice-actions'
 import Notice from '@/components/shared/notice'
 import { questionChoiceLabelProblem } from './question-choice-label-validation'
 import { FieldError } from '@/components/shared/form-controls'
@@ -28,7 +30,7 @@ import EntitySelect, { entityOptionMetadata } from '@/components/shared/entity-s
  * 入力欄の上限と残り文字数で、送れる長さを案内する。
  */
 
-export type ChoiceBehavior = 'none' | 'url' | 'tel' | 'add_friend' | 'mail' | 'form' | 'scenario'
+export type ChoiceBehavior = 'none' | 'url' | 'tel' | 'add_friend' | 'mail' | 'form' | 'scenario' | 'action'
 
 export interface QuestionChoice {
   /*
@@ -50,6 +52,7 @@ export interface QuestionChoice {
   scoreChange?: number | null
   addTagIds?: string[]
   removeTagIds?: string[]
+  actions?: QuestionChoiceAction[]
   field?: { fieldId: string; value: string }
 }
 
@@ -135,6 +138,7 @@ const BEHAVIORS: { value: ChoiceBehavior; label: string }[] = [
   { value: 'mail', label: 'メールを送る' },
   { value: 'form', label: '回答フォームを開く' },
   { value: 'scenario', label: 'シナリオを移動・停止' },
+  { value: 'action', label: '動きを実行する' },
 ]
 
 export function emptyQuestion(): ScenarioQuestion {
@@ -448,6 +452,7 @@ export default function QuestionEditor({
                   /></SaveErrorField>
                 </div>
 
+                {choice.behavior === 'action' ? <QuestionChoiceActions value={choice.actions ?? []} onChange={actions => setChoice(index, { actions })} /> : null}
                 {(choice.behavior === 'url' || choice.behavior === 'add_friend' || choice.behavior === 'form') && (
                   <SaveErrorField names={[`choices.${index}.url`,"url","choice.url"]}><TextField
                     value={choice.url ?? ''}
@@ -637,10 +642,10 @@ export default function QuestionEditor({
                       </p>
                     </div>
 
-                    <QuestionChoiceEffects choice={choice}
+                    {choice.behavior !== 'action' || choice.addTagIds?.length || choice.removeTagIds?.length || choice.field?.fieldId ? <QuestionChoiceEffects choice={choice}
                       tags={tags} fields={fields} loading={referenceLoading}
                       onChange={patch => setChoice(index, patch)}
-                    />
+                    /> : null}
                   </div>
                 </Disclosure>
                   </>

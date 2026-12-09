@@ -78,4 +78,26 @@ for (const width of [1152, 1440]) {
       await checkWidth(page)
     } finally { await page?.close(); await browser.close() }
   })
+  test(`質問の選択肢へ複数の共通アクションを追加できる ${width}`, async () => {
+    const browser = await connectGuardBrowser(); let page
+    try {
+      page = await openPage(browser, { baseUrl: base, route: '/templates/questions/new', width, height: 1200, stable: true, requireSuccess: true, apiFetch: fixture })
+      await page.getByRole('button', { name: /選択肢 1 の押されたら/ }).click()
+      await page.getByRole('button', { name: '選択後の挙動', exact: true }).click()
+      await page.getByRole('button', { name: '動きを実行する', exact: true }).click()
+      for (const text of ['受付が完了しました', '担当者からご案内します']) {
+        await page.getByRole('button', { name: '行うことを足す', exact: true }).first().click()
+        await page.getByRole('menuitem', { name: 'テキスト送信', exact: true }).click()
+        await page.getByPlaceholder('送信する本文').fill(text)
+      }
+      const dialog = page.getByRole('dialog', { name: /選択肢 1/ })
+      assert.equal(await dialog.getByRole('button', { name: '受付が完了しました', exact: true }).count(), 1)
+      assert.equal(await dialog.getByRole('button', { name: '担当者からご案内します', exact: true }).count(), 1)
+      assert.equal(await dialog.evaluate(el => el.scrollWidth > el.clientWidth + 1), false)
+      await checkWidth(page)
+      if (shots) await page.screenshot({ path: join(shots, `question-actions-${width}.png`), fullPage: true })
+      await page.getByRole('button', { name: '決める', exact: true }).click()
+      await page.getByText('押したあとに行うこと 2件', { exact: true }).waitFor()
+    } finally { await page?.close(); await browser.close() }
+  })
 }
