@@ -174,12 +174,16 @@ booking.post('/api/booking/admin/bookings/:id/visit', requireRole('owner', 'admi
       return c.json({ error: 'invalid_transition' }, 409);
     }
     next = nextStatus(row.status, action);
-    const updated = await c.env.DB
-      .prepare(`UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?, lock_version = lock_version + 1,
+    const [updated] = await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE bookings SET confirmation_revision = confirmation_revision + 1, status = ?, decided_at = ?, lock_version = lock_version + 1,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', '+9 hours')
         WHERE id = ? AND status = ?`)
-      .bind(next, new Date().toISOString(), id, row.status)
-      .run();
+        .bind(next, new Date().toISOString(), id, row.status),
+      c.env.DB.prepare(`UPDATE booking_reminders SET status='cancelled'
+        WHERE booking_id=? AND status IN ('pending','failed')
+          AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)
+        .bind(id,id,accountId,next),
+    ]);
     if ((updated.meta?.changes ?? 0) === 0) {
       return c.json({ error: 'concurrent_update' }, 409);
     }

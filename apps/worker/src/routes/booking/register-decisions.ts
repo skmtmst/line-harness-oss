@@ -101,6 +101,10 @@ booking.patch('/api/booking/admin/requests/:id', requireRole('owner', 'admin', '
   let updateResult: D1Result;
   try { [updateResult] = await c.env.DB.batch([
     updateStatement, ...(next === 'confirmed' ? [confirmationWorkflowStatement(c.env.DB, id, true)] : []),
+    ...(['completed', 'no_show'].includes(next) ? [c.env.DB.prepare(`UPDATE booking_reminders SET status='cancelled'
+      WHERE booking_id=? AND status IN ('pending','failed')
+        AND EXISTS (SELECT 1 FROM bookings WHERE id=? AND line_account_id=? AND status=?)`)
+      .bind(id,id,accountId,next)] : []),
   ]); } catch(error) {
     if(error instanceof Error && error.message.includes('entitlement_unavailable'))return c.json({error:'entitlement_unavailable'},409);
     throw error;
