@@ -211,6 +211,11 @@ button.badge:focus-visible { outline: 2px solid var(--color-focus-ring); outline
 :root .card:is([data-kpi-presentation='band'], .strip > .card, :where(:has(> .valueRow > .valueActionSlot))) > .valueRow:has(> :is(.delta:not(:empty), .valueActionSlot)) > .delta > * {
   padding-inline: var(--space-6);
 }
+/* cell の大きな数は札のために本文サイズまで縮めない。自然な数字幅を確保し、
+   札と一緒に収まらない時は札だけを次の行へ送る。帯の通常マスは既存の1行を保つ。 */
+:root .strip > .card[data-kpi-presentation='cell'] > .valueRow:has(> .delta:not(:empty)) > .value {
+  flex: 1 0 min(100%, calc(var(--kpi-fit-chars, 1) * var(--tpl-band-number-size) * 0.62 + var(--kpi-fit-unit, 0px)));
+}
 /* 数字と単位（人・通・件・%）は同じ下の線（ベースライン）に乗せる。箱の下端でそろえると字の大きさの差でずれる。 */
 :root .value {
   display: flex; align-items: baseline; flex: 1; gap: 2px; min-height: 0;
