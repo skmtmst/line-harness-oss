@@ -1,5 +1,5 @@
 'use client'
-import { normalizePhone, phoneProblem } from '@line-crm/shared';
+import { normalizePhone, phoneProblem, seatBoardEntry, withHonorific } from '@line-crm/shared';
 
 import { datetimeLocalJstToUtcIso, jstDateTimeLocal, jstCalendar } from '@/lib/jst-datetime'
 
@@ -12,8 +12,9 @@ import Button from '@/components/shared/button'
 import Select from '@/components/shared/select'
 import { TextField } from '@/components/shared/text-field'
 import DateTimeField from '@/components/shared/date-time-field'
-import type { RestaurantMenuItem, RestaurantReservation, RestaurantTable } from '@/lib/restaurant-test-api'
-import { DialogNote, RsDialog } from '@/v8/restaurant/booking-kit/public/parts/index'
+import { restaurantTestApi, type RestaurantMenuItem, type RestaurantReservation, type RestaurantTable } from '@/lib/restaurant-test-api'
+import { DialogField, DialogNote, RsDialog } from '@/v8/restaurant/booking-kit/public/parts/index'
+import { QuietError, type RestaurantV8Context } from '@/v8/restaurant/booking-kit/public/shell/index'
 import { INACTIVE_STATUSES, hm, isHold, pad2 } from './format'
 import styles from './reservations.module.css'
 import { formatNumber as polishFormatNumber } from '@/lib/format'
@@ -22,11 +23,13 @@ import { emptyValue } from '@/components/shared/empty-value'
 import NumberInput from '@/components/shared/number-field'
 import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import Notice from '@/components/shared/notice'
-import { describeApiFailure } from '@/components/shared/api-error-message'
+import { describeApiFailure, japaneseDetailOf } from '@/components/shared/api-error-message'
+import { ApiError } from '@/lib/api/transport/errors'
+import { notifyToast } from '@/components/shared/toast'
 import EntitySelect from '@/components/shared/entity-select'
-import { withHonorific } from '@line-crm/shared'
 import type { ReservationEditSaveResult } from './edit-save-result'
 import OperationTargetSummary from '@/components/shared/operation-target-summary'
+import { pickMoveTarget, reservationLine } from '../tables/move'
 
 /*
  * ★V8 予約台帳の窓：予約の変更（取消・復活・押さえの解除もここ）・取消の確認・受信データの試し。
@@ -306,5 +309,396 @@ export function InboundTrialDialog({ open, busy, onClose, onSubmit }: {
       </Field>
       <DialogNote>試した予約は台帳に入ります。予約サイトへは何も送りません。</DialogNote>
     </RsDialog>
+  )
+}
+
+type StopTableScope = {
+  ticket: object
+  accountId: string
+  accountName?: string
+  storeId: string
+  storeName: string
+  table: RestaurantTable
+  tables: RestaurantTable[]
+  allReservations: RestaurantReservation[]
+  upcoming: RestaurantReservation[]
+  asOf: string
+  loading: boolean
+  loadError: string
+}
+
+function upcomingReservationsOnTable(
+  reservations: RestaurantReservation[],
+  tableId: string,
+  asOf: string,
+): RestaurantReservation[] {
+  const asOfMs = Date.parse(asOf)
+  return reservations
+    .filter(
+      item =>
+        seatBoardEntry(item as unknown as Record<string, unknown>).resourceIds.includes(tableId)
+        && !['cancelled', 'no_show', 'completed', 'visited', 'seated'].includes(item.status)
+        && !item.departed_at
+        && new Date(item.ends_at).getTime() > asOfMs,
+    )
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+}
+
+function mergeReservationsByRevision(
+  base: RestaurantReservation[],
+  extra: RestaurantReservation[],
+  storeId: string,
+): RestaurantReservation[] {
+  const byId = new Map<string, RestaurantReservation>()
+  for (const item of base) {
+    if (item.store_id === storeId) byId.set(item.id, item)
+  }
+  for (const item of extra) {
+    if (item.store_id !== storeId) continue
+    const prev = byId.get(item.id)
+    if (!prev || (item.confirmation_revision ?? 0) >= (prev.confirmation_revision ?? 0)) {
+      byId.set(item.id, item)
+    }
+  }
+  return [...byId.values()]
+}
+
+export function StopTableDialog({
+  table,
+  accountId,
+  accountName,
+  store,
+  tables,
+  reservations,
+  busy,
+  canManage,
+  snapshotReady,
+  mutate,
+  onReload,
+  onClose,
+  onStopped,
+}: {
+  table: RestaurantTable | null
+  accountId: string
+  accountName?: string
+  store: { id: string; name: string; timezone?: string } | null
+  tables: RestaurantTable[]
+  reservations: RestaurantReservation[]
+  busy: boolean
+  canManage: boolean
+  snapshotReady: boolean
+  mutate: RestaurantV8Context['mutate']
+  onReload: () => void
+  onClose: () => void
+  onStopped?: (tableId: string) => void
+}) {
+  const saveErrors = useSaveFormErrors()
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+  const currentState = useRef({ accountId, storeId: store?.id ?? '', canManage, snapshotReady, reservations })
+  currentState.current = { accountId, storeId: store?.id ?? '', canManage, snapshotReady, reservations }
+
+  const activeTicket = useRef<object | null>(null)
+  const [scope, setScope] = useState<StopTableScope | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [moveMode, setMoveMode] = useState<'move' | 'unassign'>('move')
+  const [stopError, setStopError] = useState('')
+  const [stopStale, setStopStale] = useState(false)
+  const [stopProgress, setStopProgress] = useState('')
+  const stopProgressRef = useRef(false)
+
+  useEffect(() => {
+    if (!table || !store || !accountId || !canManage || !snapshotReady) {
+      activeTicket.current = null
+      setScope(null)
+      return
+    }
+    const ticket = {}
+    const targetAccountId = accountId
+    const targetStoreId = store.id
+    const targetTableId = table.id
+    const asOf = new Date().toISOString()
+    const initialAll = reservations.filter(item => item.store_id === targetStoreId)
+    const initialUpcoming = upcomingReservationsOnTable(initialAll, targetTableId, asOf)
+    activeTicket.current = ticket
+    setScope({
+      ticket,
+      accountId: targetAccountId,
+      accountName,
+      storeId: targetStoreId,
+      storeName: store.name,
+      table,
+      tables,
+      allReservations: initialAll,
+      upcoming: initialUpcoming,
+      asOf,
+      loading: true,
+      loadError: '',
+    })
+    setMoveMode('move')
+    setStopError('')
+    setStopStale(false)
+    stopProgressRef.current = false
+    setStopProgress('')
+
+    /* 予約台帳の既定スナップショットは表示月だけに絞られるため、月をまたぐ先の予約も揃えて確認する。 */
+    const fromIso = new Date(Date.parse(asOf) - 86_400_000).toISOString()
+    void restaurantTestApi.snapshot(targetAccountId, { from: fromIso, limit: 500, offset: 0 })
+      .then(res => {
+        if (
+          !alive.current
+          || activeTicket.current !== ticket
+          || currentState.current.accountId !== targetAccountId
+          || currentState.current.storeId !== targetStoreId
+        ) {
+          return
+        }
+        const snap = res?.data
+        if (!snap || !Array.isArray(snap.tables) || !Array.isArray(snap.reservations)) {
+          throw new Error('最新の予約と卓の状態を読み込めませんでした。')
+        }
+        const storeTables = snap.tables.filter(item => item.store_id === targetStoreId)
+        const freshTable = storeTables.find(item => item.id === targetTableId) ?? null
+        const mergedReservations = mergeReservationsByRevision(
+          currentState.current.reservations,
+          snap.reservations,
+          targetStoreId,
+        )
+        if (!freshTable || !freshTable.is_active) {
+          setStopStale(true)
+          setStopError('この卓はすでに停止されているか見つかりません。読み直してください。')
+          setScope(prev => prev && prev.ticket === ticket ? { ...prev, loading: false, loadError: '' } : prev)
+          return
+        }
+        setScope(prev => prev && prev.ticket === ticket ? {
+          ...prev,
+          table: freshTable,
+          tables: storeTables,
+          allReservations: mergedReservations,
+          upcoming: upcomingReservationsOnTable(mergedReservations, targetTableId, asOf),
+          loading: false,
+          loadError: '',
+        } : prev)
+      })
+      .catch(error => {
+        if (
+          !alive.current
+          || activeTicket.current !== ticket
+          || currentState.current.accountId !== targetAccountId
+          || currentState.current.storeId !== targetStoreId
+        ) {
+          return
+        }
+        setScope(prev => prev && prev.ticket === ticket ? {
+          ...prev,
+          loading: false,
+          loadError: japaneseDetailOf(error) || '最新の予約と卓の状態を読み込めませんでした。もう一度読み込んでください。',
+        } : prev)
+      })
+  }, [table?.id, accountId, store?.id, loadAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stopping =
+    scope
+    && scope.ticket === activeTicket.current
+    && scope.accountId === accountId
+    && scope.storeId === (store?.id ?? '')
+    && table
+    && scope.table.id === table.id
+      ? scope.table
+      : null
+  const upcoming = stopping && scope ? scope.upcoming : []
+  const loadingScope = Boolean(stopping && scope?.loading)
+  const scopeLoadError = stopping && scope ? scope.loadError : ''
+
+  const closeStop = () => {
+    if (!scope || scope.ticket !== activeTicket.current) {
+      onClose()
+      return
+    }
+    activeTicket.current = null
+    setScope(null)
+    onClose()
+    if (stopProgressRef.current) onReload()
+  }
+
+  const reloadStop = () => {
+    if (!scope || scope.ticket !== activeTicket.current) return
+    activeTicket.current = null
+    setScope(null)
+    setStopStale(false)
+    onClose()
+    onReload()
+  }
+
+  const confirmStop = () => {
+    if (!alive.current || stopProgressRef.current || !stopping || !scope || scope.loading || scope.loadError) return
+    const belongs = () =>
+      alive.current
+      && currentState.current.canManage
+      && scope.ticket === activeTicket.current
+      && scope.accountId === currentState.current.accountId
+      && scope.storeId === currentState.current.storeId
+    const current = () => currentState.current.snapshotReady && belongs()
+    if (!current()) return
+    setStopError('')
+    setStopProgress('')
+    let moved = 0
+    let unassigned = 0
+    let inFlight = false
+    void mutate(
+      async () => {
+        try {
+          const taken: RestaurantReservation[] = scope.allReservations.filter(item => item.table_id !== stopping.id)
+          const moves: Array<{ id: string; expectedRevision: number; targetTableId: string | null }> = []
+          for (const item of upcoming) {
+            if (!current()) throw new QuietError()
+            const target =
+              moveMode === 'move'
+                ? pickMoveTarget(
+                    item,
+                    scope.tables.filter(row => row.id !== stopping.id && row.id !== item.table_id),
+                    taken,
+                  )
+                : null
+            if (!item.confirmation_revision) throw new Error('予約を読み直してください')
+            moves.push({ id: item.id, expectedRevision: item.confirmation_revision, targetTableId: target?.id ?? null })
+            if (target) taken.push({ ...item, table_id: target.id })
+          }
+          if (!current()) throw new QuietError()
+          if (!stopping.confirmation_revision) throw new Error('卓を読み直してください')
+          inFlight = true
+          await restaurantTestApi.stopTable(scope.accountId, stopping.id, {
+            storeId: stopping.store_id,
+            expectedTableRevision: stopping.confirmation_revision,
+            asOf: scope.asOf,
+            reservations: moves,
+          })
+          inFlight = false
+          moved = moves.filter(move => move.targetTableId !== null).length
+          unassigned = moves.length - moved
+          if (!current()) throw new QuietError()
+          return { moved, unassigned }
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            const detail =
+              error.data && typeof error.data === 'object' && 'reason' in error.data ? error.data.reason : undefined
+            if (current()) setStopStale(true)
+            if (current()) {
+              setStopError(
+                typeof detail === 'string' && /[ぁ-んァ-ヶ一-龠]/u.test(detail)
+                  ? detail
+                  : japaneseDetailOf(error) || '確認した内容が変わりました。読み直してください。',
+              )
+            }
+            throw new QuietError()
+          }
+          const targetAccount = scope.accountName || '名前を確認できないLINEアカウント'
+          const progress = `${targetAccount}・${scope.storeName || '名前を確認できない店舗'}の卓「${stopping.code}」：予約${moved + unassigned}件の変更を確認しました（別の卓へ${moved}件、未配席${unassigned}件）。${inFlight ? '通信中の変更は結果を確認できません。' : ''}予約台帳と卓の状態を確認してください。`
+          if (!current()) {
+            notifyToast(progress, { tone: 'info', duration: 0 })
+            throw new QuietError()
+          }
+          stopProgressRef.current = true
+          setStopProgress(progress)
+          const fieldFailure = saveErrors.capture(error)
+          if (!fieldFailure && current()) {
+            setStopError(
+              japaneseDetailOf(error) || '予約の移動・卓の停止を完了できませんでした。予約台帳と卓の状態を確認してください。',
+            )
+          }
+          throw new QuietError()
+        }
+      },
+      upcoming.length === 0
+        ? '卓を停止しました。予約履歴と卓の情報は残ります。'
+        : moveMode === 'move'
+          ? '先の予約を別の卓へ移して、卓を停止しました。入る卓が無かった予約は未配席にしました。'
+          : '先の予約を未配席に戻して、卓を停止しました。予約台帳で卓を割り当ててください。',
+    ).then(ok => {
+      if (ok && belongs()) {
+        activeTicket.current = null
+        setScope(null)
+        onStopped?.(stopping.id)
+        onClose()
+      }
+    })
+  }
+
+  return (
+    <SaveErrorScope errors={saveErrors}>
+      <RsDialog
+        open={Boolean(stopping)}
+        actionsPlacement="footer"
+        title={stopping ? `卓「${stopping.code}・${stopping.label}」を止めますか？` : ''}
+        width={560}
+        top={260}
+        busy={busy}
+        designNode="eY9F3"
+        onCancel={closeStop}
+        actions={
+          <>
+            <Button presentation="restaurant" onClick={closeStop} disabled={busy}>キャンセル</Button>
+            <Button
+              presentation="restaurant"
+              variant="danger"
+              disabled={busy || loadingScope || Boolean(scopeLoadError) || stopStale}
+              lockedReason={stopProgress ? '予約台帳と卓の状態を確認してから、操作をやり直してください。' : undefined}
+              onClick={confirmStop}
+            >
+              {upcoming.length === 0 ? '止める' : moveMode === 'move' ? '予約を移して止める' : '未配席に戻して止める'}
+            </Button>
+          </>
+        }
+      >
+        {scope && store ? (
+          <OperationTargetSummary
+            accounts={[{ id: scope.accountId, name: accountName }]}
+            store={{ id: store.id, name: store.name }}
+          />
+        ) : null}
+        {scopeLoadError ? (
+          <>
+            <Notice tone="danger" role="alert" message={scopeLoadError} />
+            <Button presentation="restaurant" onClick={() => setLoadAttempt(n => n + 1)} disabled={busy}>もう一度読み込む</Button>
+          </>
+        ) : null}
+        {stopError ? <Notice tone="danger" role="alert" message={stopError} /> : null}
+        {stopStale ? <Button presentation="restaurant" onClick={reloadStop} disabled={busy}>読み直す</Button> : null}
+        {stopProgress ? <Notice tone="info">{stopProgress}</Notice> : null}
+        {loadingScope ? (
+          <p className={styles.stopLead}>これから先の予約を確認しています…</p>
+        ) : scopeLoadError ? null : upcoming.length === 0 ? (
+          <>
+            <p className={styles.stopLead}>この卓には、これから先の予約はありません。</p>
+            <DialogNote>予約履歴と卓の情報は残ります。停止中の卓は自動配席の候補から外れ、後で再開できます。</DialogNote>
+          </>
+        ) : (
+          <>
+            <p className={styles.stopLead}>{`この卓には、これから先の予約が ${upcoming.length} 件あります。`}</p>
+            <ul className={styles.stopList}>
+              {upcoming.map(item => <li key={item.id}>{reservationLine(item, store?.timezone)}</li>)}
+            </ul>
+            <DialogField label="この予約をどうしますか" kind="select">
+              <SaveErrorField names={['moveMode', 'move_mode']}>
+                <Select
+                  aria-label="この予約をどうしますか"
+                  size="full"
+                  value={moveMode}
+                  onChange={value => setMoveMode(value === 'unassign' ? 'unassign' : 'move')}
+                  options={[
+                    { value: 'move', label: '同じ人数が入る別の卓へ自動で移す' },
+                    { value: 'unassign', label: '未配席に戻す（予約台帳で割り当てる）' },
+                  ]}
+                />
+              </SaveErrorField>
+            </DialogField>
+            <p className={styles.stopNotice}>お客さまへの LINE のお知らせは、この画面からは送りません。</p>
+          </>
+        )}
+      </RsDialog>
+    </SaveErrorScope>
   )
 }
