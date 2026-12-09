@@ -142,11 +142,12 @@ describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
     await waitFor(() => expect(fixture.updateReservation).toHaveBeenCalledWith('account-1', 'r3', { status: 'cancelled', expectedVersion: 1 }))
   })
 
-  it('一覧（Z3FoM）は予約タイムラインの表と変更・取消が出る', async () => {
+  it('一覧（Z3FoM）は平らな予約表が出て、行を押すと詳細ドロワーが開き、行メニューから取消できる', async () => {
     render(<ReservationsPage />)
     await screen.findByText('見本 141')
     fireEvent.click(screen.getByRole('button', { name: '一覧' }))
-    await screen.findByRole('heading',{name:'予約の詳細'})
+    expect(await screen.findByRole('button', { name: '見本 114' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '予約の詳細' })).toBeNull()
     expect(document.querySelector('[data-design-node="Z3FoM"]')).not.toBeNull()
     // 一覧でも頭の右に「予約を入れる」を置き、枠を押さえる操作は「…」メニューにまとめ、一覧ツールバーの重複ボタンは置かない。
     expect(screen.getByRole('button', { name: '予約を入れる' })).toBeTruthy()
@@ -154,6 +155,10 @@ describe('l9NlC0 予約台帳（今日・時間×卓）', () => {
     fireEvent.click(screen.getByRole('button', { name: '予約台帳のその他操作' }))
     expect(screen.getByRole('menuitem', { name: '枠を押さえる' })).toBeTruthy()
     fireEvent.keyDown(document.activeElement || document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: '見本 114' }))
+    const drawer = await screen.findByRole('dialog', { name: '予約の詳細' })
+    expect(within(drawer).getByRole('heading', { name: '顧客カルテ' })).toBeTruthy()
+    fireEvent.click(within(drawer).getByRole('button', { name: '閉じる' }))
     const row = screen.getByRole('button',{name:'見本 114'}).closest('tr')!
     fireEvent.click(within(row).getByRole('button',{name:'見本 114のその他操作'}));fireEvent.click(screen.getByRole('menuitem',{name:'取消'}))
     expect(fixture.updateReservation).not.toHaveBeenCalled()
@@ -608,8 +613,10 @@ it('来店処理中に一覧の詳細を閉じた後の競合はトーストで�
   fixture.attendance.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
   render(<><ReservationsPage /><ToastHost /></>)
   fireEvent.click(await screen.findByRole('button', { name: '一覧', exact: true }))
-  fireEvent.click(await screen.findByRole('button', { name: '来店にする', exact: true }))
-  fireEvent.click(screen.getByRole('button', { name: '予約の詳細を閉じる' }))
+  fireEvent.click(await screen.findByRole('button', { name: '見本 114', exact: true }))
+  const drawer = await screen.findByRole('dialog', { name: '予約の詳細' })
+  fireEvent.click(within(drawer).getByRole('button', { name: '来店にする', exact: true }))
+  fireEvent.click(within(drawer).getByRole('button', { name: '閉じる' }))
   await act(async () => { fail(new ApiError(409, '最新の予約を確認してください。', 'version_conflict')) })
   await waitFor(() => expect(within(screen.getByRole('status', { name: '知らせ' })).getByText('ほかの操作で予約が変わりました。読み直してから、もう一度選んでください。')).toBeTruthy())
 })
