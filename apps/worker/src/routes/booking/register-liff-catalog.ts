@@ -38,7 +38,7 @@ booking.get('/api/liff/booking/menus', async (c) => {
       `SELECT id, name, category_label, description,
               duration_minutes, buffer_after_minutes,
               base_price, price_mode, sort_order,audience_mode,audience_tag_ids_json,addon_menu_ids_json,max_party_size,addon_only,customer_recurring_enabled,recurring_freqs_json,recurring_max_count,
-              cancel_deadline_hours_before, intake_question, photo_media_id,
+              cancel_deadline_hours_before, intake_question, photo_media_id, meeting_mode,
               COALESCE((SELECT mode FROM booking_payment_menu_settings WHERE menu_id = menus.id AND line_account_id = menus.line_account_id),
                 (SELECT mode FROM booking_payment_configs WHERE line_account_id = menus.line_account_id),'none') AS payment_mode
          FROM menus
