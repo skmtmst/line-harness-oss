@@ -59,7 +59,12 @@ export const get__api_friends_id_timeline_1 = async (c: Context<Env, "/api/frien
               WHERE fs.friend_id = ?
              UNION ALL
              SELECT b.id, 'booking', 'カレンダー予約が更新されました', b.status,
-                    'booking', b.id, NULL, NULL, COALESCE(b.updated_at, b.created_at), b.line_account_id
+                    'booking', b.id, NULL, NULL,
+                    CASE WHEN COALESCE(b.updated_at,b.created_at) GLOB '*Z'
+                           OR substr(COALESCE(b.updated_at,b.created_at),-6,1) IN ('+','-')
+                      THEN COALESCE(b.updated_at,b.created_at)
+                      ELSE COALESCE(b.updated_at,b.created_at) || '+09:00' END,
+                    b.line_account_id
                FROM bookings b WHERE b.friend_id = ?
              UNION ALL
              SELECT cb.id, 'calendar_booking', '外部カレンダー予約が更新されました', cb.status,
@@ -121,7 +126,9 @@ export const get__api_friends_id_timeline_1 = async (c: Context<Env, "/api/frien
              SELECT * FROM group_c
            ) timeline
            LEFT JOIN line_accounts la ON la.id = timeline.line_account_id
-          ORDER BY timeline.occurred_at DESC, timeline.id DESC
+          ORDER BY julianday(CASE WHEN timeline.occurred_at GLOB '*Z'
+            OR substr(timeline.occurred_at,-6,1) IN ('+','-') THEN timeline.occurred_at
+            ELSE timeline.occurred_at || '+09:00' END) DESC, timeline.id DESC
           LIMIT ? OFFSET ?`,
       ).bind(
         friendId, friendId, friendId, friendId, friendId, friendId, friendId, friendId,
