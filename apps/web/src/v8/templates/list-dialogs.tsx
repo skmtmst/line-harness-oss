@@ -347,6 +347,9 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
           open
           busy={detailGuard.busy}
           title={activeTemplate.name}
+          titleContent={<DetailInlineEdit {...detailGuard.editor} allowed={canMutateTemplates}
+            value={activeTemplate.name} label="テンプレートの名前" maxLength={100}
+            onSave={(next) => renameTemplate(activeTemplate, next)} />}
           description={activeFolderName ?? undefined}
           onClose={() => setActiveId(null)}
           hasPrev={activeIndex > 0}
@@ -371,12 +374,6 @@ export function renderTemplateDialogs({ moveGuard, folderDeleteAccounts, cancelF
          status={<StatusBadge tone={PUBLISH_TONE[publishStateOf(activeTemplate).tone]}>{publishStateOf(activeTemplate).label}</StatusBadge>}>
 <DetailContent>
           <div className={styles.panelBody}>
-            <DetailField label="名前"> <DetailInlineEdit {...detailGuard.editor} allowed={canMutateTemplates}
-                value={activeTemplate.name}
-                label="テンプレートの名前"
-                maxLength={100}
-                onSave={(next) => renameTemplate(activeTemplate, next)}
-              /> </DetailField>
             <DetailField label="LINEでの見え方">
               <MessagePhonePreview
                 compact
