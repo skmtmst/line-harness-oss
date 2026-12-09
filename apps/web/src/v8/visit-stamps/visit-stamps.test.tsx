@@ -311,6 +311,15 @@ describe('来店スタンプ（管理画面）', () => {
     expect(screen.getByLabelText('お客さまの見え方').textContent).toContain('お店で1 個')
     expect(screen.getByLabelText('お客さまの見え方').textContent).toContain('3 / 10')
     expect(screen.getByLabelText('お客さまの見え方').textContent).toContain('有効期限')
+    // お客さまの見え方は右の列（スマホ枠）。左の列に ① カードの設定 → ② たまる決まり を縦に並べる。
+    const look = document.querySelector<HTMLElement>('[data-template-region="preview"]')!
+    expect(look.getAttribute('aria-label')).toBe('お客さまの見え方')
+    expect(look.querySelector('[data-line-preview-part="phone"]')).toBeTruthy()
+    const settingsCard = screen.getByLabelText('① カードの設定')
+    expect(settingsCard.contains(look)).toBe(false)
+    expect(settingsCard.parentElement).toBe(screen.getByLabelText('② たまる決まり').parentElement)
+    expect(settingsCard.parentElement?.contains(look)).toBe(false)
+    expect(within(look).getByRole('button', { name: 'プレビューを隠す' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '保存する' }))
     await waitFor(() => expect(fx.save).toHaveBeenCalledWith('card-1', expect.objectContaining({ settings: expect.objectContaining({ instructions: 'お店で1 個\n特典があります', receiptBonus: 2, stampInterval: { mode: 'same_day' } }) })))
   })
