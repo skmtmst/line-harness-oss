@@ -63,7 +63,7 @@ import { SaveErrorField, SaveErrorScope, useSaveFormErrors } from '@/components/
 import { formatNumber } from '@/lib/format'
 import { PostImageCrop, type CropSource, type CropTarget } from './post-image-crop'
 import { PostMediaPickerDialog } from './post-media-picker-dialog'
-import { POST_IMAGE_MAX, PostExtraImages, type PostExtraImage } from './post-extra-images'
+import { POST_IMAGE_MAX, PostImageRow, type PostExtraImage, type PostRowImage } from './post-extra-images'
 import MediaSlot from '@/components/shared/media-slot'
 
 /*
@@ -451,50 +451,47 @@ function draftInputFrom(form: PostForm, igAvailable: boolean): GooglePostDraftIn
  * 投稿の画像の欄。Google と Instagram で1つ。
  * 画像が無いときは共通の画像の欄（登録メディアから選ぶ・ファイルをドロップ）を出す。入れた画像は Google と Instagram の両方に使い、切り取りはそれぞれ調整できる。
  */
-function PostImages({ google, instagram, editable, busy, lockedReason, onFile, onExtraFile, onMediaPick, onAdjust, onEditCaption, extras, children }: {
-  /** 2枚目からの画像の並び（Instagram にも投稿するときだけ）。端末の画像を選ぶ窓を開く口を受け取る。 */
-  extras?: (addFile: () => void) => ReactNode
-  /** 2枚目からの画像として選んだファイル。 */
-  onExtraFile?: (file: File) => void
-  google: { url: string; filename: string | null } | null
-  instagram: { url: string; filename: string | null } | null
+function PostImages({ images, instagram, editable, busy, lockedReason, onFile, onExtraFile, onMediaPick, onExtraMediaPick, onAdjust, onRemove, onReorder, onEditCaption, children }: {
+  /** 入っている画像（1枚目から順に）。1枚目は Google と Instagram、2枚目からは Instagram にだけ出る。 */
+  images: PostRowImage[]
+  /** Instagram にも投稿する。オンのときだけ、2枚目からを足せる。 */
+  instagram: boolean
   editable: boolean
   busy: boolean
   lockedReason?: string
+  /** 1枚目として選んだファイル。 */
   onFile: (file: File) => void
+  /** 2枚目からの画像として選んだファイル。 */
+  onExtraFile: (file: File) => void
   onMediaPick: () => void
-  onAdjust: (target: CropTarget) => void
+  onExtraMediaPick: () => void
+  onAdjust: (index: number, target?: CropTarget) => void
+  onRemove: (index: number) => void
+  onReorder: (ids: string[]) => void
   /** Instagram 用の文章の欄を出す。出せないとき・もう出ているときは渡さない。 */
   onEditCaption?: () => void
   /** 「Instagram にも投稿する」の切り替え。つないでいない店では渡さない。 */
   children?: ReactNode
 }) {
   const fileInput = useRef<HTMLInputElement>(null)
-  /* 同じ「ファイルを選ぶ窓」を、1枚目の入れ替えと2枚目からの追加で使い分ける。 */
+  /* 同じ「ファイルを選ぶ窓」を、1枚目と2枚目からの追加で使い分ける。 */
   const pickFor = useRef<'first' | 'extra'>('first')
   const pickFile = (mode: 'first' | 'extra') => { pickFor.current = mode; fileInput.current?.click() }
-  const thumbs: Array<{ target: CropTarget; label: string; image: { url: string; filename: string | null } }> = []
-  if (google) thumbs.push({ target: 'google', label: 'Google', image: google })
-  if (instagram) thumbs.push({ target: 'instagram', label: 'Instagram', image: instagram })
   return <div className={styles.platformImagePanel} data-post-images>
     <div className={styles.platformImageHead}><strong>画像</strong><span className={styles.optionalLabel}>任意</span></div>
     {/* 端末の画像を選ぶ入口。スマホではドロップできないので、ボタンからも選べるようにしておく。 */}
-    <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) (pickFor.current === 'extra' && onExtraFile ? onExtraFile : onFile)(file); event.target.value = '' }} />
-    {thumbs.length ? <>
-      <div className={styles.postImageThumbs}>
-        {thumbs.map(({ target, label, image }) => <div key={target} className={styles.postImageThumb}>
-          <strong>{label}</strong>
-          <div className={styles.postImageFrame}><img src={image.url} alt={`${label}用の投稿画像`} title={image.filename ?? undefined} /></div>
-          {editable ? <Button variant="text" lockedReason={lockedReason} onClick={() => onAdjust(target)} disabled={busy} aria-label={`${label}の切り取りを調整`}>切り取りを調整</Button> : null}
-        </div>)}
-      </div>
-      {editable ? <div className={styles.platformImageLinks}><Button variant="text" lockedReason={lockedReason} onClick={() => pickFile('first')} disabled={busy}>画像を変更</Button><Button variant="text" lockedReason={lockedReason} onClick={onMediaPick} disabled={busy}>登録メディアから選択する</Button></div> : null}
-    </> : editable ? <>
+    <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) (pickFor.current === 'extra' ? onExtraFile : onFile)(file); event.target.value = '' }} />
+    {images.length ? editable
+      ? <PostImageRow images={images} instagram={instagram} busy={busy} lockedReason={lockedReason}
+          onAddFile={() => pickFile('extra')} onMediaPick={onExtraMediaPick} onAdjust={onAdjust} onRemove={onRemove} onReorder={onReorder} />
+      : <div className={styles.postImageThumbs}>
+          {images.map((image, index) => <div key={image.id} className={styles.postImageFrame}><img src={image.url} alt={`${index + 1}枚目の投稿画像`} title={image.filename ?? undefined} /></div>)}
+        </div>
+    : editable ? <>
       <MediaSlot kind="image" title="画像を追加" accept="image/png,image/jpeg" maxBytes={10 * 1024 * 1024}
         disabled={busy} lockedReason={lockedReason} onFile={onFile} onMediaPick={onMediaPick} />
       <div className={styles.platformImageLinks}><Button variant="text" lockedReason={lockedReason} onClick={() => pickFile('first')} disabled={busy}>画像を選択する</Button></div>
     </> : <p className={styles.platformImageHelp}>画像はありません。</p>}
-    {extras?.(() => pickFile('extra'))}
     {children || onEditCaption ? <div className={styles.postImageInstagram}>
       {children}
       {onEditCaption ? <Button variant="text" lockedReason={lockedReason} onClick={onEditCaption} disabled={busy}>Instagram の文章を変更する</Button> : null}
@@ -652,9 +649,38 @@ export function PostEditor({ accountId, kind: kindFromUrl, postId, go, mediaUplo
     const extra = form.igExtras[index]
     if (editable && extra) void openCropFromMedia('instagram', extra.originalMediaId ?? extra.mediaId, extra.filename ?? '画像.jpg', index)
   }
-  const removeExtra = (index: number) => { if (editable) set({ igExtras: form.igExtras.filter((_, at) => at !== index) }) }
-  const reorderExtras = (mediaIds: string[]) => {
-    if (editable) set({ igExtras: mediaIds.flatMap((id) => form.igExtras.find((extra) => extra.mediaId === id) ?? []) })
+  /* 画像の並び。1枚目は Google と Instagram、2枚目からは Instagram にだけ出る。 */
+  const igOn = igAvailable && form.igEnabled
+  const firstId = form.mediaSourceUrl ? (igOn ? form.igMediaId : null) ?? form.mediaId ?? 'first' : null
+  const postImages: PostRowImage[] = firstId ? [
+    { id: firstId, url: form.mediaSourceUrl ?? '', filename: form.mediaFilename },
+    ...(igOn ? form.igExtras.map((extra) => ({ id: extra.mediaId, url: extra.url || api.media.contentUrl(extra.mediaId, accountId), filename: extra.filename })) : []),
+  ] : []
+  /* 2枚目からの画像を1枚目にする。Google にも同じ切り取りの画像を使う（あとで別々に直せる）。 */
+  const promote = (extra: PostExtraImage, rest: PostExtraImage[]) => {
+    const url = extra.url || api.media.contentUrl(extra.mediaId, accountId)
+    setCropSources({})
+    set({ mediaId: extra.mediaId, mediaFilename: extra.filename, mediaSourceUrl: url, mediaOriginalId: extra.originalMediaId, igMediaId: extra.mediaId, igMediaFilename: extra.filename, igMediaSourceUrl: url, igOriginalId: extra.originalMediaId, igExtras: rest })
+  }
+  /* いまの1枚目を、2枚目からの画像の形にする（Instagram 用の切り取りを持っていく）。 */
+  const firstAsExtra = (): PostExtraImage | null => {
+    const mediaId = form.igMediaId ?? form.mediaId
+    return mediaId ? { mediaId, originalMediaId: form.igOriginalId ?? form.mediaOriginalId, filename: form.igMediaFilename ?? form.mediaFilename, url: form.igMediaSourceUrl ?? form.mediaSourceUrl ?? '' } : null
+  }
+  const removeImage = (index: number) => {
+    if (!editable) return
+    if (index > 0) { set({ igExtras: form.igExtras.filter((_, at) => at !== index - 1) }); return }
+    if (igOn && form.igExtras.length) { promote(form.igExtras[0], form.igExtras.slice(1)); return }
+    setCropSources({})
+    set({ mediaId: null, mediaFilename: null, mediaSourceUrl: null, mediaOriginalId: null, igMediaId: null, igMediaFilename: null, igMediaSourceUrl: null, igOriginalId: null })
+  }
+  const reorderImages = (ids: string[]) => {
+    if (!editable || !firstId) return
+    const first = firstAsExtra()
+    const all = new Map<string, PostExtraImage>(form.igExtras.map((extra) => [extra.mediaId, extra]))
+    const ordered = ids.flatMap((id) => id === firstId ? (first ? [{ ...first, mediaId: firstId }] : []) : all.get(id) ?? [])
+    if (ids[0] === firstId) { set({ igExtras: ordered.slice(1) }); return }
+    if (ordered.length) promote(ordered[0], ordered.slice(1).map((image) => image.mediaId === firstId && first ? first : image))
   }
 
   const confirmCrop = async (file: File) => {
@@ -860,17 +886,13 @@ export function PostEditor({ accountId, kind: kindFromUrl, postId, go, mediaUplo
           </div>
           <div className={styles.editorSide}>
             <SaveErrorField names={["mediaSourceUrl","form.mediaSourceUrl","media_source_url","form.media_source_url"]}><PostImages
-              google={form.mediaSourceUrl ? { url: form.mediaSourceUrl, filename: form.mediaFilename } : null}
-              instagram={igAvailable && form.igEnabled && form.igMediaSourceUrl ? { url: form.igMediaSourceUrl, filename: form.igMediaFilename } : null}
+              images={postImages} instagram={igOn}
               editable={draftEditable} lockedReason={lockedReason} busy={!canEdit || busy !== null || upload.busy}
-              onFile={(file) => chooseFile('google', file)} onMediaPick={() => { if (editable) setPicker('google') }} onAdjust={adjustCrop}
+              onFile={(file) => chooseFile('google', file)} onExtraFile={(file) => chooseFile('instagram', file, 'new')}
+              onMediaPick={() => { if (editable) setPicker('google') }} onExtraMediaPick={() => { if (editable) { setExtraPick(true); setPicker('instagram') } }}
+              onAdjust={(index, target) => index === 0 ? adjustCrop(target ?? 'google') : adjustExtra(index - 1)}
+              onRemove={removeImage} onReorder={reorderImages}
               onEditCaption={igAvailable && form.igEnabled && !igCaptionOpen ? () => setIgCaptionOpen(true) : undefined}
-              onExtraFile={(file) => chooseFile('instagram', file, 'new')}
-              extras={igAvailable && form.igEnabled && form.igMediaSourceUrl && (draftEditable || form.igExtras.length) ? (addFile) => <PostExtraImages
-                images={form.igExtras.map((extra) => ({ ...extra, url: extra.url || api.media.contentUrl(extra.mediaId, accountId) }))}
-                busy={!draftEditable || !canEdit || busy !== null || upload.busy} lockedReason={lockedReason}
-                onAddFile={addFile} onMediaPick={() => { if (editable) { setExtraPick(true); setPicker('instagram') } }}
-                onAdjust={adjustExtra} onRemove={removeExtra} onReorder={reorderExtras} /> : undefined}
             >
               {igAvailable ? (
                 <div className={styles.igToggleRow}>

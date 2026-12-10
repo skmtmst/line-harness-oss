@@ -364,27 +364,52 @@ describe('投稿の複数枚（2枚目からは Instagram にだけ出す）', (
     instagram: ig({ mediaId: 'media-1', extraMedia, ...instagram }),
   })
 
-  it('保存してある2枚目からの画像を並べ、外して保存すると残りだけを送る', async () => {
+  const sentPayload = () => (fixture.savePost.mock.calls.at(-1) as unknown[]).find((arg) => Boolean(arg && typeof arg === 'object' && 'instagram' in (arg as object))) as { mediaId: string | null; instagram: { mediaId: string | null; extraMedia: unknown } }
+  const openDraft = async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
     fixture.post.mockResolvedValue({ post: draft({}), store: { id: 'store', name: '然カフェ 本店' }, writeEnabled: true, canPublish: true })
     fixture.savePost.mockResolvedValue({ post: draft({}) })
     render(<PostEditor accountId="acc-1" kind="standard" postId="p-1" go={go} />)
-    const list = await screen.findByRole('list', { name: '2枚目からの画像' })
-    expect(within(list).getAllByRole('img').map((node) => node.getAttribute('src'))).toEqual(['https://example.test/media/media-2', 'https://example.test/media/media-3'])
+    return within(await screen.findByRole('list', { name: '投稿の画像' }))
+  }
+
+  it('保存してある画像を横1列に並べ、2枚目を選んで外して保存すると残りだけを送る', async () => {
+    const row = await openDraft()
+    expect([...screen.getByRole('list', { name: '投稿の画像' }).querySelectorAll('img')].map((node) => node.getAttribute('src'))).toEqual(['https://example.test/media/media-1', 'https://example.test/media/media-2', 'https://example.test/media/media-3'])
     expect(screen.getByText('3 / 10枚')).toBeTruthy()
+    fireEvent.click(row.getByRole('button', { name: '2枚目（Instagram）を選ぶ' }))
     fireEvent.click(screen.getByRole('button', { name: '2枚目を外す' }))
     expect(screen.getByText('2 / 10枚')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '下書きを保存する' }))
     await waitFor(() => expect(fixture.savePost).toHaveBeenCalled())
-    const sent = (fixture.savePost.mock.calls.at(-1) as unknown[]).find((arg) => Boolean(arg && typeof arg === 'object' && 'instagram' in (arg as object))) as { instagram: { extraMedia: unknown } }
-    expect(sent.instagram.extraMedia).toEqual([{ mediaId: 'media-3', originalMediaId: 'media-3-original' }])
+    expect(sentPayload()).toMatchObject({ mediaId: 'media-1', instagram: { mediaId: 'media-1', extraMedia: [{ mediaId: 'media-3', originalMediaId: 'media-3-original' }] } })
   })
 
-  it('Instagram にも投稿しないときは、2枚目からの画像の並びを出さない', async () => {
+  it('1枚目を外すと、2枚目が1枚目（Google と Instagram）になる', async () => {
+    await openDraft()
+    fireEvent.click(screen.getByRole('button', { name: '1枚目を外す' }))
+    expect(screen.getByText('2 / 10枚')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '下書きを保存する' }))
+    await waitFor(() => expect(fixture.savePost).toHaveBeenCalled())
+    expect(sentPayload()).toMatchObject({ mediaId: 'media-2', instagram: { mediaId: 'media-2', extraMedia: [{ mediaId: 'media-3', originalMediaId: 'media-3-original' }] } })
+  })
+
+  it('3枚目をつまみで先頭へ動かすと、それが1枚目になり、前の1枚目は2枚目になる', async () => {
+    const row = await openDraft()
+    fireEvent.click(row.getByRole('button', { name: '3枚目（Instagram）を選ぶ' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: /3枚目を並び替え/ }), { key: 'ArrowUp' })
+    fireEvent.keyDown(screen.getByRole('button', { name: /2枚目を並び替え/ }), { key: 'ArrowUp' })
+    fireEvent.click(screen.getByRole('button', { name: '下書きを保存する' }))
+    await waitFor(() => expect(fixture.savePost).toHaveBeenCalled())
+    expect(sentPayload()).toMatchObject({ mediaId: 'media-3', instagram: { mediaId: 'media-3', extraMedia: [{ mediaId: 'media-1' }, { mediaId: 'media-2' }] } })
+  })
+
+  it('Instagram にも投稿しないときは、1枚目だけを出す（足す入口は出さない）', async () => {
     fixture.igConnection.mockReturnValue(connection('connected'))
     fixture.post.mockResolvedValue({ post: draft({ enabled: false, extraMedia: [] }), store: { id: 'store', name: '然カフェ 本店' }, writeEnabled: true, canPublish: true })
     render(<PostEditor accountId="acc-1" kind="standard" postId="p-1" go={go} />)
     await screen.findByRole('switch', { name: 'Instagram にも投稿する' })
-    expect(document.querySelector('[data-post-extra-images]')).toBeNull()
+    expect(screen.getByText('1 / 1枚')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /追加する/ })).toBeNull()
   })
 })
