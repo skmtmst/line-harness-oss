@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import type {CustomerLook} from '@line-crm/shared'
 import {PREVIEW_CONFIG,PREVIEW_READY,PREVIEW_KINDS,type PreviewKind} from '../../../../liff/preview/protocol'
 import {useAccountStyle} from '@/hooks/use-account-style'
@@ -11,6 +11,8 @@ const labels:Record<PreviewKind,string>={salon:'サロン',restaurant:'飲食店
 function BookingFrame({look,accountName,kind}:{look:CustomerLook;accountName:string;kind:PreviewKind}) {
  const frame=useRef<HTMLIFrameElement>(null),viewport=useRef<HTMLDivElement>(null)
  const [size,setSize]=useState({width:310,height:626})
+ // 認証や余分なAPI応答を渡さず、表示に使う値だけを送る。
+ const payload=useMemo(()=>({type:PREVIEW_CONFIG,kind,accountName,look:{preset:look.preset,primaryColor:look.primaryColor,backgroundColor:look.backgroundColor,headingFont:look.headingFont}}),[kind,accountName,look])
  useEffect(()=>{
   const node=viewport.current;if(!node)return
   const measure=()=>setSize({width:node.clientWidth||310,height:node.clientHeight||626})
@@ -19,14 +21,14 @@ function BookingFrame({look,accountName,kind}:{look:CustomerLook;accountName:str
  },[])
  useEffect(()=>{
   const ready=(event:MessageEvent)=>{
-   if(event.origin!==window.location.origin||event.source!==frame.current?.contentWindow||event.data?.type!==PREVIEW_READY)return
-   frame.current.contentWindow?.postMessage({type:PREVIEW_CONFIG,kind,look,accountName},window.location.origin)
+   if(event.origin!=='null'||event.source!==frame.current?.contentWindow||event.data?.type!==PREVIEW_READY)return
+   frame.current.contentWindow?.postMessage(payload,'*')
   }
   window.addEventListener('message',ready);return()=>window.removeEventListener('message',ready)
- },[look,kind,accountName])
- const sendConfig=()=>frame.current?.contentWindow?.postMessage({type:PREVIEW_CONFIG,kind,look,accountName},window.location.origin)
+ },[payload])
+ const sendConfig=()=>frame.current?.contentWindow?.postMessage(payload,'*')
  const scale=size.width/390
- return <div ref={viewport} className={styles.viewport}><iframe ref={frame} onLoad={sendConfig} title={`${labels[kind]}の予約の見本`} src="/customer-booking-preview/index.html" sandbox="allow-scripts allow-same-origin" className={styles.frame} style={{width:390,height:Math.ceil(size.height/scale),transform:`scale(${scale})`}}/></div>
+ return <div ref={viewport} className={styles.viewport}><iframe ref={frame} onLoad={sendConfig} title={`${labels[kind]}の予約の見本`} src="/customer-booking-preview/index.html" sandbox="allow-scripts" className={styles.frame} style={{width:390,height:Math.ceil(size.height/scale),transform:`scale(${scale})`}}/></div>
 }
 export default function CustomerBookingPreview({look,accountName,accountId}:{look:CustomerLook;accountName:string;accountId:string|null}) {
  const {data}=useAccountStyle(accountId)

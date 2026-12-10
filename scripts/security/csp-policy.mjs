@@ -29,6 +29,8 @@ export function assertPreviewPolicy(headers) {
   for (const key of ['default-src','connect-src','object-src','form-action','base-uri','frame-src','script-src-attr']) assert.deepEqual(directives.get(key), ["'none'"]);
   for (const key of ['frame-ancestors','script-src']) assert.deepEqual(directives.get(key), ["'self'"]);
   assert.equal(headers['x-frame-options'], 'SAMEORIGIN');
+  assert.equal(headers['access-control-allow-origin'], '*');
+  assert.equal(headers['access-control-allow-credentials'], undefined);
 }
 
 export function assertEnforcedPolicy(headers, target) {

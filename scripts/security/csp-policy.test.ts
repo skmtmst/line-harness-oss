@@ -26,6 +26,7 @@ it('予約見本だけ同じ管理画面へ埋め込め、通信は禁止した�
   for(const path of ['/settings/customer-look','/booking','/customer-booking-preview-other/index.html']){
     const headers=securityHeaders(source,path);
     expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['access-control-allow-origin']).toBeUndefined();
     expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   }
   for(const path of ['/customer-booking-preview/index.html','/customer-booking-preview/','/customer-booking-preview/assets/main.js']){

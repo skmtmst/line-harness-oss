@@ -1,67 +1,62 @@
-// ego-browser nodejs 用。冒頭に SPACE_ID / HOST_PAGE / REFERENCE_PAGE / OUTPUT を定義する。
-// localhost の設定画面と独立した実部品の入口のみ操作する。実予約URLでは動かさない。
-const fs=await import('node:fs/promises');
-const assert=(await import('node:assert/strict')).default;
-const t=await taskSpace(SPACE_ID),host=t.page(HOST_PAGE),reference=t.page(REFERENCE_PAGE);
-assert.match(await host.url(),/^http:\/\/127\.0\.0\.1:4190\/settings\/customer-look/);
+// ego-browser nodejs 用。SPACE_ID/HOST_PAGE/REFERENCE_PAGE/OUTPUT/MEASURE_SOURCEを冒頭で定義する。
+// PREVIEW_QA_PROBE=1 の手元サーバーだけが固定検査用probeを追加する。配備物には入れない。
+const fs=await import('node:fs/promises'),assert=(await import('node:assert/strict')).default;
+const task=await taskSpace(SPACE_ID),host=task.page(HOST_PAGE),reference=task.page(REFERENCE_PAGE);
+assert.match(await host.url(),/^http:\/\/127\.0\.0\.1:4194\/__preview-policy/);
 assert.match(await reference.url(),/^http:\/\/127\.0\.0\.1:4193\//);
-const measureSource=await fs.readFile(MEASURE_SOURCE,'utf8');
-const measureFn=measureSource.slice(measureSource.indexOf('function measureBooking'));
+const source=await fs.readFile(MEASURE_SOURCE,'utf8'),measure=source.slice(source.indexOf('function measureBooking'));
 await fs.mkdir(OUTPUT,{recursive:true});
-await host.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
-await reference.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:788,deviceScaleFactor:1,mobile:true});
-const docExpression=p=>p===host?"document.querySelector('iframe').contentDocument":'document';
-async function click(p,text){
- const expression=`(()=>{const d=${docExpression(p)};return [...d.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(text)}||b.getAttribute('aria-label')===${JSON.stringify(text)})&&!b.disabled)})()`;
- await p.waitForFunction(`${expression} != null`);
- await p.evaluate(`${expression}.click()`);
+async function probe(command,text){return host.evaluate(({command,text})=>new Promise((resolve,reject)=>{
+ const frame=document.querySelector('iframe'),id=crypto.randomUUID();
+ const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive)};
+ const receive=event=>{if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.type!=='musubo:booking-preview:qa-response'||event.data.id!==id)return;cleanup();event.data.error?reject(new Error(event.data.error)):resolve(event.data.result)};
+ const timer=setTimeout(()=>{cleanup();reject(new Error('probe_response_timeout'))},7000);
+ window.addEventListener('message',receive);frame.contentWindow.postMessage({type:'musubo:booking-preview:qa-request',id,command,text},'*');
+}),{command,text})}
+async function click(page,text){
+ if(page===host)return probe('click',text);
+ const expression=`[...document.querySelectorAll('button')].find(b=>!b.disabled&&(b.textContent.trim()===${JSON.stringify(text)}||b.getAttribute('aria-label')===${JSON.stringify(text)}))`;
+ await page.waitForFunction(`${expression}!=null`);await page.evaluate(`${expression}.click()`);
 }
-async function waitText(p,text){await p.waitForFunction(`(${docExpression(p)}).body.innerText.includes(${JSON.stringify(text)})`)}
-async function select(kind,label){
- await host.click('loc=role:tab[name="予約の履歴"]');await host.click('loc=role:tab[name="予約"]');
- await host.click('loc=role:button[name="見本の予約の種類"]');await host.click(`loc=role:button[name="${label}"]`);
- await reference.goto(`http://127.0.0.1:4193/?kind=${kind}`);
- await reference.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:788,deviceScaleFactor:1,mobile:true});
+async function wait(page,text){if(page===host)return probe('wait-text',text);await page.waitForFunction(text=>document.body.innerText.includes(text),text)}
+async function first(page){if(page===host)return probe('first-choice');await page.evaluate(()=>document.querySelector('li button').click())}
+const rows=[],isolation=[];
+async function select(kind){
+ await host.goto(`http://127.0.0.1:4194/__preview-policy?kind=${kind}`);await host.waitForLoadState();
+ await host.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
+ await reference.goto(`http://127.0.0.1:4193/?kind=${kind}`);await reference.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:788,deviceScaleFactor:1,mobile:true});
 }
-const results=[];
+async function isolationCheck(kind){
+ const child=await probe('isolation');
+ assert.equal(child.origin,'null');for(const key of ['parentDocumentDenied','parentFetchDenied','storageDenied','cookieDenied'])assert.equal(child[key],true,`${kind}/${key}`);
+ assert.ok(child.fontFamilies.some(name=>name.includes('Noto Sans JP')),'public font must load');
+ const parentDenied=await host.evaluate(()=>{try{document.querySelector('iframe').contentWindow.document;return false}catch(error){return error.name==='SecurityError'}});
+ assert.equal(parentDenied,true);assert.equal((await probe('xhr')).blocked,true);
+ isolation.push({kind,parentDenied,...child});console.log({kind,isolation:'PASS'});
+}
 async function capture(kind,step){
- for(const p of [host,reference])await p.evaluate(`(async()=>{const d=${docExpression(p)};await d.fonts.ready;d.defaultView.scrollTo(0,0);d.getAnimations().forEach(a=>{try{a.finish()}catch{}});await new Promise(r=>d.defaultView.requestAnimationFrame(r))})()`);
- const a=await host.evaluate(`(${measureFn})(${docExpression(host)})`),b=await reference.evaluate(`(${measureFn})(document)`);
- const diffs=a.flatMap((row,i)=>JSON.stringify(row)===JSON.stringify(b[i])?[]:[{i,preview:row,actual:b[i]}]);
- if(a.length!==b.length)diffs.push({count:[a.length,b.length]});
- await fs.writeFile(`${OUTPUT}/${kind}-${step}-diff.json`,JSON.stringify(diffs,null,2));
- results.push({kind,step,elements:a.length,differences:diffs.length});
- // 390pxの文書をそのまま撮る。枠への縮小だけを撮影中に外す（中のCSSは変更しない）。
- const saved=await host.evaluate(()=>{const f=document.querySelector('iframe'),value=f.getAttribute('style');f.style.cssText+=';position:fixed;left:16px;top:16px;transform:none;z-index:2147483647';return value});
+ await reference.evaluate(async()=>{await document.fonts.ready;scrollTo(0,0);document.getAnimations().forEach(a=>{try{a.finish()}catch{}});await new Promise(resolve=>requestAnimationFrame(resolve))});
+ const a=await probe('measure'),b=await reference.evaluate(`(${measure})(document)`);
+ const diff=a.flatMap((row,i)=>JSON.stringify(row)===JSON.stringify(b[i])?[]:[{i,preview:row,actual:b[i]}]);if(a.length!==b.length)diff.push({count:[a.length,b.length]});
+ await fs.writeFile(`${OUTPUT}/${kind}-${step}-diff.json`,JSON.stringify(diff,null,2));
+ const saved=await host.evaluate(()=>{const f=document.querySelector('iframe'),saved=f.getAttribute('style');f.style.cssText='position:fixed;left:16px;top:16px;border:0;width:390px;height:788px';return saved});
  await host.screenshot({path:`${OUTPUT}/${kind}-${step}-preview.png`,clip:{x:16,y:16,width:390,height:788}});
- await host.evaluate(value=>document.querySelector('iframe').setAttribute('style',value),saved);
+ await host.evaluate(saved=>{const frame=document.querySelector('iframe');if(saved===null)frame.removeAttribute('style');else frame.setAttribute('style',saved)},saved);
  await reference.screenshot({path:`${OUTPUT}/${kind}-${step}-actual.png`,clip:{x:0,y:0,width:390,height:788}});
- console.log(results.at(-1));
- assert.equal(diffs.length,0,`${kind}/${step}: actual CSS/DOM mismatch; see diff.json`);
+ rows.push({kind,step,elements:a.length,differences:diff.length});console.log(rows.at(-1));assert.equal(diff.length,0,`${kind}/${step}: real CSS mismatch`);
 }
-for(const [kind,label] of [['salon','サロン'],['consult','面談']]){
- await select(kind,label);await waitText(host,kind==='salon'?'カット':'個別相談');await waitText(reference,kind==='salon'?'カット':'個別相談');
- await capture(kind,'menu');
- for(const p of [host,reference]){await p.evaluate(`(${docExpression(p)}).querySelector('li button').click()`);await click(p,'担当を選ぶ');await waitText(p,kind==='salon'?'担当スタッフ':'相談担当')}
- await capture(kind,'staff');
- for(const p of [host,reference]){await p.evaluate(`(${docExpression(p)}).querySelector('li button').click()`);await click(p,'日時を選ぶ');await waitText(p,'13:00')}
- await capture(kind,'datetime');
- for(const p of [host,reference]){await click(p,'13:00');await click(p,'内容を確かめる');await waitText(p,'この内容で予約を確定する')}
- await capture(kind,'confirm');
- for(const p of [host,reference]){
-  if(kind==='consult')await p.evaluate(`(${docExpression(p)}).querySelector('input[value="in_person"]').click()`);
-  await click(p,'この内容で予約を確定する');await waitText(p,'予約が確定しました');
- }
- await capture(kind,'done');
+for(const kind of ['salon','consult']){
+ await select(kind);for(const p of [host,reference])await wait(p,kind==='salon'?'カット':'個別相談');await isolationCheck(kind);await capture(kind,'menu');
+ for(const p of [host,reference]){await first(p);await click(p,'担当を選ぶ');await wait(p,kind==='salon'?'担当スタッフ':'相談担当')}await capture(kind,'staff');
+ for(const p of [host,reference]){await first(p);await click(p,'日時を選ぶ');await wait(p,'13:00')}await capture(kind,'datetime');
+ for(const p of [host,reference]){await click(p,'13:00');await click(p,'内容を確かめる');await wait(p,'この内容で予約を確定する')}await capture(kind,'confirm');
+ for(const p of [host,reference]){if(kind==='consult'){if(p===host)await probe('meeting');else await p.evaluate(()=>document.querySelector('input[value="in_person"]').click())}await click(p,'この内容で予約を確定する');await wait(p,'予約が確定しました')}await capture(kind,'done');
 }
-await select('restaurant','飲食店');for(const p of [host,reference])await waitText(p,'18:00');await capture('restaurant','pick');
-for(const p of [host,reference]){await click(p,'18:00 空きあり');await click(p,'この時刻で進む');await waitText(p,'ご予約の内容')}
-await capture('restaurant','confirm');
-for(const p of [host,reference]){await click(p,'予約を確定する');await waitText(p,'ご予約を受け付けました')}
-await capture('restaurant','done');
-await select('event','イベント');for(const p of [host,reference])await waitText(p,'体験イベント');await capture('event','detail');
-for(const p of [host,reference]){await p.evaluate(`(${docExpression(p)}).querySelector('.eb-slot-btn').click()`);await waitText(p,'予約内容のご確認')}
-await capture('event','confirm');
-for(const p of [host,reference]){await click(p,'予約をリクエスト');await waitText(p,'予約が確定しました')}
-await capture('event','done');
-await fs.writeFile(`${OUTPUT}/measurements.json`,JSON.stringify(results,null,2));
+await select('restaurant');for(const p of [host,reference])await wait(p,'18:00');await isolationCheck('restaurant');await capture('restaurant','pick');
+for(const p of [host,reference]){await click(p,'18:00 空きあり');await click(p,'この時刻で進む');await wait(p,'ご予約の内容')}await capture('restaurant','confirm');
+for(const p of [host,reference]){await click(p,'予約を確定する');await wait(p,'ご予約を受け付けました')}await capture('restaurant','done');
+await select('event');for(const p of [host,reference])await wait(p,'体験イベント');await isolationCheck('event');await capture('event','detail');
+for(const p of [host,reference]){await first(p);await wait(p,'予約内容のご確認')}await capture('event','confirm');
+for(const p of [host,reference]){await click(p,'予約をリクエスト');await wait(p,'予約が確定しました')}await capture('event','done');
+const writes=await(await fetch('http://127.0.0.1:4194/__preview-counts')).json();assert.equal(writes.writes,0);
+await fs.writeFile(`${OUTPUT}/measurements.json`,JSON.stringify(rows,null,2));await fs.writeFile(`${OUTPUT}/isolation.json`,JSON.stringify({isolation,...writes},null,2));
