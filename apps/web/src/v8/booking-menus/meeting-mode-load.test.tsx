@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
-vi.mock('@/lib/api/helpers/gap1', () => ({ bookingCalendarApi: { getMenuUrl: mocks.get } }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), saveUrl: vi.fn() }))
+vi.mock('@/lib/api/helpers/gap1', () => ({ bookingCalendarApi: { getMenuUrl: mocks.get, saveMenuUrl: mocks.saveUrl } }))
 vi.mock('@/lib/api', () => ({ fetchApi: mocks.save }))
 import { MeetingModeCard, useMenuMeeting, type MeetingMode } from './meeting-mode'
 
@@ -52,9 +52,24 @@ it.each([
   render(<EditSavedMeeting mode={mode} />)
   expect((screen.getByRole('radio', { name: new RegExp('^' + label) }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(screen.getByRole('radio', { name: /^対面/ }))
-  fireEvent.click(screen.getByRole('button', { name: '会い方を保存' }))
-  await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledWith(
-    '/api/dashboard/style/menus/menu?account_id=account',
-    { method: 'PATCH', body: JSON.stringify({ expectedVersion: 2, meetingMode: 'in_person' }) },
-  ))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '会い方を保存' })) })
+  expect(mocks.save).not.toHaveBeenCalled()
+  expect((screen.getByRole('radio', { name: /^対面/ }) as HTMLInputElement).checked).toBe(true)
+})
+
+
+it('会い方を本体へ保存したあとは二重送信せず、固定URLを従来の版付きで保存する', async () => {
+  mocks.get.mockResolvedValue({ data: { url: null, version: 5 } })
+  mocks.saveUrl.mockResolvedValue({ data: { url: 'https://example.com/new', version: 6 } })
+  const { result } = renderHook(() => useMenuMeeting('account', 'menu', 'customer_choice'))
+  await vi.waitFor(() => expect(result.current.urlStatus).toBe('ready'))
+  act(() => {
+    result.current.setMode('online')
+    result.current.setUrl({ value: 'https://example.com/new', saved: '', version: 5 })
+  })
+  expect(result.current.dirty).toBe(true)
+  await act(async () => { expect(await result.current.save('menu', 2)).toBe(2) })
+  expect(mocks.save).not.toHaveBeenCalled()
+  expect(mocks.saveUrl).toHaveBeenCalledWith('account', 'menu', 'https://example.com/new', 5)
+  expect(result.current.dirty).toBe(false)
 })
