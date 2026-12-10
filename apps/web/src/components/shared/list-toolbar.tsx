@@ -45,6 +45,8 @@ function placeChipGroups(toolbar: HTMLElement, slotClass: string, choicesClass: 
         && Math.abs(end.getBoundingClientRect().top - target.getBoundingClientRect().top) >= 2,
     }))
     for (const { target, drop } of placements) target.toggleAttribute('data-toolbar-chips-drop', Boolean(drop))
+    // transition を戻す前に配置を確定し、次の計測が order の途中値を読むのを防ぐ。
+    void toolbar.offsetHeight
   } finally {
     for (const { slot, value, priority } of measured) {
       if (value) slot.style.setProperty('transition', value, priority)
@@ -88,8 +90,6 @@ function useToolbarFit() {
   }, [])
   return ref
 }
-
-
 
 /** 一覧型が狭い板の「作る・フォルダ」を検索と同じ段へ渡す。 */
 const LeadingContext = createContext<{ leading: ReactNode; persistent?: boolean; trailingAccessory?: ReactNode }>({ leading: null })
