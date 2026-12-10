@@ -1706,4 +1706,4 @@
 - [見本メニューのお客さま用リンクの修正履歴](release-log/unreleased/418-kenta-sample-richmenu-links.md) — 反映履歴、確認 2026-12-09。
 - [一覧の上の段の操作ボタンの揺れの直しの反映履歴](release-log/unreleased/422-kenta-bulk-run-dialog-fix.md) — 反映履歴、確認 2026-12-10。
 
-- [広告を使わない店で詳細にも利用対象外の案内を表示する修正の反映履歴](release-log/unreleased/0000-kenta-inflow-ads-detail.md)。
+- [広告を使わない店で詳細にも利用対象外の案内を表示する修正の反映履歴](release-log/unreleased/427-kenta-inflow-ads-detail.md)。
