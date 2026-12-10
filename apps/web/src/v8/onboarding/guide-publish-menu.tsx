@@ -10,7 +10,7 @@ import Dialog, { DialogActions } from '@/components/shared/dialog'
 import ListState from '@/components/shared/list-state'
 import Notice from '@/components/shared/notice'
 import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
-import Select from '@/components/shared/select'
+import EntitySelect from '@/components/shared/entity-select'
 import styles from './guide-publish-menu.module.css'
 
 type Draft = Pick<RichMenuGroupListItem, 'id' | 'name' | 'size' | 'thumbnailR2Key' | 'isDefaultForAll'>
@@ -119,7 +119,7 @@ export function GuidePublishMenu({ accountId, onLater, onPublished, onDone }: {
             setAttempt(value => value + 1)
           }} /> : null}
           {loaded.state === 'empty' && !done ? <p className="text-body">公開できる下書きがありません。</p> : null}
-          {!done && drafts.length > 1 ? <Select label="公開するメニュー" aria-label="公開するメニュー" size="full" value={chosen} disabled={busy}
+          {!done && drafts.length > 1 ? <EntitySelect kind="rich_menu" label="公開するメニュー" aria-label="公開するメニュー" size="full" value={chosen} disabled={busy}
             onChange={value => { setChosen(value); setFailure(null) }} options={drafts.map(item => ({ value: item.id, label: item.name }))} /> : null}
           {draft ? <figure className={styles.menu}>
             {image ? <img className={styles.image} src={api.richMenuGroups.imageUrl(image)}
