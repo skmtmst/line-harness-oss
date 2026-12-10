@@ -138,13 +138,12 @@ export function PostMediaPickerDialog({ target, accountId, onClose, onSelect }: 
 
   return <Dialog
     open title={title} headerIcon={false} dirty={false}
-    description="画像を押すと、切り取りの窓へ進みます。"
     designNode="post-media-picker" designWidth={850} exactDesignWidth
     designHeaderPadding="28px 24px 22px"
     designContentPadding="22px 24px 24px"
     busy={confirming} busyLabel="画像を読み込み中…"
     onCancel={onClose}
-    footer={<DialogActions>
+    footer={<DialogActions leadingAction="画像を押すと、切り取りの窓へ進みます。">
       <Button onClick={onClose} disabled={confirming}>キャンセル</Button>
     </DialogActions>}
   >
