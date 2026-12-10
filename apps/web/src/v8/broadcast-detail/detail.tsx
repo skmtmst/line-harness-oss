@@ -287,7 +287,7 @@ export default function BroadcastDetail({
       onSelect: () => { setCancelError(broadcast.version == null ? '予約の版を確認できません。読み直してから、もう一度選んでください' : ''); setCancelConflict(broadcast.version == null); cancelTicket.current = Symbol(); setCancelVersion(broadcast.version ?? null); setCancelGeneration(broadcastScope.current.generation); setCancelOpen(true) },
     })
   }
-  if (canDeleteBroadcastStatus(broadcast)) menuItems.push({
+  if (canDeleteBroadcastStatus(broadcast, approval.state?.approval.status)) menuItems.push({
     id: 'delete',
     label: '削除する',
     tone: 'danger',
