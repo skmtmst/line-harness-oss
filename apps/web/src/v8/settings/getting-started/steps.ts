@@ -92,6 +92,8 @@ export type StyleSetupProgress = {
   readFailed?: boolean
   bookingExposure?: RestaurantBookingExposure
   richMenuPublished?: boolean
+  /** 公開していない下書きだけがある。 */
+  richMenuDraft?: boolean
   notices?:Array<{message:string;href:string}>
   style: AccountStyle
   steps: Partial<Record<'attributes' | 'friendAdd' | 'scenario' | 'hours' | 'followup' | 'richMenu' | 'precheck', { complete: boolean | null; reason?: string }>>
@@ -142,8 +144,8 @@ export function stepsForStyle(steps: ReadonlyArray<StepResult>, style: AccountSt
         add('precheck', '事前確認', '/?guide=precheck', '使うものを4つ答えている', '事前確認に答える')
         add('hours', '営業時間を設定する', '/restaurant-test/google?tab=hours', 'Googleビジネスの店舗と営業時間が設定されている')
         add('followup', 'LINE来店フォローを確認する', '/restaurant-test/line-followup', '選んだ来店フォローの設定を確認している')
-        /* リッチメニューは、メニュー・予約枠などを決めた後（最後の手順の直前）に選ぶ。下書きが1つでもあれば済み（A02）。 */
-        add('richMenu', 'リッチメニューを選ぶ', '/?guide=richMenu', 'リッチメニューの下書きが1つ以上ある', 'リッチメニューを選ぶ')
+        /* リッチメニューは、メニュー・予約枠などを決めた後（最後の手順の直前）に選ぶ。公開しているメニューがあれば済み（A02）。 */
+        add('richMenu', 'リッチメニューを選ぶ', '/?guide=richMenu', 'リッチメニューを公開している', 'リッチメニューを選ぶ')
         const firstMessage = copy.find(step => step.key === 'firstMessage')
         if (firstMessage?.action) firstMessage.action = { ...firstMessage.action, href: '/?guide=firstMessage' }
       }
