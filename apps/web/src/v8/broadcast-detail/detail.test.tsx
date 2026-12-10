@@ -166,6 +166,18 @@ const buttonText = (text: string) => (buttons().find((button) => button.textCont
 const linkText = (text: string) => ([...document.querySelectorAll('a')].find((a) => a.textContent?.trim() === text) ?? querySupplementaryPageAction(text)) as HTMLAnchorElement | undefined
 
 describe('V8 一斉配信の詳細', () => {
+  it.each([
+    ['draft', true], ['scheduled', true], ['sending', false], ['sent', false], ['failed', false],
+  ] as const)('詳細メニュー: %s は削除入口 %s', async (status, allowed) => {
+    await render(<BroadcastDetail {...detailProps({ broadcast: broadcast({ status, displayStatus: status }) })} />)
+    const trigger = document.querySelector<HTMLButtonElement>('[aria-label="配信「未購入者フォロー」の操作"]')!
+    expect(trigger).toBeTruthy()
+    await act(async () => trigger.click())
+    const menu = document.querySelector('[role="menu"]')!
+    expect(menu).toBeTruthy()
+    expect([...menu.querySelectorAll('[role="menuitem"]')].some(item => item.textContent?.trim() === '削除する')).toBe(allowed)
+  })
+
   it('編集できてもテスト送信の鍵が無ければ押し口を隠す', async () => {
     access.role = 'staff'
     rememberStaffIdentity({ role: 'staff', permissionKeys: ['/broadcasts', 'broadcast.definition.edit'] } as StaffMember)
