@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Clock, History, RotateCw, Send, XCircle } from 'lucide-react'
 import type { AdEventMapping } from '@line-crm/shared'
+import { isAdFeatureUnavailable, AD_OPTIONAL_READ, AD_UNAVAILABLE_TITLE, AD_UNAVAILABLE_DESCRIPTION } from '@/lib/ad-availability'
 import { api } from '@/lib/api'
 import { canManageRole, useStaffRole } from '@/lib/staff-role'
 import { usePageCrumbs, usePageTitle } from '@/components/shell/page-chrome'
@@ -38,7 +39,7 @@ const STEPS = [
   { title: '同じ成果は2回送らない', text: 'やり直しても同じ目印を使います。広告側で2重に数えられません。' },
 ] as const
 
-type MappingState = { kind: 'loading' } | { kind: 'ready'; rows: AdMappingRow[] } | { kind: 'error' }
+type MappingState = { kind: 'loading' } | { kind: 'ready'; rows: AdMappingRow[] } | { kind: 'error' } | { kind: 'unavailable' }
 
 export default function AdConnectionsV8() {
   const saveErrors = useSaveFormErrors()
@@ -71,13 +72,16 @@ export default function AdConnectionsV8() {
     mappingsInFlightRef.current = true
     setMapping({ kind: 'loading' })
     try {
-      const res = await api.adPlatforms.mappings(accountId)
+      const res = await api.adPlatforms.mappings(accountId, AD_OPTIONAL_READ)
       if (generation !== generationRef.current) return
       setMapping(res.success ? { kind: 'ready', rows: groupAdMappings(res.data) } : { kind: 'error' })
     } catch (saveFailure) {
-      saveErrors.capture(saveFailure);
-
-      if (generation === generationRef.current) setMapping({ kind: 'error' })
+      if (generation !== generationRef.current) return
+      if (isAdFeatureUnavailable(saveFailure)) setMapping({ kind: 'unavailable' })
+      else {
+        saveErrors.capture(saveFailure)
+        setMapping({ kind: 'error' })
+      }
     } finally {
       if (generation === generationRef.current) mappingsInFlightRef.current = false
     }
@@ -184,6 +188,8 @@ export default function AdConnectionsV8() {
   let table
   if (mapping.kind === 'loading') {
     table = <ListState kind="loading" title="対応表を読み込んでいます" />
+  } else if (mapping.kind === 'unavailable') {
+    table = <ListState kind="empty" title={AD_UNAVAILABLE_TITLE} description={AD_UNAVAILABLE_DESCRIPTION} />
   } else if (mapping.kind === 'error') {
     table = (
       <ListState
@@ -243,7 +249,9 @@ export default function AdConnectionsV8() {
             </li>
           ))}
         </ol>
-        {model.failed ? (
+        {model.unavailable ? (
+          <ListState kind="empty" title={AD_UNAVAILABLE_TITLE} description={AD_UNAVAILABLE_DESCRIPTION} />
+        ) : model.failed ? (
           <ListState
             kind="error"
             title="広告への送信の数を表示できませんでした"
@@ -261,7 +269,7 @@ export default function AdConnectionsV8() {
         )}
         <h2 className={adsStyles.sectionTitle}>成果地点と、広告に返す名前の対応</h2>
         {saveError ? <Notice tone="danger" className={adsStyles.errorNoticePlacement} >{saveError}</Notice> : null}
-        {table}
+        {model.unavailable && mapping.kind === 'unavailable' ? null : table}
         <p className={adsStyles.notice}>
           気をつけること：広告側で成果の名前を先に作ってから対応を決めてください。失敗した送信のやり直しは、送信履歴から行えます。
         </p>

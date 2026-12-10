@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdEventMapping } from '@line-crm/shared'
 import { api, type AdConversionLog, type AdPlatform } from '@/lib/api'
+import { isAdFeatureUnavailable, AD_OPTIONAL_READ } from '@/lib/ad-availability'
 import { useAccount } from '@/contexts/account-context'
 import { formatDate as polishFormatDate } from '@/lib/format'
 
@@ -54,9 +55,16 @@ export function useAdLogs(options: { page: number; status: string; query: string
   const [summary, setSummary] = useState<AdLogSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
 
   const reload = useCallback(async () => {
     const generation = ++generationRef.current
+    setUnavailable(false)
+    setFailed(false)
+    setPlatforms([])
+    setLogs([])
+    setTotal(0)
+    setSummary(null)
     if (!selectedAccountId) {
       setPlatforms([])
       setLogs([])
@@ -69,14 +77,14 @@ export function useAdLogs(options: { page: number; status: string; query: string
     setFailed(false)
     try {
       const [platformRes, logRes] = await Promise.all([
-        api.adPlatforms.list(selectedAccountId),
+        api.adPlatforms.list(selectedAccountId, AD_OPTIONAL_READ),
         api.adPlatforms.logsPage({
           page: options.page,
           limit: AD_LOG_PAGE_SIZE,
           status: options.status,
           query: options.query,
           lineAccountId: selectedAccountId,
-        }),
+        }, AD_OPTIONAL_READ),
       ])
       if (generation !== generationRef.current) return
       if (!platformRes.success || !logRes.success) {
@@ -87,8 +95,10 @@ export function useAdLogs(options: { page: number; status: string; query: string
       setLogs(logRes.data.items)
       setTotal(logRes.data.total)
       setSummary(logRes.data.summary ?? null)
-    } catch {
-      if (generation === generationRef.current) setFailed(true)
+    } catch (error) {
+      if (generation !== generationRef.current) return
+      if (isAdFeatureUnavailable(error)) setUnavailable(true)
+      else setFailed(true)
     } finally {
       if (generation === generationRef.current) setLoading(false)
     }
@@ -104,7 +114,7 @@ export function useAdLogs(options: { page: number; status: string; query: string
   const pendingCount = summary?.pendingLast30Days ?? logs.filter((log) => log.status === 'pending').length
   const failedCount = summary?.failedLast30Days ?? logs.filter((log) => log.status === 'failed').length
 
-  return { selectedAccountId, platforms, logs, total, loading, failed, reload, sentCount, pendingCount, failedCount }
+  return { selectedAccountId, platforms, logs, total, loading, failed, unavailable, reload, sentCount, pendingCount, failedCount }
 }
 
 /** 成果地点ごとの対応（Google・Meta の2行を1行にまとめる）。 */

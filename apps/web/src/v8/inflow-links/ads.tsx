@@ -1,5 +1,6 @@
 'use client'
 
+import { isAdFeatureUnavailable, AD_OPTIONAL_READ, AD_UNAVAILABLE_TITLE, AD_UNAVAILABLE_DESCRIPTION } from '@/lib/ad-availability'
 import { requiredText } from '@/lib/form-requirement'
 const FIELD_REQUIREMENTS = {
   manualLabel: requiredText("流入元の名前を入れてください"),
@@ -153,6 +154,7 @@ export default function AdsV8() {
   const [platforms, setPlatforms] = useState<AdPlatform[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const [costRows, setCostRows] = useState<AdCostRow[]>([])
   const [costPlatforms, setCostPlatforms] = useState<AdCostPlatformStatus[]>([])
   const [conversionCost, setConversionCost] = useState<ConversionCost | null>(null)
@@ -194,6 +196,7 @@ export default function AdsV8() {
 
   const load = useCallback(async () => {
     const generation = ++loadGenerationRef.current
+    setUnavailable(false)
     costGenerationRef.current += 1
     costLoadingRef.current = false
     const accountAtRequest = selectedAccountId
@@ -213,8 +216,8 @@ export default function AdsV8() {
     setCostLoading(false)
     try {
       const [platformSettled, costSettled, routeSettled] = await Promise.allSettled([
-        api.adPlatforms.list(accountAtRequest),
-        api.adCosts.list({ accountId: accountAtRequest }),
+        api.adPlatforms.list(accountAtRequest, AD_OPTIONAL_READ),
+        api.adCosts.list({ accountId: accountAtRequest }, AD_OPTIONAL_READ),
         api.entryRoutes.list(accountAtRequest),
       ])
       if (platformSettled.status === 'rejected') throw platformSettled.reason
@@ -247,9 +250,14 @@ export default function AdsV8() {
         setCostFailed(true)
       }
     } catch (saveFailure) {
-      saveErrors.capture(saveFailure);
-
-      if (isCurrent()) setFailed(true)
+      if (!isCurrent()) return
+      if (isAdFeatureUnavailable(saveFailure)) {
+        setPlatforms([])
+        setUnavailable(true)
+      } else {
+        saveErrors.capture(saveFailure)
+        setFailed(true)
+      }
     } finally {
       if (isCurrent()) setLoading(false)
     }
@@ -268,7 +276,7 @@ export default function AdsV8() {
     setConversionCost(null)
     const isCurrent = () => generation === costGenerationRef.current && accountAtRequest === latestAccountRef.current
     try {
-      const costResponse = await api.adCosts.list({ accountId: accountAtRequest })
+      const costResponse = await api.adCosts.list({ accountId: accountAtRequest }, AD_OPTIONAL_READ)
       if (!isCurrent()) return
       if (costResponse.success) {
         loadedCostContext.current = cancelContext.current.generation
@@ -441,7 +449,7 @@ export default function AdsV8() {
   return (
     <SaveErrorScope errors={saveErrors}><DetailPage boardId="qSTVR" title="広告連携" help="広告をつなぐと毎日自動で費用を取り込みます。取り込めない分（チラシや看板など）は「費用を手で入れる」から足せます。"
       contentPadding="0 var(--tpl-head-pad-side)"
-      actions={manage ? <Button onClick={openManualEntry}><Plus size={16} aria-hidden="true" />費用を手で入れる</Button> : null}>
+      actions={manage && !unavailable ? <Button onClick={openManualEntry}><Plus size={16} aria-hidden="true" />費用を手で入れる</Button> : null}>
       <div className={styles.body}>
         {readonly ? (
           <div className={styles.viewerBand}><ReadOnlyNotice role="status"></ReadOnlyNotice></div>
@@ -449,6 +457,8 @@ export default function AdsV8() {
         {staleCancelNotice ? <Notice tone="warn">{staleCancelNotice}</Notice> : null}
         {loading && platforms.length === 0 ? (
           <ListState kind="loading" title="広告連携を読み込んでいます" />
+        ) : unavailable ? (
+          <ListState kind="empty" title={AD_UNAVAILABLE_TITLE} description={AD_UNAVAILABLE_DESCRIPTION} />
         ) : failed ? (
           <ListState
             kind="error"
