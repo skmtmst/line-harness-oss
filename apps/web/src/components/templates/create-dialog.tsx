@@ -51,7 +51,8 @@ export function CreateDialog({ title, help, steps, stepKey, notice, preview, pre
       {notice ? <div className={styles.notice} data-template-region="notice">{notice}</div> : null}
       {preview ? <div className={styles.launcher}><PreviewLauncher label="プレビューを見る" title={previewLabel}>{dialogPreview}</PreviewLauncher></div> : null}
       <div className={styles.split} data-template-region="body">
-        <div id={contentId} tabIndex={-1} className={styles.content} data-template-region="content">{children}</div>
+        {/* 開いたときの入り先にするだけの入れ物。輪郭は出さない（中の欄は自分の輪郭を出す）。 */}
+        <div id={contentId} tabIndex={-1} style={{ outline: 'none' }} className={styles.content} data-template-region="content">{children}</div>
         {preview ? <PreviewAside aria-label={previewLabel} className={styles.preview} contentClassName={styles.previewContent} data-template-region="preview">{aside}</PreviewAside> : null}
       </div>
     </div>
