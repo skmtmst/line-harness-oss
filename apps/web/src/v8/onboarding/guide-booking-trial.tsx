@@ -143,7 +143,7 @@ export function GuideBookingTrial({ accountId, step, total, onDone, onLater }: {
     </span>} headerIcon={false} showCloseButton plainCloseButton busy={busy !== null} onCancel={onLater}
       {...(ready || completed ? {
         footer: <DialogActions>
-          {completed ? <Button variant="primary" onClick={() => done.current()}>閉じる</Button> : <>
+          {completed ? <Button variant="primary" onClick={() => done.current()}>次へ</Button> : <>
             <Button onClick={() => void finish('keep')} disabled={busy !== null} busy={busy === 'keep'} busyLabel="完了しています…">予約を残して完了</Button>
             <Button variant="primary" onClick={() => void finish('cancel')} disabled={busy !== null} busy={busy === 'cancel'} busyLabel="取り消しています…">予約を取り消して完了</Button>
           </>}
