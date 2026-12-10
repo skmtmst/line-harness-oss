@@ -1,6 +1,6 @@
 'use client'
 
-import { isAdFeatureUnavailable, AD_OPTIONAL_READ, AD_UNAVAILABLE_TITLE, AD_UNAVAILABLE_DESCRIPTION } from '@/lib/ad-availability'
+import { adReadStatus, isAdFeatureUnavailable, AD_OPTIONAL_READ, AD_UNAVAILABLE_TITLE, AD_UNAVAILABLE_DESCRIPTION } from '@/lib/ad-availability'
 import { requiredText } from '@/lib/form-requirement'
 const FIELD_REQUIREMENTS = {
   manualLabel: requiredText("流入元の名前を入れてください"),
@@ -220,7 +220,19 @@ export default function AdsV8() {
         api.adCosts.list({ accountId: accountAtRequest }, AD_OPTIONAL_READ),
         api.entryRoutes.list(accountAtRequest),
       ])
-      if (platformSettled.status === 'rejected') throw platformSettled.reason
+      if (!isCurrent()) return
+      const status = adReadStatus([platformSettled, costSettled])
+      if (status === 'unavailable') {
+        setPlatforms([])
+        setUnavailable(true)
+        return
+      }
+      if (adReadStatus([platformSettled]) !== 'ready') {
+        if (platformSettled.status === 'rejected' && !isAdFeatureUnavailable(platformSettled.reason)) saveErrors.capture(platformSettled.reason)
+        setFailed(true)
+        return
+      }
+      if (platformSettled.status !== 'fulfilled') return
       const platformResponse = platformSettled.value
       const costResponse = costSettled.status === 'fulfilled'
         ? costSettled.value
@@ -288,8 +300,12 @@ export default function AdsV8() {
       } else {
         setCostFailed(true)
       }
-    } catch {
-      if (isCurrent()) setCostFailed(true)
+    } catch (error) {
+      if (!isCurrent()) return
+      if (isAdFeatureUnavailable(error)) {
+        setPlatforms([])
+        setUnavailable(true)
+      } else setCostFailed(true)
     } finally {
       if (costGenerationRef.current === generation) {
         costLoadingRef.current = false

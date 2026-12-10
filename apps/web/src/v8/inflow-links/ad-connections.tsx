@@ -218,7 +218,7 @@ export default function AdConnectionsV8() {
               <Td className={styles.colName}>{nameCell(row.google, 'Google広告')}</Td>
               <Td className={styles.colName}>{nameCell(row.meta, 'Meta広告')}</Td>
               <Td className={styles.colState}>
-                <StatusBadge tone={!model.loading && !model.failed && returns ? 'success' : 'neutral'} size="compact">{model.loading ? '確認中' : model.failed ? '確認できません' : returns ? '返している' : '返していない'}</StatusBadge>
+                <StatusBadge tone={!model.loading && !model.failed && !model.unavailable && returns ? 'success' : 'neutral'} size="compact">{model.loading ? '確認中' : model.failed || model.unavailable ? '確認できません' : returns ? '返している' : '返していない'}</StatusBadge>
               </Td>
             </Tr>
           )
@@ -267,7 +267,7 @@ export default function AdConnectionsV8() {
             <KpiCard icon={<RotateCw size={16} aria-hidden="true" />} title="やり直して成功" value={null} unit="" detail="自動でやり直し" />
           </KpiBand>
         )}
-        <h2 className={adsStyles.sectionTitle}>成果地点と、広告に返す名前の対応</h2>
+        {model.unavailable && mapping.kind === 'unavailable' ? null : <h2 className={adsStyles.sectionTitle}>成果地点と、広告に返す名前の対応</h2>}
         {saveError ? <Notice tone="danger" className={adsStyles.errorNoticePlacement} >{saveError}</Notice> : null}
         {model.unavailable && mapping.kind === 'unavailable' ? null : table}
         <p className={adsStyles.notice}>

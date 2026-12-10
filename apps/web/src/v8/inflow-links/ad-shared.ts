@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdEventMapping } from '@line-crm/shared'
 import { api, type AdConversionLog, type AdPlatform } from '@/lib/api'
-import { isAdFeatureUnavailable, AD_OPTIONAL_READ } from '@/lib/ad-availability'
+import { adReadStatus, AD_OPTIONAL_READ } from '@/lib/ad-availability'
 import { useAccount } from '@/contexts/account-context'
 import { formatDate as polishFormatDate } from '@/lib/format'
 
@@ -76,7 +76,7 @@ export function useAdLogs(options: { page: number; status: string; query: string
     setLoading(true)
     setFailed(false)
     try {
-      const [platformRes, logRes] = await Promise.all([
+      const [platformResult, logResult] = await Promise.allSettled([
         api.adPlatforms.list(selectedAccountId, AD_OPTIONAL_READ),
         api.adPlatforms.logsPage({
           page: options.page,
@@ -87,18 +87,22 @@ export function useAdLogs(options: { page: number; status: string; query: string
         }, AD_OPTIONAL_READ),
       ])
       if (generation !== generationRef.current) return
-      if (!platformRes.success || !logRes.success) {
-        setFailed(true)
+      const status = adReadStatus([platformResult, logResult])
+      if (status !== 'ready') {
+        setFailed(status === 'error')
+        setUnavailable(status === 'unavailable')
         return
       }
+      if (platformResult.status !== 'fulfilled' || logResult.status !== 'fulfilled') return
+      const platformRes = platformResult.value
+      const logRes = logResult.value
+      if (!platformRes.success || !logRes.success) return
       setPlatforms(platformRes.data)
       setLogs(logRes.data.items)
       setTotal(logRes.data.total)
       setSummary(logRes.data.summary ?? null)
-    } catch (error) {
-      if (generation !== generationRef.current) return
-      if (isAdFeatureUnavailable(error)) setUnavailable(true)
-      else setFailed(true)
+    } catch {
+      if (generation === generationRef.current) setFailed(true)
     } finally {
       if (generation === generationRef.current) setLoading(false)
     }
