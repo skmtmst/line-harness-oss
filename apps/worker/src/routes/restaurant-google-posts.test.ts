@@ -497,7 +497,7 @@ describe('公開（GB-14）', () => {
 });
 
 describe('予約投稿（日時を指定）', () => {
-  /** 2026-09-24 11:00 JST。 */
+  /** 日本時間では翌日の午前11時。 */
   const AT = '2026-09-24T02:00:00.000Z';
   const scheduledBody = { ...standardBody, publishMode: 'scheduled', publishAt: '2026-09-24T11:00:00+09:00' };
   const statusOf = (id: string) => testDb.raw.prepare('SELECT status, error, publish_mode, publish_at, instagram_status FROM rt_google_posts WHERE id = ?').get(id) as { status: string; error: string | null; publish_mode: string; publish_at: string | null; instagram_status: string | null };
@@ -539,7 +539,7 @@ describe('予約投稿（日時を指定）', () => {
     expect(statusOf(draft.json.post!.id).status).toBe('draft');
   });
 
-  it('時刻の前は出さず、時刻を過ぎた定期処理で1回だけ Google へ出す', async () => {
+  it('指定した日時まで待ち、過ぎた定期処理で1回だけ Google へ出す', async () => {
     const r = await schedule();
     expect(await publishDueGooglePosts(env, { now: '2026-09-24T01:59:00.000Z' })).toEqual({ published: 0, failed: 0, unknown: 0 });
     expect(createCalls()).toHaveLength(0);
