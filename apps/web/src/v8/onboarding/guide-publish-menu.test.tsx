@@ -90,9 +90,20 @@ it('下書きが2つ以上ある店は、公開するメニューを選べる', 
   expect(await screen.findByLabelText('公開するメニュー')).toBeTruthy()
 })
 
-it('［あとで］は公開せずに閉じる', async () => {
+it('［あとで］は公開せず、既定のメニューの印も付けずに閉じる', async () => {
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'あとで' }))
   expect(handlers.onLater).toHaveBeenCalledTimes(1)
   expect(net.publish).not.toHaveBeenCalled()
+  expect(net.apply).not.toHaveBeenCalled()
+})
+
+it('既定のメニューの印は、LINEへの登録が済んでから付ける', async () => {
+  const order: string[] = []
+  net.publish.mockImplementation(async () => { order.push('publish'); return { success: true, data: { pages: [] } } })
+  net.apply.mockImplementation(async () => { order.push('default'); return { success: true, data: { mode: 'set-default', total: 0, chunks: 0 } } })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: '公開する' }))
+  await screen.findByRole('dialog', { name: 'リッチメニューを公開しました' })
+  expect(order).toEqual(['publish', 'default'])
 })
