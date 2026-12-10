@@ -6,6 +6,7 @@ import Button from '@/components/shared/button'
 import Chip from '@/components/shared/chip'
 import Dialog, { DialogActions } from '@/components/shared/dialog'
 import Notice from '@/components/shared/notice'
+import { SaveErrorScope, useSaveFormErrors } from '@/components/shared/save-form-errors'
 import TextLink from '@/components/shared/text-link'
 import { restaurantTestApi } from '@/lib/restaurant-test-api'
 import { bookingTrialApi, type BookingTrialState } from '@/lib/booking-trial-api'
@@ -44,6 +45,7 @@ export function GuideBookingTrial({ accountId, step, total, onDone, onLater }: {
   const [qr, setQr] = useState<string | null>(null)
   const [busy, setBusy] = useState<'cancel' | 'keep' | null>(null)
   const [actionError, setActionError] = useState('')
+  const saveErrors = useSaveFormErrors()
   const mounted = useRef(false)
   const reading = useRef(false)
   const identityAsked = useRef(false)
@@ -118,14 +120,14 @@ export function GuideBookingTrial({ accountId, step, total, onDone, onLater }: {
       if (outcome === 'cancel') {
         try {
           await restaurantTestApi.updateReservation(accountId, reservation.id, { status: 'cancelled', cancellationReason: CANCEL_REASON })
-        } catch {
-          if (mounted.current) setActionError('完了にしましたが、テスト予約を取り消せませんでした。予約台帳から取り消してください。')
+        } catch (caught) {
+          if (mounted.current && !saveErrors.capture(caught)) setActionError('完了にしましたが、テスト予約を取り消せませんでした。予約台帳から取り消してください。')
           return
         }
       }
       done.current()
-    } catch {
-      if (mounted.current) setActionError('完了にできませんでした。もう一度お試しください。')
+    } catch (caught) {
+      if (mounted.current && !saveErrors.capture(caught)) setActionError('完了にできませんでした。もう一度お試しください。')
     } finally {
       if (mounted.current) setBusy(null)
     }
@@ -152,6 +154,7 @@ export function GuideBookingTrial({ accountId, step, total, onDone, onLater }: {
         cancelLabel: 'あとで', confirmLabel: '完了する', confirmDisabled: true, confirmDisabledReason: waitingReason, onConfirm: () => {},
       })}
     >
+      <SaveErrorScope errors={saveErrors}>
       <div className={styles.body} data-guide-booking-trial="">
         {loadFailed ? <div className={styles.notice}><Notice tone="warn" appearance="subtle" statusWord={false}>進み具合を確認できませんでした。数秒後にもう一度確かめます。</Notice></div> : null}
         {actionError ? <div className={styles.notice}><Notice tone="danger" role="alert">{actionError}</Notice></div> : null}
@@ -187,6 +190,7 @@ export function GuideBookingTrial({ accountId, step, total, onDone, onLater }: {
           <span className={styles.reservationValue}>{`${formatDate(reservation.startsAt, { style: 'detail' })}・${reservation.guestCount}名`}</span>
         </div> : null}
       </div>
+      </SaveErrorScope>
     </Dialog>
   )
 }
