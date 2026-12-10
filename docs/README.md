@@ -487,6 +487,7 @@
 - [LINE Harness Plugin Template](../packages/plugin-template/README.md)
 - [文書の入口とリンクの検査](../scripts/docs/README.md)
 - [画面確認の道具](../scripts/visual-qa/README.md)
+- [お客さまのデザインの見本と実際の LIFF の一致を確かめる手順](../scripts/visual-qa/liff-preview-match/README.md) — 撮影と測定の手順、確認 2026-12-10。
 
 - [cleanup-f01-1019.md](qa/cleanup-f01-1019.md)
 - [cleanup-q01w1-1019.md](qa/cleanup-q01w1-1019.md)
