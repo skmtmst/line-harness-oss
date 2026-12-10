@@ -20,6 +20,7 @@ ego-browserの同じTaskSpace内で `http://127.0.0.1:4194/__preview-policy` と
 ```js
 const SPACE_ID = 46;
 const HOST_PAGE = 'p2', REFERENCE_PAGE = 'p3'; // 実際に得たラベル
+const PREVIEW_PRESET = 'line'; // natural / modern / gentle / night も指定できる
 const OUTPUT = '/絶対パス/撮影先';
 const MEASURE_SOURCE = '/リポジトリの絶対パス/scripts/visual-qa/liff-preview-match/measure.js';
 ```

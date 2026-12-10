@@ -4,6 +4,7 @@ const fs=await import('node:fs/promises'),assert=(await import('node:assert/stri
 const task=await taskSpace(SPACE_ID),host=task.page(HOST_PAGE),reference=task.page(REFERENCE_PAGE);
 assert.match(await host.url(),/^http:\/\/127\.0\.0\.1:4194\/__preview-policy/);
 assert.match(await reference.url(),/^http:\/\/127\.0\.0\.1:4193\//);
+const preset=typeof PREVIEW_PRESET==='string'?PREVIEW_PRESET:'line';
 const source=await fs.readFile(MEASURE_SOURCE,'utf8'),measure=source.slice(source.indexOf('function measureBooking'));
 await fs.mkdir(OUTPUT,{recursive:true});
 async function probe(command,text){return host.evaluate(({command,text})=>new Promise((resolve,reject)=>{
@@ -22,14 +23,15 @@ async function wait(page,text){if(page===host)return probe('wait-text',text);awa
 async function first(page){if(page===host)return probe('first-choice');await page.evaluate(()=>document.querySelector('li button').click())}
 const rows=[],isolation=[];
 async function select(kind){
- await host.goto(`http://127.0.0.1:4194/__preview-policy?kind=${kind}`);await host.waitForLoadState();
+ await host.goto(`http://127.0.0.1:4194/__preview-policy?kind=${kind}&preset=${preset}`);await host.waitForLoadState();
  await host.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
- await reference.goto(`http://127.0.0.1:4193/?kind=${kind}`);await reference.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:788,deviceScaleFactor:1,mobile:true});
+ await reference.goto(`http://127.0.0.1:4193/?kind=${kind}&preset=${preset}`);await reference.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:788,deviceScaleFactor:1,mobile:true});
 }
 async function isolationCheck(kind){
  const child=await probe('isolation');
  assert.equal(child.origin,'null');for(const key of ['parentDocumentDenied','parentFetchDenied','storageDenied','cookieDenied'])assert.equal(child[key],true,`${kind}/${key}`);
- assert.ok(child.fontFamilies.some(name=>name.includes('Noto Sans JP')),'public font must load');
+ const font=kind==='restaurant'?'Noto Sans JP':{natural:'Shippori Mincho',night:'Shippori Mincho',gentle:'Zen Maru Gothic',line:'Noto Sans JP',modern:'Noto Sans JP'}[preset];
+ assert.ok(child.fontFamilies.some(name=>name.includes(font)),'selected public font must load');
  const parentDenied=await host.evaluate(()=>{try{document.querySelector('iframe').contentWindow.document;return false}catch(error){return error.name==='SecurityError'}});
  assert.equal(parentDenied,true);assert.equal((await probe('xhr')).blocked,true);
  isolation.push({kind,parentDenied,...child});console.log({kind,isolation:'PASS'});

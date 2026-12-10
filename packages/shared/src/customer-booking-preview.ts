@@ -1,4 +1,4 @@
-import { customerLookError, type CustomerLook } from '@line-crm/shared';
+import { customerLookError, type CustomerLook } from './customer-look';
 export const PREVIEW_CONFIG = 'musubo:booking-preview:config';
 export const PREVIEW_READY = 'musubo:booking-preview:ready';
 export const PREVIEW_KINDS = ['salon', 'restaurant', 'consult', 'event'] as const;

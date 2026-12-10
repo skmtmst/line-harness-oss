@@ -2,7 +2,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {DEFAULT_CUSTOMER_LOOK} from '@line-crm/shared';
 import {createPreviewTransport} from './transport.js';
-import {PREVIEW_CONFIG,readPreviewConfig,type PreviewConfig} from './protocol.js';
+import {PREVIEW_CONFIG,readPreviewConfig,type PreviewConfig} from '@line-crm/shared';
 import {api,restaurantBookingApi} from '../src/lib/api.js';
 import {setLiffContext} from '../src/lib/liff-auth.js';
 const config:PreviewConfig={type:PREVIEW_CONFIG,kind:'salon',accountName:'見本の店',look:DEFAULT_CUSTOMER_LOOK};

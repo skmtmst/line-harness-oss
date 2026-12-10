@@ -1,5 +1,5 @@
 import { customerLookPublicSettings, jstDateOffset, defaultRestaurantReservationForm } from '@line-crm/shared';
-import type { PreviewConfig } from './protocol.js';
+import type { PreviewConfig } from '@line-crm/shared';
 
 /** この見本内だけの応答。未知の要求も外へ送らず失敗させる。認証値や顧客データを使わない。 */
 export function createPreviewTransport(config: PreviewConfig, now = new Date()): typeof fetch {

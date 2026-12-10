@@ -9,7 +9,7 @@ import CustomerStyleScope from '../src/components/customer-style-scope.js';
 import {setLiffContext} from '../src/lib/liff-auth.js';
 import {createPreviewTransport} from './transport.js';
 import sdk from './line-sdk.js';
-import {PREVIEW_CONFIG,type PreviewKind} from './protocol.js';
+import {PREVIEW_CONFIG,type PreviewKind} from '@line-crm/shared';
 function setup(kind:PreviewKind){
  window.history.replaceState(null,'',kind==='restaurant'?'/?token=sample-store':'/');
  setLiffContext({liffId:`sample-${kind}`,lineUserId:'sample-user',idToken:'sample-not-a-token',sdk});

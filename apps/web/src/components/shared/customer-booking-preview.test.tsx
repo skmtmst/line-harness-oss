@@ -4,7 +4,7 @@ import {afterEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {DEFAULT_CUSTOMER_LOOK} from '@line-crm/shared'
 import CustomerBookingPreview from './customer-booking-preview'
-import {PREVIEW_READY,PREVIEW_CONFIG} from '../../../../liff/preview/protocol'
+import {PREVIEW_READY,PREVIEW_CONFIG} from '@line-crm/shared'
 const style=vi.hoisted(()=>({style:'salon'}))
 vi.mock('@/hooks/use-account-style',()=>({useAccountStyle:()=>({data:style})}))
 afterEach(()=>{cleanup();style.style='salon'})

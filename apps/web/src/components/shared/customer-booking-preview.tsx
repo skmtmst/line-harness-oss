@@ -1,7 +1,6 @@
 'use client'
 import {useEffect,useMemo,useRef,useState} from 'react'
-import type {CustomerLook} from '@line-crm/shared'
-import {PREVIEW_CONFIG,PREVIEW_READY,PREVIEW_KINDS,type PreviewKind} from '../../../../liff/preview/protocol'
+import {PREVIEW_CONFIG,PREVIEW_READY,PREVIEW_KINDS,type PreviewKind,type CustomerLook} from '@line-crm/shared'
 import {useAccountStyle} from '@/hooks/use-account-style'
 import Select from './select'
 import LiffPhoneFrame from './liff-phone-frame'

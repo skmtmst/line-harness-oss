@@ -22,7 +22,7 @@ const server=createServer((req,res)=>{
  }
  if(url.pathname==='/__preview-policy.js'){
   res.writeHead(200,{...headers,'content-type':'text/javascript'});
-  return res.end(`window.addEventListener('message',e=>{const f=document.querySelector('iframe');if(e.origin!=='null'||e.source!==f.contentWindow||e.data?.type!=='musubo:booking-preview:ready')return;f.contentWindow.postMessage({type:'musubo:booking-preview:config',kind:new URLSearchParams(location.search).get('kind')??'salon',accountName:'見本 本店',look:{preset:'line',primaryColor:null,backgroundColor:null,headingFont:'default'}},'*')});`);
+  return res.end(`window.addEventListener('message',e=>{const f=document.querySelector('iframe');if(e.origin!=='null'||e.source!==f.contentWindow||e.data?.type!=='musubo:booking-preview:ready')return;f.contentWindow.postMessage({type:'musubo:booking-preview:config',kind:new URLSearchParams(location.search).get('kind')??'salon',accountName:'見本 本店',look:{preset:new URLSearchParams(location.search).get('preset')??'line',primaryColor:null,backgroundColor:null,headingFont:'default'}},'*')});`);
  }
  let file=resolve(root,`.${decodeURIComponent(url.pathname)}`);
  if(!existsSync(file)&&existsSync(file+'.html'))file+='.html';

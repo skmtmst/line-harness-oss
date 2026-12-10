@@ -1,8 +1,7 @@
-import { PREVIEW_READY, readPreviewConfig, type PreviewConfig } from './protocol.js';
+import { DEFAULT_CUSTOMER_LOOK, PREVIEW_READY, readPreviewConfig, type PreviewConfig } from '@line-crm/shared';
 import { createPreviewTransport } from './transport.js';
 import workerDocument from '../../worker/index.html?raw';
 import './styles.css';
-import { DEFAULT_CUSTOMER_LOOK } from '@line-crm/shared';
 // 予約のCSSは各本物の入口が読み込む。管理画面のCSSはこの文書へ入れない。
 let started = false;
 async function start(config: PreviewConfig) {
@@ -11,7 +10,10 @@ async function start(config: PreviewConfig) {
   // 配備用HTMLの基本CSSも原本から読む（写した値を別に持たない）。
   const baseStyle=document.createElement('style');
   baseStyle.textContent=workerDocument.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
-  if(config.kind!=='consult')document.head.insertBefore(baseStyle,document.head.firstChild);
+  if(config.kind!=='consult'){
+    document.head.insertBefore(baseStyle,document.head.firstChild);
+    const {applyCustomerLook}=await import('../../worker/src/client/customer-look.js');applyCustomerLook(config.look);
+  }
   // iframeの中だけ。native fetchへのフォールバックはなく、CSPも通信を拒否する。
   window.fetch = createPreviewTransport(config);
   document.addEventListener('click', event => { if ((event.target as Element).closest('a')) event.preventDefault(); });
@@ -20,7 +22,6 @@ async function start(config: PreviewConfig) {
   const app = document.getElementById('app')!;
   if (config.kind === 'event') {
     await import('./event.css');
-    const { applyCustomerLook } = await import('../../worker/src/client/customer-look.js'); applyCustomerLook(config.look);
     const { mountEventBooking } = await import('../../worker/src/client/event-booking/main.js');
     mountEventBooking(app, ctx, { kind: 'detail', eventId: 'sample-event' });
   } else if (config.kind === 'restaurant') {

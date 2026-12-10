@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@line/liff': fileURLToPath(new URL('./preview/line-sdk.ts',import.meta.url)) } },
   // 公開環境のAPIホストを見本に持ち込まない。
-  define: { 'import.meta.env.VITE_API_BASE': JSON.stringify('') },
+  define: { 'import.meta.env.VITE_API_BASE': JSON.stringify(''), 'import.meta.env.VITE_DEFAULT_LIFF_ID': JSON.stringify('') },
   css: { postcss: fileURLToPath(new URL('.', import.meta.url)) },
   build: { outDir: fileURLToPath(new URL('../web/public/customer-booking-preview', import.meta.url)), emptyOutDir: true },
 });
