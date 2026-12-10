@@ -33,7 +33,7 @@ export function useMenuMeeting(accountId: string | null, menuId: string | null, 
   useEffect(() => { setSavedMode(initialMode ?? 'in_person'); setMode(initialMode ?? 'in_person') }, [initialMode, menuId])
   useEffect(() => {
     if (!accountId) { setUrl(null); setUrlStatus('loading'); return }
-    /* 作る画面：空の URL から始め、メニューができてから同じ口へ送る（版 0）。 */
+    /* 作る画面：空の URL から始め、メニューができてから、本体保存後の版で同じ口へ送る。 */
     if (!menuId) { setUrl({ value: '', saved: '', version: 0 }); setUrlStatus('ready'); return }
     let alive = true
     setUrl(null)
@@ -46,14 +46,16 @@ export function useMenuMeeting(accountId: string | null, menuId: string | null, 
   const urlDirty = url !== null && url.value.trim() !== url.saved
   const dirty = mode !== savedMode || urlDirty
   const urlInvalid = url !== null && url.value.trim() !== '' && !/^https:\/\/\S+$/.test(url.value.trim())
-  /** 会い方を含むメニュー本体の保存後に呼ぶ。URLは別の版で保存し、本体の版はそのまま返す。 */
+  /** 会い方を含むメニュー本体の保存後に呼ぶ。固定URLも本体と同じ版を使い、最後に保存した版を返す。 */
   const save = useCallback(async (id: string, menuVersion: number): Promise<number> => {
     if (!accountId) return menuVersion
     setSavedMode(mode)
     if (url && urlDirty && !urlInvalid) {
-      const response = await bookingCalendarApi.saveMenuUrl(accountId, id, url.value.trim() || null, url.version)
+      const response = await bookingCalendarApi.saveMenuUrl(accountId, id, url.value.trim() || null, menuVersion)
       setUrl({ value: response.data.url ?? '', saved: response.data.url ?? '', version: response.data.version })
+      return response.data.version
     }
+    if (url) setUrl({ ...url, version: menuVersion })
     return menuVersion
   }, [accountId, mode, url, urlDirty, urlInvalid])
   return { mode, setMode, url, setUrl, urlStatus, retryUrl: () => setUrlAttempt(value => value + 1), dirty, urlInvalid, save, reset: () => { setMode(savedMode); if (url) setUrl({ ...url, value: url.saved }) } }

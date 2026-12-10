@@ -93,3 +93,18 @@ test('会い方を送らない既存クライアントは作成時の既定値�
   expect((await writeMenu('PUT', { ...menuBody, expectedVersion: 1 }, id)).status).toBe(200);
   await expectMeetingMode(id, 'online');
 });
+
+
+test('会い方を指定しない公開停止PATCHでも保存済みの会い方を保つ', async () => {
+  database.raw.prepare("UPDATE menus SET meeting_mode='customer_choice' WHERE id='m'").run();
+  const response = await writeMenu('PATCH', { expectedVersion: 1, is_active: 0 });
+  expect(response.status).toBe(200);
+  expect(database.raw.prepare('SELECT meeting_mode, is_active, version FROM menus WHERE id=?').get('m'))
+    .toEqual({ meeting_mode: 'customer_choice', is_active: 0, version: 2 });
+  // 停止したメニューはLIFFに出ないので、管理画面の一覧で取得した値を確認する。
+  const admin = await app.request('/api/booking/admin/menus?account_id=a', {}, { DB: database.db });
+  expect(admin.status).toBe(200);
+  expect(await admin.json()).toMatchObject({ menus: expect.arrayContaining([
+    expect.objectContaining({ id: 'm', meeting_mode: 'customer_choice', is_active: 0 }),
+  ]) });
+});

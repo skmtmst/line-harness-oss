@@ -58,18 +58,44 @@ it.each([
 })
 
 
-it('会い方を本体へ保存したあとは二重送信せず、固定URLを従来の版付きで保存する', async () => {
-  mocks.get.mockResolvedValue({ data: { url: null, version: 5 } })
-  mocks.saveUrl.mockResolvedValue({ data: { url: 'https://example.com/new', version: 6 } })
-  const { result } = renderHook(() => useMenuMeeting('account', 'menu', 'customer_choice'))
+it.each([
+  [null, 0, 1],
+  ['menu', 5, 6],
+  ['menu', 5, 7],
+] as const)('本体保存後の版で固定URLを保存し、更新後の版を返す（id: %s・読込版: %s・本体保存版: %s）', async (menuId, loadedVersion, menuVersion) => {
+  mocks.get.mockResolvedValue({ data: { url: null, version: loadedVersion } })
+  // Workerと同じく、メニュー本体とURLは同じ版を照合し、URL保存でも版が進む。
+  let currentVersion = menuVersion
+  mocks.saveUrl.mockImplementation(async (_account, _id, url, expectedVersion) => {
+    if (expectedVersion !== currentVersion) throw new Error('version_conflict')
+    return { data: { url, version: ++currentVersion } }
+  })
+  const { result } = renderHook(() => useMenuMeeting('account', menuId, 'customer_choice'))
   await vi.waitFor(() => expect(result.current.urlStatus).toBe('ready'))
   act(() => {
     result.current.setMode('online')
-    result.current.setUrl({ value: 'https://example.com/new', saved: '', version: 5 })
+    result.current.setUrl({ ...result.current.url!, value: 'https://example.com/new' })
   })
   expect(result.current.dirty).toBe(true)
-  await act(async () => { expect(await result.current.save('menu', 2)).toBe(2) })
+  await act(async () => { expect(await result.current.save('menu', menuVersion)).toBe(menuVersion + 1) })
   expect(mocks.save).not.toHaveBeenCalled()
-  expect(mocks.saveUrl).toHaveBeenCalledWith('account', 'menu', 'https://example.com/new', 5)
+  expect(mocks.saveUrl).toHaveBeenCalledWith('account', 'menu', 'https://example.com/new', menuVersion)
+  expect(result.current.url?.version).toBe(menuVersion + 1)
+  expect(result.current.dirty).toBe(false)
+
+  // 同じ画面から再保存するときも、直前の本体保存で進んだ版を使う。
+  currentVersion += 1
+  act(() => result.current.setUrl({ ...result.current.url!, value: 'https://example.com/next' }))
+  await act(async () => { expect(await result.current.save('menu', menuVersion + 2)).toBe(menuVersion + 3) })
+  expect(mocks.saveUrl).toHaveBeenLastCalledWith('account', 'menu', 'https://example.com/next', menuVersion + 2)
+})
+
+it('固定URLを変更しない保存でも本体の版へ揃える', async () => {
+  mocks.get.mockResolvedValue({ data: { url: 'https://example.com/saved', version: 5 } })
+  const { result } = renderHook(() => useMenuMeeting('account', 'menu', 'online'))
+  await vi.waitFor(() => expect(result.current.urlStatus).toBe('ready'))
+  await act(async () => { expect(await result.current.save('menu', 6)).toBe(6) })
+  expect(mocks.saveUrl).not.toHaveBeenCalled()
+  expect(result.current.url?.version).toBe(6)
   expect(result.current.dirty).toBe(false)
 })
