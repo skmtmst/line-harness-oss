@@ -19,7 +19,25 @@ const rowMenu = async (page, item) => { await page.locator('main tbody button[ar
 const support = async page => { await page.getByRole('region', { name: 'チケットの一覧' }).locator('li button').first().click(); await page.getByRole('textbox', { name: '返信', exact: true }).waitFor() }
 
 const recipes = [
-  { source: 'components/friends/bulk-run-dialog.tsx', path: '/friends', open: async page => { const checks = page.locator('main tbody input[type="checkbox"]'); await checks.nth(0).check(); await checks.nth(1).check(); await button(page, '操作を選択する').click() } },
+  { source: 'components/friends/bulk-run-dialog.tsx', path: '/friends', open: async page => {
+    const checks = page.locator('main tbody input[type="checkbox"]')
+    await checks.nth(0).check(); await checks.nth(1).check()
+    const trigger = button(page, '操作を選択する')
+    const positions = await trigger.evaluate(async element => {
+      await document.fonts.ready
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      const positions = []
+      for (let frame = 0; frame < 16; frame++) {
+        await new Promise(requestAnimationFrame)
+        const { x, y, width, height } = element.getBoundingClientRect()
+        positions.push({ x, y, width, height })
+      }
+      return positions
+    })
+    assert.equal(new Set(positions.map(position => JSON.stringify(position))).size, 1, `一括操作のボタンが段を往復しない: ${JSON.stringify(positions)}`)
+    await trigger.click()
+  } },
   { source: 'v8/onboarding/wizard.tsx', index: 0, path: '/?setup=0&setupReturn=accounts', after: async page => { await page.getByRole('dialog', { name: '使い方のスタイルを選ぶ', exact: true }).getByRole('button', { name: '次のページ', exact: true }).click() }, open: async page => { const dialog = page.getByRole('dialog', { name: '使い方のスタイルを選ぶ', exact: true }); await dialog.waitFor(); await dialog.getByRole('button', { name: '詳しく見る', exact: true }).click() } },
   { source: 'v8/onboarding/wizard.tsx', index: 1, path: '/?setup=0&setupReturn=accounts', noLeading: true, open: async page => { await page.getByRole('dialog', { name: '使い方のスタイルを選ぶ', exact: true }).waitFor() } },
   { source: 'components/friend-fields/edit-tag-page-v4.tsx', path: '/tags/edit?id=tag-0', dependencyFailure: true, open: async page => { await button(page, 'タグを削除する').click() } },
