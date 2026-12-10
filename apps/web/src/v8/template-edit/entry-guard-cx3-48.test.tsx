@@ -7,7 +7,6 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(s
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
 vi.mock('./message', () => ({ default: () => <p>メッセージを作る</p> }))
 vi.mock('./rich', () => ({ default: ({ presentation }: { presentation?: string }) => <p data-presentation={presentation}>リッチメッセージを作る</p> }))
-vi.mock('@/v8/templates/list', () => ({ default: () => <p>テンプレートの一覧</p> }))
 vi.mock('./asset', () => ({ default: () => <p>資産を作る</p> }))
 vi.mock('./rich-video', () => ({ default: () => <p>動画を作る</p> }))
 import TemplateEditV8 from './edit'
@@ -33,7 +32,7 @@ it('通常のメッセージはページで開き、新しいリッチメッセ�
   expect(screen.getByText('メッセージを作る')).toBeTruthy()
   expect(screen.queryByText('テンプレートの一覧')).toBeNull()
   /* リッチメッセージを作る手順は、一覧の上に開く窓で出す。 */
-  state.query = 'kind=rich_message'; view.rerender(<TemplateEditV8 />)
+  state.query = 'kind=rich_message'; view.rerender(<TemplateEditV8 listBehind={<p>テンプレートの一覧</p>} />)
   expect(screen.getByText('リッチメッセージを作る').getAttribute('data-presentation')).toBe('dialog')
   expect(screen.getByText('テンプレートの一覧')).toBeTruthy()
 })
