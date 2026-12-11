@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import Dialog, { DialogActions } from '@/components/shared/dialog'
 import HelpTip from '@/components/shared/help-tip'
 import PreviewLauncher from './preview-launcher'
@@ -36,6 +36,37 @@ export interface CreateDialogProps {
  */
 export function CreateDialog({ title, help, steps, stepKey, notice, preview, previewLabel = 'LINEでの見え方', footerLead, footerActions, busy, initialFocusId, boardId, onClose, children }: CreateDialogProps) {
   const contentId = useId()
+  // 窓の中身は窓が開いてから描かれるので、要素が入ったときに後ろを止める。
+  const [flow, setFlow] = useState<HTMLDivElement | null>(null)
+  /*
+   * 一覧の上に開く窓なので、後ろの画面は押せず読み上げにも出さない（inert）。
+   * 後ろの画面が描き直されても付け直す。窓から開く別の窓と、知らせ（aria-live）は対象外。
+   */
+  useEffect(() => {
+    if (!flow) return
+    let host: Element | null = flow
+    while (host && host.parentElement !== document.body) host = host.parentElement
+    if (!host) return
+    // 別の窓の覆い（直下に窓）と、知らせの置き場（aria-live）は対象外。
+    const keep = (child: Element) => child.matches('[aria-live]') || Boolean(child.querySelector(":scope > [role='dialog'], :scope > [role='alertdialog']"))
+    const marked = new Set<Element>()
+    const apply = () => {
+      for (const child of Array.from(document.body.children)) {
+        if (child === host || keep(child)) continue
+        if (marked.has(child)) { if (!child.hasAttribute('inert')) child.setAttribute('inert', ''); continue }
+        if (child.hasAttribute('inert')) continue
+        child.setAttribute('inert', '')
+        marked.add(child)
+      }
+    }
+    apply()
+    const observer = new MutationObserver(apply)
+    observer.observe(document.body, { childList: true, attributes: true, subtree: true, attributeFilter: ['inert'] })
+    return () => {
+      observer.disconnect()
+      for (const child of marked) child.removeAttribute('inert')
+    }
+  }, [flow])
   const aside = typeof preview === 'function' ? preview(false) : preview
   const dialogPreview = typeof preview === 'function' ? preview(true) : preview
   return <Dialog
@@ -47,7 +78,7 @@ export function CreateDialog({ title, help, steps, stepKey, notice, preview, pre
     onCancel={onClose}
     footer={<DialogActions leadingAction={footerLead}>{footerActions}</DialogActions>}
   >
-    <div className={styles.flow} data-create-dialog>
+    <div ref={setFlow} className={styles.flow} data-create-dialog>
       {notice ? <div className={styles.notice} data-template-region="notice">{notice}</div> : null}
       {preview ? <div className={styles.launcher}><PreviewLauncher label="プレビューを見る" title={previewLabel}>{dialogPreview}</PreviewLauncher></div> : null}
       <div className={styles.split} data-template-region="body">

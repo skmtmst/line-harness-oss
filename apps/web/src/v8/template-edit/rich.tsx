@@ -442,7 +442,7 @@ export default function TemplateRichEditor({ visual = false, host, presentation 
   )
 
   /* 窓で出すときの閉じ方。保存していない入力があれば、今までと同じ確かめを出す。 */
-  const windowFrame = inWindow ? { busy, initialFocusId: host?.composer || !canMutate ? undefined : 'te-rich-name', onClose: () => guarded(() => { if (host) host.onCancel(); else router.push('/templates') }) } : undefined
+  const windowFrame = inWindow ? { busy, onClose: () => guarded(() => { if (host) host.onCancel(); else router.push('/templates') }) } : undefined
 
   if (!canMutate) {
     return (

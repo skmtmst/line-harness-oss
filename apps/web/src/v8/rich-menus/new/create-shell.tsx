@@ -18,7 +18,7 @@ export function RichMenuCreateShell({ window: inWindow, ...props }: ShellProps &
   if (!inWindow) return <CreatePage {...page} />
   return <CreateDialog
     title={windowTitle} help={page.help} steps={page.steps} stepKey={stepKey} notice={page.notice}
-    preview={page.preview} boardId={page.boardId} busy={page.busy} initialFocusId={stepKey === 'shape' ? 'rm-name' : undefined}
+    preview={page.preview} boardId={page.boardId} busy={page.busy}
     footerLead={windowLead} footerActions={windowActions ?? page.footerActions} onClose={onClose}
   >
     {page.children}
