@@ -546,7 +546,7 @@ export async function startFriendBulkRun(
 ) {
   const result = await previewFriendBulkRun(db, staff, input.selection, input.operation);
   if (result.targets.length === 0) {
-    if (result.prepared.operation.kind === 'add_tag') {
+    if (result.prepared.operation.kind === 'add_tag' && result.preview.excludedCount > 0) {
       throw new FriendBulkRunError('tag_not_assignable', result.preview.exclusions[0]?.reason ?? '付けられるタグが見つかりません', 404, {
         excludedCount: result.preview.excludedCount, exclusions: result.preview.exclusions,
       });

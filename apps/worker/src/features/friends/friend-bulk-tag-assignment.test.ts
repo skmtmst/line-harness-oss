@@ -33,6 +33,14 @@ const changes = [
 ] as const;
 
 describe('一括タグ付与の手動境界', () => {
+  it('選んだ友だちが既に存在しない場合はタグの拒否と混ぜず422で返す', async () => {
+    await expect(startFriendBulkRun(testDb.db, staff, {
+      selection: { kind: 'explicit', friendIds: ['deleted-friend'] }, operation,
+      idempotencyKey: crypto.randomUUID(), now: NOW,
+    })).rejects.toMatchObject({ status: 422, code: 'no_targets' });
+    expect(testDb.raw.prepare('SELECT * FROM friend_bulk_runs').all()).toEqual([]);
+  });
+
   it('HTTPの下見で拒否人数と理由を返し、直接作成は404で同じ理由を返す', async () => {
     testDb.raw.exec('UPDATE tags SET manual_assignment_allowed = 0');
     const app = new Hono<Env>();
