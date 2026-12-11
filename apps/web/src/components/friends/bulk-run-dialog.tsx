@@ -24,7 +24,7 @@ import {
 } from './bulk-run-view'
 import styles from './bulk-run-dialog.module.css'
 import { formatNumber } from '@/lib/format'
-import BulkOperationEditor from './bulk-operation-editor'
+import BulkOperationEditor, { type BulkTagChoice } from './bulk-operation-editor'
 import { buildBulkOperation, EMPTY_BULK_INPUT, type BulkOperationInput } from './bulk-operation-input'
 import { SaveErrorField } from '@/components/shared/save-form-errors'
 import Notice from '@/components/shared/notice'
@@ -60,7 +60,7 @@ export default function BulkRunDialog({
   open: boolean
   friendIds: string[]
   selectedFriends: FriendListItem[]
-  tags: Array<{ id: string; name: string }>
+  tags: BulkTagChoice[]
   accountId: string | null
   supportMarksEnabled?: boolean
   onClose: () => void
@@ -231,6 +231,15 @@ export default function BulkRunDialog({
       void pollRun(res.data.id, 'execute')
     } catch (err) {
       if (!stillHere()) return
+      /*
+        確認の後にタグが付けられなくなった（実行は作られていない）。「見つかりません」にせず、
+        サーバーで数え直した最新の対象と理由を確認へ出す。数え直しに失敗したら今までの失敗の表示。
+      */
+      if (err instanceof ApiError && err.code === 'tag_not_assignable') {
+        setPhase('operation')
+        await loadPreview()
+        return
+      }
       setFailure(failureOf({
         status: err instanceof ApiError ? err.status : undefined,
         action: 'create',
@@ -538,7 +547,11 @@ export default function BulkRunDialog({
                   <ul className={styles.list}>
                     {detail.items.map((item) => (
                       <li key={item.id}>
-                        {item.displayName ?? '名前未登録'}
+                        <span className="min-w-0">
+                          {item.displayName ?? '名前未登録'}
+                          {/* Worker が返す失敗・見送りの理由。顧客本文やIDは入らない運用者向けの文。 */}
+                          {item.status !== 'success' && item.errorMessage ? <span className={`${styles.hint} block`}>{item.errorMessage}</span> : null}
+                        </span>
                         <span className={styles.count}>{itemStatusLabel(item.status)}</span>
                       </li>
                     ))}
